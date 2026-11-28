@@ -1,0 +1,29 @@
+# Local development database for ms-identite-ins (MySQL 8).
+#   docker compose up -d
+# Credentials below are LOCAL-DEV DEFAULTS ONLY; override them through a .env file or the shell.
+# If port 3306 is already used on your machine, set MYSQL_HOST_PORT (e.g. 3307) and point
+# DB_URL at that port.
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: ms-identite-ins-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-identity_db}
+      MYSQL_USER: ${DB_USERNAME:-identity}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-identity}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-dev-only}
+    ports:
+      - "${MYSQL_HOST_PORT:-3306}:3306"
+    volumes:
+      - identity-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  identity-mysql-data:
