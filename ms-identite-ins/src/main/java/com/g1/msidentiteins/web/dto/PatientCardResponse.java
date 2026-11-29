@@ -21,5 +21,6 @@ public record PatientCardResponse(
                 @JsonProperty("droits_ouverts") boolean droitsOuverts,
                 @JsonProperty("statut_ald") boolean statutAld,
                 List<IppRef> ipps,
-                @JsonProperty("match_status") String matchStatus) {
+                @JsonProperty("match_status") String matchStatus,
+                @JsonProperty("match_score") Double matchScore) {
 }
