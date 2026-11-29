@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Charge les données de démonstration idempotentes dans MySQL (ms-identite-ins)
     et/ou PostgreSQL (ms-facturation-amo) via docker compose exec.
