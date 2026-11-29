@@ -117,7 +117,7 @@ class FsePharmacyIntegrationTest {
     @Test
     void flywayV1AndSchemaValidationAreActive() {
         List<String> versions = jdbcTemplate.queryForList(
-                "select version from flyway_schema_history where success = 1", String.class);
+                "select version from flyway_schema_history where success", String.class);
         assertThat(versions).contains("1");
 
         Integer tableCount = jdbcTemplate.queryForObject(
