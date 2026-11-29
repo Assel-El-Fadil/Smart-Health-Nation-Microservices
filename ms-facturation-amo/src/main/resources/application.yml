@@ -43,6 +43,15 @@ spring:
     listener:
       auto-startup: ${facturation.kafka.enabled:false}
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The gateway validates the token too; this service revalidates it locally.
+          jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
+          issuer-uri: ${IDENTITY_ISSUER:http://localhost:8001}
+          audiences: ${JWT_AUDIENCE:platform-api}
+
 facturation:
   kafka:
     enabled: ${FACTURATION_KAFKA_ENABLED:false}
@@ -59,15 +68,6 @@ facturation:
     consumer:
       retry-interval-ms: ${KAFKA_CONSUMER_RETRY_INTERVAL_MS:1000}
       max-retries: ${KAFKA_CONSUMER_MAX_RETRIES:2}
-
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          # The gateway validates the token too; this service revalidates it locally.
-          jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
-          issuer-uri: ${IDENTITY_ISSUER:http://localhost:8001}
-          audiences: ${JWT_AUDIENCE:platform-api}
 
 identity:
   service:
