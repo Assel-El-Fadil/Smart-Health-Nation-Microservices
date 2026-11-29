@@ -180,14 +180,66 @@ spring:
                       maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
                       factor: ${RETRY_BACKOFF_FACTOR:2}
                       basedOnPreviousValue: false
+            # --- G1 business routes: Resilience4j (timeout + CircuitBreaker + GET/HEAD Retry) ---
             - id: ms-facturation-amo
-              uri: lb://ms-facturation-amo
+              uri: ${FACTURATION_SERVICE_URI:lb://ms-facturation-amo}
               predicates:
                 - Path=/api/v1/fse/**
+              metadata:
+                response-timeout: ${FACTURATION_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${FACTURATION_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: ms-facturation-amo
+                    fallbackUri: forward:/fallback/ms-facturation-amo
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+                - name: Retry
+                  args:
+                    retries: ${RETRY_RETRIES:2}
+                    methods: GET,HEAD
+                    statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                    series: ""
+                    exceptions: java.io.IOException,org.springframework.cloud.gateway.support.TimeoutException
+                    backoff:
+                      firstBackoff: ${RETRY_FIRST_BACKOFF:100ms}
+                      maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
+                      factor: ${RETRY_BACKOFF_FACTOR:2}
+                      basedOnPreviousValue: false
             - id: ms-ia-fraude
-              uri: lb://ms-ia-fraude
+              uri: ${FRAUDE_SERVICE_URI:lb://ms-ia-fraude}
               predicates:
                 - Path=/api/v1/fraude/**
+              metadata:
+                response-timeout: ${FRAUDE_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${FRAUDE_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: ms-ia-fraude
+                    fallbackUri: forward:/fallback/ms-ia-fraude
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+                - name: Retry
+                  args:
+                    retries: ${RETRY_RETRIES:2}
+                    methods: GET,HEAD
+                    statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                    series: ""
+                    exceptions: java.io.IOException,org.springframework.cloud.gateway.support.TimeoutException
+                    backoff:
+                      firstBackoff: ${RETRY_FIRST_BACKOFF:100ms}
+                      maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
+                      factor: ${RETRY_BACKOFF_FACTOR:2}
+                      basedOnPreviousValue: false
+            # --- End G1 business routes Resilience4j ---
             # G2
             - id: ms-pharmacy-sentinel
               uri: lb://ms-pharmacy-sentinel
@@ -293,6 +345,12 @@ resilience4j:
     instances:
       ms-identite-ins:
         base-config: default
+      # --- G1 business routes Resilience4j instances ---
+      ms-facturation-amo:
+        base-config: default
+      ms-ia-fraude:
+        base-config: default
+      # --- End G1 Resilience4j instances ---
   timelimiter:
     configs:
       default:
@@ -302,6 +360,12 @@ resilience4j:
     instances:
       ms-identite-ins:
         base-config: default
+      # --- G1 business routes TimeLimiter instances ---
+      ms-facturation-amo:
+        base-config: default
+      ms-ia-fraude:
+        base-config: default
+      # --- End G1 TimeLimiter instances ---
 
 management:
   endpoints:
