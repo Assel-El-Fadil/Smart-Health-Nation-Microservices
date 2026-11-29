@@ -1,6 +1,6 @@
-package ma.smarthealth.amo.service.impl;
+package com.g1.msfacturationamo.service.impl;
 
-import ma.smarthealth.amo.service.LiquidationService;
+import com.g1.msfacturationamo.service.LiquidationService;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Service;
 

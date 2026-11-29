@@ -1,14 +1,20 @@
-package ma.smarthealth.amo.service;
+package com.g1.msfacturationamo.service;
 
-import ma.smarthealth.amo.service.LiquidationService.ActeItem;
-import ma.smarthealth.amo.service.LiquidationService.LiquidationRequest;
+import com.g1.msfacturationamo.config.SecurityConfig;
+import com.g1.msfacturationamo.service.LiquidationService.ActeItem;
+import com.g1.msfacturationamo.service.LiquidationService.LiquidationRequest;
+import com.g1.msfacturationamo.service.impl.TnrLiquidationServiceImpl;
+import com.g1.msfacturationamo.web.HealthController;
+import com.g1.msfacturationamo.web.LiquidationController;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,14 +23,18 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
+@WebMvcTest(controllers = {LiquidationController.class, HealthController.class})
+@Import({SecurityConfig.class, TnrLiquidationServiceImpl.class})
 class TnrLiquidationServiceTest {
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @Autowired
     private LiquidationService service;
@@ -35,6 +45,7 @@ class TnrLiquidationServiceTest {
     @Test
     void liquideLaFseNominaleDuContratJson() throws Exception {
         mvc.perform(post("/api/v1/fse/liquidate")
+                        .with(jwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -64,6 +75,14 @@ class TnrLiquidationServiceTest {
                           "statut_liquidation": "EN_COURS_ANALYSE_IA"
                         }
                         """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void exigeUneAuthentificationPourLiquiderUneFse() throws Exception {
+        mvc.perform(post("/api/v1/fse/liquidate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @ParameterizedTest

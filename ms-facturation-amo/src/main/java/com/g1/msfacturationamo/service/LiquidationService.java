@@ -1,4 +1,4 @@
-package ma.smarthealth.amo.service;
+package com.g1.msfacturationamo.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
