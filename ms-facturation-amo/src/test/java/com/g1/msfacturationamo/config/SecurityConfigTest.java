@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import com.g1.msfacturationamo.web.HealthController;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Security + health bootstrap only: no DB, no Docker, no real JWT. */
-@WebMvcTest
+@WebMvcTest(controllers = HealthController.class)
 @Import({SecurityConfig.class, SecurityConfigTest.DummyControllers.class})
 class SecurityConfigTest {
 
