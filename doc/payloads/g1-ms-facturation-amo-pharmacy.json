@@ -1,0 +1,155 @@
+{
+  "endpoint": "/api/v1/fse/pharmacy",
+  "method": "POST",
+  "roles": ["PHARMACIEN", "AGENT_AMO"],
+  "headers": {
+    "Authorization": "Bearer <JWT> obligatoire ; les rôles doivent contenir PHARMACIEN ou AGENT_AMO. Les en-têtes X-Actor-* ne sont pas acceptés comme preuve d'identité.",
+    "Content-Type": "application/json",
+    "X-Correlation-ID": "Optionnel ; en-tête canonique unique, repris tel quel dans l'en-tête de réponse et propagé à ms-identite-ins. Si absent ou vide, le service génère un UUID.",
+    "Idempotency-Key": "Optionnel ; valeur par défaut : dispensation_id. La clé est combinée au système source PHARMACY_SENTINEL."
+  },
+  "request_example": {
+    "dispensation_id": "DISP-2026-00417",
+    "fse_id": "FSE-PH-2026-00417",
+    "ins": "INS-MA-2026-77120345",
+    "prescription_reference": "ORD-2026-00318",
+    "date_dispensation": "2026-11-28",
+    "code_produit": "CIP-3400930123456",
+    "quantite": 2,
+    "montant_facture": 24.50,
+    "establishment_code": "PHARMACIE_RABAT_014",
+    "organisme_amo": "CNOPS",
+    "inpe_pharmacien": "INPE-PH-00881"
+  },
+  "response_200_real_example": {
+    "fse_id": "FSE-PH-2026-00417",
+    "dispensation_id": "DISP-2026-00417",
+    "ins": "INS-MA-2026-77120345",
+    "statut_fse": "VALIDEE",
+    "statut_liquidation": "LIQUIDEE",
+    "base_tnr": 22.00,
+    "taux_amo_applique": 1.0,
+    "part_amo_remboursee": 22.00,
+    "reste_a_charge": 2.50,
+    "idempotent": false,
+    "mode": "REAL",
+    "correlation_id": "8f1d2c0e-7a4b-4c9d-9f31-2b6e5a7c0d44"
+  },
+  "response_200_stub_example": {
+    "fse_id": "FSE-PH-2026-00417",
+    "dispensation_id": "DISP-2026-00417",
+    "ins": "INS-MA-2026-77120345",
+    "statut_fse": "RECUE",
+    "statut_liquidation": "EN_ATTENTE_LIQUIDATION",
+    "base_tnr": null,
+    "taux_amo_applique": null,
+    "part_amo_remboursee": null,
+    "reste_a_charge": null,
+    "idempotent": false,
+    "mode": "STUB",
+    "correlation_id": "8f1d2c0e-7a4b-4c9d-9f31-2b6e5a7c0d44"
+  },
+  "response_200_stub_replay_example": {
+    "fse_id": "FSE-PH-2026-00417",
+    "dispensation_id": "DISP-2026-00417",
+    "ins": "INS-MA-2026-77120345",
+    "statut_fse": "RECUE",
+    "statut_liquidation": "EN_ATTENTE_LIQUIDATION",
+    "base_tnr": null,
+    "taux_amo_applique": null,
+    "part_amo_remboursee": null,
+    "reste_a_charge": null,
+    "idempotent": true,
+    "mode": "STUB",
+    "correlation_id": "8f1d2c0e-7a4b-4c9d-9f31-2b6e5a7c0d44"
+  },
+  "error_response_example": {
+    "code": "DROITS_FERMES",
+    "message": "Droits AMO fermés."
+  },
+  "idempotency": {
+    "regle": "La clé est Idempotency-Key si fournie et non vide, sinon dispensation_id. Une empreinte SHA-256 du payload canonique (INS normalisé en majuscules) est associée à la clé et au système source PHARMACY_SENTINEL.",
+    "rejeu_identique": "HTTP 200 avec la réponse enregistrée et idempotent = true (création : idempotent = false).",
+    "rejeu_payload_different": "HTTP 409 CONFLIT_IDEMPOTENCE, sans écrasement de la FSE existante.",
+    "concurrence": "En cas de conflit d'insertion, la ligne existante est relue puis comparée avec la même règle de hash.",
+    "statut_http": "200 pour la création comme pour le rejeu ; aucun en-tête Location (aucune route de relecture dans ce lot)."
+  },
+  "error_codes": [
+    {
+      "http_status": 400,
+      "code": "VALIDATION_ERROR",
+      "cas": "Champ obligatoire absent ou invalide (format de l'INS, date, quantité <= 0, montant négatif) ou JSON illisible : le gestionnaire global renvoie ce code pour une requête invalide."
+    },
+    {
+      "http_status": 400,
+      "code": "MALFORMED_REQUEST",
+      "cas": "Code défini dans ExceptionCodes pour une requête mal formée ; le gestionnaire global actuel remappe le JSON illisible vers VALIDATION_ERROR."
+    },
+    {
+      "http_status": 401,
+      "code": "UNAUTHENTICATED",
+      "cas": "Bearer absent ou invalide (réponse JSON avec en-tête WWW-Authenticate: Bearer)."
+    },
+    {
+      "http_status": 403,
+      "code": "FORBIDDEN",
+      "cas": "Rôle du token non autorisé pour cette route (PHARMACIEN ou AGENT_AMO requis)."
+    },
+    {
+      "http_status": 404,
+      "code": "INS_INCONNU",
+      "cas": "Identité inconnue chez ms-identite-ins (404 amont mappé sans exposer l'INS)."
+    },
+    {
+      "http_status": 409,
+      "code": "CONFLIT_IDEMPOTENCE",
+      "cas": "Même clé d'idempotence mais empreinte de payload différente."
+    },
+    {
+      "http_status": 422,
+      "code": "PRESCRIPTION_INVALIDE",
+      "cas": "Le port de vérification de prescription rejette la référence ; la FSE passe en REJETEE."
+    },
+    {
+      "http_status": 422,
+      "code": "DROITS_FERMES",
+      "cas": "droits_ouverts = false chez ms-identite-ins ; la FSE passe en REJETEE."
+    },
+    {
+      "http_status": 422,
+      "code": "CONSENTEMENT_REFUSE",
+      "cas": "Port de consentement activé et care_allowed = false ; la FSE passe en REJETEE."
+    },
+    {
+      "http_status": 422,
+      "code": "FRAUDE_REJETEE",
+      "cas": "Le FraudCheckPort renvoie une décision REJETE ; la FSE passe en REJETEE, sans liquidation."
+    },
+    {
+      "http_status": 502,
+      "code": "INS_SERVICE_INDISPONIBLE",
+      "cas": "Appel à ms-identite-ins indisponible ou réponse amont non exploitable (5xx)."
+    },
+    {
+      "http_status": 504,
+      "code": "INS_SERVICE_TIMEOUT",
+      "cas": "Délai dépassé lors de l'appel à ms-identite-ins."
+    },
+    {
+      "http_status": 503,
+      "code": "LIQUIDATION_INDISPONIBLE",
+      "cas": "LiquidationPort absent ou en échec ; la FSE passe en REJETEE."
+    },
+    {
+      "http_status": 500,
+      "code": "ERREUR_INTERNE",
+      "cas": "Erreur inattendue ; message générique, sans détail d'exception ni donnée personnelle."
+    }
+  ],
+  "notes": {
+    "montants": "Les montants (base_tnr, taux_amo_applique, part_amo_remboursee, reste_a_charge) et statut_liquidation ne sont calculés que lorsqu'un LiquidationPort réel est fourni (Membre 6). En mode REAL, statut_fse = VALIDEE et statut_liquidation est fourni par LiquidationResult (enum UI : RECUE, EN_COURS_ANALYSE_IA, LIQUIDEE, EN_REVUE_HUMAINE, REJETEE). Les valeurs de l'exemple REAL sont illustratives.",
+    "stubs": "Les ports de dev/test ne sont actifs que sous les profils dev/test ET avec app.stubs.enabled=true (application-dev.yml). En mode STUB, aucun montant n'est calculé, aucun événement fse.validee n'est publié et le mode vaut STUB ; en profil prod, un port réel manquant fait échouer le démarrage.",
+    "fraude": "Aucun appel réel à ms-ia-fraude n'est effectué par ce service : FraudCheckPort est un simple point d'extension, implémenté par un stub en dev/test.",
+    "identite": "Le bearer de l'appelant est propagé à ms-identite-ins ; les en-têtes X-Actor-* fournis par le client sont ignorés. Le X-Correlation-ID est renvoyé dans la réponse."
+  }
+}
