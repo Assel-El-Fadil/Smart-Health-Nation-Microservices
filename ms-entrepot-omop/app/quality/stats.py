@@ -1,6 +1,7 @@
 import psycopg
 from psycopg import sql
-from quality.config import REGIONS, OMOP_TABLES
+from app.config import REGIONS
+from app.quality.config import OMOP_TABLES
 
 
 def build_stats(conn, regions=None):

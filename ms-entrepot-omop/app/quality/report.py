@@ -1,6 +1,6 @@
 import psycopg
-from quality.config import REGIONS
-from quality.rules import RULES
+from app.config import REGIONS
+from app.quality.rules import RULES
 
 
 def build_report(conn, regions=None):

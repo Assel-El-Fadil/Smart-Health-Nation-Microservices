@@ -58,7 +58,7 @@ def bundle_tanger() -> dict:
 def client(monkeypatch):
     """TestClient FastAPI avec la DB monkey-patchée (non connectée)."""
     monkeypatch.setenv("DATABASE_URL", "postgresql://fake:fake@localhost:5432/fake")
-    from main import app
+    from app.main import app
     return TestClient(app, raise_server_exceptions=True)
 
 
@@ -69,7 +69,7 @@ def client(monkeypatch):
 class TestConversionBundle:
 
     def test_bundle_fes_produit_toutes_les_tables(self, bundle_fes):
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_fes)
 
         assert "person" in result
@@ -84,7 +84,7 @@ class TestConversionBundle:
         assert len(result["measurements"]) >= 1
 
     def test_bundle_rabat_produit_toutes_les_tables(self, bundle_rabat):
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_rabat)
 
         assert len(result["visit_occurrences"]) >= 1
@@ -92,7 +92,7 @@ class TestConversionBundle:
         assert len(result["measurements"]) >= 1
 
     def test_bundle_tanger_produit_toutes_les_tables(self, bundle_tanger):
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_tanger)
 
         assert len(result["visit_occurrences"]) >= 1
@@ -101,7 +101,7 @@ class TestConversionBundle:
         assert len(result["measurements"]) >= 1
 
     def test_person_a_les_bons_champs(self, bundle_fes):
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_fes)
         p = result["person"]
 
@@ -114,7 +114,7 @@ class TestConversionBundle:
         assert len(p["person_source_value"]) == 10  # "P-" + 8 hex
 
     def test_visit_a_les_bons_champs(self, bundle_fes):
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_fes)
         v = result["visit_occurrences"][0]
 
@@ -124,7 +124,7 @@ class TestConversionBundle:
 
     def test_condition_diabete_type2_mappee(self, bundle_fes):
         """Le code SNOMED 44054006 (DT2) doit être mappé à concept_id 201826."""
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_fes)
 
         concepts = {c["condition_concept_id"] for c in result["condition_occurrences"]}
@@ -135,7 +135,7 @@ class TestConversionBundle:
 
     def test_hba1c_mappee(self, bundle_fes):
         """LOINC 4548-4 (HbA1c) doit être mappé à concept_id 3004410."""
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_fes)
 
         concepts = {m["measurement_concept_id"] for m in result["measurements"]}
@@ -143,7 +143,7 @@ class TestConversionBundle:
 
     def test_glycemie_mappee(self, bundle_fes):
         """LOINC 2339-0 (Glucose) doit être mappé à concept_id 3000483."""
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_fes)
 
         concepts = {m["measurement_concept_id"] for m in result["measurements"]}
@@ -160,7 +160,7 @@ class TestAbsenceDonneesNominatives:
         "bundle_fes", "bundle_rabat", "bundle_tanger"
     ])
     def test_pas_de_donnees_nominatives(self, fixture_name, request):
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
 
         bundle = request.getfixturevalue(fixture_name)
 
@@ -271,20 +271,20 @@ class TestRegionInconnue:
 class TestCodeInconnu:
 
     def test_loinc_inconnu_donne_concept_zero(self):
-        from app.mapping_codes import concept_loinc
+        from app.services.mapping_codes import concept_loinc
         assert concept_loinc("99999-X") == 0
 
     def test_snomed_inconnu_donne_concept_zero(self):
-        from app.mapping_codes import concept_snomed_condition
+        from app.services.mapping_codes import concept_snomed_condition
         assert concept_snomed_condition("0000000") == 0
 
     def test_rxnorm_inconnu_donne_concept_zero(self):
-        from app.mapping_codes import concept_rxnorm
+        from app.services.mapping_codes import concept_rxnorm
         assert concept_rxnorm("0000000") == 0
 
     def test_observation_loinc_inconnu_ne_plante_pas(self, bundle_fes):
         """Un Bundle avec un code LOINC inconnu ne doit pas lever d'exception."""
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
 
         bundle_modifie = copy.deepcopy(bundle_fes)
         for entry in bundle_modifie["entry"]:
@@ -305,7 +305,7 @@ class TestCodeInconnu:
                 assert m["measurement_concept_id"] == 0
 
     def test_condition_snomed_inconnu_ne_plante_pas(self, bundle_fes):
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
 
         bundle_modifie = copy.deepcopy(bundle_fes)
         for entry in bundle_modifie["entry"]:
@@ -352,14 +352,14 @@ class TestRollback:
                 return (1,)  # person_id = 1 ou visit_occurrence_id = 1
 
         # Vérifier que convertir_bundle fonctionne bien sans DB
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
         result = convertir_bundle(bundle_fes)
         assert result["person"]["person_source_value"].startswith("P-")
 
         # Le test de rollback réel nécessite une DB : on vérifie simplement
         # que convertir_bundle ne modifie pas la DB elle-même (sans DB connectée).
         # La vérification d'atomicité est assurée par l'usage de conn.transaction()
-        # dans routes_ingest._inserer.
+        # dans app/routers/ingest.py (_inserer).
         assert True  # placeholder : vérification architecturale via code review
 
 
@@ -371,7 +371,7 @@ class TestIdempotenceINS:
 
     def test_meme_ins_meme_pseudonyme_dans_person(self, bundle_fes):
         """Deux appels à convertir_bundle sur le même Bundle donnent le même pseudonyme."""
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
 
         r1 = convertir_bundle(bundle_fes)
         r2 = convertir_bundle(bundle_fes)
@@ -380,7 +380,7 @@ class TestIdempotenceINS:
 
     def test_pseudonyme_dans_person_source_value(self, bundle_fes):
         """person_source_value doit contenir le pseudonyme, pas l'INS."""
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
 
         result = convertir_bundle(bundle_fes)
         pseudo = result["person"]["person_source_value"]
@@ -405,7 +405,7 @@ class TestIdempotenceINS:
     def test_deux_patients_differents_pseudonymes_differents(
         self, bundle_fes, bundle_rabat
     ):
-        from app.conversion import convertir_bundle
+        from app.services.fhir_omop import convertir_bundle
 
         r1 = convertir_bundle(bundle_fes)
         r2 = convertir_bundle(bundle_rabat)

@@ -1,5 +1,5 @@
 from psycopg import sql
-from quality import config as c
+from app.quality import config as c
 
 
 def _scalar(conn, query, params=None):

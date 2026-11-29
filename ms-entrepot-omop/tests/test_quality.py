@@ -1,9 +1,9 @@
 import os
 import psycopg
 import pytest
-from quality import rules
-from quality.report import build_report
-from quality.stats import build_stats
+from app.quality import rules
+from app.quality.report import build_report
+from app.quality.stats import build_stats
 
 TEST_DB = os.environ.get("TEST_DATABASE_URL",
                          "postgresql://hdh:change_me@localhost:5432/hdh")
