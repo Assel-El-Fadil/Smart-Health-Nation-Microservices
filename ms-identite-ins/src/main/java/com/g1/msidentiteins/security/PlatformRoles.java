@@ -1,6 +1,6 @@
 package com.g1.msidentiteins.security;
 
-import com.g1.msidentiteins.entity.ROLE;
+import com.g1.msidentiteins.entity.Role;
 
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -13,7 +13,7 @@ import java.util.Set;
  * Token claim contract for the platform's IAM roles, shared by the token issuer
  * ({@link AccessTokenCustomizer}) and the resource-server side ({@link ActorJwtAuthenticationConverter}).
  * <ul>
- *     <li>{@code roles}: JSON array of {@link ROLE} names, e.g. {@code ["RECEPTIONNISTE"]}</li>
+ *     <li>{@code roles}: JSON array of {@link Role} names, e.g. {@code ["RECEPTIONNISTE"]}</li>
  *     <li>{@code ins}: the INS of the acting patient (only for PATIENT users)</li>
  * </ul>
  * Spring authorities are {@code ROLE_<name>}.
@@ -28,7 +28,7 @@ public final class PlatformRoles {
     }
 
     /** Parses a role name (case-insensitive, optional {@code ROLE_} prefix); unknown names are ignored. */
-    public static Optional<ROLE> parse(String raw) {
+    public static Optional<Role> parse(String raw) {
         if (raw == null || raw.isBlank()) {
             return Optional.empty();
         }
@@ -37,15 +37,15 @@ public final class PlatformRoles {
             normalized = normalized.substring(AUTHORITY_PREFIX.length());
         }
         try {
-            return Optional.of(ROLE.valueOf(normalized));
+            return Optional.of(Role.valueOf(normalized));
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
     }
 
     /** Known roles among the given names, in order, without duplicates. */
-    public static List<ROLE> parseAll(Collection<String> rawNames) {
-        Set<ROLE> roles = new LinkedHashSet<>();
+    public static List<Role> parseAll(Collection<String> rawNames) {
+        Set<Role> roles = new LinkedHashSet<>();
         if (rawNames != null) {
             rawNames.forEach(name -> parse(name).ifPresent(roles::add));
         }

@@ -1,0 +1,208 @@
+package com.g1.msidentiteins.service.compte;
+
+import com.g1.msidentiteins.entity.AffectationEtablissement;
+import com.g1.msidentiteins.entity.Role;
+import com.g1.msidentiteins.entity.ServiceHospitalier;
+import com.g1.msidentiteins.entity.StatutAffectation;
+import com.g1.msidentiteins.entity.StatutCompte;
+import com.g1.msidentiteins.entity.User;
+import com.g1.msidentiteins.mapper.AffectationMapper;
+import com.g1.msidentiteins.repository.AffectationEtablissementRepository;
+import com.g1.msidentiteins.repository.UserRepository;
+import com.g1.msidentiteins.web.dto.compte.AffectationRequest;
+import com.g1.msidentiteins.web.dto.compte.AffectationResponse;
+import com.g1.msidentiteins.web.dto.compte.AffectationUpdateRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Établissement affectations of MEDECIN, DECLARANT_HOPITAL and RECEPTIONNISTE accounts, with the
+ * per-role rules ({@link AccountRoles#affectationPolicy}):
+ * <ul>
+ *     <li>MEDECIN: any number, {@code service_affectation} required free text;</li>
+ *     <li>DECLARANT_HOPITAL: any number, {@code service_affectation} one of DSI / RSSI / SOC_LOCAL;</li>
+ *     <li>RECEPTIONNISTE: at most one ACTIVE affectation, {@code service_affectation} optional;</li>
+ *     <li>any other role: no affectation.</li>
+ * </ul>
+ * Affectations are never deleted, only deactivated.
+ */
+@Service
+@Transactional
+public class AffectationEtablissementService {
+
+    private final AffectationEtablissementRepository affectations;
+    private final UserRepository users;
+    private final AffectationMapper mapper;
+
+    public AffectationEtablissementService(AffectationEtablissementRepository affectations, UserRepository users,
+                                           AffectationMapper mapper) {
+        this.affectations = affectations;
+        this.users = users;
+        this.mapper = mapper;
+    }
+
+    // ------------------------------------------------------------------ for authentication
+
+    /**
+     * Établissements the account may work for: its ACTIVE affectations, or none if the account is
+     * inactive. Intended for authentication: putting the authorised établissements in the token and
+     * validating the établissement a MEDECIN / DECLARANT selects after login.
+     */
+    @Transactional(readOnly = true)
+    public List<AffectationResponse> listEtablissementsAutorises(Long userId) {
+        User user = users.findById(userId).orElseThrow(() -> CompteErrors.compteIntrouvable(userId));
+        return activeAffectations(user);
+    }
+
+    // ------------------------------------------------------------------ role-checked operations (controllers)
+
+    @Transactional(readOnly = true)
+    public List<AffectationResponse> listEtablissementsAutorises(Role expectedRole, Long userId) {
+        return activeAffectations(requireUser(expectedRole, userId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AffectationResponse> list(Role expectedRole, Long userId) {
+        requireUser(expectedRole, userId);
+        return mapper.toResponses(affectations.findAllByUserId(userId));
+    }
+
+    public AffectationResponse add(Role expectedRole, Long userId, AffectationRequest request) {
+        User user = requireUser(expectedRole, userId);
+        return mapper.toResponse(addAll(user, List.of(request)).get(0));
+    }
+
+    public AffectationResponse update(Role expectedRole, Long userId, Long affectationId,
+                                      AffectationUpdateRequest request) {
+        User user = requireUser(expectedRole, userId);
+        AffectationEtablissement affectation = affectations.findByIdAndUserId(affectationId, userId)
+                .orElseThrow(() -> CompteErrors.affectationIntrouvable(affectationId));
+
+        boolean wasActive = affectation.getStatut() == StatutAffectation.ACTIVE;
+        mapper.update(request, affectation);
+        affectation.setServiceAffectation(validatedService(user.getRole(), affectation.getServiceAffectation()));
+        if (!wasActive && affectation.getStatut() == StatutAffectation.ACTIVE) {
+            requireNoOtherActive(user.getRole(), userId);
+        }
+        return mapper.toResponse(affectation);
+    }
+
+    public AffectationResponse deactivate(Role expectedRole, Long userId, Long affectationId) {
+        requireUser(expectedRole, userId);
+        AffectationEtablissement affectation = affectations.findByIdAndUserId(affectationId, userId)
+                .orElseThrow(() -> CompteErrors.affectationIntrouvable(affectationId));
+        affectation.setStatut(StatutAffectation.INACTIVE);
+        return mapper.toResponse(affectation);
+    }
+
+    // ------------------------------------------------------------------ for the role services
+
+    /**
+     * Validates and saves new affectations for an account (in the caller's transaction): role
+     * allowed, valid service, no duplicate établissement (in the request or already stored), and
+     * at most one ACTIVE affectation for a receptionist. Missing status = ACTIVE.
+     */
+    List<AffectationEtablissement> addAll(User user, List<AffectationRequest> requests) {
+        if (requests == null || requests.isEmpty()) {
+            return List.of();
+        }
+        Role role = user.getRole();
+        if (AccountRoles.affectationPolicy(role) == AccountRoles.AffectationPolicy.FORBIDDEN) {
+            throw CompteErrors.affectationNonAutorisee(role);
+        }
+        Set<String> seen = new HashSet<>();
+        long active = affectations.countByUserIdAndStatut(user.getId(), StatutAffectation.ACTIVE);
+        List<AffectationEtablissement> created = new java.util.ArrayList<>();
+        for (AffectationRequest request : requests) {
+            String etablissementId = request.etablissementId().trim();
+            if (!seen.add(etablissementId) || affectations.existsByUserIdAndEtablissementId(user.getId(), etablissementId)) {
+                throw CompteErrors.affectationEnDouble(etablissementId);
+            }
+            AffectationEtablissement affectation = mapper.toEntity(request);
+            affectation.setUserId(user.getId());
+            affectation.setEtablissementId(etablissementId);
+            affectation.setServiceAffectation(validatedService(role, request.serviceAffectation()));
+            if (affectation.getStatut() == null) {
+                affectation.setStatut(StatutAffectation.ACTIVE);
+            }
+            if (affectation.getStatut() == StatutAffectation.ACTIVE && ++active > 1
+                    && AccountRoles.affectationPolicy(role) == AccountRoles.AffectationPolicy.SINGLE_ACTIVE) {
+                throw CompteErrors.affectationActiveExistante();
+            }
+            created.add(affectations.save(affectation));
+        }
+        return created;
+    }
+
+    /** All affectations of the given accounts, grouped by account (one query for a whole page). */
+    @Transactional(readOnly = true)
+    Map<Long, List<AffectationEtablissement>> byUser(Collection<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        return affectations.findAllByUserIdIn(userIds).stream()
+                .collect(Collectors.groupingBy(AffectationEtablissement::getUserId));
+    }
+
+    @Transactional(readOnly = true)
+    List<AffectationEtablissement> ofUser(Long userId) {
+        return affectations.findAllByUserId(userId);
+    }
+
+    // ------------------------------------------------------------------ rules
+
+    private List<AffectationResponse> activeAffectations(User user) {
+        if (user.getStatutCompte() != StatutCompte.ACTIF) {
+            return List.of();
+        }
+        return mapper.toResponses(affectations.findAllByUserIdAndStatut(user.getId(), StatutAffectation.ACTIVE));
+    }
+
+    private User requireUser(Role expectedRole, Long userId) {
+        return users.findById(userId)
+                .filter(user -> user.getRole() == expectedRole)
+                .orElseThrow(() -> CompteErrors.compteIntrouvable(userId));
+    }
+
+    private void requireNoOtherActive(Role role, Long userId) {
+        if (AccountRoles.affectationPolicy(role) == AccountRoles.AffectationPolicy.SINGLE_ACTIVE
+                && affectations.countByUserIdAndStatut(userId, StatutAffectation.ACTIVE) > 1) {
+            throw CompteErrors.affectationActiveExistante();
+        }
+    }
+
+    /** The service value to store for this role, or a 400 if it breaks the role's rule. */
+    static String validatedService(Role role, String service) {
+        String value = service == null ? null : service.trim();
+        boolean blank = value == null || value.isEmpty();
+        return switch (AccountRoles.affectationPolicy(role)) {
+            case MULTIPLE_FREE_SERVICE -> {
+                if (blank) {
+                    throw CompteErrors.serviceAffectationInvalide(
+                            "« service_affectation » est obligatoire pour un médecin.");
+                }
+                yield value;
+            }
+            case MULTIPLE_HOSPITAL_SERVICE -> {
+                String upper = blank ? "" : value.toUpperCase(Locale.ROOT);
+                if (Arrays.stream(ServiceHospitalier.values()).noneMatch(s -> s.name().equals(upper))) {
+                    throw CompteErrors.serviceAffectationInvalide(
+                            "« service_affectation » doit être l'une des valeurs " + Arrays.toString(ServiceHospitalier.values())
+                                    + " pour un déclarant hôpital.");
+                }
+                yield upper;
+            }
+            case SINGLE_ACTIVE -> blank ? null : value;
+            case FORBIDDEN -> throw CompteErrors.affectationNonAutorisee(role);
+        };
+    }
+}
