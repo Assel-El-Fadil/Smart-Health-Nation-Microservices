@@ -1,0 +1,77 @@
+package com.g1.apigateway.security;
+
+import com.g1.apigateway.config.CorsProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.oauth2.server.resource.web.server.BearerTokenServerAuthenticationEntryPoint;
+import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
+import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsConfigurationSource;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+
+/**
+ * Edge security: stateless OAuth2 resource server validating JWTs issued by ms-identite-ins.
+ * <p>
+ * Signature, {@code exp}/{@code nbf}, {@code iss} and {@code aud} are validated by the
+ * auto-configured reactive JWT decoder ({@code spring.security.oauth2.resourceserver.jwt.*}).
+ * The gateway never issues tokens and never rewrites or adds identity headers.
+ */
+@Configuration
+@EnableWebFluxSecurity
+public class SecurityConfig {
+
+    /** Paths reachable without a token: OAuth2/OIDC flows, login/logout pages and probes. */
+    static final String[] PUBLIC_PATHS = {
+            "/oauth2/**",
+            "/.well-known/**",
+            "/login",
+            "/logout",
+            "/actuator/health",
+            "/actuator/health/**",
+            "/actuator/info"
+    };
+
+    @Bean
+    SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, CorsProperties corsProperties) {
+        // 401 + WWW-Authenticate: Bearer, never a redirect (API behaviour).
+        ServerAuthenticationEntryPoint entryPoint = new BearerTokenServerAuthenticationEntryPoint();
+
+        return http
+                // Stateless bearer-token edge: no CSRF, no sessions, no login/basic/logout handling here.
+                .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+                .logout(ServerHttpSecurity.LogoutSpec::disable)
+                .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
+                .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
+                // CORS (incl. preflight) is answered here, before authentication, from platform.cors.*.
+                .cors(cors -> cors.configurationSource(corsConfigurationSource(corsProperties)))
+                .authorizeExchange(exchanges -> exchanges
+                        .pathMatchers(PUBLIC_PATHS).permitAll()
+                        .anyExchange().authenticated())
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint(entryPoint))
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint))
+                .build();
+    }
+
+    static CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
+        CorsConfiguration cors = new CorsConfiguration();
+        cors.setAllowedOrigins(properties.allowedOrigins());
+        cors.setAllowedMethods(properties.allowedMethods());
+        cors.setAllowedHeaders(properties.allowedHeaders());
+        cors.setAllowCredentials(properties.allowCredentials());
+        cors.setMaxAge(properties.maxAge());
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", cors);
+        return source;
+    }
+}
