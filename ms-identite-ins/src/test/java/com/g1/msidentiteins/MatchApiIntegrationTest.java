@@ -183,7 +183,10 @@ class MatchApiIntegrationTest {
     @Test
     void probabilisticMatchHasExpectedScoreAndNoWrite() throws Exception {
         String ins = ins("PROBA");
-        long patientId = jdbcInsertPatient(ins, "L2IT0004", "ALAMI", "Youssef", LocalDate.of(1988, 4, 12), "M",
+        // Born 1979, not 1988: the LOT 3 dev seeder commits two "ALAMI Youssef 1988-04-12" identities
+        // into the shared test database, which would fall in the +/- 1 year candidate window and make
+        // this match ambiguous. Same names and same one-day gap, so the expected score is unchanged.
+        long patientId = jdbcInsertPatient(ins, "L2IT0004", "ALAMI", "Youssef", LocalDate.of(1979, 4, 12), "M",
                 IdentityStatus.QUALIFIEE, null, true, false);
         jdbcInsertIpp(patientId, "LOT2IT_PROBA", "LOT2IT-IP-P1");
         int ippsBefore = ippCount(patientId);
@@ -191,7 +194,7 @@ class MatchApiIntegrationTest {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("nom", "AL AMI");
         request.put("prenom", "Yussef");
-        request.put("date_naissance", "1988-04-13");
+        request.put("date_naissance", "1979-04-13");
         request.put("sexe", "M");
 
         HttpResponse<String> possible = post("/api/v1/ins/match", json(request), auth());
