@@ -19,7 +19,8 @@ public class DgsnMockController {
         this.dgsnService = dgsnService;
     }
 
-    @GetMapping({"/mock-dgsn/verify", "/api/v1/ins/mock-dgsn/verify"})
+    // Only under the service prefix: that is what the gateway routes and the /api/** security chain protects.
+    @GetMapping("/api/v1/ins/mock-dgsn/verify")
     public DgsnVerifyResponse verify(@RequestParam(name = "cnie") String cnie) {
         return dgsnService.verifyCnie(cnie);
     }

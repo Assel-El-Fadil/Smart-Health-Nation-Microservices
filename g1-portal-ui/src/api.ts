@@ -28,7 +28,7 @@ function getHeaders(actor: RequestActor): HeadersInit {
 }
 
 export async function verifyDgsn(cnie: string, actor: RequestActor): Promise<DgsnVerifyResponse> {
-  const url = `${API_BASE}/mock-dgsn/verify?cnie=${encodeURIComponent(cnie)}`;
+  const url = `${API_BASE}/api/v1/ins/mock-dgsn/verify?cnie=${encodeURIComponent(cnie)}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: getHeaders(actor),

@@ -13,6 +13,7 @@ import com.g1.msidentiteins.repository.LocalIdentifierRepository;
 import com.g1.msidentiteins.repository.PatientRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ import java.time.LocalDate;
  * Seeds golden DGSN citizens, MPI patients, IPPs, and consent records for local dev & tests.
  */
 @Component
+@Profile("dev")   // never seeds outside local development
 @ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true", matchIfMissing = true)
 public class DevDataSeeder implements CommandLineRunner {
 

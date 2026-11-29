@@ -5,6 +5,7 @@ import com.g1.msidentiteins.repository.PatientRepository;
 import com.g1.msidentiteins.web.dto.IppRef;
 import com.g1.msidentiteins.web.dto.PatientCardResponse;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +22,9 @@ import java.util.Optional;
  */
 @RestController
 @RequestMapping("/api/v1/ins")
+// Read-only transaction per request: the card includes the lazily loaded IPP list
+// (open-in-view is disabled, so without it toCardResponse() throws LazyInitializationException).
+@Transactional(readOnly = true)
 public class PatientController {
 
     private final PatientRepository patientRepository;
