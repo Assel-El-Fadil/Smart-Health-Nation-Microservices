@@ -51,6 +51,7 @@ public class StubConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "facturation.kafka.enabled", havingValue = "false", matchIfMissing = true)
     @ConditionalOnMissingBean(FseValidatedEventPublisher.class)
     FseValidatedEventPublisher noOpFseValidatedEventPublisher() {
         return new NoOpFseValidatedEventPublisher();
