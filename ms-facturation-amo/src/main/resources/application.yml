@@ -1,0 +1,60 @@
+# =====================================================================
+# ms-facturation-amo: AMO billing / FSE service (PostgreSQL).
+# Every host, port, URL, credential and audience below is overridable via env vars.
+# Dev-only settings live in application-dev.yml (dev profile only).
+# =====================================================================
+
+server:
+  port: ${SERVER_PORT:8002}
+
+spring:
+  application:
+    name: ms-facturation-amo            # Eureka app name MS-FACTURATION-AMO
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/facturation_amo}
+    username: ${DB_USERNAME:facturation}   # local-dev default only
+    password: ${DB_PASSWORD:facturation}   # local-dev default only
+
+  jpa:
+    hibernate:
+      ddl-auto: validate               # schema is owned by Flyway
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The gateway validates the token too; this service revalidates it locally.
+          jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
+          issuer-uri: ${IDENTITY_ISSUER:http://localhost:8001}
+          audiences: ${JWT_AUDIENCE:platform-api}
+
+identity:
+  service:
+    base-url: ${IDENTITY_SERVICE_URL:http://localhost:8001}
+
+app:
+  stubs:
+    enabled: ${APP_STUBS_ENABLED:false}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    root: INFO
