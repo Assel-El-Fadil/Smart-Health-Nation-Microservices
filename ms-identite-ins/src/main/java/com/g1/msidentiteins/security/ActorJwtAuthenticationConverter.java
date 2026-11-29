@@ -1,6 +1,6 @@
 package com.g1.msidentiteins.security;
 
-import com.g1.msidentiteins.entity.ROLE;
+import com.g1.msidentiteins.entity.Role;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -28,7 +28,7 @@ public class ActorJwtAuthenticationConverter implements Converter<Jwt, AbstractA
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
-        List<ROLE> roles = PlatformRoles.parseAll(jwt.getClaimAsStringList(PlatformRoles.ROLES_CLAIM));
+        List<Role> roles = PlatformRoles.parseAll(jwt.getClaimAsStringList(PlatformRoles.ROLES_CLAIM));
 
         List<GrantedAuthority> authorities = new ArrayList<>(scopes.convert(jwt));
         roles.forEach(role -> authorities.add(new SimpleGrantedAuthority(PlatformRoles.AUTHORITY_PREFIX + role.name())));

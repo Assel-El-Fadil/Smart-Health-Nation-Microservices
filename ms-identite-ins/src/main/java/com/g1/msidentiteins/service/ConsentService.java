@@ -4,7 +4,7 @@ import com.g1.msidentiteins.entity.ConsentRecord;
 import com.g1.msidentiteins.entity.ConsentSource;
 import com.g1.msidentiteins.entity.IdentityStatus;
 import com.g1.msidentiteins.entity.Patient;
-import com.g1.msidentiteins.entity.ROLE;
+import com.g1.msidentiteins.entity.Role;
 import com.g1.msidentiteins.repository.ConsentRecordRepository;
 import com.g1.msidentiteins.repository.PatientRepository;
 import com.g1.msidentiteins.security.ActorContext;
@@ -111,15 +111,15 @@ public class ConsentService {
         if (ins.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INS", "INS invalide.");
         }
-        ROLE r = actor.role();
-        if (r == ROLE.PATIENT) {
+        Role r = actor.role();
+        if (r == Role.PATIENT) {
             if (actor.actorIns() == null || !actor.actorIns().trim().equals(ins)) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN",
                         "Un patient ne peut modifier que son propre consentement.");
             }
             return ins;
         }
-        if (r == ROLE.RECEPTIONNISTE) {
+        if (r == Role.RECEPTIONNISTE) {
             return ins;
         }
         throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN",

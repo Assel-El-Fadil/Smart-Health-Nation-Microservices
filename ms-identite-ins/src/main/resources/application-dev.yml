@@ -13,3 +13,10 @@ identity:
     client-secret: ${DEV_CLIENT_SECRET:dev-secret}      # local-dev default only
     redirect-uri: ${DEV_CLIENT_REDIRECT_URI:http://localhost:3000/callback}
     access-token-ttl: ${DEV_CLIENT_ACCESS_TOKEN_TTL:15m}
+
+  # Back-office machine client (client_credentials) with the account-management scope
+  # "comptes.gestion": the only way to call /api/v1/ins/comptes/** in dev. Dev profile only.
+  dev-backoffice-client:
+    client-id: ${DEV_BACKOFFICE_CLIENT_ID:platform-backoffice}
+    client-secret: ${DEV_BACKOFFICE_CLIENT_SECRET:backoffice-secret}   # local-dev default only
+    access-token-ttl: ${DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL:15m}

@@ -1,0 +1,222 @@
+package com.g1.msidentiteins.web.compte;
+
+import com.g1.msidentiteins.entity.Role;
+import com.g1.msidentiteins.entity.StatutAffectation;
+import com.g1.msidentiteins.entity.StatutCompte;
+import com.g1.msidentiteins.security.MethodSecurityConfig;
+import com.g1.msidentiteins.security.ResourceServerConfig;
+import com.g1.msidentiteins.service.compte.AffectationEtablissementService;
+import com.g1.msidentiteins.service.compte.AgentAgenceService;
+import com.g1.msidentiteins.service.compte.AnalysteCertService;
+import com.g1.msidentiteins.service.compte.CompteSimpleService;
+import com.g1.msidentiteins.service.compte.DeclarantHopitalService;
+import com.g1.msidentiteins.service.compte.MedecinService;
+import com.g1.msidentiteins.service.compte.MembreComiteCertificationService;
+import com.g1.msidentiteins.service.compte.ReceptionnisteService;
+import com.g1.msidentiteins.web.dto.compte.AffectationResponse;
+import com.g1.msidentiteins.web.dto.compte.CompteCreateRequest;
+import com.g1.msidentiteins.web.dto.compte.CompteResponse;
+import com.g1.msidentiteins.web.dto.compte.MedecinCreateRequest;
+import com.g1.msidentiteins.web.dto.compte.MedecinResponse;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Controllers behind the real {@code /api/**} security chain (ResourceServerConfig) and method
+ * security, with mocked services: paths, auth, validation error format, role injection.
+ */
+@WebMvcTest(controllers = {
+        AgentAgenceController.class, MembreComiteCertificationController.class, AnalysteCertController.class,
+        MedecinController.class, DeclarantHopitalController.class, ReceptionnisteController.class,
+        ChercheurController.class, MembreComiteRechercheController.class, PharmacienController.class})
+@Import({ResourceServerConfig.class, MethodSecurityConfig.class})
+class ComptesControllersWebTest {
+
+    private static final String MEDECINS = "/api/v1/ins/comptes/medecins";
+    private static final String CHERCHEURS = "/api/v1/ins/comptes/chercheurs";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean private JwtDecoder jwtDecoder;
+    @MockitoBean private AgentAgenceService agentAgenceService;
+    @MockitoBean private MembreComiteCertificationService membreComiteCertificationService;
+    @MockitoBean private AnalysteCertService analysteCertService;
+    @MockitoBean private MedecinService medecinService;
+    @MockitoBean private DeclarantHopitalService declarantHopitalService;
+    @MockitoBean private ReceptionnisteService receptionnisteService;
+    @MockitoBean private CompteSimpleService compteSimpleService;
+    @MockitoBean private AffectationEtablissementService affectationService;
+
+    private static RequestPostProcessor manager() {
+        return jwt().authorities(new SimpleGrantedAuthority("SCOPE_" + MethodSecurityConfig.ACCOUNT_MANAGEMENT_SCOPE));
+    }
+
+    // ------------------------------------------------------------------ authentication / authorization
+
+    @Test
+    void noTokenIsRejectedWith401JsonError() throws Exception {
+        mvc.perform(get(MEDECINS + "/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        verifyNoInteractions(medecinService);
+    }
+
+    @Test
+    void tokenWithoutTheManagementScopeIsRejectedWith403() throws Exception {
+        mvc.perform(get(MEDECINS + "/1").with(jwt()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        mvc.perform(post(CHERCHEURS).with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MEDECIN")))
+                        .contentType(MediaType.APPLICATION_JSON).content(compteJson("role-only@example.ma")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(medecinService, compteSimpleService);
+    }
+
+    // ------------------------------------------------------------------ validation / error format
+
+    @Test
+    void validationErrorsUseTheServiceErrorFormat() throws Exception {
+        String invalid = """
+                {"compte": {"nom": "", "prenom": "Y", "email": "not-an-email", "password": "short"},
+                 "specialite": "Cardiologie"}
+                """;
+        mvc.perform(post(MEDECINS).with(manager()).contentType(MediaType.APPLICATION_JSON).content(invalid))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.details[*].field").value(org.hamcrest.Matchers.hasItems(
+                        "compte.nom", "compte.email", "compte.password")));
+        verifyNoInteractions(medecinService);
+    }
+
+    @Test
+    void invalidAffectationInTheCreateRequestIsRejected() throws Exception {
+        String body = """
+                {"compte": {"nom": "B", "prenom": "K", "email": "dr@example.ma", "password": "motdepasse-ok"},
+                 "specialite": "Cardiologie", "affectations": [{"service_affectation": "Urgences"}]}
+                """;
+        mvc.perform(post(MEDECINS).with(manager()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[0].field").value("affectations[0].etablissement_id"));
+    }
+
+    @Test
+    void nonNumericIdIsA400() throws Exception {
+        mvc.perform(get(MEDECINS + "/abc").with(manager()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+    }
+
+    // ------------------------------------------------------------------ role injection / paths
+
+    @Test
+    void roleInTheRequestBodyIsIgnoredTheEndpointFixesIt() throws Exception {
+        when(compteSimpleService.create(eq(Role.CHERCHEUR), any())).thenReturn(compteResponse(5L, Role.CHERCHEUR));
+        String body = """
+                {"nom": "B", "prenom": "S", "email": "chercheur@example.ma", "password": "motdepasse-ok",
+                 "role": "MEDECIN", "statut_compte": "INACTIF", "id": 999}
+                """;
+
+        mvc.perform(post(CHERCHEURS).with(manager()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "http://localhost" + CHERCHEURS + "/5"))
+                .andExpect(jsonPath("$.role").value("CHERCHEUR"))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.password_hash").doesNotExist());
+
+        ArgumentCaptor<CompteCreateRequest> request = ArgumentCaptor.forClass(CompteCreateRequest.class);
+        verify(compteSimpleService).create(eq(Role.CHERCHEUR), request.capture());
+        assertThat(request.getValue().email()).isEqualTo("chercheur@example.ma");
+    }
+
+    @Test
+    void eachSimpleRoleControllerUsesItsOwnFixedRole() throws Exception {
+        when(compteSimpleService.getById(any(), eq(1L))).thenAnswer(i -> compteResponse(1L, i.getArgument(0)));
+
+        mvc.perform(get("/api/v1/ins/comptes/membres-comite-recherche/1").with(manager()))
+                .andExpect(jsonPath("$.role").value("COMITE_RECHERCHE"));
+        mvc.perform(get("/api/v1/ins/comptes/pharmaciens/1").with(manager()))
+                .andExpect(jsonPath("$.role").value("PHARMACIEN"));
+        verify(compteSimpleService).getById(Role.COMITE_RECHERCHE, 1L);
+        verify(compteSimpleService).getById(Role.PHARMACIEN, 1L);
+    }
+
+    @Test
+    void medecinCrudAndAffectationPaths() throws Exception {
+        MedecinResponse response = new MedecinResponse(compteResponse(7L, Role.MEDECIN), "ORD-7", "Cardiologie",
+                List.of(new AffectationResponse(1L, "CHU_RABAT", "Cardiologie", StatutAffectation.ACTIVE)));
+        when(medecinService.create(any(MedecinCreateRequest.class))).thenReturn(response);
+        when(medecinService.getAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(response), PageRequest.of(0, 20), 1));
+        when(affectationService.listEtablissementsAutorises(Role.MEDECIN, 7L)).thenReturn(response.affectations());
+
+        String body = """
+                {"compte": {"nom": "B", "prenom": "K", "email": "dr@example.ma", "password": "motdepasse-ok"},
+                 "numero_ordre": "ORD-7", "specialite": "Cardiologie",
+                 "affectations": [{"etablissement_id": "CHU_RABAT", "service_affectation": "Cardiologie"}]}
+                """;
+        mvc.perform(post(MEDECINS).with(manager()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "http://localhost" + MEDECINS + "/7"))
+                .andExpect(jsonPath("$.compte.id").value(7))
+                .andExpect(jsonPath("$.numero_ordre").value("ORD-7"))
+                .andExpect(jsonPath("$.affectations[0].etablissement_id").value("CHU_RABAT"));
+
+        mvc.perform(get(MEDECINS).param("page", "0").param("size", "20").with(manager()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].compte.id").value(7))
+                .andExpect(jsonPath("$.total_elements").value(1))
+                .andExpect(jsonPath("$.total_pages").value(1));
+
+        mvc.perform(get(MEDECINS + "/7/etablissements-autorises").with(manager()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].etablissement_id").value("CHU_RABAT"));
+
+        mvc.perform(delete(MEDECINS + "/7").with(manager()))
+                .andExpect(status().isNoContent());
+        verify(medecinService).delete(7L);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static String compteJson(String email) {
+        return """
+                {"nom": "B", "prenom": "S", "email": "%s", "password": "motdepasse-ok"}
+                """.formatted(email);
+    }
+
+    private static CompteResponse compteResponse(Long id, Role role) {
+        Instant now = Instant.parse("2026-11-29T10:00:00Z");
+        return new CompteResponse(id, "B", "S", "x@example.ma", null, role, StatutCompte.ACTIF, now, now, "admin", "admin");
+    }
+}

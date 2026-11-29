@@ -12,12 +12,23 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
+/**
+ * Gives every request a correlation id: the caller's {@code X-Correlation-ID} if it is a plain
+ * token (letters, digits, {@code . _ -}, max 64 chars), otherwise a new UUID. Exposed in the
+ * response header, the logging MDC and a request attribute (still readable during an error
+ * dispatch); error responses repeat it as {@code correlation_id}.
+ */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class CorrelationIdFilter extends OncePerRequestFilter {
 
     public static final String HEADER_NAME = "X-Correlation-ID";
+    public static final String MDC_KEY = "correlationId";
+    public static final String ATTRIBUTE_NAME = CorrelationIdFilter.class.getName() + ".correlationId";
+
+    private static final Pattern ACCEPTED = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
     @Override
     protected void doFilterInternal(
@@ -25,15 +36,16 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
         String correlationId = request.getHeader(HEADER_NAME);
-        if (correlationId == null || correlationId.isBlank()) {
+        if (correlationId == null || !ACCEPTED.matcher(correlationId).matches()) {
             correlationId = UUID.randomUUID().toString();
         }
-        MDC.put("correlationId", correlationId);
+        MDC.put(MDC_KEY, correlationId);
+        request.setAttribute(ATTRIBUTE_NAME, correlationId);
         response.setHeader(HEADER_NAME, correlationId);
         try {
             filterChain.doFilter(request, response);
         } finally {
-            MDC.remove("correlationId");
+            MDC.remove(MDC_KEY);
         }
     }
 }

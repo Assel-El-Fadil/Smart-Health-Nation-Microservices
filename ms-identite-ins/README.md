@@ -11,10 +11,11 @@ Identity service of the Smart Health Nation platform. At this stage it is **only
 - Persists registered clients, authorizations and consents in **MySQL** through the JDBC services, and **HTTP sessions** through Spring Session JDBC, so replicas can share state.
 - Manages its schema with **Flyway** only (`ddl-auto: validate`).
 - Registers with Eureka as `MS-IDENTITE-INS`.
+- Manages **user accounts** for every role except PATIENT (`/api/v1/ins/comptes/**`), with **login** by e-mail + password and tokens carrying `roles`, `uid`, `email`, `etablissements`, `etablissement_actif` (see [11](#11-accounts-login-and-token-claims)).
+- Returns **one uniform JSON format for every error** (see [12](#12-error-format)).
 
 **What it deliberately does not do (yet)**
-- **No user accounts:** no user, role or permission entities, and no database-backed `UserDetailsService`. Form login exists, but no user can log in until the account domain is added (see [Extension points](#10-extension-points)). Use `client_credentials` to exercise the stack.
-- **No `roles` or `authorities` claims** in tokens.
+- **No patient login yet:** patients are identified by the INS (LOT 3 MPI) and have no account in `users`; the `ins` token claim is a TODO.
 - It doesn't route traffic or protect other services. The gateway and each business service validate tokens themselves.
 
 ## 2. Place in the architecture
@@ -50,7 +51,7 @@ Package layout:
 | Package | Contents |
 |---|---|
 | `config` | `IdentityProperties` (`identity.*`) |
-| `security` | the three filter chains, `JwtConfig` (JWKSource + decoder), `SigningKeys`, `AccessTokenCustomizer`, `PasswordEncoder`, the placeholder `UserDetailsService` |
+| `security` | the three filter chains, `JwtConfig` (JWKSource + decoder), `SigningKeys`, `AccessTokenCustomizer`, `TokenClaims`, `AccountUserDetailsService` (login), `MethodSecurityConfig`, `PasswordEncoder` |
 | `dev` | dev-profile client seeder |
 | `web` | smoke-test controller |
 
@@ -78,6 +79,9 @@ Package layout:
 | `DEV_CLIENT_SECRET` | `dev-secret` | Seeded client secret (stored `{bcrypt}`-encoded; local-dev default only). |
 | `DEV_CLIENT_REDIRECT_URI` | `http://localhost:3000/callback` | Redirect URI for `authorization_code`. |
 | `DEV_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Access-token lifetime. |
+| `DEV_BACKOFFICE_CLIENT_ID` | `platform-backoffice` | Seeded back-office client (`client_credentials`, scope `comptes.gestion`). |
+| `DEV_BACKOFFICE_CLIENT_SECRET` | `backoffice-secret` | Its secret (local-dev default only). |
+| `DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Its access-token lifetime. |
 | **docker-compose.yml** | | |
 | `MYSQL_DATABASE` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` | `identity_db` / `root-dev-only` / `3306` | Local MySQL container. It also uses `DB_USERNAME` and `DB_PASSWORD`. |
 | **integration test** | | |
@@ -187,7 +191,9 @@ If neither is available, it is reported as **skipped** (9 tests), not passed. Eu
 - **Persistence:** OAuth2 authorizations, consents and clients are stored in MySQL, not in memory. Sessions are stored in `SPRING_SESSION`, so login state survives restarts and is shared by replicas.
 - **Endpoints:** `/api/**` is stateless with JWT only. SAS endpoints enforce client authentication where the spec requires it. Form login keeps Spring Security's CSRF protection.
 - **Dev-only:** the `dev` profile (ephemeral key, seeded `platform-dev-client` / `dev-secret`), the DB defaults `identity`/`identity`, the compose credentials, the `http://` URLs, and the test keystore. **Never seed clients outside `dev`**; the seeder is `@Profile("dev")`.
-- No user can log in yet (placeholder `UserDetailsService`), which also stops Spring Boot from generating a default in-memory user.
+- **Login:** e-mail + password of an ACTIF account in `users` (bcrypt). Deactivated accounts cannot log in, and their refresh tokens stop working (checked at every token issuance).
+- **Account management** (`/api/v1/ins/comptes/**`) requires the token scope `comptes.gestion` (method security). In dev only the seeded back-office client has it.
+- **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client.
 
 ## 9. Production TODOs
 
@@ -204,13 +210,12 @@ If neither is available, it is reported as **skipped** (9 tests), not passed. Eu
 
 ## 10. Extension points
 
-**Account domain (users, roles, permissions)**
-1. **Schema:** add Flyway migrations starting at **`V3__...`** in `src/main/resources/db/migration`. `V1` (OAuth2) and `V2` (sessions) are taken; never edit an applied migration. JPA entities must match because `ddl-auto` is `validate`.
-2. **Entities and repositories:** create a new package (e.g. `com.g1.msidentiteins.account`). The existing `entity/ROLE.java` enum was left untouched and isn't used yet.
-3. **`UserDetailsService`:** replace the placeholder bean in [`DefaultSecurityConfig#userDetailsService`](src/main/java/com/g1/msidentiteins/security/DefaultSecurityConfig.java) and delete [`NoUsersYetUserDetailsService`](src/main/java/com/g1/msidentiteins/security/NoUsersYetUserDetailsService.java). Hash passwords with the existing `PasswordEncoder` bean.
-4. **Custom claims:** add `roles`/`authorities` in [`AccessTokenCustomizer`](src/main/java/com/g1/msidentiteins/security/AccessTokenCustomizer.java) (see the marked `TODO(account-domain)`). Derive them from `context.getPrincipal()` for user logins, not for `client_credentials` tokens.
-5. **Login UI:** replace the default login page with a custom one via `.formLogin(form -> form.loginPage("/login"))`, and keep it reachable through the gateway's `/login` route.
-6. **REST endpoints:** put account-domain APIs under **`/api/v1/ins/**`**, the gateway's prefix for this service (platform routing convention, forwarded without rewriting). The `/api/**` resource-server chain already protects them with JWT.
+**Extending the domain**
+1. **Schema:** add Flyway migrations starting at **`V5__...`** in `src/main/resources/db/migration` (`V1` to `V4` are taken; never edit an applied migration). JPA entities must match because `ddl-auto` is `validate`.
+2. **Errors:** throw the typed exceptions of `com.g1.msidentiteins.web` (`BadRequestException`, `ForbiddenException`, `NotFoundException`, `ConflictException`, `BusinessRuleException`) with a stable business code. The status follows from the type and the advice renders the uniform format.
+3. **Patient accounts / `ins` claim:** see the `TODO(account-domain)` in [`AccessTokenCustomizer`](src/main/java/com/g1/msidentiteins/security/AccessTokenCustomizer.java).
+4. **Login UI:** replace the default login page with a custom one via `.formLogin(form -> form.loginPage("/login"))`, and keep it reachable through the gateway's `/login` route.
+5. **REST endpoints:** put account-domain APIs under **`/api/v1/ins/**`**, the gateway's prefix for this service (platform routing convention, forwarded without rewriting). The `/api/**` resource-server chain already protects them with JWT.
 
 **How business services validate tokens.** Each service validates the forwarded JWT itself, with the same three values as the gateway:
 
@@ -234,3 +239,71 @@ spring:
 ```
 
 Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256 with keys from the JWKS URI, selected by `kid` and cached with refresh on an unknown `kid`. They must check `iss`, `aud`, `exp` and `nbf`.
+
+## 11. Accounts, login and token claims
+
+**Accounts** (every role except PATIENT) are managed under `/api/v1/ins/comptes/**`, one resource per role (e.g. `/medecins`, `/receptionnistes`, `/chercheurs`). Calls need a token with the scope **`comptes.gestion`**. In dev, get one from the seeded back-office client:
+
+```bash
+TOKEN=$(curl -s -u platform-backoffice:backoffice-secret -d grant_type=client_credentials -d scope=comptes.gestion \
+  http://localhost:8080/oauth2/token | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" http://localhost:8080/api/v1/ins/comptes/medecins \
+  -d '{"compte": {"nom": "Benali", "prenom": "Karim", "email": "dr@example.ma", "password": "motdepasse-solide"},
+       "specialite": "Cardiologie", "affectations": [{"etablissement_id": "CHU_RABAT", "service_affectation": "Cardiologie"}]}'
+```
+
+**Login** (frontends): OAuth2 authorization code + PKCE with `platform-dev-client` (dev). The login form takes the account **e-mail** and **password**; only ACTIF accounts can log in. A médecin or déclarant selects the établissement of the session by adding **`etablissement_id`** to the authorize request:
+
+```
+GET /oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=openid
+    &redirect_uri=http://localhost:3000/callback&code_challenge=...&code_challenge_method=S256&state=...
+    &etablissement_id=CHU_RABAT
+```
+
+**Access-token claims** for user logins (`client_credentials` tokens only carry `scope`):
+
+| Claim | Content |
+|---|---|
+| `sub` | Login identifier (e-mail) |
+| `uid` | Account id (`users.id`, as a string): the unique identifier other services (e.g. ms-recherche) link to |
+| `email` | Account e-mail |
+| `roles` | The account role, e.g. `["MEDECIN"]` |
+| `etablissements` | MEDECIN / DECLARANT_HOPITAL / RECEPTIONNISTE only: authorised établissements (ACTIVE affectations) |
+| `etablissement_actif` | The requested `etablissement_id`, or the only authorised établissement; absent if there are several and none was chosen |
+| `iss`, `aud` | Issuer and `platform-api` |
+
+To switch établissement, log in again with another `etablissement_id`. Requesting an établissement the user is not authorised for, or refreshing a token of a deactivated account, fails with the standard OAuth2 errors `invalid_request` / `invalid_grant`.
+
+## 12. Error format
+
+Every error from `/api/**` (business rules, validation, missing or invalid token, missing permission, unknown path, unexpected failure) has the same JSON shape. Success responses are not wrapped. OAuth2 endpoints (`/oauth2/*`) keep the standard OAuth2 error format (`error`, `error_description`).
+
+```json
+{
+  "status": 409,
+  "error": "Conflict",
+  "code": "EMAIL_DEJA_UTILISE",
+  "message": "Cette adresse e-mail est déjà utilisée.",
+  "path": "/api/v1/ins/comptes/medecins",
+  "timestamp": "2026-11-29T21:40:00Z",
+  "correlation_id": "6f1c2b6e-...",
+  "details": []
+}
+```
+
+- `code`: stable, for program logic (frontend `switch`). `message`: human-readable (French), may change.
+- `details`: field errors for `VALIDATION_ERROR` / `MALFORMED_REQUEST`, with JSON field names (e.g. `{"field": "compte.email", "message": "..."}`); empty otherwise.
+- `correlation_id`: also in the `X-Correlation-ID` response header. Send your own (letters, digits, `.`, `_`, `-`, max 64) to trace a request end to end, and quote it when reporting a 500.
+
+| Status | Meaning | Codes |
+|---|---|---|
+| 400 | Invalid request | `VALIDATION_ERROR`, `MALFORMED_REQUEST`, `MISSING_PARAMETER`, `INVALID_PARAMETER`, `INVALID_SORT`; business: `DATES_MANDAT_INVALIDES`, `SERVICE_AFFECTATION_INVALIDE`, `INVALID_INS`, `INVALID_CNIE`, `SAME_INS` |
+| 401 | Missing or invalid token | `UNAUTHENTICATED` |
+| 403 | Authenticated but not allowed | `FORBIDDEN` |
+| 404 | Not found | `RESOURCE_NOT_FOUND`; business: `COMPTE_INTROUVABLE`, `AFFECTATION_INTROUVABLE`, `INS_NOT_FOUND`, `SOURCE_INS_NOT_FOUND`, `TARGET_INS_NOT_FOUND` |
+| 405 / 406 / 415 | Wrong method / response format / content type | `METHOD_NOT_ALLOWED`, `NOT_ACCEPTABLE`, `UNSUPPORTED_MEDIA_TYPE` |
+| 409 | Conflict with existing data or state | `DATA_CONFLICT`; business: `EMAIL_DEJA_UTILISE`, `IDENTIFIANT_DEJA_UTILISE`, `AFFECTATION_EN_DOUBLE`, `AFFECTATION_ACTIVE_EXISTANTE`, `INS_MERGED`, `TARGET_IS_MERGED`, `MERGE_TARGET_MISMATCH`, `SOURCE_ALREADY_MERGED`, `SOURCE_NOT_MERGED` |
+| 422 | Valid request, forbidden by a business rule | `AFFECTATION_NON_AUTORISEE`, `ROLE_NON_SUPPORTE` |
+| 500 / 503 | Unexpected failure / unavailable | `INTERNAL_ERROR`, `SERVICE_UNAVAILABLE` (no internal details) |
+
+Errors produced before the request reaches this service (gateway `429` rate limit, gateway `503` circuit-breaker fallback in `application/problem+json`) come from the api-gateway and do not use this format.

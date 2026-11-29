@@ -1,0 +1,302 @@
+package com.g1.msidentiteins;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g1.msidentiteins.config.IdentityProperties;
+import com.g1.msidentiteins.security.MethodSecurityConfig;
+import com.g1.msidentiteins.support.TestDatabase;
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Account API end to end on MySQL (Flyway V4 schema, constraints, transactions), called over HTTP
+ * with tokens in the format this server issues, carrying the {@code comptes.gestion} scope.
+ * Data is suffixed per run so the test can be re-run against a persistent database.
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "eureka.client.enabled=false")
+@ActiveProfiles("dev")
+@EnabledIf(value = "com.g1.msidentiteins.support.TestDatabase#available", disabledReason = TestDatabase.DISABLED_REASON)
+class ComptesIntegrationTest {
+
+    private static final String BASE = "/api/v1/ins/comptes";
+    private static final String RUN = Long.toString(System.currentTimeMillis(), 36);
+
+    private final HttpClient http = HttpClient.newHttpClient();
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private JWKSource<SecurityContext> jwkSource;
+
+    @Autowired
+    private IdentityProperties identityProperties;
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        TestDatabase.register(registry);
+    }
+
+    @Test
+    void medecinLifecycleWithAffectationsAndSoftDelete() throws Exception {
+        String email = "dr." + RUN + "@example.ma";
+        String ordre = "ORD-" + RUN;
+        HttpResponse<String> created = send("POST", BASE + "/medecins", manager(), """
+                {"compte": {"nom": "Benali", "prenom": "Karim", "email": "%s", "password": "motdepasse-solide"},
+                 "numero_ordre": "%s", "specialite": "Cardiologie",
+                 "affectations": [
+                   {"etablissement_id": "CHU_RABAT_%s", "service_affectation": "Cardiologie"},
+                   {"etablissement_id": "CHU_CASA_%s", "service_affectation": "Urgences", "statut": "INACTIVE"}]}
+                """.formatted(email.toUpperCase(), ordre, RUN, RUN));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        JsonNode medecin = json(created);
+        long id = medecin.path("compte").path("id").asLong();
+        assertThat(created.headers().firstValue("Location")).hasValue(url(BASE + "/medecins/" + id));
+        assertThat(medecin.path("compte").path("email").asText()).isEqualTo(email);     // normalised
+        assertThat(medecin.path("compte").path("role").asText()).isEqualTo("MEDECIN");
+        assertThat(medecin.path("affectations")).hasSize(2);
+        assertThat(created.body()).doesNotContain("password").doesNotContain("bcrypt");
+
+        // stored hashed with the application's PasswordEncoder
+        String hash = jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, id);
+        assertThat(hash).startsWith("{bcrypt}");
+
+        // authorised établissements = ACTIVE affectations only
+        JsonNode autorises = json(send("GET", BASE + "/medecins/" + id + "/etablissements-autorises", manager(), null));
+        assertThat(autorises).hasSize(1);
+        assertThat(autorises.get(0).path("etablissement_id").asText()).isEqualTo("CHU_RABAT_" + RUN);
+
+        // partial update: only the given fields change
+        JsonNode updated = json(send("PATCH", BASE + "/medecins/" + id, manager(), """
+                {"specialite": "Neurologie", "compte": {"telephone": "+212611111111"}}
+                """));
+        assertThat(updated.path("specialite").asText()).isEqualTo("Neurologie");
+        assertThat(updated.path("numero_ordre").asText()).isEqualTo(ordre);
+        assertThat(updated.path("compte").path("telephone").asText()).isEqualTo("+212611111111");
+        assertThat(updated.path("compte").path("nom").asText()).isEqualTo("Benali");
+
+        // duplicate numéro d'ordre / email
+        assertThat(send("POST", BASE + "/medecins", manager(), """
+                {"compte": {"nom": "X", "prenom": "Y", "email": "autre.%s@example.ma", "password": "motdepasse-solide"},
+                 "numero_ordre": "%s", "specialite": "Pédiatrie"}
+                """.formatted(RUN, ordre)).statusCode()).isEqualTo(409);
+        HttpResponse<String> sameEmail = send("POST", BASE + "/chercheurs", manager(), """
+                {"nom": "X", "prenom": "Y", "email": "%s", "password": "motdepasse-solide"}
+                """.formatted(email));
+        assertThat(sameEmail.statusCode()).isEqualTo(409);
+        assertThat(body(sameEmail).path("code").asText()).isEqualTo("EMAIL_DEJA_UTILISE");
+
+        // paginated list
+        JsonNode page = json(send("GET", BASE + "/medecins?size=5&sort=userId,desc", manager(), null));
+        assertThat(page.path("size").asInt()).isEqualTo(5);
+        assertThat(page.path("total_elements").asLong()).isPositive();
+        assertThat(page.path("content").get(0).path("compte").path("id").asLong()).isEqualTo(id);
+
+        // soft delete
+        assertThat(send("DELETE", BASE + "/medecins/" + id, manager(), null).statusCode()).isEqualTo(204);
+        JsonNode afterDelete = json(send("GET", BASE + "/medecins/" + id, manager(), null));
+        assertThat(afterDelete.path("compte").path("statut_compte").asText()).isEqualTo("INACTIF");
+        assertThat(json(send("GET", BASE + "/medecins/" + id + "/etablissements-autorises", manager(), null))).isEmpty();
+    }
+
+    @Test
+    void receptionistHasAtMostOneActiveAffectation() throws Exception {
+        JsonNode created = json(send("POST", BASE + "/receptionnistes", manager(), """
+                {"compte": {"nom": "Tazi", "prenom": "Sara", "email": "rec.%s@example.ma", "password": "motdepasse-solide"},
+                 "etablissement_id": "CHU_FES_%s"}
+                """.formatted(RUN, RUN)));
+        long id = created.path("compte").path("id").asLong();
+        long firstAffectation = created.path("affectations").get(0).path("id").asLong();
+        assertThat(created.path("affectations").get(0).path("statut").asText()).isEqualTo("ACTIVE");
+
+        HttpResponse<String> secondActive = send("POST", BASE + "/receptionnistes/" + id + "/affectations", manager(),
+                "{\"etablissement_id\": \"CHU_MEKNES_" + RUN + "\"}");
+        assertThat(secondActive.statusCode()).isEqualTo(409);
+        assertThat(body(secondActive).path("code").asText()).isEqualTo("AFFECTATION_ACTIVE_EXISTANTE");
+
+        HttpResponse<String> inactive = send("POST", BASE + "/receptionnistes/" + id + "/affectations", manager(),
+                "{\"etablissement_id\": \"CHU_MEKNES_" + RUN + "\", \"statut\": \"INACTIVE\"}");
+        assertThat(inactive.statusCode()).isEqualTo(201);
+        long second = json(inactive).path("id").asLong();
+
+        // switch établissement: deactivate the first, then activate the second
+        assertThat(send("PATCH", BASE + "/receptionnistes/" + id + "/affectations/" + second, manager(),
+                "{\"statut\": \"ACTIVE\"}").statusCode()).isEqualTo(409);
+        assertThat(json(send("DELETE", BASE + "/receptionnistes/" + id + "/affectations/" + firstAffectation, manager(), null))
+                .path("statut").asText()).isEqualTo("INACTIVE");
+        assertThat(send("PATCH", BASE + "/receptionnistes/" + id + "/affectations/" + second, manager(),
+                "{\"statut\": \"ACTIVE\"}").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void declarantServiceRuleAndOtherRolesCannotHaveAffectations() throws Exception {
+        String createDeclarant = """
+                {"compte": {"nom": "Idrissi", "prenom": "Omar", "email": "%s", "password": "motdepasse-solide"},
+                 "matricule_professionnel": "%s",
+                 "affectations": [{"etablissement_id": "CHU_RABAT_%s", "service_affectation": "%s"}]}
+                """;
+        HttpResponse<String> invalid = send("POST", BASE + "/declarants-hopital", manager(),
+                createDeclarant.formatted("decl.bad." + RUN + "@example.ma", "MP-BAD-" + RUN, RUN, "Cardiologie"));
+        assertThat(invalid.statusCode()).isEqualTo(400);
+        assertThat(body(invalid).path("code").asText()).isEqualTo("SERVICE_AFFECTATION_INVALIDE");
+        // nothing was created: the whole creation is one transaction
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM users WHERE email = ?", Integer.class,
+                "decl.bad." + RUN + "@example.ma")).isZero();
+
+        JsonNode ok = json(send("POST", BASE + "/declarants-hopital", manager(),
+                createDeclarant.formatted("decl." + RUN + "@example.ma", "MP-" + RUN, RUN, "rssi")));
+        assertThat(ok.path("affectations").get(0).path("service_affectation").asText()).isEqualTo("RSSI");
+
+        // an analyst account has no affectation endpoints, and the shared rule rejects any
+        JsonNode analyste = json(send("POST", BASE + "/analystes-cert", manager(), """
+                {"compte": {"nom": "Fassi", "prenom": "Nadia", "email": "cert.%s@example.ma", "password": "motdepasse-solide"},
+                 "matricule_cert": "MC-%s", "equipe_affectation": "FORENSIC"}
+                """.formatted(RUN, RUN)));
+        assertThat(analyste.path("statut_affectation").asText()).isEqualTo("ACTIVE");
+        long analysteId = analyste.path("compte").path("id").asLong();
+        JsonNode moved = json(send("PUT", BASE + "/analystes-cert/" + analysteId + "/equipe", manager(),
+                "{\"equipe_affectation\": \"TRIAGE\"}"));
+        assertThat(moved.path("equipe_affectation").asText()).isEqualTo("TRIAGE");
+    }
+
+    @Test
+    void mandateDatesAreCheckedByServiceAndDatabase() throws Exception {
+        HttpResponse<String> invalid = send("POST", BASE + "/membres-comite-certification", manager(), """
+                {"compte": {"nom": "Alaoui", "prenom": "Rim", "email": "comite.%s@example.ma", "password": "motdepasse-solide"},
+                 "matricule_agence": "MA-%s", "qualite": "Présidente",
+                 "date_debut_mandat": "2026-06-01", "date_fin_mandat": "2026-05-01"}
+                """.formatted(RUN, RUN));
+        assertThat(invalid.statusCode()).isEqualTo(400);
+        assertThat(body(invalid).path("code").asText()).isEqualTo("DATES_MANDAT_INVALIDES");
+
+        JsonNode membre = json(send("POST", BASE + "/membres-comite-certification", manager(), """
+                {"compte": {"nom": "Alaoui", "prenom": "Rim", "email": "comite.%s@example.ma", "password": "motdepasse-solide"},
+                 "matricule_agence": "MA-%s", "qualite": "Présidente", "date_debut_mandat": "2026-06-01"}
+                """.formatted(RUN, RUN)));
+        long id = membre.path("compte").path("id").asLong();
+        JsonNode ended = json(send("POST", BASE + "/membres-comite-certification/" + id + "/fin-mandat", manager(),
+                "{\"date_fin_mandat\": \"2027-06-01\"}"));
+        assertThat(ended.path("statut_nomination").asText()).isEqualTo("INACTIVE");
+
+        // the CHECK constraint itself (in case anything bypasses the service)
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE membre_comite_certification SET date_fin_mandat = '2026-01-01' WHERE user_id = ?", id))
+                // MySQL reports CHECK violations as SQLState HY000 / error 3819 (not mapped to
+                // DataIntegrityViolationException by Spring): assert the constraint itself fired.
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("ck_membre_comite_certification_mandat");
+    }
+
+    @Test
+    void roleCannotBeInjectedAndAccountsAreSeparatedByRole() throws Exception {
+        JsonNode chercheur = json(send("POST", BASE + "/chercheurs", manager(), """
+                {"nom": "Rami", "prenom": "Lina", "email": "ch.%s@example.ma", "password": "motdepasse-solide",
+                 "role": "MEDECIN", "statut_compte": "INACTIF"}
+                """.formatted(RUN)));
+        long id = chercheur.path("id").asLong();
+        assertThat(chercheur.path("role").asText()).isEqualTo("CHERCHEUR");
+        assertThat(chercheur.path("statut_compte").asText()).isEqualTo("ACTIF");
+        assertThat(jdbcTemplate.queryForObject("SELECT role FROM users WHERE id = ?", String.class, id))
+                .isEqualTo("CHERCHEUR");
+
+        // a researcher id is not visible through other role endpoints
+        assertThat(send("GET", BASE + "/medecins/" + id, manager(), null).statusCode()).isEqualTo(404);
+        assertThat(send("GET", BASE + "/pharmaciens/" + id, manager(), null).statusCode()).isEqualTo(404);
+        assertThat(send("GET", BASE + "/chercheurs/" + id, manager(), null).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void managementScopeIsRequired() throws Exception {
+        String noScope = bearer(null);
+        assertThat(send("GET", BASE + "/medecins", noScope, null).statusCode()).isEqualTo(403);
+        assertThat(send("POST", BASE + "/chercheurs", noScope, """
+                {"nom": "X", "prenom": "Y", "email": "noscope.%s@example.ma", "password": "motdepasse-solide"}
+                """.formatted(RUN)).statusCode()).isEqualTo(403);
+        assertThat(send("GET", BASE + "/medecins", null, null).statusCode()).isEqualTo(401);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private String manager() {
+        return bearer(MethodSecurityConfig.ACCOUNT_MANAGEMENT_SCOPE);
+    }
+
+    /** A token in the format this server issues (signed with its key, issuer, audience), optionally with a scope. */
+    private String bearer(String scope) {
+        Instant now = Instant.now();
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
+                .issuer(identityProperties.issuer())
+                .audience(List.of(identityProperties.audience()))
+                .subject("admin-test")
+                .issuedAt(now)
+                .notBefore(now)
+                .expiresAt(now.plusSeconds(900));
+        if (scope != null) {
+            claims.claim("scope", scope);
+        }
+        String token = new NimbusJwtEncoder(jwkSource).encode(JwtEncoderParameters.from(
+                JwsHeader.with(SignatureAlgorithm.RS256).build(), claims.build())).getTokenValue();
+        return "Bearer " + token;
+    }
+
+    private String url(String path) {
+        return "http://localhost:" + port + path;
+    }
+
+    private HttpResponse<String> send(String method, String path, String authorization, String jsonBody) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url(path))).header("Accept", "application/json");
+        if (authorization != null) {
+            builder.header("Authorization", authorization);
+        }
+        if (jsonBody != null) {
+            builder.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(jsonBody));
+        } else {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Body of a successful response (fails the test on an error status). */
+    private JsonNode json(HttpResponse<String> response) throws Exception {
+        assertThat(response.statusCode()).as(response.body()).isLessThan(400);
+        return objectMapper.readTree(response.body());
+    }
+
+    /** Body of an error response ({@code {code, message}}). */
+    private JsonNode body(HttpResponse<String> response) throws Exception {
+        return objectMapper.readTree(response.body());
+    }
+}

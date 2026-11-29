@@ -1,7 +1,10 @@
 package com.g1.msidentiteins.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g1.msidentiteins.web.ApiErrors;
+import com.g1.msidentiteins.web.ErrorCodes;
 import com.g1.msidentiteins.web.dto.ErrorResponse;
+import org.springframework.http.HttpStatus;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,12 +22,12 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 
 import java.io.IOException;
 
-import static com.g1.msidentiteins.entity.ROLE.AGENT_AGENCE;
-import static com.g1.msidentiteins.entity.ROLE.AGENT_AMO;
-import static com.g1.msidentiteins.entity.ROLE.MEDECIN;
-import static com.g1.msidentiteins.entity.ROLE.PATIENT;
-import static com.g1.msidentiteins.entity.ROLE.PHARMACIEN;
-import static com.g1.msidentiteins.entity.ROLE.RECEPTIONNISTE;
+import static com.g1.msidentiteins.entity.Role.AGENT_AGENCE;
+import static com.g1.msidentiteins.entity.Role.AGENT_AMO;
+import static com.g1.msidentiteins.entity.Role.MEDECIN;
+import static com.g1.msidentiteins.entity.Role.PATIENT;
+import static com.g1.msidentiteins.entity.Role.PHARMACIEN;
+import static com.g1.msidentiteins.entity.Role.RECEPTIONNISTE;
 
 /**
  * Filter chain 2: this service's own REST API ({@code /api/**}) as a stateless OAuth2 resource
@@ -81,22 +84,23 @@ public class ResourceServerConfig {
         return names;
     }
 
-    /** 401: standard Bearer semantics (status + WWW-Authenticate) plus a JSON body. */
+    /** 401: standard Bearer semantics (status + WWW-Authenticate) plus the uniform JSON error body. */
     private static AuthenticationEntryPoint jsonEntryPoint(ObjectMapper objectMapper) {
         BearerTokenAuthenticationEntryPoint bearer = new BearerTokenAuthenticationEntryPoint();
         return (request, response, exception) -> {
             bearer.commence(request, response, exception);
-            writeJson(response, objectMapper, new ErrorResponse("UNAUTHENTICATED",
-                    "Authentification requise (jeton Bearer valide)."));
+            writeJson(response, objectMapper, ApiErrors.of(HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED,
+                    "Authentification requise (jeton Bearer valide).", request));
         };
     }
 
-    /** 403: standard Bearer semantics plus a JSON body. */
+    /** 403: standard Bearer semantics plus the uniform JSON error body. */
     private static AccessDeniedHandler jsonAccessDeniedHandler(ObjectMapper objectMapper) {
         BearerTokenAccessDeniedHandler bearer = new BearerTokenAccessDeniedHandler();
         return (request, response, exception) -> {
             bearer.handle(request, response, exception);
-            writeJson(response, objectMapper, new ErrorResponse("FORBIDDEN", "Accès refusé pour ce rôle IAM."));
+            writeJson(response, objectMapper, ApiErrors.of(HttpStatus.FORBIDDEN, ErrorCodes.FORBIDDEN,
+                    "Accès refusé pour ce rôle IAM.", request));
         };
     }
 

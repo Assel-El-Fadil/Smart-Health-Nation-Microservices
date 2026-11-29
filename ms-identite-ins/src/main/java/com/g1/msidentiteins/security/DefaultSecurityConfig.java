@@ -1,5 +1,6 @@
 package com.g1.msidentiteins.security;
 
+import com.g1.msidentiteins.repository.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -32,7 +33,7 @@ public class DefaultSecurityConfig {
     /**
      * Delegating encoder: stored hashes carry an {@code {id}} prefix ({@code {bcrypt}} by default),
      * so Argon2id can be adopted later without migrating existing hashes. Used for client
-     * secrets now and for user passwords once the account domain exists.
+     * secrets and user passwords.
      */
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -40,13 +41,11 @@ public class DefaultSecurityConfig {
     }
 
     /**
-     * TODO(account-domain): EXTENSION POINT. Replace this bean with a {@code UserDetailsService}
-     *  backed by the account domain (user/role/permission entities, Flyway migrations V3+).
-     *  Until then no user can log in; use the client_credentials grant to exercise the stack.
-     *  This placeholder also stops Spring Boot from creating its default in-memory user.
+     * Login with the e-mail and password of an ACTIF account from {@code users}
+     * (see {@link AccountUserDetailsService}).
      */
     @Bean
-    UserDetailsService userDetailsService() {
-        return new NoUsersYetUserDetailsService();
+    UserDetailsService userDetailsService(UserRepository users) {
+        return new AccountUserDetailsService(users);
     }
 }

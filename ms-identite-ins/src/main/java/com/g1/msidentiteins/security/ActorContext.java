@@ -1,20 +1,20 @@
 package com.g1.msidentiteins.security;
 
-import com.g1.msidentiteins.entity.ROLE;
+import com.g1.msidentiteins.entity.Role;
 
 /**
  * The authenticated caller, built from the platform JWT by {@link ActorJwtAuthenticationConverter}:
  * {@code role} = first known role of the {@code roles} claim (null for tokens without roles, e.g.
  * service tokens), {@code actorId} = {@code sub}, {@code actorIns} = {@code ins} claim.
  */
-public record ActorContext(ROLE role, String actorId, String actorIns) {
+public record ActorContext(Role role, String actorId, String actorIns) {
 
     public boolean isReceptionniste() {
-        return role == ROLE.RECEPTIONNISTE;
+        return role == Role.RECEPTIONNISTE;
     }
 
     public boolean isPatient() {
-        return role == ROLE.PATIENT;
+        return role == Role.PATIENT;
     }
 
     public String displayName() {
