@@ -211,7 +211,7 @@ If neither is available, it is reported as **skipped** (9 tests), not passed. Eu
 ## 10. Extension points
 
 **Extending the domain**
-1. **Schema:** add Flyway migrations starting at **`V5__...`** in `src/main/resources/db/migration` (`V1` to `V4` are taken; never edit an applied migration). JPA entities must match because `ddl-auto` is `validate`.
+1. **Schema:** add Flyway migrations starting at **`V6__...`** in `src/main/resources/db/migration` (`V1` to `V5` are taken; never edit an applied migration). JPA entities must match because `ddl-auto` is `validate`.
 2. **Errors:** throw the typed exceptions of `com.g1.msidentiteins.web` (`BadRequestException`, `ForbiddenException`, `NotFoundException`, `ConflictException`, `BusinessRuleException`) with a stable business code. The status follows from the type and the advice renders the uniform format.
 3. **Patient accounts / `ins` claim:** see the `TODO(account-domain)` in [`AccessTokenCustomizer`](src/main/java/com/g1/msidentiteins/security/AccessTokenCustomizer.java).
 4. **Login UI:** replace the default login page with a custom one via `.formLogin(form -> form.loginPage("/login"))`, and keep it reachable through the gateway's `/login` route.

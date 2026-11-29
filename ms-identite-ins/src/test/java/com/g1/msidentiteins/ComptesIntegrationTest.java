@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Account API end to end on MySQL (Flyway V4 schema, constraints, transactions), called over HTTP
+ * Account API end to end on MySQL (Flyway V5 schema, constraints, transactions), called over HTTP
  * with tokens in the format this server issues, carrying the {@code comptes.gestion} scope.
  * Data is suffixed per run so the test can be re-run against a persistent database.
  */
