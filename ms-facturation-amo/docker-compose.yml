@@ -1,0 +1,27 @@
+# Local development database for ms-facturation-amo (PostgreSQL 16).
+#   docker compose up -d
+# Credentials below are LOCAL-DEV DEFAULTS ONLY; override them through a .env file or the shell.
+# If port 5432 is already used on your machine, set POSTGRES_HOST_PORT and point DB_URL at that port.
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: ms-facturation-amo-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-facturation_amo}
+      POSTGRES_USER: ${DB_USERNAME:-facturation}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-facturation}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - facturation-amo-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  facturation-amo-postgres-data:

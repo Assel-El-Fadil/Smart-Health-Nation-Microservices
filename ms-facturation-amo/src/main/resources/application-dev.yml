@@ -1,0 +1,8 @@
+# =====================================================================
+# Local development only (SPRING_PROFILES_ACTIVE=dev). Never use in production.
+# Dev-only stubs are activated ONLY when the "dev" profile is active.
+# =====================================================================
+
+app:
+  stubs:
+    enabled: true

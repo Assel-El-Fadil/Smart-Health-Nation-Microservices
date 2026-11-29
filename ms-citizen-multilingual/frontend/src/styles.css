@@ -1,0 +1,29 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #173b42;
+  background: #f5f7f2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.shell { min-height: 100vh; }
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.25rem clamp(1rem, 5vw, 5rem);
+  background: #0d6f68;
+  color: white;
+}
+.brand { font-size: .8rem; font-weight: 700; letter-spacing: .12em; }
+select, textarea, button { font: inherit; }
+select { padding: .55rem .75rem; border-radius: .6rem; border: 0; }
+.hero { max-width: 880px; margin: 0 auto; padding: 6rem 1.25rem; }
+.eyebrow { color: #0d6f68; font-weight: 800; letter-spacing: .12em; }
+h1 { max-width: 650px; margin: .5rem 0; font-size: clamp(2.5rem, 7vw, 5rem); line-height: .98; }
+.subtitle { font-size: 1.25rem; color: #527077; }
+.card { margin-top: 3rem; padding: 1.5rem; border-radius: 1.25rem; background: white; box-shadow: 0 12px 40px #173b421c; }
+textarea { width: 100%; resize: vertical; padding: 1rem; border: 1px solid #c8d9d6; border-radius: .75rem; }
+button { margin-top: .75rem; padding: .7rem 1.2rem; border: 0; border-radius: .7rem; background: #e7a94b; color: #173b42; font-weight: 800; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+.reply { margin: 1rem 0 0; padding: 1rem; border-radius: .7rem; background: #edf5f1; line-height: 1.6; }
+

@@ -1,0 +1,22 @@
+services:
+  ms-citizen-multilingual:
+    build: .
+    container_name: ms-citizen-multilingual
+    env_file:
+      - .env
+    ports:
+      - "8005:8005"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+  citizen-frontend:
+    build: ./frontend
+    container_name: ms-citizen-multilingual-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - ms-citizen-multilingual
+    restart: unless-stopped
+

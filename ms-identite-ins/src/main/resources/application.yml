@@ -1,0 +1,91 @@
+# =====================================================================
+# ms-identite-ins: OAuth2 Authorization Server (Spring Authorization Server)
+# Shared configuration. Dev-only settings live in application-dev.yml.
+# Every host, port, URL, credential and secret is overridable via env vars.
+# =====================================================================
+
+server:
+  port: ${SERVER_PORT:8001}
+  # Honour X-Forwarded-* from trusted (internal) proxies such as the api-gateway, so that
+  # redirects (e.g. to /login) point at the public host. Tomcat only trusts private-range
+  # proxy addresses by default (server.tomcat.remoteip.internal-proxies).
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+  tomcat:
+    remoteip:
+      host-header: X-Forwarded-Host
+
+spring:
+  application:
+    name: ms-identite-ins            # becomes the Eureka app name MS-IDENTITE-INS
+
+  datasource:
+    # The time-zone parameters are required by Spring Authorization Server on MySQL
+    # so token instants are stored accurately. Keep them when overriding DB_URL.
+    url: "${DB_URL:jdbc:mysql://localhost:3306/identity_db?preserveInstants=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}"
+    username: ${DB_USERNAME:identity}       # local-dev default only
+    password: ${DB_PASSWORD:identity}       # local-dev default only
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate              # schema is owned by Flyway
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  session:
+    # The JDBC store is selected automatically (spring-session-jdbc is the only store on the
+    # classpath); "spring.session.store-type" no longer exists in Spring Boot 3.x.
+    jdbc:
+      initialize-schema: never        # tables created by Flyway (V2)
+      cleanup-cron: "0 * * * * *"
+
+identity:
+  # Must be exactly the value the gateway and resource servers validate ("iss").
+  issuer: ${IDENTITY_ISSUER:http://localhost:8001}
+  # Written into the "aud" claim of every access token.
+  audience: ${JWT_AUDIENCE:platform-api}
+  jwt:
+    # PKCS12 keystore holding the RSA signing key, e.g. file:/run/secrets/identity-signing.p12
+    keystore-path: ${JWT_KEYSTORE_PATH:}
+    keystore-password: ${JWT_KEYSTORE_PASSWORD:}
+    # Empty = use the single private-key entry of the keystore.
+    key-alias: ${JWT_KEY_ALIAS:}
+    # Empty = RFC 7638 thumbprint of the public key (stable for a given key).
+    key-id: ${JWT_KEY_ID:}
+    # Only application-dev.yml turns this on.
+    allow-generated-key: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true          # recommended in containers
+    instance-id: ${spring.application.name}:${spring.cloud.client.ip-address}:${server.port}
+    metadata-map:
+      version: 1.0.0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true          # publishes only the info.* keys below
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: OAuth2 Authorization Server (identity infrastructure)
+
+logging:
+  level:
+    root: INFO

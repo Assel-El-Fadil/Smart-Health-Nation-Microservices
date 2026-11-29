@@ -1,0 +1,5 @@
+# Local development only (SPRING_PROFILES_ACTIVE=dev).
+logging:
+  level:
+    # Shows which route matched and where the request was sent.
+    org.springframework.cloud.gateway.handler.RoutePredicateHandlerMapping: DEBUG
