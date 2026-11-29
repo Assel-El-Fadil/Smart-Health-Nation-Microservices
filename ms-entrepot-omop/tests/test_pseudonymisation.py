@@ -5,13 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from pseudonymisation import (
-    INS_SYSTEM,
-    RegionInconnue,
-    anonymiser_patient,
-    pseudonymiser,
-    trouver_region,
-)
+from app.config import get_ins_system
+from app.services.pseudonymisation import anonymiser_patient, pseudonymiser
+from app.services.routage import RegionInconnue, trouver_region
+
+INS_SYSTEM = get_ins_system()
 
 SAMPLES_DIR = Path(__file__).resolve().parent.parent / "data" / "samples"
 GENERATED_DIR = Path(__file__).resolve().parent.parent / "data" / "generated"

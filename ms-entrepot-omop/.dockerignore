@@ -1,4 +1,6 @@
-.env.g3
-.env.g3.example
-docker-compose.g3.yml
+.env
 db
+data/generated
+tests
+**/__pycache__
+.pytest_cache

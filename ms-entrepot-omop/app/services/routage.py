@@ -1,27 +1,14 @@
 import csv
-import hashlib
-import hmac
-import os
-from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
-INS_SYSTEM = "urn:ma:ins"
+from app.config import get_etablissements_csv
+
 ETAB_SYSTEM = "urn:ma:etablissement"
-CSV_PATH = Path(__file__).resolve().parent / "data" / "etablissements.csv"
 
 
 class RegionInconnue(Exception):
     """Exception levée lorsqu'une région ou un établissement ne peut être identifié."""
-
-
-def pseudonymiser(ins: str) -> str:
-    """Génère un pseudonyme déterministe HMAC-SHA256 à partir de l'INS."""
-    cle = os.environ.get("PSEUDONYM_KEY")
-    if not cle:
-        raise ValueError("La variable d'environnement PSEUDONYM_KEY est absente ou vide.")
-    h = hmac.new(cle.encode("utf-8"), ins.encode("utf-8"), hashlib.sha256).hexdigest()
-    return f"P-{h[:8].upper()}"
 
 
 @lru_cache(maxsize=8)
@@ -45,51 +32,7 @@ def _obtenir_chemin_csv(csv_path: str | Path | None = None) -> str:
     """Résout le chemin absolu du fichier CSV des établissements sous forme de chaîne."""
     if csv_path is not None:
         return str(Path(csv_path).resolve())
-    env_path = os.environ.get("ETABLISSEMENTS_CSV")
-    if env_path:
-        return str(Path(env_path).resolve())
-    return str(CSV_PATH.resolve())
-
-
-def anonymiser_patient(patient: dict, aujourd_hui: date | None = None) -> dict:
-    """Anonymise la ressource Patient en retournant uniquement le pseudonyme, le sexe OMOP et la tranche d'âge."""
-    ins = None
-    for ident in patient.get("identifier", []):
-        if ident.get("system") == INS_SYSTEM:
-            ins = ident.get("value")
-            break
-    if not ins:
-        raise ValueError("Identifiant INS (urn:ma:ins) absent ou invalide.")
-
-    gender = patient.get("gender")
-    if gender == "male":
-        sexe = 8507
-    elif gender == "female":
-        sexe = 8532
-    else:
-        raise ValueError(f"Sexe absent ou non reconnu : {gender}")
-
-    birth_str = patient.get("birthDate")
-    if not birth_str:
-        raise ValueError("birthDate absent de la ressource Patient.")
-    birth_date = date.fromisoformat(birth_str)
-    ref_date = aujourd_hui if aujourd_hui is not None else date.today()
-
-    age = ref_date.year - birth_date.year - ((ref_date.month, ref_date.day) < (birth_date.month, birth_date.day))
-    if age < 0:
-        raise ValueError(f"Date de naissance postérieure à la date de référence : {birth_str}")
-
-    if age >= 85:
-        tranche_age = "85+"
-    else:
-        lower = (age // 5) * 5
-        tranche_age = f"{lower}-{lower + 4}"
-
-    return {
-        "pseudonyme": pseudonymiser(ins),
-        "sexe": sexe,
-        "tranche_age": tranche_age,
-    }
+    return str(get_etablissements_csv().resolve())
 
 
 def trouver_region(bundle: dict, csv_path: str | Path | None = None) -> str:

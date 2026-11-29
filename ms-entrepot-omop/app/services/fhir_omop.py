@@ -16,28 +16,17 @@ Dépendances Dev 2 importées telles quelles, sans modification.
 
 from __future__ import annotations
 
-import os
 from datetime import datetime, timezone
 from typing import Any
 
-from pseudonymisation import anonymiser_patient
-
-from app.mapping_codes import (
+from app.services.mapping_codes import (
     concept_loinc,
     concept_rxnorm,
     concept_snomed_condition,
 )
+from app.services.pseudonymisation import anonymiser_patient
 
-# ---------------------------------------------------------------------------
-# Paramètre de configuration : system FHIR portant l'INS
-# Lisible depuis la variable d'environnement INS_SYSTEM (défaut conforme
-# à l'accord d'équipe et à pseudonymisation.py).
-# ---------------------------------------------------------------------------
-_INS_SYSTEM_DEFAULT = "urn:ma:ins"
-
-
-def get_ins_system() -> str:
-    return os.environ.get("INS_FHIR_SYSTEM", _INS_SYSTEM_DEFAULT)
+# Le system FHIR de l'INS est configuré dans app/config.py (INS_FHIR_SYSTEM).
 
 
 # ---------------------------------------------------------------------------

@@ -19,19 +19,17 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from pseudonymisation import RegionInconnue, trouver_region
-
-from app.conversion import convertir_bundle
+from app.config import REGIONS
 from app.database import get_connection
+from app.services.fhir_omop import convertir_bundle
+from app.services.routage import RegionInconnue, trouver_region
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
 # Liste blanche des schémas autorisés
-SCHEMAS_AUTORISES: frozenset[str] = frozenset(
-    {"region_fes", "region_rabat", "region_tanger"}
-)
+SCHEMAS_AUTORISES: frozenset[str] = frozenset(REGIONS)
 
 
 # ---------------------------------------------------------------------------
