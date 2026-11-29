@@ -1,0 +1,64 @@
+# =====================================================================
+# service-registry: Netflix Eureka Server (standalone, in-memory registry)
+# Shared configuration. Dev-only settings live in application-dev.yml.
+# Every value can be overridden through environment variables.
+# =====================================================================
+
+spring:
+  application:
+    name: service-registry
+
+server:
+  port: ${SERVER_PORT:8761}
+
+eureka:
+  instance:
+    # Hostname advertised to peers and shown in the dashboard.
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    # Set to true inside containers when hostnames are not resolvable.
+    prefer-ip-address: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:false}
+
+  client:
+    # Standalone node: do not register with itself nor fetch its own registry.
+    # For a peer cluster (production TODO) set both to true and list the peers in EUREKA_PEER_URLS.
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA:false}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY:false}
+    service-url:
+      defaultZone: ${EUREKA_PEER_URLS:http://${eureka.instance.hostname}:${server.port}/eureka/}
+
+  server:
+    # Self-preservation protects the registry against mass eviction during network
+    # partitions. Keep it enabled outside local development.
+    enable-self-preservation: ${EUREKA_SELF_PRESERVATION:true}
+    renewal-percent-threshold: ${EUREKA_RENEWAL_PERCENT_THRESHOLD:0.85}
+    # How often expired leases are evicted (ms).
+    eviction-interval-timer-in-ms: ${EUREKA_EVICTION_INTERVAL_MS:60000}
+    # Refresh interval of the read-only response cache used by GET /eureka/apps (ms).
+    response-cache-update-interval-ms: ${EUREKA_RESPONSE_CACHE_UPDATE_INTERVAL_MS:30000}
+
+  dashboard:
+    enabled: ${EUREKA_DASHBOARD_ENABLED:true}
+    path: /
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true          # publishes only the info.* keys below
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: Central Netflix Eureka service registry
+
+logging:
+  level:
+    root: INFO

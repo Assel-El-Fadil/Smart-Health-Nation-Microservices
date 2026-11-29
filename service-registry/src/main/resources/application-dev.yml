@@ -1,0 +1,7 @@
+# Local development only (SPRING_PROFILES_ACTIVE=dev). Never use in production.
+eureka:
+  server:
+    # With few, frequently restarted local instances self-preservation mostly gets in the way;
+    # dead instances are evicted quickly instead.
+    enable-self-preservation: false
+    eviction-interval-timer-in-ms: 10000
