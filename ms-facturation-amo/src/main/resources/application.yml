@@ -56,6 +56,9 @@ facturation:
       fixed-delay-ms: ${OUTBOX_RELAY_DELAY_MS:1000}
       batch-size: ${OUTBOX_RELAY_BATCH_SIZE:50}
       send-timeout-ms: ${OUTBOX_RELAY_SEND_TIMEOUT_MS:5000}
+    consumer:
+      retry-interval-ms: ${KAFKA_CONSUMER_RETRY_INTERVAL_MS:1000}
+      max-retries: ${KAFKA_CONSUMER_MAX_RETRIES:2}
 
   security:
     oauth2:
