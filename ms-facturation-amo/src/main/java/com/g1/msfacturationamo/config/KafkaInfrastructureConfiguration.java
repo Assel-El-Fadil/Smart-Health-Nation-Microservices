@@ -3,6 +3,7 @@ package com.g1.msfacturationamo.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.g1.msfacturationamo.outbox.OutboxEventRepository;
 import com.g1.msfacturationamo.outbox.OutboxRelayScheduler;
+import com.g1.msfacturationamo.payment.InvalidPaymentEventException;
 import com.g1.msfacturationamo.payment.PaymentOrderedConsumer;
 import com.g1.msfacturationamo.payment.PaymentProcessingService;
 import com.g1.msfacturationamo.payment.PaymentTraceRepository;
@@ -90,6 +91,7 @@ public class KafkaInfrastructureConfiguration {
         DefaultErrorHandler handler = new DefaultErrorHandler(
                 recoverer,
                 new FixedBackOff(properties.consumer().retryIntervalMs(), properties.consumer().maxRetries()));
+        handler.addNotRetryableExceptions(InvalidPaymentEventException.class);
         handler.setCommitRecovered(true);
         return handler;
     }
