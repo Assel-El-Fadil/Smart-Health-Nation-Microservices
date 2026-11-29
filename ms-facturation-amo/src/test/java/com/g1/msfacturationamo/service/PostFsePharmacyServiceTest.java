@@ -39,6 +39,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.security.MessageDigest;
@@ -304,6 +306,10 @@ class PostFsePharmacyServiceTest {
         verify(eventPublisher).publish(event.capture());
         assertThat(event.getValue().fseId()).isEqualTo(request.fseId());
         assertThat(event.getValue().dispensationId()).isEqualTo(request.dispensationId());
+        assertThat(event.getValue().inpe()).isEqualTo(request.inpePharmacien());
+        assertThat(event.getValue().dateSoins()).isEqualTo(request.dateDispensation());
+        assertThat(event.getValue().montantTotal()).isEqualByComparingTo(request.montantFacture());
+        assertThat(event.getValue().typeFse()).isEqualTo("PHARMACY");
     }
 
     @Test
@@ -452,10 +458,19 @@ class PostFsePharmacyServiceTest {
         }
 
         private PostFsePharmacyService build() {
+            // Unit tests have no real PlatformTransactionManager. We supply a
+            // TransactionTemplate that simply executes the callback inline so that
+            // the existing service logic runs without a full Spring context.
+            TransactionTemplate noOpTx = new TransactionTemplate() {
+                @Override
+                public <T> T execute(TransactionCallback<T> action) {
+                    return action.doInTransaction(null);
+                }
+            };
             return new PostFsePharmacyService(
                     repository, store, identityInsClient, prescriptionVerificationPort,
                     Optional.of(consentCheckPort), fraudCheckPort, port, eventPublisher,
-                    mapper, objectMapper, "PHARMACY_SENTINEL");
+                    mapper, objectMapper, "PHARMACY_SENTINEL", noOpTx);
         }
     }
 }
