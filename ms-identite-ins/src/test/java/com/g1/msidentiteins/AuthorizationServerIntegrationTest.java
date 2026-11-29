@@ -11,8 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.MySQLContainer;
+import com.g1.msidentiteins.support.TestDatabase;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -39,18 +38,12 @@ import static org.assertj.core.api.Assertions.assertThat;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "eureka.client.enabled=false")
 @ActiveProfiles("dev")
-@EnabledIf(value = "databaseAvailable",
-        disabledReason = "Needs Docker (Testcontainers) or an external MySQL via IT_DB_URL/IT_DB_USERNAME/IT_DB_PASSWORD")
+@EnabledIf(value = "com.g1.msidentiteins.support.TestDatabase#available", disabledReason = TestDatabase.DISABLED_REASON)
 class AuthorizationServerIntegrationTest {
 
     private static final String ISSUER = "http://localhost:8001";
     private static final String CLIENT_ID = "platform-dev-client";
     private static final String CLIENT_SECRET = "dev-secret";
-    private static final String MYSQL_TIME_PARAMS =
-            "preserveInstants=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true";
-
-    private static final String EXTERNAL_DB_URL = System.getenv("IT_DB_URL");
-
     private final HttpClient http = HttpClient.newHttpClient();
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -60,33 +53,17 @@ class AuthorizationServerIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    static boolean databaseAvailable() {
-        return EXTERNAL_DB_URL != null || DockerClientFactory.instance().isDockerAvailable();
-    }
-
     @DynamicPropertySource
-    @SuppressWarnings("resource") // container lives for the whole test JVM
     static void database(DynamicPropertyRegistry registry) {
         registry.add("IDENTITY_ISSUER", () -> ISSUER);
-        if (EXTERNAL_DB_URL != null) {
-            registry.add("spring.datasource.url", () -> EXTERNAL_DB_URL);
-            registry.add("spring.datasource.username", () -> System.getenv("IT_DB_USERNAME"));
-            registry.add("spring.datasource.password", () -> System.getenv("IT_DB_PASSWORD"));
-            return;
-        }
-        MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4").withDatabaseName("identity_db");
-        mysql.start();   // stopped by the Testcontainers reaper at JVM exit
-        registry.add("spring.datasource.url", () -> mysql.getJdbcUrl()
-                + (mysql.getJdbcUrl().contains("?") ? "&" : "?") + MYSQL_TIME_PARAMS);
-        registry.add("spring.datasource.username", mysql::getUsername);
-        registry.add("spring.datasource.password", mysql::getPassword);
+        TestDatabase.register(registry);
     }
 
     @Test
     void flywayMigrationsAreApplied() {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class);
-        assertThat(versions).contains("1", "2");
+        assertThat(versions).contains("1", "2", "3");
 
         for (String table : List.of("oauth2_registered_client", "oauth2_authorization",
                 "oauth2_authorization_consent", "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES")) {
