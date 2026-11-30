@@ -185,14 +185,17 @@ class G1BusinessRoutesResilienceIntegrationTest {
 
     private static void expectFallback(WebTestClient.ResponseSpec response, String service, String originalPath) {
         response.expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
-                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectHeader().contentType(MediaType.APPLICATION_JSON)
                 .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "2")
                 .expectBody()
-                .jsonPath("$.type").isEqualTo("urn:smart-health-nation:problem:service-unavailable")
-                .jsonPath("$.title").isEqualTo("Service Unavailable")
                 .jsonPath("$.status").isEqualTo(503)
-                .jsonPath("$.detail").value(detail -> assertThat((String) detail).contains(service))
-                .jsonPath("$.instance").isEqualTo(originalPath);
+                .jsonPath("$.error").isEqualTo("Service Unavailable")
+                .jsonPath("$.code").isEqualTo("SERVICE_UNAVAILABLE")
+                .jsonPath("$.message").value(message -> assertThat((String) message).contains(service))
+                .jsonPath("$.path").isEqualTo(originalPath)
+                .jsonPath("$.timestamp").isNotEmpty()
+                .jsonPath("$.correlation_id").isNotEmpty()
+                .jsonPath("$.details").isArray();
     }
 
     private static WireMockServer startWireMock() {

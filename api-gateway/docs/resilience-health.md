@@ -10,7 +10,7 @@ Deux ajouts ciblés ont été intégrés dans `api-gateway` sans modifier les ro
 
 1. **Protection Resilience4j des routes métier G1** (`ms-facturation-amo` et `ms-ia-fraude`) :
    - Timeouts par tentative (`connect-timeout`, `response-timeout`),
-   - `CircuitBreaker` dédié par service avec fallback HTTP `503` RFC 7807 (`forward:/fallback/<service>`),
+   - `CircuitBreaker` dédié par service avec fallback HTTP `503` au format uniforme `ErrorResponse` JSON (`code: "SERVICE_UNAVAILABLE"`, `forward:/fallback/<service>`),
    - `Retry` limité strictement aux méthodes idempotentes (`GET`, `HEAD`).
    - *Hors périmètre :* aucun `RequestRateLimiter` n'a été ajouté sur ces deux routes afin de ne pas introduire de dépendance Redis supplémentaire sur les flux métier G1.
 2. **Agrégateur de santé des microservices aval** (`/actuator/health/services` et composant `downstreamServices`) :
@@ -38,7 +38,7 @@ flowchart LR
     GW --> FRA
     FSE -->|"CB + TimeLimiter + Retry GET/HEAD"| S2["ms-facturation-amo :8002"]
     FRA -->|"CB + TimeLimiter + Retry GET/HEAD"| S3["ms-ia-fraude :8003"]
-    FSE -.->|"5xx / Timeout / Open"| FB["FallbackController -> 503 problem+json"]
+    FSE -.->|"5xx / Timeout / Open"| FB["FallbackController -> 503 ErrorResponse JSON"]
     FRA -.->|"5xx / Timeout / Open"| FB
 
     HS --> DH["DownstreamHealthService (cache 5s, timeout 1500ms)"]
@@ -72,7 +72,7 @@ sequenceDiagram
     GW->>B: Tentative unique (POST jamais retenté)
     B-->>GW: 503 Service Unavailable
     GW->>FB: forward:/fallback/ms-facturation-amo
-    FB-->>C: 503 application/problem+json + Retry-After
+    FB-->>C: 503 application/json (ErrorResponse) + Retry-After
 ```
 
 ---
@@ -224,11 +224,11 @@ Le contrôleur générique [`FallbackController`](../src/main/java/com/g1/apigat
 ```powershell
 Set-Location api-gateway
 .\mvnw.cmd verify
-# Attendu : Tests run: 62, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS
+# Attendu : BUILD SUCCESS (Failures: 0, Errors: 0, Skipped: 0)
 ```
 
 Classes ajoutées :
-- [`G1BusinessRoutesResilienceIntegrationTest`](../src/test/java/com/g1/apigateway/resilience/G1BusinessRoutesResilienceIntegrationTest.java) (5 tests) : ouverture du circuit sur 5xx -> fallback `503 problem+json`, retry `GET` vs `POST` jamais retenté, timeout + `TimeLimiter`, détail dans `/actuator/health` sans faire tomber le gateway.
+- [`G1BusinessRoutesResilienceIntegrationTest`](../src/test/java/com/g1/apigateway/resilience/G1BusinessRoutesResilienceIntegrationTest.java) (5 tests) : ouverture du circuit sur 5xx -> fallback `503` au format uniforme `ErrorResponse` (`application/json`, `code: SERVICE_UNAVAILABLE`, `correlation_id`), retry `GET` vs `POST` jamais retenté, timeout + `TimeLimiter`, détail dans `/actuator/health` sans faire tomber le gateway.
 - [`DownstreamHealthIntegrationTest`](../src/test/java/com/g1/apigateway/health/DownstreamHealthIntegrationTest.java) (3 tests) : endpoint public, normalisation `"ok"` -> `"UP"`, statut `DEGRADED` en HTTP `200`, aucune fuite d'URL/exception, liveness/readiness à `UP`, parallélisme sous le seuil de timeout.
 - [`DownstreamHealthCachingAndDiscoveryTest`](../src/test/java/com/g1/apigateway/health/DownstreamHealthCachingAndDiscoveryTest.java) (1 test) : résolution `lb://` via LoadBalancer + cache `5 s`.
 
