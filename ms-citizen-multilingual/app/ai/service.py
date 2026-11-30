@@ -27,12 +27,14 @@ class CitizenAssistant:
                 safety_notice=True,
             )
 
+        messages = {
+            "fr": "Je peux vous aider à consulter les alertes publiques, chercher une pharmacie ou orienter votre demande. Précisez votre ville ou votre province.",
+            "ar": "يمكنني مساعدتك في الاطلاع على التنبيهات العمومية والبحث عن صيدلية وتوجيه طلبك. حدد مدينتك أو إقليمك.",
+            "darija": "نقدر نعاونك تشوف التنبيهات العمومية، تقلب على صيدلية ولا نوجهوك. قول لينا المدينة ولا الإقليم ديالك.",
+            "zgh": "ⵣⵎⵔⵖ ⴰⴷ ⴽ ⵙⵙⵏⵖ ⵉⵙⵍⴰⵏ، ⴰⴷ ⵜⴰⴼⴷ ⵜⵉⵎⵙⵙⵉⵔⵜ ⵏⵉⵖ ⴰⴷ ⴽ ⵙⵙⵏⵖ ⴰⵙⵏⴰⵡ. ⵙⵙⵏ ⵜⵎⴷⵉⵏⵜ ⵏⵉⵖ ⴰⵎⵏⵣⵡⵉ ⵏⵏⴽ."
+        }
         return AssistantReply(
-            message=(
-                "Je peux vous aider à consulter les alertes publiques, "
-                "chercher une pharmacie ou orienter votre demande. "
-                "Précisez votre ville ou votre province."
-            ),
+            message=messages.get(language, messages["fr"]),
             provider="local-fallback",
             grounded=True,
         )
