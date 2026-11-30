@@ -14,9 +14,10 @@ class Settings(BaseSettings):
     pharmacy_sentinel_base_url: str | None = None
     notification_provider_mode: str = "simulated"
     ai_provider: str = "local-fallback"
-    gemini_api_key: str | None = None
-    gemini_text_model: str = "gemini-3.5-flash-lite"
-    gemini_live_model: str = "gemini-3.8-live"
+    groq_api_key: str | None = None
+    groq_model: str = "llama-3.3-70b-versatile"
+    rag_top_k: int = 5
+    rag_min_score: float = 0.70
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"

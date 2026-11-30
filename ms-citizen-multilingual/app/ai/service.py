@@ -14,8 +14,8 @@ class AssistantReply:
 class CitizenAssistant:
     """Application-facing AI service.
 
-    The default provider is a deterministic local fallback. A Gemini adapter can
-    be added behind this interface without changing the HTTP contract.
+    The default provider is a deterministic local fallback. Groq will be called
+    only after the approved RAG context is available and the provider is enabled.
     """
 
     def answer(self, message: str, language: str) -> AssistantReply:

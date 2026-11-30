@@ -54,6 +54,7 @@ vide au lieu d'inventer des pharmacies, médicaments ou alertes.
 ## IA
 
 Le module `app/ai/` contient l'assistant citoyen, la validation de sécurité et
-les adaptateurs IA. Le provider par défaut est un fallback local déterministe.
-Gemini Flash-Lite et Gemini Live sont configurables, mais ne sont pas appelés
-tant que les clés, quotas et sources de connaissance validées ne sont pas fournis.
+le provider Groq. Le chatbot est limité par un RAG qui ne récupère que la
+documentation validée du portail, ses fonctionnalités exposées, ses contrats
+publics et ses contenus approuvés. Il ne doit pas répondre comme un chatbot
+médical généraliste et ne doit jamais inventer une fonctionnalité ou une alerte.
