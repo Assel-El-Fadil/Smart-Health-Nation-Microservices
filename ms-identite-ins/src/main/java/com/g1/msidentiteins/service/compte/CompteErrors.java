@@ -65,6 +65,12 @@ final class CompteErrors {
                 "Les comptes " + role + " ne peuvent pas avoir d'affectation d'établissement.");
     }
 
+    /** 422: deactivating this account would leave the platform without an active super admin. */
+    static BusinessRuleException dernierSuperAdmin() {
+        return new BusinessRuleException("DERNIER_SUPER_ADMIN",
+                "Impossible de désactiver le dernier super administrateur actif.");
+    }
+
     /** 422: the role is not handled by this service. */
     static BusinessRuleException roleNonSupporte(Object role) {
         return new BusinessRuleException("ROLE_NON_SUPPORTE",

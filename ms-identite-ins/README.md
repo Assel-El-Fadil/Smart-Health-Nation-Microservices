@@ -74,6 +74,8 @@ Package layout:
 | `JWT_KEY_ID` | *(empty)* | `kid` in the JWKS and token headers. Empty means the RFC 7638 thumbprint (stable for a given key). |
 | `EUREKA_URL` | `http://localhost:8761/eureka/` | Eureka server(s). |
 | `FORWARD_HEADERS_STRATEGY` | `native` | How `X-Forwarded-*` headers are honoured. With `native`, Tomcat trusts them only from private-range or loopback proxies. |
+| `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | *(unset)*; dev: `superadmin@smart-health.local` / `superadmin-dev-secret` | First platform administrator, created at startup when no active `SUPER_ADMIN` exists (section 11). Set both or neither; password min. 8 characters, never logged. |
+| `SUPER_ADMIN_NOM` / `SUPER_ADMIN_PRENOM` | `Administrateur` / `Plateforme` | Name of that account. |
 | **dev profile only** | | |
 | `DEV_CLIENT_ID` | `platform-dev-client` | Seeded client ID. |
 | `DEV_CLIENT_SECRET` | `dev-secret` | Seeded client secret (stored `{bcrypt}`-encoded; local-dev default only). |
@@ -192,7 +194,8 @@ If neither is available, it is reported as **skipped** (9 tests), not passed. Eu
 - **Endpoints:** `/api/**` is stateless with JWT only. SAS endpoints enforce client authentication where the spec requires it. Form login keeps Spring Security's CSRF protection.
 - **Dev-only:** the `dev` profile (ephemeral key, seeded `platform-dev-client` / `dev-secret`), the DB defaults `identity`/`identity`, the compose credentials, the `http://` URLs, and the test keystore. **Never seed clients outside `dev`**; the seeder is `@Profile("dev")`.
 - **Login:** e-mail + password of an ACTIF account in `users` (bcrypt). Deactivated accounts cannot log in, and their refresh tokens stop working (checked at every token issuance).
-- **Account management** (`/api/v1/ins/comptes/**`) requires the token scope `comptes.gestion` (method security). In dev only the seeded back-office client has it.
+- **Account management** (`/api/v1/ins/comptes/**`) requires a `SUPER_ADMIN` user token or the scope `comptes.gestion` (method security). In dev only the seeded back-office client has the scope. `/comptes/super-admins` accepts `SUPER_ADMIN` users only, so a machine client can never create an administrator.
+- **Super admin bootstrap:** never promotes an existing account of another role (startup fails instead), never overwrites the password of an active super admin, and the last active super admin cannot be deactivated (`422 DERNIER_SUPER_ADMIN`). Recovery when no administrator is left: set `SUPER_ADMIN_*` and restart (an inactive super admin with that e-mail is reactivated with the new password).
 - **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client.
 
 ## 9. Production TODOs
@@ -201,6 +204,7 @@ If neither is available, it is reported as **skipped** (9 tests), not passed. Eu
 - **Key rotation:** publish the next key in the JWKS before signing with it, keep the old key until the longest token TTL has passed, then remove it. That needs a multi-key `JWKSource` instead of `ImmutableJWKSet` with one key. Resource servers re-fetch the JWKS when they see an unknown `kid`.
 - **TLS** everywhere, with an `https://` issuer and `server.forward-headers-strategy` matched to the real proxy chain.
 - **Client registration:** manage production clients through a controlled process (admin API or migration), with no dev seeding.
+- **Super admin:** set `SUPER_ADMIN_PASSWORD` from a secret store, change it after the first login, and consider unsetting the variables once the account exists. Add MFA for `SUPER_ADMIN` logins.
 - **Database:** a dedicated least-privilege user (DML only; a separate migration user for Flyway), backups and point-in-time recovery, TLS to MySQL, and periodic purging of expired `oauth2_authorization` rows.
 - **Hardening:** rate limiting and lockout on `/oauth2/token` and `/login` (at the gateway), audit logging of token issuance, and an Argon2id upgrade path.
 - **Actuator:** keep `health`/`info` only, or use a separate private management port.
@@ -242,7 +246,19 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 
 ## 11. Accounts, login and token claims
 
-**Accounts** (every role except PATIENT) are managed under `/api/v1/ins/comptes/**`, one resource per role (e.g. `/medecins`, `/receptionnistes`, `/chercheurs`). Calls need a token with the scope **`comptes.gestion`**. In dev, get one from the seeded back-office client:
+**Accounts** (every role except PATIENT) are managed under `/api/v1/ins/comptes/**`, one resource per role (e.g. `/medecins`, `/receptionnistes`, `/chercheurs`, `/super-admins`). Who may call them:
+
+| Caller | Ordinary accounts | `/comptes/super-admins` |
+|---|---|---|
+| `SUPER_ADMIN` user (logged in, `roles: ["SUPER_ADMIN"]`) | yes | yes |
+| Machine client with scope **`comptes.gestion`** (dev: `platform-backoffice`) | yes | **no** (403) |
+| Any other token | 403 | 403 |
+
+**Super admin (`SUPER_ADMIN`).** The platform administrator: a plain account (no établissement) that logs in like everyone else and gets `roles: ["SUPER_ADMIN"]`. The first one is created at startup from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` when no active super admin exists (in dev: `superadmin@smart-health.local` / `superadmin-dev-secret`). It can then create more super admins (`POST /api/v1/ins/comptes/super-admins`); the last active one cannot be deactivated.
+
+**Downstream services** protect their own management endpoints by checking the role in the token, e.g. Spring: `@PreAuthorize("hasRole('SUPER_ADMIN')")` after mapping the `roles` claim to `ROLE_*` authorities (FastAPI / NestJS: `"SUPER_ADMIN" in claims["roles"]`). ms-identite-ins does not decide what a super admin may do in other services; each service owns that rule.
+
+Machine-to-machine example with the dev back-office client:
 
 ```bash
 TOKEN=$(curl -s -u platform-backoffice:backoffice-secret -d grant_type=client_credentials -d scope=comptes.gestion \
@@ -267,7 +283,7 @@ GET /oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=ope
 | `sub` | Login identifier (e-mail) |
 | `uid` | Account id (`users.id`, as a string): the unique identifier other services (e.g. ms-recherche) link to |
 | `email` | Account e-mail |
-| `roles` | The account role, e.g. `["MEDECIN"]` |
+| `roles` | The account role, e.g. `["MEDECIN"]` or `["SUPER_ADMIN"]` |
 | `etablissements` | MEDECIN / DECLARANT_HOPITAL / RECEPTIONNISTE only: authorised établissements (ACTIVE affectations) |
 | `etablissement_actif` | The requested `etablissement_id`, or the only authorised établissement; absent if there are several and none was chosen |
 | `iss`, `aud` | Issuer and `platform-api` |
