@@ -120,6 +120,11 @@ class RateLimitingIntegrationTest {
         assertThat(first429.getResponseHeaders().getFirst("X-RateLimit-Burst-Capacity")).isEqualTo("10");
         assertThat(first429.getResponseHeaders().getFirst("X-RateLimit-Replenish-Rate")).isEqualTo("1");
         assertThat(first429.getResponseHeaders().getFirst("X-RateLimit-Requested-Tokens")).isEqualTo("1");
+        // uniform JSON error body (added by the gateway; the rate limiter itself sends none)
+        assertThat(first429.getResponseHeaders().getContentType()).hasToString("application/json");
+        assertThat(new String(first429.getResponseBody(), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("\"status\":429", "\"code\":\"TOO_MANY_REQUESTS\"", "\"path\":\"/oauth2/token\"",
+                        "\"correlation_id\":", "\"details\":[]");
     }
 
     @Test
