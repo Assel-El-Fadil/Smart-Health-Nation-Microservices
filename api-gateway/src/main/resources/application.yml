@@ -95,12 +95,13 @@ spring:
                       - 503
                       - 504
 
-            # Other OAuth2/OIDC endpoints, discovery, login and logout pages. Per-IP limit.
+            # Other OAuth2/OIDC endpoints, discovery, login pages (CIN + one-time password under /login/**)
+            # and logout. Per-IP limit.
             - id: identity-oauth2
               uri: ${IDENTITY_SERVICE_URI:lb://ms-identite-ins}
               order: 2
               predicates:
-                - Path=/oauth2/**,/.well-known/**,/login,/logout
+                - Path=/oauth2/**,/.well-known/**,/login,/login/**,/logout
               metadata:
                 response-timeout: ${IDENTITY_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${IDENTITY_CONNECT_TIMEOUT_MS:1000}

@@ -111,15 +111,14 @@ public class ConsentService {
         if (ins.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INS", "INS invalide.");
         }
-        Role r = actor.role();
-        if (r == Role.PATIENT) {
+        if (actor.isReceptionniste()) {
+            return ins;
+        }
+        if (actor.hasRole(Role.PATIENT)) {
             if (actor.actorIns() == null || !actor.actorIns().trim().equals(ins)) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN",
                         "Un patient ne peut modifier que son propre consentement.");
             }
-            return ins;
-        }
-        if (r == Role.RECEPTIONNISTE) {
             return ins;
         }
         throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN",

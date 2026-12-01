@@ -107,7 +107,7 @@ class ComptesControllersWebTest {
     @Test
     void validationErrorsUseTheServiceErrorFormat() throws Exception {
         String invalid = """
-                {"compte": {"nom": "", "prenom": "Y", "email": "not-an-email", "password": "short"},
+                {"compte": {"nom": "", "prenom": "Y", "cin": "123", "email": "not-an-email"},
                  "specialite": "Cardiologie"}
                 """;
         mvc.perform(post(MEDECINS).with(manager()).contentType(MediaType.APPLICATION_JSON).content(invalid))
@@ -115,14 +115,14 @@ class ComptesControllersWebTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.details[*].field").value(org.hamcrest.Matchers.hasItems(
-                        "compte.nom", "compte.email", "compte.password")));
+                        "compte.nom", "compte.cin", "compte.email")));
         verifyNoInteractions(medecinService);
     }
 
     @Test
     void invalidAffectationInTheCreateRequestIsRejected() throws Exception {
         String body = """
-                {"compte": {"nom": "B", "prenom": "K", "email": "dr@example.ma", "password": "motdepasse-ok"},
+                {"compte": {"nom": "B", "prenom": "K", "cin": "AB123456", "email": "dr@example.ma"},
                  "specialite": "Cardiologie", "affectations": [{"service_affectation": "Urgences"}]}
                 """;
         mvc.perform(post(MEDECINS).with(manager()).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -143,14 +143,14 @@ class ComptesControllersWebTest {
     void roleInTheRequestBodyIsIgnoredTheEndpointFixesIt() throws Exception {
         when(compteSimpleService.create(eq(Role.CHERCHEUR), any())).thenReturn(compteResponse(5L, Role.CHERCHEUR));
         String body = """
-                {"nom": "B", "prenom": "S", "email": "chercheur@example.ma", "password": "motdepasse-ok",
+                {"nom": "B", "prenom": "S", "cin": "AB123457", "email": "chercheur@example.ma", "password": "ignored-now",
                  "role": "MEDECIN", "statut_compte": "INACTIF", "id": 999}
                 """;
 
         mvc.perform(post(CHERCHEURS).with(manager()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost" + CHERCHEURS + "/5"))
-                .andExpect(jsonPath("$.role").value("CHERCHEUR"))
+                .andExpect(jsonPath("$.roles[0]").value("CHERCHEUR"))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.password_hash").doesNotExist());
 
@@ -164,9 +164,9 @@ class ComptesControllersWebTest {
         when(compteSimpleService.getById(any(), eq(1L))).thenAnswer(i -> compteResponse(1L, i.getArgument(0)));
 
         mvc.perform(get("/api/v1/ins/comptes/membres-comite-recherche/1").with(manager()))
-                .andExpect(jsonPath("$.role").value("COMITE_RECHERCHE"));
+                .andExpect(jsonPath("$.roles[0]").value("COMITE_RECHERCHE"));
         mvc.perform(get("/api/v1/ins/comptes/pharmaciens/1").with(manager()))
-                .andExpect(jsonPath("$.role").value("PHARMACIEN"));
+                .andExpect(jsonPath("$.roles[0]").value("PHARMACIEN"));
         verify(compteSimpleService).getById(Role.COMITE_RECHERCHE, 1L);
         verify(compteSimpleService).getById(Role.PHARMACIEN, 1L);
     }
@@ -181,7 +181,7 @@ class ComptesControllersWebTest {
         when(affectationService.listEtablissementsAutorises(Role.MEDECIN, 7L)).thenReturn(response.affectations());
 
         String body = """
-                {"compte": {"nom": "B", "prenom": "K", "email": "dr@example.ma", "password": "motdepasse-ok"},
+                {"compte": {"nom": "B", "prenom": "K", "cin": "AB123456", "email": "dr@example.ma"},
                  "numero_ordre": "ORD-7", "specialite": "Cardiologie",
                  "affectations": [{"etablissement_id": "CHU_RABAT", "service_affectation": "Cardiologie"}]}
                 """;
@@ -211,12 +211,13 @@ class ComptesControllersWebTest {
 
     private static String compteJson(String email) {
         return """
-                {"nom": "B", "prenom": "S", "email": "%s", "password": "motdepasse-ok"}
+                {"nom": "B", "prenom": "S", "cin": "AB123458", "email": "%s"}
                 """.formatted(email);
     }
 
     private static CompteResponse compteResponse(Long id, Role role) {
         Instant now = Instant.parse("2026-11-29T10:00:00Z");
-        return new CompteResponse(id, "B", "S", "x@example.ma", null, role, StatutCompte.ACTIF, now, now, "admin", "admin");
+        return new CompteResponse(id, "B", "S", "AB123456", "x@example.ma", null, List.of(role), StatutCompte.ACTIF, now, now,
+                "admin", "admin");
     }
 }

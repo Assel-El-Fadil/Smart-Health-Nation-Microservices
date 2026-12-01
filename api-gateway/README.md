@@ -34,7 +34,7 @@ Single entry point of the Smart Health Nation platform. It's a **reactive** Spri
 | Route id | Order | Paths (forwarded unchanged) | Auth at gateway |
 |---|---|---|---|
 | `identity-token` | 1 | `/oauth2/token` | public |
-| `identity-oauth2` | 2 | `/oauth2/**`, `/.well-known/**`, `/login`, `/logout` | public |
+| `identity-oauth2` | 2 | `/oauth2/**`, `/.well-known/**`, `/login`, `/login/**`, `/logout` | public |
 | `identity-api` | 3 | `/api/v1/ins/**` | JWT required |
 
 **Business API routes (JWT required).** These follow the platform routing convention: one prefix per service. All of them are configured in [`application.yml`](src/main/resources/application.yml). The route id is the service name. Resilience filters aren't applied to these yet; see [11.8](#118-production-todos).
@@ -164,7 +164,7 @@ The gateway still works without Redis, but rate limiting is then **off** (fail-o
 | `POST http://localhost:8080/oauth2/token` | Token endpoint (forwarded to the identity service; strict rate limit, never retried) |
 | `GET http://localhost:8080/.well-known/openid-configuration` | OIDC discovery (forwarded) |
 | `GET http://localhost:8080/oauth2/authorize?...` | Authorization endpoint (forwarded; browsers are sent to `/login`) |
-| `GET http://localhost:8080/login`, `/logout` | Login and logout pages of the identity service (forwarded) |
+| `GET http://localhost:8080/login`, `/login/otp`, `/logout` | Login pages of the identity service: CIN, then one-time code (`/login/otp`); administrators e-mail + password (forwarded) |
 | `GET http://localhost:8080/api/v1/ins/ping` | Smoke-test endpoint (JWT required) |
 | `GET http://localhost:8080/actuator/health`, `/actuator/info` | Public probes (status only; details incl. breaker/Redis state for authenticated callers) |
 | `/fallback/{service}` | Internal circuit-breaker fallback (a direct call needs a JWT and only gets the same 503) |
@@ -198,14 +198,16 @@ curl -s -o /dev/null -w "%{http_code}\n" -X OPTIONS -H "Origin: http://evil.exam
 
 Resilience checks are in [11.7](#117-verifying-it-works).
 
-**Automated tests.** `./mvnw clean verify` runs **60 tests**.
+**Automated tests.** `./mvnw clean verify` runs **69 tests**.
 
 | Test class | Needs Redis | Covers |
 |---|---|---|
 | `ApiGatewayApplicationTests` | no | Context load; `401` without a token; public health; mocked JWT gets through security; actuator not public; every convention prefix gives `401` without a token, and a route exists (`503` rather than `404`). |
-| `GatewayRoutingSecurityIntegrationTest` | no | Real Netty server against a stub identity service. Tokens forwarded with `Authorization` and path unchanged; wrong `aud`/`iss`, expired tokens and unknown keys rejected; public token endpoint with Basic credentials passed through; `X-Forwarded-Host`; CORS. |
+| `GatewayRoutingSecurityIntegrationTest` | no | Real Netty server against a stub identity service. Tokens forwarded with `Authorization` and path unchanged; wrong `aud`/`iss`, expired tokens and unknown keys rejected; public token endpoint with Basic credentials passed through; public login pages incl. the CIN + one-time-password steps (`/login/**`); `X-Forwarded-Host`; CORS. |
 | `CircuitBreakerRetryIntegrationTest` | no | WireMock as ms-identite-ins. The breaker opens after 5xx and then skips the backend; uniform JSON fallback (`SERVICE_UNAVAILABLE`) with `Retry-After`; the forward works without a token; no internals leaked; `401`/`400` pass through and aren't failures; slow responses are cut by the response timeout, retried, and fall back inside the TimeLimiter; HALF_OPEN → CLOSED recovery; `503,503,200` gives `200` after 3 requests and counts as **one** breaker call; generic `500` not retried; `POST /oauth2/token` and POSTs not retried; direct `/fallback` calls. |
 | `UniformErrorFormatIntegrationTest` | no | Real Netty server. Uniform JSON body for `401` (missing and invalid token, `WWW-Authenticate` kept), unrouted `404` and no-instance `503`; `correlation_id` matches the `X-Correlation-ID` header; caller id forwarded downstream and echoed once, forged id replaced; downstream error bodies pass through byte for byte. |
+| `G1BusinessRoutesResilienceIntegrationTest` | no | Business routes (`ms-facturation-amo`, `ms-ia-fraude`): a slow GET times out, is retried and falls back (uniform 503) within the TimeLimiter; an open business breaker shows in health details without failing the gateway. |
+| `DownstreamHealthIntegrationTest`, `DownstreamHealthCachingAndDiscoveryTest` | no | `/actuator/health/services`: public, `ok` normalised to `UP`, `DEGRADED` (gateway still `UP`) when one service is down, no URLs leaked, parallel probes cut at the timeout, Eureka (`lb://`) resolution with a 5 s cache. |
 | `TimeLimiterIntegrationTest` | no | A slow call beyond the TimeLimiter falls back and counts as a failure. |
 | `RetryLoadBalancerIntegrationTest` | no | Retries go back through the load balancer: dead, 503 and healthy instances, and every request ends on the healthy one. |
 | `RateLimiterFailOpenIntegrationTest` | no (Redis pointed at a closed port) | Requests beyond the burst still pass; one WARN; redis health `DOWN`; probes stay `UP`. |
@@ -277,7 +279,7 @@ request ─► RequestRateLimiter ─► CircuitBreaker ─► Retry ─► Load
 | Route | Circuit breaker | Retry | Rate limit (replenish/s, burst, tokens per request) | Key |
 |---|---|---|---|---|
 | `identity-token` (`/oauth2/token`) | `ms-identite-ins` | **never** | 1, 10, 1 (strict) | client IP (`ipKeyResolver`) |
-| `identity-oauth2` (`/oauth2/**`, `/.well-known/**`, `/login`, `/logout`) | `ms-identite-ins` | GET/HEAD, 2 retries | 10, 20, 1 | client IP (`ipKeyResolver`) |
+| `identity-oauth2` (`/oauth2/**`, `/.well-known/**`, `/login`, `/login/**`, `/logout`) | `ms-identite-ins` | GET/HEAD, 2 retries | 10, 20, 1 | client IP (`ipKeyResolver`) |
 | `identity-api` (`/api/v1/ins/**`) | `ms-identite-ins` | GET/HEAD, 2 retries | 20, 40, 1 | JWT `sub` (`userKeyResolver`) |
 
 There is one breaker instance per downstream service, shared by its routes, so all three identity routes feed `ms-identite-ins`. A future service gets its own instance; the `default` config applies to it automatically.

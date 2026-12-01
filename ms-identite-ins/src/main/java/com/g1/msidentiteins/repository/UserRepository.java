@@ -6,6 +6,8 @@ import com.g1.msidentiteins.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
@@ -15,7 +17,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
-    Page<User> findAllByRole(Role role, Pageable pageable);
+    /** CIN is stored upper case; callers pass a normalised value. */
+    Optional<User> findByCin(String cin);
 
-    long countByRoleAndStatutCompte(Role role, StatutCompte statutCompte);
+    boolean existsByCin(String cin);
+
+    /** Accounts holding this role (among possibly others). */
+    @Query(value = "select u from User u where :role member of u.roles",
+            countQuery = "select count(u) from User u where :role member of u.roles")
+    Page<User> findAllByRole(@Param("role") Role role, Pageable pageable);
+
+    @Query("select count(u) from User u where :role member of u.roles and u.statutCompte = :statut")
+    long countByRoleAndStatutCompte(@Param("role") Role role, @Param("statut") StatutCompte statut);
 }

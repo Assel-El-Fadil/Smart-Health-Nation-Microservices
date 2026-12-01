@@ -166,6 +166,24 @@ class AccessTokenCustomizerTest {
                 .build();
     }
 
+    @Test
+    void personWithSeveralRolesGetsAllCurrentRolesAndTheEtablissementsOfItsAffectationRoles() {
+        User account = account(9, Role.PHARMACIEN, StatutCompte.ACTIF);
+        account.setEmail("multi@example.ma");
+        account.addRole(Role.MEDECIN);
+        when(users.findByEmailIgnoreCase("multi@example.ma")).thenReturn(Optional.of(account));
+        when(affectations.listEtablissementsAutorises(9L)).thenReturn(List.of(
+                new com.g1.msidentiteins.web.dto.compte.AffectationResponse(1L, "CHU_RABAT", "Cardiologie",
+                        com.g1.msidentiteins.entity.StatutAffectation.ACTIVE)));
+
+        // the session principal is stale (logged in before MEDECIN was added): the account decides
+        JwtClaimsSet claims = customizeFor(user("multi@example.ma", "ROLE_PHARMACIEN"), null);
+
+        assertThat(claims.getClaimAsStringList("roles")).containsExactly("MEDECIN", "PHARMACIEN");
+        assertThat(claims.getClaimAsStringList("etablissements")).containsExactly("CHU_RABAT");
+        assertThat(claims.getClaimAsString("etablissement_actif")).isEqualTo("CHU_RABAT");
+    }
+
     private static Authentication user(String email, String... authorities) {
         return UsernamePasswordAuthenticationToken.authenticated(email, null,
                 java.util.Arrays.stream(authorities).map(SimpleGrantedAuthority::new).toList());
@@ -175,7 +193,7 @@ class AccessTokenCustomizerTest {
         User user = new User();
         user.setId(id);
         user.setEmail(role == Role.CHERCHEUR ? "chercheur@example.ma" : statut == StatutCompte.ACTIF ? "dr@example.ma" : "old@example.ma");
-        user.setRole(role);
+        user.addRole(role);
         user.setStatutCompte(statut);
         return user;
     }

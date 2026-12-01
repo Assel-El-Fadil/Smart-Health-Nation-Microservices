@@ -2,9 +2,9 @@ package com.g1.msidentiteins.web.compte;
 
 import com.g1.msidentiteins.security.MethodSecurityConfig;
 import com.g1.msidentiteins.service.compte.SuperAdminService;
-import com.g1.msidentiteins.web.dto.compte.CompteCreateRequest;
+import com.g1.msidentiteins.web.dto.compte.SuperAdminCreateRequest;
 import com.g1.msidentiteins.web.dto.compte.CompteResponse;
-import com.g1.msidentiteins.web.dto.compte.CompteUpdateRequest;
+import com.g1.msidentiteins.web.dto.compte.SuperAdminUpdateRequest;
 import com.g1.msidentiteins.web.dto.compte.PageResponse;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
@@ -43,7 +43,7 @@ public class SuperAdminController {
     }
 
     @PostMapping
-    public ResponseEntity<CompteResponse> create(@Valid @RequestBody CompteCreateRequest request) {
+    public ResponseEntity<CompteResponse> create(@Valid @RequestBody SuperAdminCreateRequest request) {
         CompteResponse created = service.create(request);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
                 .buildAndExpand(created.id()).toUri();
@@ -61,7 +61,7 @@ public class SuperAdminController {
     }
 
     @PatchMapping("/{id}")
-    public CompteResponse update(@PathVariable Long id, @Valid @RequestBody CompteUpdateRequest request) {
+    public CompteResponse update(@PathVariable Long id, @Valid @RequestBody SuperAdminUpdateRequest request) {
         return service.update(id, request);
     }
 

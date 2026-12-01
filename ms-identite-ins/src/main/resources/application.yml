@@ -42,6 +42,23 @@ spring:
       cleanup-cron: "0 * * * * *"
 
 identity:
+  # CIN + one-time-password login (every role except SUPER_ADMIN). The code is e-mailed through
+  # SMTP_HOST; without it no code can be delivered (dev: logged instead, see application-dev.yml).
+  otp:
+    length: ${OTP_LENGTH:6}
+    ttl: ${OTP_TTL:5m}
+    max-attempts: ${OTP_MAX_ATTEMPTS:5}
+    resend-cooldown: ${OTP_RESEND_COOLDOWN:60s}
+    mail-from: ${OTP_MAIL_FROM:no-reply@smart-health.local}
+    mail-subject: ${OTP_MAIL_SUBJECT:Votre code de connexion Smart Health}
+    log-codes: ${OTP_LOG_CODES:false}
+    smtp:
+      host: ${SMTP_HOST:}
+      port: ${SMTP_PORT:587}
+      username: ${SMTP_USERNAME:}
+      password: ${SMTP_PASSWORD:}
+      starttls: ${SMTP_STARTTLS:true}
+
   # First platform administrator (role SUPER_ADMIN), created at startup only when no active
   # super admin exists. Set both or neither; the password is never logged. See README section 11.
   super-admin:

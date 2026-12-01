@@ -8,7 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Base of the role services. Each subclass handles exactly one {@link Role}: the role is fixed by
- * the service, never taken from a request, and changing an account's role is not supported.
+ * the service, never taken from a request. An account may hold several roles; each role service
+ * only sees and changes its own role's data.
  * Shared account logic lives in {@link CompteSupport}.
  */
 public abstract class AbstractUserRoleService<C, U, R> implements CrudService<Long, C, U, R> {
@@ -22,16 +23,27 @@ public abstract class AbstractUserRoleService<C, U, R> implements CrudService<Lo
     /** The single role this service manages. */
     protected abstract Role role();
 
-    /** Soft delete: the account is deactivated (statut_compte = INACTIF), never removed. */
+    /**
+     * Takes this role away from the account. If the account has other roles, this role's data is
+     * deleted ({@link #deleteRoleData}) and the others are untouched; if it was the last role, the
+     * whole account is deactivated (soft delete, data kept).
+     */
     @Override
     @Transactional
     public void delete(Long id) {
-        comptes.deactivate(requireUser(id));
+        User user = requireUser(id);
+        if (!comptes.removeRole(user, role())) {
+            deleteRoleData(id);
+        }
     }
 
-    /** Creates the {@code users} row with this service's role (in the caller's transaction). */
+    /** Deletes this role's own data (role table row, affectations) after the role was removed. */
+    protected void deleteRoleData(Long userId) {
+    }
+
+    /** The account of the request's CIN with this role added, or a new account (in the caller's transaction). */
     protected User createUser(CompteCreateRequest request) {
-        return comptes.createUser(role(), request);
+        return comptes.createOrAddRole(role(), request);
     }
 
     /** The account with this id if it exists AND has this service's role; otherwise 404. */

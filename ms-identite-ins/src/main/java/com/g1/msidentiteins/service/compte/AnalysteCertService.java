@@ -89,4 +89,9 @@ public class AnalysteCertService extends AbstractUserRoleService<AnalysteCertCre
         requireUser(id);
         return analystes.findWithUserByUserId(id).orElseThrow(() -> CompteErrors.compteIntrouvable(id));
     }
+
+    @Override
+    protected void deleteRoleData(Long userId) {
+        analystes.deleteById(userId);
+    }
 }

@@ -5,7 +5,8 @@ import com.g1.msidentiteins.entity.StatutCompte;
 import com.g1.msidentiteins.entity.User;
 import com.g1.msidentiteins.repository.UserRepository;
 import com.g1.msidentiteins.service.compte.CompteSupport;
-import com.g1.msidentiteins.web.dto.compte.CompteCreateRequest;
+import com.g1.msidentiteins.service.compte.SuperAdminService;
+import com.g1.msidentiteins.web.dto.compte.SuperAdminCreateRequest;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.AfterAll;
@@ -37,6 +38,7 @@ class SuperAdminBootstrapTest {
 
     private final UserRepository users = mock(UserRepository.class);
     private final CompteSupport comptes = mock(CompteSupport.class);
+    private final SuperAdminService superAdmins = mock(SuperAdminService.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final TransactionTemplate transaction = mock(TransactionTemplate.class);
     private final Validator validator = FACTORY.getValidator();
@@ -53,17 +55,17 @@ class SuperAdminBootstrapTest {
             ((Consumer<TransactionStatus>) invocation.getArgument(0)).accept(null);
             return null;
         }).when(transaction).executeWithoutResult(any());
-        when(comptes.createUser(any(), any())).thenAnswer(i -> {
+        when(superAdmins.createAccount(any())).thenAnswer(i -> {
             User user = new User();
             user.setId(1L);
-            user.setEmail(((CompteCreateRequest) i.getArgument(1)).email());
+            user.setEmail(((SuperAdminCreateRequest) i.getArgument(0)).email());
             return user;
         });
     }
 
     private SuperAdminBootstrap bootstrap(String email, String password) {
         return new SuperAdminBootstrap(new SuperAdminProperties(email, password, "Administrateur", "Plateforme"),
-                users, comptes, encoder, validator, transaction);
+                users, superAdmins, comptes, encoder, validator, transaction);
     }
 
     @Test
@@ -73,8 +75,8 @@ class SuperAdminBootstrapTest {
 
         bootstrap(" " + EMAIL + " ", PASSWORD).run(null);
 
-        ArgumentCaptor<CompteCreateRequest> request = ArgumentCaptor.forClass(CompteCreateRequest.class);
-        verify(comptes).createUser(org.mockito.ArgumentMatchers.eq(Role.SUPER_ADMIN), request.capture());
+        ArgumentCaptor<SuperAdminCreateRequest> request = ArgumentCaptor.forClass(SuperAdminCreateRequest.class);
+        verify(superAdmins).createAccount(request.capture());
         assertThat(request.getValue().email()).isEqualTo(EMAIL);
         assertThat(request.getValue().password()).isEqualTo(PASSWORD);
         assertThat(request.getValue().nom()).isEqualTo("Administrateur");
@@ -86,7 +88,7 @@ class SuperAdminBootstrapTest {
 
         bootstrap(EMAIL, PASSWORD).run(null);
 
-        verify(comptes, never()).createUser(any(), any());
+        verify(superAdmins, never()).createAccount(any());
         verify(encoder, never()).encode(anyString());
     }
 
@@ -94,7 +96,7 @@ class SuperAdminBootstrapTest {
     void reactivatesAnInactiveSuperAdminWithTheConfiguredPassword() {
         User inactive = new User();
         inactive.setEmail(EMAIL);
-        inactive.setRole(Role.SUPER_ADMIN);
+        inactive.addRole(Role.SUPER_ADMIN);
         inactive.setStatutCompte(StatutCompte.INACTIF);
         when(users.countByRoleAndStatutCompte(Role.SUPER_ADMIN, StatutCompte.ACTIF)).thenReturn(0L);
         when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(inactive));
@@ -104,14 +106,14 @@ class SuperAdminBootstrapTest {
 
         assertThat(inactive.getStatutCompte()).isEqualTo(StatutCompte.ACTIF);
         assertThat(inactive.getPasswordHash()).isEqualTo("{bcrypt}hash");
-        verify(comptes, never()).createUser(any(), any());
+        verify(superAdmins, never()).createAccount(any());
     }
 
     @Test
     void neverPromotesAnAccountOfAnotherRole() {
         User medecin = new User();
         medecin.setEmail(EMAIL);
-        medecin.setRole(Role.MEDECIN);
+        medecin.addRole(Role.MEDECIN);
         medecin.setStatutCompte(StatutCompte.ACTIF);
         when(users.countByRoleAndStatutCompte(Role.SUPER_ADMIN, StatutCompte.ACTIF)).thenReturn(0L);
         when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(medecin));
@@ -119,7 +121,7 @@ class SuperAdminBootstrapTest {
         assertThatThrownBy(() -> bootstrap(EMAIL, PASSWORD).run(null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("MEDECIN");
-        assertThat(medecin.getRole()).isEqualTo(Role.MEDECIN);
+        assertThat(medecin.getRoles()).containsExactly(Role.MEDECIN);
     }
 
     @Test
@@ -146,6 +148,6 @@ class SuperAdminBootstrapTest {
         bootstrap("", " ").run(null);
 
         verify(transaction, never()).executeWithoutResult(any());
-        verify(comptes, never()).createUser(any(), any());
+        verify(superAdmins, never()).createAccount(any());
     }
 }

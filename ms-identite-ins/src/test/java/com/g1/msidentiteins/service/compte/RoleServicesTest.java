@@ -59,13 +59,14 @@ class RoleServicesTest {
             ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
             verify(t.users).save(saved.capture());
             User user = saved.getValue();
-            assertThat(user.getRole()).isEqualTo(Role.AGENT_AGENCE);
+            assertThat(user.getRoles()).containsExactly(Role.AGENT_AGENCE);
             assertThat(user.getEmail()).isEqualTo("agent.one@example.ma");
-            assertThat(user.getPasswordHash()).startsWith("{bcrypt}").doesNotContain("motdepasse-solide");
+            assertThat(user.getPasswordHash()).isNull();                       // CIN + OTP login, no password
+            assertThat(user.getCin()).isEqualTo(ServiceTestSupport.cinFor("agent.one@example.ma"));
             assertThat(user.getStatutCompte()).isEqualTo(StatutCompte.ACTIF);
             assertThat(user.getCreatedBy()).isEqualTo("system");
 
-            assertThat(response.compte().role()).isEqualTo(Role.AGENT_AGENCE);
+            assertThat(response.compte().roles()).containsExactly(Role.AGENT_AGENCE);
             assertThat(response.matriculeAgence()).isEqualTo("MAT-1");
             assertThat(response.statutAffectation()).isEqualTo(StatutAffectation.ACTIVE);   // default
         }
@@ -170,7 +171,7 @@ class RoleServicesTest {
                     new AffectationRequest("CHU_RABAT", "Cardiologie", null),
                     new AffectationRequest("CHU_CASA", "Urgences", StatutAffectation.INACTIVE))));
 
-            assertThat(response.compte().role()).isEqualTo(Role.MEDECIN);
+            assertThat(response.compte().roles()).containsExactly(Role.MEDECIN);
             assertThat(response.affectations()).hasSize(2);
             assertThat(response.affectations().get(0).statut()).isEqualTo(StatutAffectation.ACTIVE);  // default
             ArgumentCaptor<Medecin> medecin = ArgumentCaptor.forClass(Medecin.class);

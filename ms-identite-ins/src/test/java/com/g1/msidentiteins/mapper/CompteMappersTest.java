@@ -35,7 +35,7 @@ class CompteMappersTest {
         assertThat(user.getTelephone()).isEqualTo("+2126");
         // set by the service: id, role, status, hash, normalised email, audit
         assertThat(user.getId()).isNull();
-        assertThat(user.getRole()).isNull();
+        assertThat(user.getRoles()).isEmpty();
         assertThat(user.getPasswordHash()).isNull();
         assertThat(user.getEmail()).isNull();
         assertThat(user.getCreatedBy()).isNull();
@@ -57,7 +57,7 @@ class CompteMappersTest {
 
         assertThat(response.id()).isEqualTo(42L);
         assertThat(response.email()).isEqualTo("dr@example.ma");
-        assertThat(response.role()).isEqualTo(Role.MEDECIN);
+        assertThat(response.roles()).containsExactly(Role.MEDECIN);
         assertThat(response.statutCompte()).isEqualTo(StatutCompte.ACTIF);
         assertThat(response.createdBy()).isEqualTo("admin");
     }
@@ -106,7 +106,7 @@ class CompteMappersTest {
         user.setEmail("dr@example.ma");
         user.setPasswordHash("{bcrypt}hash");
         user.setTelephone("+212600000000");
-        user.setRole(Role.MEDECIN);
+        user.addRole(Role.MEDECIN);
         user.setStatutCompte(StatutCompte.ACTIF);
         user.setCreatedAt(Instant.parse("2026-11-29T10:00:00Z"));
         user.setUpdatedAt(Instant.parse("2026-11-29T10:00:00Z"));

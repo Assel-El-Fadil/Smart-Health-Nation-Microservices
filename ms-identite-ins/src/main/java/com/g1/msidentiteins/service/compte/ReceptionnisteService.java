@@ -46,7 +46,7 @@ public class ReceptionnisteService extends AbstractUserRoleService<Receptionnist
     @Override
     public ReceptionnisteResponse create(ReceptionnisteCreateRequest request) {
         User user = createUser(request.compte());
-        List<AffectationEtablissement> created = affectations.addAll(user, List.of(new AffectationRequest(
+        List<AffectationEtablissement> created = affectations.addAll(user, role(), List.of(new AffectationRequest(
                 request.etablissementId(), request.serviceAffectation(), StatutAffectation.ACTIVE)));
         return mapper.toResponse(user, created);
     }
@@ -54,14 +54,14 @@ public class ReceptionnisteService extends AbstractUserRoleService<Receptionnist
     @Override
     @Transactional(readOnly = true)
     public ReceptionnisteResponse getById(Long id) {
-        return mapper.toResponse(requireUser(id), affectations.ofUser(id));
+        return mapper.toResponse(requireUser(id), affectations.ofUser(role(), id));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ReceptionnisteResponse> getAll(Pageable pageable) {
         Page<User> page = users.findAllByRole(Role.RECEPTIONNISTE, pageable);
-        Map<Long, List<AffectationEtablissement>> byUser = affectations.byUser(page.map(User::getId).getContent());
+        Map<Long, List<AffectationEtablissement>> byUser = affectations.byUser(role(), page.map(User::getId).getContent());
         return page.map(u -> mapper.toResponse(u, byUser.getOrDefault(u.getId(), List.of())));
     }
 
@@ -69,6 +69,11 @@ public class ReceptionnisteService extends AbstractUserRoleService<Receptionnist
     public ReceptionnisteResponse update(Long id, ReceptionnisteUpdateRequest request) {
         User user = requireUser(id);
         applyCompteUpdate(user, request.compte());
-        return mapper.toResponse(user, affectations.ofUser(id));
+        return mapper.toResponse(user, affectations.ofUser(role(), id));
+    }
+
+    @Override
+    protected void deleteRoleData(Long userId) {
+        affectations.deleteAll(role(), userId);
     }
 }

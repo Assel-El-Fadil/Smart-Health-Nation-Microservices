@@ -245,8 +245,7 @@ public class IdentityLifecycleService {
         if (actor == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentification requise.");
         }
-        Role r = actor.role();
-        if (r != Role.RECEPTIONNISTE && r != Role.AGENT_AMO && r != Role.AGENT_AGENCE) {
+        if (!actor.hasAnyRole(Role.RECEPTIONNISTE, Role.AGENT_AMO, Role.AGENT_AGENCE)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN",
                     "Seuls RECEPTIONNISTE, AGENT_AMO ou AGENT_AGENCE peuvent fusionner ou séparer des identités.");
         }

@@ -16,28 +16,49 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+/** E-mail + password login is for SUPER_ADMIN accounts only; everyone else uses CIN + OTP. */
 class AccountUserDetailsServiceTest {
 
     private final UserRepository users = mock(UserRepository.class);
     private final AccountUserDetailsService service = new AccountUserDetailsService(users);
 
     @Test
-    void activeAccountGetsItsRoleAsAuthorityAndItsHash() {
-        when(users.findByEmailIgnoreCase("dr@example.ma")).thenReturn(Optional.of(account(StatutCompte.ACTIF)));
+    void activeSuperAdminGetsItsRoleAsAuthorityAndItsHash() {
+        when(users.findByEmailIgnoreCase("admin@example.ma"))
+                .thenReturn(Optional.of(account(Role.SUPER_ADMIN, "{bcrypt}hash", StatutCompte.ACTIF)));
 
-        UserDetails details = service.loadUserByUsername("  Dr@Example.MA ");
+        UserDetails details = service.loadUserByUsername("  Admin@Example.MA ");
 
-        assertThat(details.getUsername()).isEqualTo("dr@example.ma");
+        assertThat(details.getUsername()).isEqualTo("admin@example.ma");
         assertThat(details.getPassword()).isEqualTo("{bcrypt}hash");
-        assertThat(details.getAuthorities()).extracting(GrantedAuthority::getAuthority).containsExactly("ROLE_MEDECIN");
+        assertThat(details.getAuthorities()).extracting(GrantedAuthority::getAuthority).containsExactly("ROLE_SUPER_ADMIN");
         assertThat(details.isEnabled()).isTrue();
     }
 
     @Test
-    void inactiveAccountIsDisabled() {
-        when(users.findByEmailIgnoreCase("dr@example.ma")).thenReturn(Optional.of(account(StatutCompte.INACTIF)));
+    void inactiveSuperAdminIsDisabled() {
+        when(users.findByEmailIgnoreCase("admin@example.ma"))
+                .thenReturn(Optional.of(account(Role.SUPER_ADMIN, "{bcrypt}hash", StatutCompte.INACTIF)));
 
-        assertThat(service.loadUserByUsername("dr@example.ma").isEnabled()).isFalse();
+        assertThat(service.loadUserByUsername("admin@example.ma").isEnabled()).isFalse();
+    }
+
+    @Test
+    void otherRolesCannotUseThePasswordLoginEvenWithAStoredHash() {
+        when(users.findByEmailIgnoreCase("dr@example.ma"))
+                .thenReturn(Optional.of(account(Role.MEDECIN, "{bcrypt}hash", StatutCompte.ACTIF)));
+
+        assertThatThrownBy(() -> service.loadUserByUsername("dr@example.ma"))
+                .isInstanceOf(UsernameNotFoundException.class);
+    }
+
+    @Test
+    void superAdminWithoutPasswordCannotLogIn() {
+        when(users.findByEmailIgnoreCase("admin@example.ma"))
+                .thenReturn(Optional.of(account(Role.SUPER_ADMIN, null, StatutCompte.ACTIF)));
+
+        assertThatThrownBy(() -> service.loadUserByUsername("admin@example.ma"))
+                .isInstanceOf(UsernameNotFoundException.class);
     }
 
     @Test
@@ -48,12 +69,24 @@ class AccountUserDetailsServiceTest {
                 .isInstanceOf(UsernameNotFoundException.class);
     }
 
-    private static User account(StatutCompte statut) {
+    @Test
+    void principalCarriesEveryRoleOfTheAccountInDeclarationOrder() {
+        User user = account(Role.PHARMACIEN, null, StatutCompte.ACTIF);
+        user.addRole(Role.MEDECIN);
+
+        UserDetails principal = AccountUserDetailsService.principal(user, null);
+
+        assertThat(principal.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+                .containsExactly("ROLE_MEDECIN", "ROLE_PHARMACIEN");
+        assertThat(principal.getUsername()).isEqualTo(user.getEmail());
+    }
+
+    private static User account(Role role, String passwordHash, StatutCompte statut) {
         User user = new User();
         user.setId(3L);
-        user.setEmail("dr@example.ma");
-        user.setPasswordHash("{bcrypt}hash");
-        user.setRole(Role.MEDECIN);
+        user.setEmail(role == Role.SUPER_ADMIN ? "admin@example.ma" : "dr@example.ma");
+        user.setPasswordHash(passwordHash);
+        user.addRole(role);
         user.setStatutCompte(statut);
         return user;
     }
