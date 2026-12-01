@@ -180,14 +180,66 @@ spring:
                       maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
                       factor: ${RETRY_BACKOFF_FACTOR:2}
                       basedOnPreviousValue: false
+            # --- G1 business routes: Resilience4j (timeout + CircuitBreaker + GET/HEAD Retry) ---
             - id: ms-facturation-amo
-              uri: lb://ms-facturation-amo
+              uri: ${FACTURATION_SERVICE_URI:lb://ms-facturation-amo}
               predicates:
                 - Path=/api/v1/fse/**
+              metadata:
+                response-timeout: ${FACTURATION_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${FACTURATION_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: ms-facturation-amo
+                    fallbackUri: forward:/fallback/ms-facturation-amo
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+                - name: Retry
+                  args:
+                    retries: ${RETRY_RETRIES:2}
+                    methods: GET,HEAD
+                    statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                    series: ""
+                    exceptions: java.io.IOException,org.springframework.cloud.gateway.support.TimeoutException
+                    backoff:
+                      firstBackoff: ${RETRY_FIRST_BACKOFF:100ms}
+                      maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
+                      factor: ${RETRY_BACKOFF_FACTOR:2}
+                      basedOnPreviousValue: false
             - id: ms-ia-fraude
-              uri: lb://ms-ia-fraude
+              uri: ${FRAUDE_SERVICE_URI:lb://ms-ia-fraude}
               predicates:
                 - Path=/api/v1/fraude/**
+              metadata:
+                response-timeout: ${FRAUDE_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${FRAUDE_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: ms-ia-fraude
+                    fallbackUri: forward:/fallback/ms-ia-fraude
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+                - name: Retry
+                  args:
+                    retries: ${RETRY_RETRIES:2}
+                    methods: GET,HEAD
+                    statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                    series: ""
+                    exceptions: java.io.IOException,org.springframework.cloud.gateway.support.TimeoutException
+                    backoff:
+                      firstBackoff: ${RETRY_FIRST_BACKOFF:100ms}
+                      maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
+                      factor: ${RETRY_BACKOFF_FACTOR:2}
+                      basedOnPreviousValue: false
+            # --- End G1 business routes Resilience4j ---
             # G2
             - id: ms-pharmacy-sentinel
               uri: lb://ms-pharmacy-sentinel
@@ -268,6 +320,17 @@ platform:
   fallback:
     # Retry-After header of the 503 fallback. Defaults to the breaker's open-state wait.
     retry-after: ${FALLBACK_RETRY_AFTER:${CB_WAIT_DURATION_IN_OPEN_STATE:10s}}
+  # --- Downstream health aggregation (public /actuator/health/services) ---
+  health:
+    timeout: ${DOWNSTREAM_HEALTH_TIMEOUT:1500ms}
+    cache-ttl: ${DOWNSTREAM_HEALTH_CACHE_TTL:5s}
+    use-discovery: ${DOWNSTREAM_HEALTH_USE_DISCOVERY:false}
+    services:
+      ms-identite-ins: ${HEALTH_IDENTITY_URI:http://localhost:8001}
+      ms-facturation-amo: ${HEALTH_FACTURATION_URI:http://localhost:8002}
+      ms-ia-fraude: ${HEALTH_FRAUDE_URI:http://localhost:8003}
+      ms-entrepot-omop: ${HEALTH_ENTREPOT_URI:http://localhost:8006}
+  # --- End downstream health aggregation ---
 
 # ---------------------------------------------------------------------------
 # Resilience4j: one breaker instance per downstream service (shared by all its routes).
@@ -293,6 +356,12 @@ resilience4j:
     instances:
       ms-identite-ins:
         base-config: default
+      # --- G1 business routes Resilience4j instances ---
+      ms-facturation-amo:
+        base-config: default
+      ms-ia-fraude:
+        base-config: default
+      # --- End G1 Resilience4j instances ---
   timelimiter:
     configs:
       default:
@@ -302,6 +371,12 @@ resilience4j:
     instances:
       ms-identite-ins:
         base-config: default
+      # --- G1 business routes TimeLimiter instances ---
+      ms-facturation-amo:
+        base-config: default
+      ms-ia-fraude:
+        base-config: default
+      # --- End G1 TimeLimiter instances ---
 
 management:
   endpoints:
@@ -313,6 +388,22 @@ management:
       show-details: when_authorized
       probes:
         enabled: true
+      # --- Downstream health group & DEGRADED mapping ---
+      # Leave root status.http-mapping unset so Boot keeps default DOWN->503 / OUT_OF_SERVICE->503;
+      # UP precedes DEGRADED on root /actuator/health so downstream outages do not fail the gateway.
+      status:
+        order: DOWN,OUT_OF_SERVICE,UP,DEGRADED,UNKNOWN
+      group:
+        services:
+          include: downstreamServices
+          show-details: always
+          status:
+            order: DOWN,OUT_OF_SERVICE,DEGRADED,UP,UNKNOWN
+            http-mapping:
+              DOWN: 503
+              OUT_OF_SERVICE: 503
+              DEGRADED: 200
+      # --- End downstream health group ---
   health:
     circuitbreakers:
       enabled: true
