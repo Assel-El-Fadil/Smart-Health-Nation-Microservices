@@ -30,6 +30,34 @@ final class CompteErrors {
         return new ConflictException("EMAIL_DEJA_UTILISE", "Cette adresse e-mail est déjà utilisée.");
     }
 
+    /** 409: the CIN belongs to another account. */
+    static ConflictException cinDejaUtilise() {
+        return new ConflictException("CIN_DEJA_UTILISE", "Ce CIN est déjà utilisé par un autre compte.");
+    }
+
+    /** 409: a role is being added to the account of this CIN, but the e-mail sent is not the account's. */
+    static ConflictException emailDifferentPourCeCin() {
+        return new ConflictException("EMAIL_DIFFERENT_POUR_CE_CIN",
+                "Un compte existe déjà pour ce CIN avec une autre adresse e-mail.");
+    }
+
+    /** 409: the account already has this role. */
+    static ConflictException roleDejaAttribue(Object role) {
+        return new ConflictException("ROLE_DEJA_ATTRIBUE", "Ce compte a déjà le rôle " + role + ".");
+    }
+
+    /** 422: a role cannot be added to a deactivated account. */
+    static BusinessRuleException compteInactif() {
+        return new BusinessRuleException("COMPTE_INACTIF",
+                "Le compte de ce CIN est désactivé : impossible de lui ajouter un rôle.");
+    }
+
+    /** 422: SUPER_ADMIN accounts are administrator-only accounts. */
+    static BusinessRuleException compteAdministrateurExclusif() {
+        return new BusinessRuleException("COMPTE_ADMINISTRATEUR_EXCLUSIF",
+                "Un compte SUPER_ADMIN ne peut pas avoir d'autre rôle (et inversement).");
+    }
+
     /** 409 (matricule, numéro d'ordre...). */
     static ConflictException identifiantDejaUtilise(String champ) {
         return new ConflictException("IDENTIFIANT_DEJA_UTILISE",

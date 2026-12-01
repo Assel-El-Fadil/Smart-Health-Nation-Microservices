@@ -7,6 +7,7 @@ import com.g1.msidentiteins.mapper.CompteMapper;
 import com.g1.msidentiteins.repository.UserRepository;
 import com.g1.msidentiteins.web.BusinessRuleException;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,7 +21,8 @@ class SuperAdminServiceTest {
 
     private final UserRepository users = mock(UserRepository.class);
     private final CompteSupport comptes = mock(CompteSupport.class);
-    private final SuperAdminService service = new SuperAdminService(comptes, users, mock(CompteMapper.class));
+    private final SuperAdminService service = new SuperAdminService(comptes, users, mock(CompteMapper.class),
+            PasswordEncoderFactories.createDelegatingPasswordEncoder(), new CurrentActor());
 
     @Test
     void lastActiveSuperAdminCannotBeDeactivated() {
@@ -67,7 +69,7 @@ class SuperAdminServiceTest {
     private static User superAdmin(Long id, StatutCompte statut) {
         User user = new User();
         user.setId(id);
-        user.setRole(Role.SUPER_ADMIN);
+        user.addRole(Role.SUPER_ADMIN);
         user.setStatutCompte(statut);
         return user;
     }

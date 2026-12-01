@@ -33,6 +33,7 @@ public class SecurityConfig {
             "/oauth2/**",
             "/.well-known/**",
             "/login",
+            "/login/**",       // CIN + one-time-password steps (/login/otp, /login/otp/send)
             "/logout",
             "/actuator/health",
             "/actuator/health/**",

@@ -51,14 +51,14 @@ public class MedecinService extends AbstractUserRoleService<MedecinCreateRequest
         medecin.setUser(user);
         medecin.setNumeroOrdre(numeroOrdre);
         medecin = medecins.save(medecin);
-        List<AffectationEtablissement> created = affectations.addAll(user, request.affectations());
+        List<AffectationEtablissement> created = affectations.addAll(user, role(), request.affectations());
         return mapper.toResponse(medecin, created);
     }
 
     @Override
     @Transactional(readOnly = true)
     public MedecinResponse getById(Long id) {
-        return mapper.toResponse(requireMedecin(id), affectations.ofUser(id));
+        return mapper.toResponse(requireMedecin(id), affectations.ofUser(role(), id));
     }
 
     @Override
@@ -66,7 +66,7 @@ public class MedecinService extends AbstractUserRoleService<MedecinCreateRequest
     public Page<MedecinResponse> getAll(Pageable pageable) {
         Page<Medecin> page = medecins.findAllBy(pageable);
         Map<Long, List<AffectationEtablissement>> byUser =
-                affectations.byUser(page.map(Medecin::getUserId).getContent());
+                affectations.byUser(role(), page.map(Medecin::getUserId).getContent());
         return page.map(m -> mapper.toResponse(m, byUser.getOrDefault(m.getUserId(), List.of())));
     }
 
@@ -82,7 +82,7 @@ public class MedecinService extends AbstractUserRoleService<MedecinCreateRequest
             medecin.setNumeroOrdre(numeroOrdre);
         }
         applyCompteUpdate(medecin.getUser(), request.compte());
-        return mapper.toResponse(medecin, affectations.ofUser(id));
+        return mapper.toResponse(medecin, affectations.ofUser(role(), id));
     }
 
     private Medecin requireMedecin(Long id) {
@@ -92,5 +92,11 @@ public class MedecinService extends AbstractUserRoleService<MedecinCreateRequest
 
     private static String blankToNull(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    @Override
+    protected void deleteRoleData(Long userId) {
+        medecins.deleteById(userId);
+        affectations.deleteAll(role(), userId);
     }
 }

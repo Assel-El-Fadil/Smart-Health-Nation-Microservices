@@ -64,11 +64,14 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
             return;
         }
         Authentication principal = context.getPrincipal();
-        List<String> roles = userRoles(principal);
+        Optional<User> account = account(principal);
+        // Current roles of the account (so a refresh reflects added/removed roles); principal's otherwise.
+        List<String> roles = account.map(a -> a.rolesInOrder().stream().map(Role::name).toList())
+                .orElseGet(() -> userRoles(principal));
         if (!roles.isEmpty()) {
             context.getClaims().claim(TokenClaims.ROLES, roles);
         }
-        account(principal).ifPresent(account -> addAccountClaims(context, account));
+        account.ifPresent(a -> addAccountClaims(context, a));
 
         // TODO(account-domain): "ins" claim (PlatformRoles.INS_CLAIM) for PATIENT users, once patient
         //  accounts exist; LOT 3's consent endpoints use it. Keep tokens small: no other personal data.
@@ -81,7 +84,9 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
         context.getClaims().claim(TokenClaims.UID, String.valueOf(account.getId()));
         context.getClaims().claim(TokenClaims.EMAIL, account.getEmail());
 
-        if (AccountRoles.affectationPolicy(account.getRole()) == AccountRoles.AffectationPolicy.FORBIDDEN) {
+        boolean hasAffectationRole = account.getRoles().stream()
+                .anyMatch(role -> AccountRoles.affectationPolicy(role) != AccountRoles.AffectationPolicy.FORBIDDEN);
+        if (!hasAffectationRole) {
             return;
         }
         List<String> etablissements = affectations.listEtablissementsAutorises(account.getId()).stream()

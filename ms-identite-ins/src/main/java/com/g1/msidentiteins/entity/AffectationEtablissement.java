@@ -11,14 +11,14 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 /**
- * Link between an account and an établissement (hospital) it works for. Shared by
+ * Link between an account, one of its roles, and an établissement (hospital) it works for. Shared by
  * {@link Role#MEDECIN}, {@link Role#DECLARANT_HOPITAL} and {@link Role#RECEPTIONNISTE}: one account,
  * several établissements, no duplicate accounts. The établissement is owned by another service, so
  * only its identifier is stored (no foreign key). Role rules are enforced by the service layer.
  */
 @Entity
 @Table(name = "affectation_etablissement",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "etablissement_id"}))
+        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "role", "etablissement_id"}))
 public class AffectationEtablissement {
 
     @Id
@@ -27,6 +27,11 @@ public class AffectationEtablissement {
 
     @Column(name = "user_id", nullable = false)
     private Long userId;
+
+    /** The role of the account this affectation is for (rules differ per role). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private Role role;
 
     @Column(name = "etablissement_id", nullable = false, length = 64)
     private String etablissementId;
@@ -53,6 +58,14 @@ public class AffectationEtablissement {
 
     public void setUserId(Long userId) {
         this.userId = userId;
+    }
+
+    public Role getRole() {
+        return role;
+    }
+
+    public void setRole(Role role) {
+        this.role = role;
     }
 
     public String getEtablissementId() {

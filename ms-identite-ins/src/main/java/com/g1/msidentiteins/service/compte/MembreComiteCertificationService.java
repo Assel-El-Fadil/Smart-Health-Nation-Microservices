@@ -107,4 +107,9 @@ public class MembreComiteCertificationService extends AbstractUserRoleService<
         requireUser(id);
         return membres.findWithUserByUserId(id).orElseThrow(() -> CompteErrors.compteIntrouvable(id));
     }
+
+    @Override
+    protected void deleteRoleData(Long userId) {
+        membres.deleteById(userId);
+    }
 }

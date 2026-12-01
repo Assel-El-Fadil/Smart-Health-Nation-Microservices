@@ -43,8 +43,11 @@ class SuperAdminControllerWebTest {
 
     private static final String SUPER_ADMINS = "/api/v1/ins/comptes/super-admins";
     private static final String CHERCHEURS = "/api/v1/ins/comptes/chercheurs";
-    private static final String COMPTE = """
+    private static final String ADMIN = """
             {"nom": "Admin", "prenom": "Deux", "email": "admin2@example.ma", "password": "motdepasse-solide"}
+            """;
+    private static final String COMPTE = """
+            {"nom": "Haddad", "prenom": "Sara", "cin": "AB123456", "email": "sara@example.ma"}
             """;
 
     @Autowired
@@ -66,15 +69,15 @@ class SuperAdminControllerWebTest {
     void superAdminCreatesAnotherSuperAdmin() throws Exception {
         when(superAdminService.create(any())).thenReturn(response(2L, Role.SUPER_ADMIN));
 
-        mvc.perform(post(SUPER_ADMINS).with(superAdmin()).contentType(MediaType.APPLICATION_JSON).content(COMPTE))
+        mvc.perform(post(SUPER_ADMINS).with(superAdmin()).contentType(MediaType.APPLICATION_JSON).content(ADMIN))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost" + SUPER_ADMINS + "/2"))
-                .andExpect(jsonPath("$.role").value("SUPER_ADMIN"));
+                .andExpect(jsonPath("$.roles[0]").value("SUPER_ADMIN"));
     }
 
     @Test
     void backofficeScopeCannotTouchSuperAdmins() throws Exception {
-        mvc.perform(post(SUPER_ADMINS).with(backoffice()).contentType(MediaType.APPLICATION_JSON).content(COMPTE))
+        mvc.perform(post(SUPER_ADMINS).with(backoffice()).contentType(MediaType.APPLICATION_JSON).content(ADMIN))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         mvc.perform(get(SUPER_ADMINS).with(backoffice())).andExpect(status().isForbidden());
@@ -98,7 +101,7 @@ class SuperAdminControllerWebTest {
 
         mvc.perform(post(CHERCHEURS).with(superAdmin()).contentType(MediaType.APPLICATION_JSON).content(COMPTE))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.role").value("CHERCHEUR"));
+                .andExpect(jsonPath("$.roles[0]").value("CHERCHEUR"));
         verify(compteSimpleService).create(eq(Role.CHERCHEUR), any());
     }
 
@@ -112,7 +115,7 @@ class SuperAdminControllerWebTest {
 
     private static CompteResponse response(Long id, Role role) {
         Instant now = Instant.now();
-        return new CompteResponse(id, "Admin", "Deux", "admin2@example.ma", null, role, StatutCompte.ACTIF,
-                now, now, "test", "test");
+        return new CompteResponse(id, "Admin", "Deux", null, "admin2@example.ma", null, java.util.List.of(role),
+                StatutCompte.ACTIF, now, now, "test", "test");
     }
 }

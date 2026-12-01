@@ -14,6 +14,10 @@ identity:
     redirect-uri: ${DEV_CLIENT_REDIRECT_URI:http://localhost:3000/callback}
     access-token-ttl: ${DEV_CLIENT_ACCESS_TOKEN_TTL:15m}
 
+  # Without SMTP_HOST, one-time passwords are written to the log (WARN "[DEV] One-time password ...").
+  otp:
+    log-codes: ${OTP_LOG_CODES:true}
+
   # Dev super admin (role SUPER_ADMIN), created at startup if no active super admin exists.
   super-admin:
     email: ${SUPER_ADMIN_EMAIL:superadmin@smart-health.local}

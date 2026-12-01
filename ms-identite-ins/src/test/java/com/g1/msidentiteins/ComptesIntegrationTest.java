@@ -47,6 +47,8 @@ class ComptesIntegrationTest {
 
     private static final String BASE = "/api/v1/ins/comptes";
     private static final String RUN = Long.toString(System.currentTimeMillis(), 36);
+    private static final java.util.concurrent.atomic.AtomicLong CIN_SEQ =
+            new java.util.concurrent.atomic.AtomicLong((System.currentTimeMillis() / 10) % 1_000_000);
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -75,7 +77,7 @@ class ComptesIntegrationTest {
         String email = "dr." + RUN + "@example.ma";
         String ordre = "ORD-" + RUN;
         HttpResponse<String> created = send("POST", BASE + "/medecins", manager(), """
-                {"compte": {"nom": "Benali", "prenom": "Karim", "email": "%s", "password": "motdepasse-solide"},
+                {"compte": {"nom": "Benali", "prenom": "Karim", "cin": "NEXT", "email": "%s"},
                  "numero_ordre": "%s", "specialite": "Cardiologie",
                  "affectations": [
                    {"etablissement_id": "CHU_RABAT_%s", "service_affectation": "Cardiologie"},
@@ -86,13 +88,14 @@ class ComptesIntegrationTest {
         long id = medecin.path("compte").path("id").asLong();
         assertThat(created.headers().firstValue("Location")).hasValue(url(BASE + "/medecins/" + id));
         assertThat(medecin.path("compte").path("email").asText()).isEqualTo(email);     // normalised
-        assertThat(medecin.path("compte").path("role").asText()).isEqualTo("MEDECIN");
+        assertThat(medecin.path("compte").path("roles").toString()).isEqualTo("[\"MEDECIN\"]");
+        assertThat(medecin.path("compte").path("cin").asText()).matches("CT[0-9]{6}");
         assertThat(medecin.path("affectations")).hasSize(2);
         assertThat(created.body()).doesNotContain("password").doesNotContain("bcrypt");
 
-        // stored hashed with the application's PasswordEncoder
+        // no password: CIN + one-time-password login
         String hash = jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, id);
-        assertThat(hash).startsWith("{bcrypt}");
+        assertThat(hash).isNull();
 
         // authorised établissements = ACTIVE affectations only
         JsonNode autorises = json(send("GET", BASE + "/medecins/" + id + "/etablissements-autorises", manager(), null));
@@ -110,11 +113,11 @@ class ComptesIntegrationTest {
 
         // duplicate numéro d'ordre / email
         assertThat(send("POST", BASE + "/medecins", manager(), """
-                {"compte": {"nom": "X", "prenom": "Y", "email": "autre.%s@example.ma", "password": "motdepasse-solide"},
+                {"compte": {"nom": "X", "prenom": "Y", "email": "autre.%s@example.ma", "cin": "NEXT"},
                  "numero_ordre": "%s", "specialite": "Pédiatrie"}
                 """.formatted(RUN, ordre)).statusCode()).isEqualTo(409);
         HttpResponse<String> sameEmail = send("POST", BASE + "/chercheurs", manager(), """
-                {"nom": "X", "prenom": "Y", "email": "%s", "password": "motdepasse-solide"}
+                {"nom": "X", "prenom": "Y", "cin": "NEXT", "email": "%s"}
                 """.formatted(email));
         assertThat(sameEmail.statusCode()).isEqualTo(409);
         assertThat(body(sameEmail).path("code").asText()).isEqualTo("EMAIL_DEJA_UTILISE");
@@ -135,7 +138,7 @@ class ComptesIntegrationTest {
     @Test
     void receptionistHasAtMostOneActiveAffectation() throws Exception {
         JsonNode created = json(send("POST", BASE + "/receptionnistes", manager(), """
-                {"compte": {"nom": "Tazi", "prenom": "Sara", "email": "rec.%s@example.ma", "password": "motdepasse-solide"},
+                {"compte": {"nom": "Tazi", "prenom": "Sara", "email": "rec.%s@example.ma", "cin": "NEXT"},
                  "etablissement_id": "CHU_FES_%s"}
                 """.formatted(RUN, RUN)));
         long id = created.path("compte").path("id").asLong();
@@ -164,7 +167,7 @@ class ComptesIntegrationTest {
     @Test
     void declarantServiceRuleAndOtherRolesCannotHaveAffectations() throws Exception {
         String createDeclarant = """
-                {"compte": {"nom": "Idrissi", "prenom": "Omar", "email": "%s", "password": "motdepasse-solide"},
+                {"compte": {"nom": "Idrissi", "prenom": "Omar", "cin": "NEXT", "email": "%s"},
                  "matricule_professionnel": "%s",
                  "affectations": [{"etablissement_id": "CHU_RABAT_%s", "service_affectation": "%s"}]}
                 """;
@@ -182,7 +185,7 @@ class ComptesIntegrationTest {
 
         // an analyst account has no affectation endpoints, and the shared rule rejects any
         JsonNode analyste = json(send("POST", BASE + "/analystes-cert", manager(), """
-                {"compte": {"nom": "Fassi", "prenom": "Nadia", "email": "cert.%s@example.ma", "password": "motdepasse-solide"},
+                {"compte": {"nom": "Fassi", "prenom": "Nadia", "email": "cert.%s@example.ma", "cin": "NEXT"},
                  "matricule_cert": "MC-%s", "equipe_affectation": "FORENSIC"}
                 """.formatted(RUN, RUN)));
         assertThat(analyste.path("statut_affectation").asText()).isEqualTo("ACTIVE");
@@ -195,7 +198,7 @@ class ComptesIntegrationTest {
     @Test
     void mandateDatesAreCheckedByServiceAndDatabase() throws Exception {
         HttpResponse<String> invalid = send("POST", BASE + "/membres-comite-certification", manager(), """
-                {"compte": {"nom": "Alaoui", "prenom": "Rim", "email": "comite.%s@example.ma", "password": "motdepasse-solide"},
+                {"compte": {"nom": "Alaoui", "prenom": "Rim", "email": "comite.%s@example.ma", "cin": "NEXT"},
                  "matricule_agence": "MA-%s", "qualite": "Présidente",
                  "date_debut_mandat": "2026-06-01", "date_fin_mandat": "2026-05-01"}
                 """.formatted(RUN, RUN));
@@ -203,7 +206,7 @@ class ComptesIntegrationTest {
         assertThat(body(invalid).path("code").asText()).isEqualTo("DATES_MANDAT_INVALIDES");
 
         JsonNode membre = json(send("POST", BASE + "/membres-comite-certification", manager(), """
-                {"compte": {"nom": "Alaoui", "prenom": "Rim", "email": "comite.%s@example.ma", "password": "motdepasse-solide"},
+                {"compte": {"nom": "Alaoui", "prenom": "Rim", "email": "comite.%s@example.ma", "cin": "NEXT"},
                  "matricule_agence": "MA-%s", "qualite": "Présidente", "date_debut_mandat": "2026-06-01"}
                 """.formatted(RUN, RUN)));
         long id = membre.path("compte").path("id").asLong();
@@ -223,14 +226,14 @@ class ComptesIntegrationTest {
     @Test
     void roleCannotBeInjectedAndAccountsAreSeparatedByRole() throws Exception {
         JsonNode chercheur = json(send("POST", BASE + "/chercheurs", manager(), """
-                {"nom": "Rami", "prenom": "Lina", "email": "ch.%s@example.ma", "password": "motdepasse-solide",
+                {"nom": "Rami", "prenom": "Lina", "email": "ch.%s@example.ma", "cin": "NEXT",
                  "role": "MEDECIN", "statut_compte": "INACTIF"}
                 """.formatted(RUN)));
         long id = chercheur.path("id").asLong();
-        assertThat(chercheur.path("role").asText()).isEqualTo("CHERCHEUR");
+        assertThat(chercheur.path("roles").toString()).isEqualTo("[\"CHERCHEUR\"]");
         assertThat(chercheur.path("statut_compte").asText()).isEqualTo("ACTIF");
-        assertThat(jdbcTemplate.queryForObject("SELECT role FROM users WHERE id = ?", String.class, id))
-                .isEqualTo("CHERCHEUR");
+        assertThat(jdbcTemplate.queryForList("SELECT role FROM user_roles WHERE user_id = ?", String.class, id))
+                .containsExactly("CHERCHEUR");
 
         // a researcher id is not visible through other role endpoints
         assertThat(send("GET", BASE + "/medecins/" + id, manager(), null).statusCode()).isEqualTo(404);
@@ -243,7 +246,7 @@ class ComptesIntegrationTest {
         String noScope = bearer(null);
         assertThat(send("GET", BASE + "/medecins", noScope, null).statusCode()).isEqualTo(403);
         assertThat(send("POST", BASE + "/chercheurs", noScope, """
-                {"nom": "X", "prenom": "Y", "email": "noscope.%s@example.ma", "password": "motdepasse-solide"}
+                {"nom": "X", "prenom": "Y", "email": "noscope.%s@example.ma", "cin": "NEXT"}
                 """.formatted(RUN)).statusCode()).isEqualTo(403);
         assertThat(send("GET", BASE + "/medecins", null, null).statusCode()).isEqualTo(401);
     }
@@ -252,7 +255,8 @@ class ComptesIntegrationTest {
     void superAdminIsBootstrappedAndManagesAccountsButTheClientScopeCannotCreateAdmins() throws Exception {
         // dev profile: SuperAdminBootstrap created the configured super admin (or one was already active)
         Integer activeAdmins = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM users WHERE role = 'SUPER_ADMIN' AND statut_compte = 'ACTIF'", Integer.class);
+                "SELECT COUNT(*) FROM users u JOIN user_roles r ON r.user_id = u.id"
+                        + " WHERE r.role = 'SUPER_ADMIN' AND u.statut_compte = 'ACTIF'", Integer.class);
         assertThat(activeAdmins).isPositive();
         String hash = jdbcTemplate.queryForObject(
                 "SELECT password_hash FROM users WHERE email = 'superadmin@smart-health.local'", String.class);
@@ -273,12 +277,12 @@ class ComptesIntegrationTest {
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         JsonNode admin = json(created);
         long id = admin.path("id").asLong();
-        assertThat(admin.path("role").asText()).isEqualTo("SUPER_ADMIN");
+        assertThat(admin.path("roles").toString()).isEqualTo("[\"SUPER_ADMIN\"]");
         assertThat(admin.path("created_by").asText()).isEqualTo("superadmin-test");
 
         // ... and manages ordinary accounts without the client scope
         HttpResponse<String> chercheur = send("POST", BASE + "/chercheurs", superAdmin(), """
-                {"nom": "Haddad", "prenom": "Sara", "email": "chercheur.sa.%s@example.ma", "password": "motdepasse-solide"}
+                {"nom": "Haddad", "prenom": "Sara", "email": "chercheur.sa.%s@example.ma", "cin": "NEXT"}
                 """.formatted(RUN));
         assertThat(chercheur.statusCode()).as(chercheur.body()).isEqualTo(201);
 
@@ -292,6 +296,59 @@ class ComptesIntegrationTest {
         assertThat(send("DELETE", BASE + "/super-admins/" + id, superAdmin(), null).statusCode()).isEqualTo(204);
         assertThat(json(send("GET", BASE + "/super-admins/" + id, superAdmin(), null)).path("statut_compte").asText())
                 .isEqualTo("INACTIF");
+    }
+
+    @Test
+    void onePersonSeveralRolesOnTheRealSchema() throws Exception {
+        String cin = nextCin();
+        String email = "multi." + RUN + "@example.ma";
+        JsonNode pharmacien = json(send("POST", BASE + "/pharmaciens", manager(), """
+                {"nom": "Haddad", "prenom": "Sara", "cin": "%s", "email": "%s", "telephone": "+212612345678"}
+                """.formatted(cin.toLowerCase(), email)));
+        long id = pharmacien.path("id").asLong();
+        assertThat(pharmacien.path("cin").asText()).isEqualTo(cin);
+
+        // same CIN + e-mail on another role endpoint: role added to the same account
+        JsonNode medecin = json(send("POST", BASE + "/medecins", manager(), """
+                {"compte": {"nom": "X", "prenom": "Y", "cin": "%s", "email": "%s"},
+                 "numero_ordre": "ORD-M-%s", "specialite": "Cardiologie",
+                 "affectations": [{"etablissement_id": "CHU_M_%s", "service_affectation": "Cardiologie"}]}
+                """.formatted(cin, email, RUN, RUN)));
+        assertThat(medecin.path("compte").path("id").asLong()).isEqualTo(id);
+        assertThat(medecin.path("compte").path("roles").toString()).isEqualTo("[\"MEDECIN\",\"PHARMACIEN\"]");
+        assertThat(medecin.path("compte").path("nom").asText()).as("existing fields kept").isEqualTo("Haddad");
+        assertThat(jdbcTemplate.queryForList("SELECT role FROM user_roles WHERE user_id = ? ORDER BY role", String.class, id))
+                .containsExactly("MEDECIN", "PHARMACIEN");
+        assertThat(send("GET", BASE + "/pharmaciens/" + id, manager(), null).statusCode()).isEqualTo(200);
+
+        // conflicts
+        HttpResponse<String> again = send("POST", BASE + "/pharmaciens", manager(), """
+                {"nom": "H", "prenom": "S", "cin": "%s", "email": "%s"}
+                """.formatted(cin, email));
+        assertThat(body(again).path("code").asText()).isEqualTo("ROLE_DEJA_ATTRIBUE");
+        HttpResponse<String> otherEmail = send("POST", BASE + "/chercheurs", manager(), """
+                {"nom": "H", "prenom": "S", "cin": "%s", "email": "someone.else.%s@example.ma"}
+                """.formatted(cin, RUN));
+        assertThat(body(otherEmail).path("code").asText()).isEqualTo("EMAIL_DIFFERENT_POUR_CE_CIN");
+
+        // removing MEDECIN deletes its data only; the account and PHARMACIEN stay
+        assertThat(send("DELETE", BASE + "/medecins/" + id, manager(), null).statusCode()).isEqualTo(204);
+        assertThat(send("GET", BASE + "/medecins/" + id, manager(), null).statusCode()).isEqualTo(404);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM medecin WHERE user_id = ?", Integer.class, id)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM affectation_etablissement WHERE user_id = ?",
+                Integer.class, id)).isZero();
+        JsonNode still = json(send("GET", BASE + "/pharmaciens/" + id, manager(), null));
+        assertThat(still.path("roles").toString()).isEqualTo("[\"PHARMACIEN\"]");
+        assertThat(still.path("statut_compte").asText()).isEqualTo("ACTIF");
+
+        // and the role can be given back later
+        assertThat(send("POST", BASE + "/medecins", manager(), """
+                {"compte": {"nom": "X", "prenom": "Y", "cin": "%s", "email": "%s"}, "specialite": "Neurologie"}
+                """.formatted(cin, email)).statusCode()).isEqualTo(201);
+
+        // the CIN column is unique
+        assertThatThrownBy(() -> jdbcTemplate.update("UPDATE users SET cin = ? WHERE id <> ? LIMIT 1", cin, id))
+                .isInstanceOf(DataAccessException.class);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -339,11 +396,19 @@ class ComptesIntegrationTest {
         return "Bearer " + token;
     }
 
+    /** A CIN not used by earlier runs against the same database ("cin": "NEXT" in a request body). */
+    private static String nextCin() {
+        return "CT" + String.format("%06d", CIN_SEQ.incrementAndGet() % 1_000_000);
+    }
+
     private String url(String path) {
         return "http://localhost:" + port + path;
     }
 
     private HttpResponse<String> send(String method, String path, String authorization, String jsonBody) throws Exception {
+        while (jsonBody != null && jsonBody.contains("\"cin\": \"NEXT\"")) {
+            jsonBody = jsonBody.replaceFirst("\"cin\": \"NEXT\"", "\"cin\": \"" + nextCin() + "\"");
+        }
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url(path))).header("Accept", "application/json");
         if (authorization != null) {
             builder.header("Authorization", authorization);

@@ -5,7 +5,8 @@ import com.g1.msidentiteins.entity.StatutCompte;
 import com.g1.msidentiteins.entity.User;
 import com.g1.msidentiteins.repository.UserRepository;
 import com.g1.msidentiteins.service.compte.CompteSupport;
-import com.g1.msidentiteins.web.dto.compte.CompteCreateRequest;
+import com.g1.msidentiteins.service.compte.SuperAdminService;
+import com.g1.msidentiteins.web.dto.compte.SuperAdminCreateRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
@@ -44,15 +45,18 @@ class SuperAdminBootstrap implements ApplicationRunner {
 
     private final SuperAdminProperties properties;
     private final UserRepository users;
+    private final SuperAdminService superAdmins;
     private final CompteSupport comptes;
     private final PasswordEncoder passwordEncoder;
     private final Validator validator;
     private final TransactionTemplate transaction;
 
-    SuperAdminBootstrap(SuperAdminProperties properties, UserRepository users, CompteSupport comptes,
-                        PasswordEncoder passwordEncoder, Validator validator, TransactionTemplate transaction) {
+    SuperAdminBootstrap(SuperAdminProperties properties, UserRepository users, SuperAdminService superAdmins,
+                        CompteSupport comptes, PasswordEncoder passwordEncoder, Validator validator,
+                        TransactionTemplate transaction) {
         this.properties = properties;
         this.users = users;
+        this.superAdmins = superAdmins;
         this.comptes = comptes;
         this.passwordEncoder = passwordEncoder;
         this.validator = validator;
@@ -71,9 +75,9 @@ class SuperAdminBootstrap implements ApplicationRunner {
         if (!properties.complete()) {
             throw new IllegalStateException("Set both SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD, or neither.");
         }
-        CompteCreateRequest request = new CompteCreateRequest(
-                properties.nom(), properties.prenom(), properties.email().trim(), properties.password(), null);
-        Set<ConstraintViolation<CompteCreateRequest>> violations = validator.validate(request);
+        SuperAdminCreateRequest request = new SuperAdminCreateRequest(
+                properties.nom(), properties.prenom(), properties.email().trim(), properties.password(), null, null);
+        Set<ConstraintViolation<SuperAdminCreateRequest>> violations = validator.validate(request);
         if (!violations.isEmpty()) {
             // field names and messages only, never the submitted values
             throw new IllegalStateException("Invalid SUPER_ADMIN_* configuration: " + violations.stream()
@@ -86,21 +90,21 @@ class SuperAdminBootstrap implements ApplicationRunner {
         }
     }
 
-    private void ensureSuperAdmin(CompteCreateRequest request) {
+    private void ensureSuperAdmin(SuperAdminCreateRequest request) {
         if (users.countByRoleAndStatutCompte(ROLE, StatutCompte.ACTIF) > 0) {
             log.info("An active SUPER_ADMIN account exists; super admin bootstrap skipped.");
             return;
         }
         Optional<User> existing = users.findByEmailIgnoreCase(request.email());
         if (existing.isEmpty()) {
-            User created = comptes.createUser(ROLE, request);
+            User created = superAdmins.createAccount(request);
             log.info("Created SUPER_ADMIN account {} (id {}).", created.getEmail(), created.getId());
             return;
         }
         User user = existing.get();
-        if (user.getRole() != ROLE) {
+        if (!user.hasRole(ROLE)) {
             throw new IllegalStateException("SUPER_ADMIN_EMAIL " + user.getEmail() + " belongs to an existing "
-                    + user.getRole() + " account; refusing to promote it. Use another email.");
+                    + user.rolesInOrder() + " account; refusing to promote it. Use another email.");
         }
         user.setStatutCompte(StatutCompte.ACTIF);
         user.setPasswordHash(passwordEncoder.encode(request.password()));

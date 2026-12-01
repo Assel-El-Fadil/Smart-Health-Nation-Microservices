@@ -33,7 +33,7 @@ class AffectationAndSimpleAccountRulesTest {
     void receptionistCannotGetASecondActiveAffectation() {
         User receptionniste = ServiceTestSupport.user(1, Role.RECEPTIONNISTE);
         when(t.users.findById(1L)).thenReturn(Optional.of(receptionniste));
-        when(t.affectationRepository.countByUserIdAndStatut(1L, StatutAffectation.ACTIVE)).thenReturn(1L);
+        when(t.affectationRepository.countByUserIdAndRoleAndStatut(1L, Role.RECEPTIONNISTE, StatutAffectation.ACTIVE)).thenReturn(1L);
 
         ServiceTestSupport.assertApiError(() -> t.affectations.add(Role.RECEPTIONNISTE, 1L,
                         new AffectationRequest("CHU_FES", null, null)),
@@ -44,7 +44,7 @@ class AffectationAndSimpleAccountRulesTest {
     @Test
     void receptionistCanHaveInactiveAffectationsNextToTheActiveOne() {
         when(t.users.findById(1L)).thenReturn(Optional.of(ServiceTestSupport.user(1, Role.RECEPTIONNISTE)));
-        when(t.affectationRepository.countByUserIdAndStatut(1L, StatutAffectation.ACTIVE)).thenReturn(1L);
+        when(t.affectationRepository.countByUserIdAndRoleAndStatut(1L, Role.RECEPTIONNISTE, StatutAffectation.ACTIVE)).thenReturn(1L);
 
         var response = t.affectations.add(Role.RECEPTIONNISTE, 1L,
                 new AffectationRequest("CHU_FES", null, StatutAffectation.INACTIVE));
@@ -60,8 +60,8 @@ class AffectationAndSimpleAccountRulesTest {
         inactive.setUserId(1L);
         inactive.setEtablissementId("CHU_FES");
         inactive.setStatut(StatutAffectation.INACTIVE);
-        when(t.affectationRepository.findByIdAndUserId(5L, 1L)).thenReturn(Optional.of(inactive));
-        when(t.affectationRepository.countByUserIdAndStatut(1L, StatutAffectation.ACTIVE)).thenReturn(2L);
+        when(t.affectationRepository.findByIdAndUserIdAndRole(5L, 1L, Role.RECEPTIONNISTE)).thenReturn(Optional.of(inactive));
+        when(t.affectationRepository.countByUserIdAndRoleAndStatut(1L, Role.RECEPTIONNISTE, StatutAffectation.ACTIVE)).thenReturn(2L);
 
         ServiceTestSupport.assertApiError(() -> t.affectations.update(Role.RECEPTIONNISTE, 1L, 5L,
                         new AffectationUpdateRequest(null, StatutAffectation.ACTIVE)),
@@ -104,13 +104,13 @@ class AffectationAndSimpleAccountRulesTest {
     void sameEtablissementTwiceIsRejected() {
         User medecin = ServiceTestSupport.user(3, Role.MEDECIN);
 
-        ServiceTestSupport.assertApiError(() -> t.affectations.addAll(medecin, List.of(
+        ServiceTestSupport.assertApiError(() -> t.affectations.addAll(medecin, Role.MEDECIN, List.of(
                         new AffectationRequest("CHU_RABAT", "Cardiologie", null),
                         new AffectationRequest("CHU_RABAT", "Urgences", null))),
                 HttpStatus.CONFLICT, "AFFECTATION_EN_DOUBLE");
 
-        when(t.affectationRepository.existsByUserIdAndEtablissementId(3L, "CHU_CASA")).thenReturn(true);
-        ServiceTestSupport.assertApiError(() -> t.affectations.addAll(medecin, List.of(
+        when(t.affectationRepository.existsByUserIdAndRoleAndEtablissementId(3L, Role.MEDECIN, "CHU_CASA")).thenReturn(true);
+        ServiceTestSupport.assertApiError(() -> t.affectations.addAll(medecin, Role.MEDECIN, List.of(
                         new AffectationRequest("CHU_CASA", "Cardiologie", null))),
                 HttpStatus.CONFLICT, "AFFECTATION_EN_DOUBLE");
     }
@@ -119,7 +119,7 @@ class AffectationAndSimpleAccountRulesTest {
     @EnumSource(value = Role.class, names = {"AGENT_AGENCE", "MEMBRE_COMITE_CERT", "ANALYSTE_CERT", "CHERCHEUR",
             "COMITE_RECHERCHE", "PHARMACIEN", "AGENT_AMO"})
     void otherRolesCannotHaveAffectations(Role role) {
-        ServiceTestSupport.assertApiError(() -> t.affectations.addAll(ServiceTestSupport.user(4, role),
+        ServiceTestSupport.assertApiError(() -> t.affectations.addAll(ServiceTestSupport.user(4, role), role,
                         List.of(new AffectationRequest("CHU_RABAT", "x", null))),
                 HttpStatus.UNPROCESSABLE_ENTITY, "AFFECTATION_NON_AUTORISEE");
     }
@@ -170,7 +170,7 @@ class AffectationAndSimpleAccountRulesTest {
 
         CompteResponse response = service.create(Role.CHERCHEUR, ServiceTestSupport.compte("Chercheur@Example.ma"));
 
-        assertThat(response.role()).isEqualTo(Role.CHERCHEUR);
+        assertThat(response.roles()).containsExactly(Role.CHERCHEUR);
         assertThat(response.email()).isEqualTo("chercheur@example.ma");
         assertThat(response.statutCompte()).isEqualTo(StatutCompte.ACTIF);
         verify(t.users).existsByEmailIgnoreCase(eq("chercheur@example.ma"));

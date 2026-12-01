@@ -82,4 +82,9 @@ public class AgentAgenceService extends AbstractUserRoleService<AgentAgenceCreat
         requireUser(id);
         return agents.findWithUserByUserId(id).orElseThrow(() -> CompteErrors.compteIntrouvable(id));
     }
+
+    @Override
+    protected void deleteRoleData(Long userId) {
+        agents.deleteById(userId);
+    }
 }

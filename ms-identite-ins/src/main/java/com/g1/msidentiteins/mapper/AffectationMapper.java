@@ -15,11 +15,13 @@ public interface AffectationMapper {
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "userId", ignore = true)
+    @Mapping(target = "role", ignore = true)
     AffectationEtablissement toEntity(AffectationRequest request);
 
     /** The établissement of an existing affectation never changes. */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "userId", ignore = true)
+    @Mapping(target = "role", ignore = true)
     @Mapping(target = "etablissementId", ignore = true)
     void update(AffectationUpdateRequest request, @MappingTarget AffectationEtablissement affectation);
 

@@ -35,7 +35,7 @@ public class CompteSimpleService {
 
     public CompteResponse create(Role role, CompteCreateRequest request) {
         requireSupported(role);
-        return compteMapper.toResponse(comptes.createUser(role, request));
+        return compteMapper.toResponse(comptes.createOrAddRole(role, request));
     }
 
     @Transactional(readOnly = true)
@@ -57,10 +57,10 @@ public class CompteSimpleService {
         return compteMapper.toResponse(user);
     }
 
-    /** Soft delete (statut_compte = INACTIF). */
+    /** Takes the role away; the whole account is deactivated if it was its last role. */
     public void delete(Role role, Long id) {
         requireSupported(role);
-        comptes.deactivate(comptes.requireUser(role, id));
+        comptes.removeRole(comptes.requireUser(role, id), role);
     }
 
     private static void requireSupported(Role role) {

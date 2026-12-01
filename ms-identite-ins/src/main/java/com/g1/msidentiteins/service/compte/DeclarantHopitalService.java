@@ -53,14 +53,14 @@ public class DeclarantHopitalService extends AbstractUserRoleService<DeclarantHo
         declarant.setUser(user);
         declarant.setMatriculeProfessionnel(matricule);
         declarant = declarants.save(declarant);
-        List<AffectationEtablissement> created = affectations.addAll(user, request.affectations());
+        List<AffectationEtablissement> created = affectations.addAll(user, role(), request.affectations());
         return mapper.toResponse(declarant, created);
     }
 
     @Override
     @Transactional(readOnly = true)
     public DeclarantHopitalResponse getById(Long id) {
-        return mapper.toResponse(requireDeclarant(id), affectations.ofUser(id));
+        return mapper.toResponse(requireDeclarant(id), affectations.ofUser(role(), id));
     }
 
     @Override
@@ -68,7 +68,7 @@ public class DeclarantHopitalService extends AbstractUserRoleService<DeclarantHo
     public Page<DeclarantHopitalResponse> getAll(Pageable pageable) {
         Page<DeclarantHopital> page = declarants.findAllBy(pageable);
         Map<Long, List<AffectationEtablissement>> byUser =
-                affectations.byUser(page.map(DeclarantHopital::getUserId).getContent());
+                affectations.byUser(role(), page.map(DeclarantHopital::getUserId).getContent());
         return page.map(d -> mapper.toResponse(d, byUser.getOrDefault(d.getUserId(), List.of())));
     }
 
@@ -84,11 +84,17 @@ public class DeclarantHopitalService extends AbstractUserRoleService<DeclarantHo
             declarant.setMatriculeProfessionnel(request.matriculeProfessionnel().trim());
         }
         applyCompteUpdate(declarant.getUser(), request.compte());
-        return mapper.toResponse(declarant, affectations.ofUser(id));
+        return mapper.toResponse(declarant, affectations.ofUser(role(), id));
     }
 
     private DeclarantHopital requireDeclarant(Long id) {
         requireUser(id);
         return declarants.findWithUserByUserId(id).orElseThrow(() -> CompteErrors.compteIntrouvable(id));
+    }
+
+    @Override
+    protected void deleteRoleData(Long userId) {
+        declarants.deleteById(userId);
+        affectations.deleteAll(role(), userId);
     }
 }

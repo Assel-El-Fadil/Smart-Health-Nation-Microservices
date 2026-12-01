@@ -11,7 +11,6 @@ import com.g1.msidentiteins.web.ApiException;
 import com.g1.msidentiteins.web.dto.compte.CompteCreateRequest;
 import org.assertj.core.api.ThrowableAssert;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -21,7 +20,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 /**
- * Real mappers, real password encoder and real CompteSupport around mocked repositories, so the
+ * Real mappers and real CompteSupport around mocked repositories, so the
  * service rules are tested without a database. {@code users.save} assigns ids like IDENTITY would.
  */
 class ServiceTestSupport {
@@ -30,8 +29,7 @@ class ServiceTestSupport {
     final AffectationEtablissementRepository affectationRepository = mock(AffectationEtablissementRepository.class);
     final CompteMapperImpl compteMapper = new CompteMapperImpl();
     final AffectationMapperImpl affectationMapper = new AffectationMapperImpl();
-    final CompteSupport comptes = new CompteSupport(users, PasswordEncoderFactories.createDelegatingPasswordEncoder(),
-            compteMapper, new CurrentActor());
+    final CompteSupport comptes = new CompteSupport(users, compteMapper, new CurrentActor());
     final AffectationEtablissementService affectations =
             new AffectationEtablissementService(affectationRepository, users, affectationMapper);
 
@@ -49,7 +47,12 @@ class ServiceTestSupport {
     }
 
     static CompteCreateRequest compte(String email) {
-        return new CompteCreateRequest("Alami", "Youssef", email, "motdepasse-solide", "+212600000000");
+        return new CompteCreateRequest("Alami", "Youssef", cinFor(email), email, "+212600000000");
+    }
+
+    /** A valid CIN derived from the e-mail (stable, distinct per e-mail in practice). */
+    static String cinFor(String email) {
+        return "AB" + (100000 + Math.floorMod(email.trim().toLowerCase().hashCode(), 900000));
     }
 
     static User user(long id, Role role) {
@@ -59,7 +62,7 @@ class ServiceTestSupport {
         user.setPrenom("Prenom");
         user.setEmail("user" + id + "@example.ma");
         user.setPasswordHash("{bcrypt}x");
-        user.setRole(role);
+        user.addRole(role);
         user.setStatutCompte(StatutCompte.ACTIF);
         return user;
     }
