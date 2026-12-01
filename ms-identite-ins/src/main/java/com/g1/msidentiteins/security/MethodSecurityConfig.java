@@ -15,6 +15,10 @@ public class MethodSecurityConfig {
     /** OAuth2 scope a token must carry to manage accounts (create, read, update, deactivate). */
     public static final String ACCOUNT_MANAGEMENT_SCOPE = "comptes.gestion";
 
-    /** Expression used on the account controllers. */
-    public static final String CAN_MANAGE_ACCOUNTS = "hasAuthority('SCOPE_" + ACCOUNT_MANAGEMENT_SCOPE + "')";
+    /** Expression used on the account controllers: a machine client with the scope, or a SUPER_ADMIN user. */
+    public static final String CAN_MANAGE_ACCOUNTS =
+            "hasAuthority('SCOPE_" + ACCOUNT_MANAGEMENT_SCOPE + "') or hasRole('SUPER_ADMIN')";
+
+    /** Expression used on the super-admin account endpoints: SUPER_ADMIN users only, never a client scope. */
+    public static final String IS_SUPER_ADMIN = "hasRole('SUPER_ADMIN')";
 }

@@ -248,10 +248,77 @@ class ComptesIntegrationTest {
         assertThat(send("GET", BASE + "/medecins", null, null).statusCode()).isEqualTo(401);
     }
 
+    @Test
+    void superAdminIsBootstrappedAndManagesAccountsButTheClientScopeCannotCreateAdmins() throws Exception {
+        // dev profile: SuperAdminBootstrap created the configured super admin (or one was already active)
+        Integer activeAdmins = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE role = 'SUPER_ADMIN' AND statut_compte = 'ACTIF'", Integer.class);
+        assertThat(activeAdmins).isPositive();
+        String hash = jdbcTemplate.queryForObject(
+                "SELECT password_hash FROM users WHERE email = 'superadmin@smart-health.local'", String.class);
+        assertThat(hash).startsWith("{bcrypt}");
+
+        String compte = """
+                {"nom": "Admin", "prenom": "Second", "email": "admin.%s@example.ma", "password": "motdepasse-solide"}
+                """.formatted(RUN);
+
+        // the back-office client scope cannot create (or list) administrators
+        HttpResponse<String> byClient = send("POST", BASE + "/super-admins", manager(), compte);
+        assertThat(byClient.statusCode()).isEqualTo(403);
+        assertThat(body(byClient).path("code").asText()).isEqualTo("FORBIDDEN");
+        assertThat(send("GET", BASE + "/super-admins", manager(), null).statusCode()).isEqualTo(403);
+
+        // a SUPER_ADMIN user can
+        HttpResponse<String> created = send("POST", BASE + "/super-admins", superAdmin(), compte);
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        JsonNode admin = json(created);
+        long id = admin.path("id").asLong();
+        assertThat(admin.path("role").asText()).isEqualTo("SUPER_ADMIN");
+        assertThat(admin.path("created_by").asText()).isEqualTo("superadmin-test");
+
+        // ... and manages ordinary accounts without the client scope
+        HttpResponse<String> chercheur = send("POST", BASE + "/chercheurs", superAdmin(), """
+                {"nom": "Haddad", "prenom": "Sara", "email": "chercheur.sa.%s@example.ma", "password": "motdepasse-solide"}
+                """.formatted(RUN));
+        assertThat(chercheur.statusCode()).as(chercheur.body()).isEqualTo(201);
+
+        // a super admin is not reachable through another role's endpoint
+        assertThat(send("GET", BASE + "/chercheurs/" + id, superAdmin(), null).statusCode()).isEqualTo(404);
+
+        // other roles are refused
+        assertThat(send("GET", BASE + "/super-admins/" + id, bearerWithRoles("MEDECIN"), null).statusCode()).isEqualTo(403);
+
+        // deactivation works while another super admin stays active
+        assertThat(send("DELETE", BASE + "/super-admins/" + id, superAdmin(), null).statusCode()).isEqualTo(204);
+        assertThat(json(send("GET", BASE + "/super-admins/" + id, superAdmin(), null)).path("statut_compte").asText())
+                .isEqualTo("INACTIF");
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private String manager() {
         return bearer(MethodSecurityConfig.ACCOUNT_MANAGEMENT_SCOPE);
+    }
+
+    private String superAdmin() {
+        return bearerWithRoles("SUPER_ADMIN");
+    }
+
+    /** A user token as issued after login: {@code roles} claim, no scope. */
+    private String bearerWithRoles(String... roles) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(identityProperties.issuer())
+                .audience(List.of(identityProperties.audience()))
+                .subject(roles.length == 1 && "SUPER_ADMIN".equals(roles[0]) ? "superadmin-test" : "user-test")
+                .issuedAt(now)
+                .notBefore(now)
+                .expiresAt(now.plusSeconds(900))
+                .claim("roles", List.of(roles))
+                .build();
+        String token = new NimbusJwtEncoder(jwkSource).encode(JwtEncoderParameters.from(
+                JwsHeader.with(SignatureAlgorithm.RS256).build(), claims)).getTokenValue();
+        return "Bearer " + token;
     }
 
     /** A token in the format this server issues (signed with its key, issuer, audience), optionally with a scope. */

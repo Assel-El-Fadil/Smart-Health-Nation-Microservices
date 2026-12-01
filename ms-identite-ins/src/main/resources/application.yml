@@ -42,6 +42,13 @@ spring:
       cleanup-cron: "0 * * * * *"
 
 identity:
+  # First platform administrator (role SUPER_ADMIN), created at startup only when no active
+  # super admin exists. Set both or neither; the password is never logged. See README section 11.
+  super-admin:
+    email: ${SUPER_ADMIN_EMAIL:}
+    password: ${SUPER_ADMIN_PASSWORD:}
+    nom: ${SUPER_ADMIN_NOM:Administrateur}
+    prenom: ${SUPER_ADMIN_PRENOM:Plateforme}
   # Must be exactly the value the gateway and resource servers validate ("iss").
   issuer: ${IDENTITY_ISSUER:http://localhost:8001}
   # Written into the "aud" claim of every access token.

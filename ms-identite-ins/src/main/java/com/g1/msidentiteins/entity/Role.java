@@ -1,7 +1,7 @@
 package com.g1.msidentiteins.entity;
 
 /**
- * Consolidated 11 IAM roles defined in Coordination PV n°2 (25/11/2026).
+ * The 11 IAM roles of Coordination PV n°2 (25/11/2026), plus the platform administrator {@link #SUPER_ADMIN}.
  * Stored by name ({@code users.role}) and carried by name in the token's {@code roles} claim.
  * One account = one role.
  */
@@ -27,5 +27,11 @@ public enum Role {
     /** G1 (S3) CERT analyst. Role table {@code analyste_cert}. */
     ANALYSTE_CERT,
     /** AMO (health insurance) agent; used by LOT 3 identity merge/split rules. Plain account. */
-    AGENT_AMO
+    AGENT_AMO,
+    /**
+     * Platform administrator: manages every account here (including other super admins) and is the
+     * role downstream services accept for their management endpoints. Plain account, no établissement.
+     * The first one is created at startup from {@code SUPER_ADMIN_EMAIL}/{@code SUPER_ADMIN_PASSWORD}.
+     */
+    SUPER_ADMIN
 }
