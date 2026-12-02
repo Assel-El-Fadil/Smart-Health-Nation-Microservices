@@ -58,3 +58,10 @@ le provider Groq. Le chatbot est limité par un RAG qui ne récupère que la
 documentation validée du portail, ses fonctionnalités exposées, ses contrats
 publics et ses contenus approuvés. Il ne doit pas répondre comme un chatbot
 médical généraliste et ne doit jamais inventer une fonctionnalité ou une alerte.
+## Documentation du projet et du RAG
+
+- [Documentation liée et sources](docs/README.md)
+- [Catalogue des endpoints](docs/rag/source-catalog.md)
+- [Capacités du portail](docs/rag/site-capabilities.md)
+- [Périmètre du chatbot Groq + RAG](docs/rag/chatbot-scope.md)
+- [Manifest des sources RAG](docs/rag/knowledge-manifest.json)
