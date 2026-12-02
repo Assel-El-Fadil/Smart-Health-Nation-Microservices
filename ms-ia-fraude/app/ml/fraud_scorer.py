@@ -2,6 +2,8 @@ import numpy as np
 from dataclasses import dataclass, asdict
 from typing import List, Dict, Any
 
+OVERBILLING_RATIO = 2.5
+
 FEATURE_NAMES = [
     "amount_ratio_to_tnr",      # montant_total_facture / base_tnr
     "nb_actes",                 # len(actes_ngap)
@@ -26,7 +28,9 @@ class FraudAnalysisResponse:
     risk_level: str                 # LOW | MEDIUM | HIGH
     decision_recommandee: str       # LIQUIDATION_24H | REVUE_MANUELLE_AMO | SUSPENSION_CONTROLE_APPROFONDI
     supervision_humaine_requise: bool
+    requires_human_review: bool
     explanations: List[str]
+    top_reasons: List[str]
 
 
 class _IsolationTree:
@@ -104,6 +108,7 @@ class FraudScoringEngine:
         self.baseline_means = np.zeros(len(FEATURE_NAMES))
         self.baseline_stds = np.ones(len(FEATURE_NAMES))
         self._train_synthetic_baseline(random_state)
+        self._tree_explainer = self._create_tree_explainer()
 
     def _train_synthetic_baseline(self, seed: int) -> None:
         rng = np.random.default_rng(seed)
@@ -139,6 +144,62 @@ class FraudScoringEngine:
         impacts.sort(key=lambda item: item[0], reverse=True)
         return impacts
 
+    def _shap_tree(self, root):
+        nodes = []
+
+        def visit(node, depth):
+            index = len(nodes)
+            nodes.append(None)
+            if node.split_attr is None:
+                value = -(depth + _c_factor(node.size)) / len(self.model.trees)
+                nodes[index] = (-1, -1, -1, 0.0, value, node.size)
+            else:
+                left = visit(node.left, depth + 1)
+                right = visit(node.right, depth + 1)
+                # Notre arbre utilise <, TreeExplainer utilise <=.
+                threshold = np.nextafter(node.split_val, -np.inf)
+                nodes[index] = (left, right, node.split_attr, threshold, 0.0, node.size)
+            return index
+
+        visit(root, 0)
+        left, right, features, thresholds, values, weights = map(np.asarray, zip(*nodes))
+        return {
+            "children_left": left,
+            "children_right": right,
+            "children_default": right,
+            "features": features,
+            "thresholds": thresholds,
+            "values": values[:, np.newaxis],
+            "node_sample_weight": weights.astype(float),
+        }
+
+    def _create_tree_explainer(self):
+        try:
+            from shap import TreeExplainer
+
+            # La moyenne des longueurs de chemin négatives croît avec le score d'anomalie.
+            return TreeExplainer(
+                {"trees": [self._shap_tree(tree) for tree in self.model.trees],
+                 "input_dtype": np.float64, "tree_output": "raw_value"},
+                feature_perturbation="tree_path_dependent",
+            )
+        except Exception:
+            # Les extensions natives de SHAP sont facultatives.
+            return None
+
+    def _rank_reasons(self, x: np.ndarray) -> List[str]:
+        try:
+            if self._tree_explainer is not None:
+                impacts = np.asarray(self._tree_explainer.shap_values(x.reshape(1, -1))).reshape(-1)
+                if impacts.size == len(FEATURE_NAMES) and np.all(np.isfinite(impacts)):
+                    reasons = [EXPLANATIONS_FR[FEATURE_NAMES[index]]
+                               for index in np.argsort(-impacts) if impacts[index] > 0]
+                    if reasons:
+                        return reasons
+        except Exception:
+            pass
+        return [reason for _, reason in self._compute_feature_impacts(x)]
+
     def analyze(
         self,
         fse_id: str,
@@ -164,7 +225,12 @@ class FraudScoringEngine:
         graph_risk = float(np.clip(provider_pair_density, 0.0, 1.0))
 
         fraud_score = round(float(np.clip(0.80 * ml_risk + 0.20 * graph_risk, 0.01, 0.99)), 2)
-        ranked_reasons = self._compute_feature_impacts(x)
+        ranked_reasons = self._rank_reasons(x)
+        if ratio > OVERBILLING_RATIO:
+            fraud_score = max(fraud_score, 0.40)
+            overbilling_reason = EXPLANATIONS_FR["amount_ratio_to_tnr"]
+            ranked_reasons = [overbilling_reason] + [reason for reason in ranked_reasons
+                                                     if reason != overbilling_reason]
 
         if fraud_score < 0.40:
             risk_level = "LOW"
@@ -178,14 +244,14 @@ class FraudScoringEngine:
             risk_level = "MEDIUM"
             decision = "REVUE_MANUELLE_AMO"
             human_required = True
-            explanations = [r[1] for r in ranked_reasons[:3]] or [
+            explanations = ranked_reasons[:3] or [
                 "Écart modéré détecté par rapport aux référentiels TNR/NGAP"
             ]
         else:
             risk_level = "HIGH"
             decision = "SUSPENSION_CONTROLE_APPROFONDI"
             human_required = True
-            explanations = [r[1] for r in ranked_reasons[:3]] or [
+            explanations = ranked_reasons[:3] or [
                 "Anomalie statistique majeure détectée — vérification humaine obligatoire (Loi 09-08)"
             ]
 
@@ -195,7 +261,9 @@ class FraudScoringEngine:
             risk_level=risk_level,
             decision_recommandee=decision,
             supervision_humaine_requise=human_required,
-            explanations=explanations
+            requires_human_review=human_required,
+            explanations=explanations,
+            top_reasons=ranked_reasons[:3],
         ))
 
 
