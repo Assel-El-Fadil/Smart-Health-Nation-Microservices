@@ -3,7 +3,9 @@ package com.g1.msfacturationamo.outbox;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.g1.msfacturationamo.web.dto.FseValidatedEvent;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -42,7 +44,10 @@ public record FseValidatedEventEnvelope(
         @JsonProperty("inpe")           String  inpe,
         @JsonProperty("date_soins")     Object  dateSoins,       // LocalDate – serialised as ISO string
         @JsonProperty("montant_total")  Object  montantTotal,    // BigDecimal
-        @JsonProperty("type_fse")       String  typeFse
+        @JsonProperty("type_fse")       String  typeFse,
+        @JsonProperty("base_tnr")       BigDecimal baseTnr,
+        @JsonProperty("code_ngap")      String codeNgap,
+        @JsonProperty("actes_ngap")     List<String> actesNgap
 ) {
     public static final String EVENT_TYPE = "fse.validee";
     public static final int    EVENT_VERSION = 1;
@@ -63,7 +68,10 @@ public record FseValidatedEventEnvelope(
                 event.inpe(),
                 event.dateSoins(),
                 event.montantTotal(),
-                event.typeFse()
+                event.typeFse(),
+                event.baseTnr(),
+                event.codeNgap(),
+                event.actesNgap()
         );
     }
 }

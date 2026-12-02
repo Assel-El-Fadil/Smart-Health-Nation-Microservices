@@ -19,6 +19,13 @@ public class TnrLiquidationServiceImpl implements LiquidationService {
 
     @Override
     public LiquidationResponse liquidate(LiquidationRequest request) {
+        return liquidate(request, 1);
+    }
+
+    public LiquidationResponse liquidate(LiquidationRequest request, int quantiteParActe) {
+        if (quantiteParActe < 1) {
+            throw new IllegalArgumentException("La quantité par acte doit être positive.");
+        }
         BigDecimal taux = rates.get(request.typeParcours());
         if (taux == null) {
             throw new IllegalArgumentException("Type de parcours AMO inconnu.");
@@ -39,7 +46,7 @@ public class TnrLiquidationServiceImpl implements LiquidationService {
                 throw new IllegalArgumentException("Un TNR positif ou nul est requis pour chaque acte.");
             }
             montantTotalFacture = montantTotalFacture.add(acte.montantFacture());
-            baseTnr = baseTnr.add(tnr);
+            baseTnr = baseTnr.add(tnr.multiply(BigDecimal.valueOf(quantiteParActe)));
         }
 
         BigDecimal partAmo = baseTnr.min(montantTotalFacture)

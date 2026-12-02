@@ -83,7 +83,7 @@ class OutboxPublisherBeanTest {
     }
 
     @Test
-    void kafkaFalseStubsFalseRegistersExactlyOneNoOpPublisher() {
+    void kafkaFalseStubsFalsePersisteLesEvenementsSansRelais() {
         for (ApplicationContextRunner runner : new ApplicationContextRunner[]{stubFirstRunner, kafkaFirstRunner}) {
             runner.withInitializer(c -> c.getEnvironment().setActiveProfiles("prod"))
                     .withPropertyValues("facturation.kafka.enabled=false", "app.stubs.enabled=false")
@@ -91,7 +91,7 @@ class OutboxPublisherBeanTest {
                         assertThat(ctx).hasNotFailed();
                         assertThat(ctx.getBeansOfType(FseValidatedEventPublisher.class)).hasSize(1);
                         assertThat(ctx.getBean(FseValidatedEventPublisher.class))
-                                .isInstanceOf(NoOpFseValidatedEventPublisher.class);
+                                .isInstanceOf(OutboxFseValidatedEventPublisher.class);
                     });
         }
     }

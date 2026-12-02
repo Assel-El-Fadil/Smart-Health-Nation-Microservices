@@ -148,7 +148,8 @@ public class PostFseConsultationService {
             row.setResteACharge(result.resteACharge());
             eventPublisher.publish(new FseValidatedEvent(
                     row.getFseId(), row.getIns(), row.getConsultationId(), row.getCorrelationId(),
-                    row.getInpePraticien(), row.getDateConsultation(), row.getMontantFacture(), "CONSULTATION"));
+                    row.getInpePraticien(), row.getDateConsultation(), row.getMontantFacture(), "CONSULTATION",
+                    result.baseTnr(), row.getCodeNgap()));
         }
         return toResponse(row, false);
     }

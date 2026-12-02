@@ -1,13 +1,11 @@
 package com.g1.msfacturationamo.integration;
 
-import com.g1.msfacturationamo.outbox.OutboxEventRepository;
 import com.g1.msfacturationamo.outbox.OutboxFseValidatedEventPublisher;
 import com.g1.msfacturationamo.support.TestPostgres;
 import com.g1.msfacturationamo.web.dto.FseValidatedEvent;
 import com.g1.msfacturationamo.web.dto.InsEligibility;
 import com.g1.msfacturationamo.web.dto.LiquidationCommand;
 import com.g1.msfacturationamo.web.dto.LiquidationResult;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,9 +13,6 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -45,7 +40,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "eureka.client.enabled=false")
+@SpringBootTest(properties = {"eureka.client.enabled=false", "app.stubs.enabled=false",
+        "facturation.kafka.enabled=false"})
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 @EnabledIf(value = "com.g1.msfacturationamo.support.TestPostgres#available", disabledReason = TestPostgres.DISABLED_REASON)
@@ -75,8 +71,8 @@ class FseConsultationIntegrationTest {
     private IdentityInsClient identity;
     @MockitoBean
     private ConsentCheckPort consent;
-    @MockitoBean
-    private LiquidationPort liquidation;
+    @MockitoSpyBean
+    private TnrLiquidationPort liquidation;
     @MockitoSpyBean
     private OutboxFseValidatedEventPublisher publisher;
 
@@ -89,7 +85,6 @@ class FseConsultationIntegrationTest {
     void prepare() {
         when(identity.verify(INS)).thenReturn(new InsEligibility(INS, "QUALIFIEE", true, "CNSS", false));
         when(consent.careAllowed(INS)).thenReturn(true);
-        when(liquidation.liquidate(any())).thenReturn(LIQUIDATION);
     }
 
     @AfterEach
@@ -103,6 +98,8 @@ class FseConsultationIntegrationTest {
         submit(PAYLOAD, CONSULTATION)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.statut_fse").value("VALIDEE"))
+                .andExpect(jsonPath("$.base_tnr").value(150.0))
+                .andExpect(jsonPath("$.taux_amo_applique").value(0.70))
                 .andExpect(jsonPath("$.part_amo_remboursee").value(105.0))
                 .andExpect(jsonPath("$.reste_a_charge").value(145.0))
                 .andExpect(jsonPath("$.replayed").value(false));
@@ -121,6 +118,8 @@ class FseConsultationIntegrationTest {
                 select count(*) from outbox_event
                 where aggregate_id = ? and aggregate_type = 'FseConsultation'
                   and event_type = 'fse.validee' and payload ->> 'type_fse' = 'CONSULTATION'
+                  and (payload ->> 'base_tnr')::numeric = 150
+                  and payload ->> 'code_ngap' = 'CS-150' and payload -> 'actes_ngap' ->> 0 = 'CS-150'
                   and payload ->> 'dispensation_id' = ? and payload ->> 'inpe' = '045123789'
                 """, Integer.class, FSE, CONSULTATION)).isEqualTo(1);
     }
@@ -129,11 +128,11 @@ class FseConsultationIntegrationTest {
     void unRejeuConcurrentNeRelancePasLaLiquidation() throws Exception {
         CountDownLatch processing = new CountDownLatch(1);
         CountDownLatch finish = new CountDownLatch(1);
-        when(liquidation.liquidate(any())).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             processing.countDown();
             assertThat(finish.await(10, TimeUnit.SECONDS)).isTrue();
             return LIQUIDATION;
-        });
+        }).when(liquidation).liquidate(any());
 
         try (var worker = Executors.newSingleThreadExecutor()) {
             var first = worker.submit(() -> submit(PAYLOAD, CONSULTATION).andExpect(status().isCreated()));
@@ -196,13 +195,4 @@ class FseConsultationIntegrationTest {
         return jdbc.queryForObject("select count(*) from outbox_event where aggregate_id = ?", Integer.class, FSE);
     }
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class OutboxConfiguration {
-        @Bean
-        @Primary
-        OutboxFseValidatedEventPublisher consultationOutboxPublisher(
-                OutboxEventRepository repository, ObjectMapper mapper) {
-            return new OutboxFseValidatedEventPublisher(repository, mapper);
-        }
-    }
 }

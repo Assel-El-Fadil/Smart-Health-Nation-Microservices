@@ -25,6 +25,7 @@ import com.g1.msfacturationamo.web.dto.PrescriptionVerification;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -68,9 +69,9 @@ public class PostFsePharmacyService {
             FsePharmacyRepository repository,
             FsePharmacyStore store,
             IdentityInsClient identityInsClient,
-            PrescriptionVerificationPort prescriptionVerificationPort,
+            @Nullable PrescriptionVerificationPort prescriptionVerificationPort,
             Optional<ConsentCheckPort> consentCheckPort,
-            FraudCheckPort fraudCheckPort,
+            @Nullable FraudCheckPort fraudCheckPort,
             LiquidationPort liquidationPort,
             FseValidatedEventPublisher eventPublisher,
             FsePharmacyMapper mapper,
@@ -101,6 +102,10 @@ public class PostFsePharmacyService {
         Optional<FsePharmacy> existing = repository.findBySourceSystemAndIdempotencyKey(sourceSystem, key);
         if (existing.isPresent()) {
             return replay(existing.get(), payloadHash);
+        }
+        if (prescriptionVerificationPort == null || fraudCheckPort == null) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PHARMACIE_INDISPONIBLE",
+                    "Les contrôles externes du parcours pharmacie sont indisponibles.");
         }
 
         String mode = liquidationPort instanceof StubLiquidationPort ? MODE_STUB : MODE_REAL;
@@ -212,7 +217,7 @@ public class PostFsePharmacyService {
             eventPublisher.publish(new FseValidatedEvent(
                     stored.getFseId(), ins, stored.getDispensationId(), correlationId,
                     stored.getInpePharmacien(), stored.getDateDispensation(),
-                    stored.getMontantFacture(), "PHARMACY"));
+                    stored.getMontantFacture(), "PHARMACY", liquidation.baseTnr(), liquidation.codeNgap()));
         });
     }
 

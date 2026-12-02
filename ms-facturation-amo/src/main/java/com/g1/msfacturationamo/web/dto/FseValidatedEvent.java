@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Contract of the fse.validee domain event; emitted only by a real outbox adapter (Member 4).
@@ -25,8 +26,27 @@ public record FseValidatedEvent(
         @JsonProperty("inpe") String inpe,
         @JsonProperty("date_soins") LocalDate dateSoins,
         @JsonProperty("montant_total") BigDecimal montantTotal,
-        @JsonProperty("type_fse") String typeFse
+        @JsonProperty("type_fse") String typeFse,
+        @JsonProperty("base_tnr") BigDecimal baseTnr,
+        @JsonProperty("code_ngap") String codeNgap,
+        @JsonProperty("actes_ngap") List<String> actesNgap
 ) {
+    public FseValidatedEvent {
+        actesNgap = actesNgap == null ? List.of() : List.copyOf(actesNgap);
+    }
+
+    public FseValidatedEvent(String fseId, String ins, String dispensationId, String correlationId,
+                             String inpe, LocalDate dateSoins, BigDecimal montantTotal, String typeFse,
+                             BigDecimal baseTnr, String codeNgap) {
+        this(fseId, ins, dispensationId, correlationId, inpe, dateSoins, montantTotal, typeFse,
+                baseTnr, codeNgap, codeNgap == null ? List.of() : List.of(codeNgap));
+    }
+
+    public FseValidatedEvent(String fseId, String ins, String dispensationId, String correlationId,
+                             String inpe, LocalDate dateSoins, BigDecimal montantTotal, String typeFse) {
+        this(fseId, ins, dispensationId, correlationId, inpe, dateSoins, montantTotal, typeFse, null, null);
+    }
+
     /**
      * Backward-compatible 4-arg constructor used by existing stubs and tests.
      * Sets the enrichment fields to null / "PHARMACY" as appropriate.

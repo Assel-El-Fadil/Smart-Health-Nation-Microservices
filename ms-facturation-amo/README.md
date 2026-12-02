@@ -74,8 +74,9 @@ $env:FACTURATION_KAFKA_ENABLED = "true"
 ./mvnw.cmd spring-boot:run
 ```
 
-> Sans `FACTURATION_KAFKA_ENABLED=true`, le service démarre normalement sans Kafka
-> (publisher NoOp, scheduler désactivé). Tous les tests unitaires passent sans Docker.
+> Sans `FACTURATION_KAFKA_ENABLED=true`, le relais est désactivé. En mode réel
+> (`APP_STUBS_ENABLED=false`), les événements restent durables en outbox PostgreSQL.
+> En profil `dev` ou `test`, les stubs restent disponibles avec `APP_STUBS_ENABLED=true`.
 
 ### Commandes de démonstration
 
