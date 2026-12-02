@@ -49,7 +49,7 @@ public class OutboxFseValidatedEventPublisher implements FseValidatedEventPublis
         String payload = serialise(envelope);
 
         OutboxEvent row = OutboxEvent.of(
-                "FsePharmacy",
+                "CONSULTATION".equals(event.typeFse()) ? "FseConsultation" : "FsePharmacy",
                 event.fseId(),
                 FseValidatedEventEnvelope.EVENT_TYPE,
                 FseValidatedEventEnvelope.EVENT_VERSION,
