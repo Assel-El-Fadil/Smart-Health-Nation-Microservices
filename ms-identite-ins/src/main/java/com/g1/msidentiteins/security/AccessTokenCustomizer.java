@@ -6,6 +6,7 @@ import com.g1.msidentiteins.entity.User;
 import com.g1.msidentiteins.repository.UserRepository;
 import com.g1.msidentiteins.service.compte.AccountRoles;
 import com.g1.msidentiteins.service.compte.AffectationEtablissementService;
+import com.g1.msidentiteins.service.compte.InpeService;
 import com.g1.msidentiteins.web.dto.compte.AffectationResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -30,6 +31,7 @@ import java.util.Optional;
  *     <ul>
  *         <li>{@code roles}: the user's platform role(s), from the {@code ROLE_*} authorities;</li>
  *         <li>{@code uid}, {@code email}: the account id and e-mail from {@code users};</li>
+ *         <li>{@code inpe}: MEDECIN / PHARMACIEN accounts only, their seeded INPE;</li>
  *         <li>{@code etablissements}: for MEDECIN / DECLARANT_HOPITAL / RECEPTIONNISTE, the authorised
  *         établissements (ACTIVE affectations);</li>
  *         <li>{@code etablissement_actif}: the établissement requested with
@@ -45,11 +47,14 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
     private final String audience;
     private final UserRepository users;
     private final AffectationEtablissementService affectations;
+    private final InpeService inpe;
 
-    public AccessTokenCustomizer(String audience, UserRepository users, AffectationEtablissementService affectations) {
+    public AccessTokenCustomizer(String audience, UserRepository users, AffectationEtablissementService affectations,
+                                 InpeService inpe) {
         this.audience = audience;
         this.users = users;
         this.affectations = affectations;
+        this.inpe = inpe;
     }
 
     @Override
@@ -83,6 +88,7 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
         }
         context.getClaims().claim(TokenClaims.UID, String.valueOf(account.getId()));
         context.getClaims().claim(TokenClaims.EMAIL, account.getEmail());
+        inpe.of(account).ifPresent(value -> context.getClaims().claim(TokenClaims.INPE, value));
 
         boolean hasAffectationRole = account.getRoles().stream()
                 .anyMatch(role -> AccountRoles.affectationPolicy(role) != AccountRoles.AffectationPolicy.FORBIDDEN);

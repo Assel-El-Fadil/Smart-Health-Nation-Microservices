@@ -305,8 +305,10 @@ class ComptesIntegrationTest {
         JsonNode pharmacien = json(send("POST", BASE + "/pharmaciens", manager(), """
                 {"nom": "Haddad", "prenom": "Sara", "cin": "%s", "email": "%s", "telephone": "+212612345678"}
                 """.formatted(cin.toLowerCase(), email)));
-        long id = pharmacien.path("id").asLong();
-        assertThat(pharmacien.path("cin").asText()).isEqualTo(cin);
+        long id = pharmacien.path("compte").path("id").asLong();
+        assertThat(pharmacien.path("compte").path("cin").asText()).isEqualTo(cin);
+        String inpe = String.format("INPE%09d", id);
+        assertThat(pharmacien.path("inpe").asText()).as("seeded INPE").isEqualTo(inpe);
 
         // same CIN + e-mail on another role endpoint: role added to the same account
         JsonNode medecin = json(send("POST", BASE + "/medecins", manager(), """
@@ -317,6 +319,9 @@ class ComptesIntegrationTest {
         assertThat(medecin.path("compte").path("id").asLong()).isEqualTo(id);
         assertThat(medecin.path("compte").path("roles").toString()).isEqualTo("[\"MEDECIN\",\"PHARMACIEN\"]");
         assertThat(medecin.path("compte").path("nom").asText()).as("existing fields kept").isEqualTo("Haddad");
+        assertThat(medecin.path("inpe").asText()).as("same INPE under both roles").isEqualTo(inpe);
+        assertThat(jdbcTemplate.queryForObject("SELECT inpe FROM pharmacien WHERE user_id = ?", String.class, id)).isEqualTo(inpe);
+        assertThat(jdbcTemplate.queryForObject("SELECT inpe FROM medecin WHERE user_id = ?", String.class, id)).isEqualTo(inpe);
         assertThat(jdbcTemplate.queryForList("SELECT role FROM user_roles WHERE user_id = ? ORDER BY role", String.class, id))
                 .containsExactly("MEDECIN", "PHARMACIEN");
         assertThat(send("GET", BASE + "/pharmaciens/" + id, manager(), null).statusCode()).isEqualTo(200);
@@ -338,8 +343,9 @@ class ComptesIntegrationTest {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM affectation_etablissement WHERE user_id = ?",
                 Integer.class, id)).isZero();
         JsonNode still = json(send("GET", BASE + "/pharmaciens/" + id, manager(), null));
-        assertThat(still.path("roles").toString()).isEqualTo("[\"PHARMACIEN\"]");
-        assertThat(still.path("statut_compte").asText()).isEqualTo("ACTIF");
+        assertThat(still.path("compte").path("roles").toString()).isEqualTo("[\"PHARMACIEN\"]");
+        assertThat(still.path("compte").path("statut_compte").asText()).isEqualTo("ACTIF");
+        assertThat(still.path("inpe").asText()).isEqualTo(inpe);
 
         // and the role can be given back later
         assertThat(send("POST", BASE + "/medecins", manager(), """

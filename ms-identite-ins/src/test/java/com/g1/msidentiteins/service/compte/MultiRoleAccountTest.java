@@ -24,11 +24,11 @@ class MultiRoleAccountTest {
 
     @Test
     void newCinCreatesAnAccountWithoutPassword() {
-        CompteResponse created = simple.create(Role.PHARMACIEN, request(" ab123456 ", "Sara@Example.ma"));
+        CompteResponse created = simple.create(Role.AGENT_AMO, request(" ab123456 ", "Sara@Example.ma"));
 
         assertThat(created.cin()).isEqualTo("AB123456");
         assertThat(created.email()).isEqualTo("sara@example.ma");
-        assertThat(created.roles()).containsExactly(Role.PHARMACIEN);
+        assertThat(created.roles()).containsExactly(Role.AGENT_AMO);
     }
 
     @Test
@@ -36,10 +36,10 @@ class MultiRoleAccountTest {
         User existing = person(Role.MEDECIN);
         when(t.users.findByCin("AB123456")).thenReturn(Optional.of(existing));
 
-        CompteResponse response = simple.create(Role.PHARMACIEN, request("AB123456", "SARA@example.ma"));
+        CompteResponse response = simple.create(Role.AGENT_AMO, request("AB123456", "SARA@example.ma"));
 
         assertThat(response.id()).isEqualTo(7L);
-        assertThat(response.roles()).containsExactly(Role.MEDECIN, Role.PHARMACIEN);
+        assertThat(response.roles()).containsExactly(Role.MEDECIN, Role.AGENT_AMO);
         assertThat(existing.getNom()).as("existing fields kept").isEqualTo("Haddad");
         verify(t.users, never()).save(any());
     }
@@ -48,15 +48,15 @@ class MultiRoleAccountTest {
     void addingARoleNeedsTheSameEmail() {
         when(t.users.findByCin("AB123456")).thenReturn(Optional.of(person(Role.MEDECIN)));
 
-        ServiceTestSupport.assertApiError(() -> simple.create(Role.PHARMACIEN, request("AB123456", "other@example.ma")),
+        ServiceTestSupport.assertApiError(() -> simple.create(Role.AGENT_AMO, request("AB123456", "other@example.ma")),
                 HttpStatus.CONFLICT, "EMAIL_DIFFERENT_POUR_CE_CIN");
     }
 
     @Test
     void sameRoleTwiceIsAConflict() {
-        when(t.users.findByCin("AB123456")).thenReturn(Optional.of(person(Role.PHARMACIEN)));
+        when(t.users.findByCin("AB123456")).thenReturn(Optional.of(person(Role.AGENT_AMO)));
 
-        ServiceTestSupport.assertApiError(() -> simple.create(Role.PHARMACIEN, request("AB123456", "sara@example.ma")),
+        ServiceTestSupport.assertApiError(() -> simple.create(Role.AGENT_AMO, request("AB123456", "sara@example.ma")),
                 HttpStatus.CONFLICT, "ROLE_DEJA_ATTRIBUE");
     }
 
@@ -66,7 +66,7 @@ class MultiRoleAccountTest {
         inactive.setStatutCompte(StatutCompte.INACTIF);
         when(t.users.findByCin("AB123456")).thenReturn(Optional.of(inactive));
 
-        ServiceTestSupport.assertApiError(() -> simple.create(Role.PHARMACIEN, request("AB123456", "sara@example.ma")),
+        ServiceTestSupport.assertApiError(() -> simple.create(Role.AGENT_AMO, request("AB123456", "sara@example.ma")),
                 HttpStatus.UNPROCESSABLE_ENTITY, "COMPTE_INACTIF");
         assertThat(inactive.getRoles()).containsExactly(Role.MEDECIN);
     }
@@ -75,7 +75,7 @@ class MultiRoleAccountTest {
     void superAdminAccountsNeverGetAnotherRole() {
         when(t.users.findByCin("AB123456")).thenReturn(Optional.of(person(Role.SUPER_ADMIN)));
 
-        ServiceTestSupport.assertApiError(() -> simple.create(Role.PHARMACIEN, request("AB123456", "sara@example.ma")),
+        ServiceTestSupport.assertApiError(() -> simple.create(Role.AGENT_AMO, request("AB123456", "sara@example.ma")),
                 HttpStatus.UNPROCESSABLE_ENTITY, "COMPTE_ADMINISTRATEUR_EXCLUSIF");
     }
 
@@ -83,17 +83,17 @@ class MultiRoleAccountTest {
     void emailOfAnotherPersonIsAConflict() {
         when(t.users.existsByEmailIgnoreCase("sara@example.ma")).thenReturn(true);
 
-        ServiceTestSupport.assertApiError(() -> simple.create(Role.PHARMACIEN, request("AB123456", "sara@example.ma")),
+        ServiceTestSupport.assertApiError(() -> simple.create(Role.AGENT_AMO, request("AB123456", "sara@example.ma")),
                 HttpStatus.CONFLICT, "EMAIL_DEJA_UTILISE");
     }
 
     @Test
     void removingOneOfSeveralRolesKeepsTheAccountActive() {
         User user = person(Role.MEDECIN);
-        user.addRole(Role.PHARMACIEN);
+        user.addRole(Role.AGENT_AMO);
         when(t.users.findById(7L)).thenReturn(Optional.of(user));
 
-        simple.delete(Role.PHARMACIEN, 7L);
+        simple.delete(Role.AGENT_AMO, 7L);
 
         assertThat(user.getRoles()).containsExactly(Role.MEDECIN);
         assertThat(user.getStatutCompte()).isEqualTo(StatutCompte.ACTIF);
@@ -101,18 +101,18 @@ class MultiRoleAccountTest {
 
     @Test
     void removingTheLastRoleDeactivatesTheAccountAndKeepsTheRole() {
-        User user = person(Role.PHARMACIEN);
+        User user = person(Role.AGENT_AMO);
         when(t.users.findById(7L)).thenReturn(Optional.of(user));
 
-        simple.delete(Role.PHARMACIEN, 7L);
+        simple.delete(Role.AGENT_AMO, 7L);
 
-        assertThat(user.getRoles()).containsExactly(Role.PHARMACIEN);
+        assertThat(user.getRoles()).containsExactly(Role.AGENT_AMO);
         assertThat(user.getStatutCompte()).isEqualTo(StatutCompte.INACTIF);
     }
 
     @Test
     void changingTheCinToOneInUseIsAConflict() {
-        User user = person(Role.PHARMACIEN);
+        User user = person(Role.AGENT_AMO);
         when(t.users.existsByCin("CD999999")).thenReturn(true);
 
         ServiceTestSupport.assertApiError(() -> t.comptes.applyCompteUpdate(user,

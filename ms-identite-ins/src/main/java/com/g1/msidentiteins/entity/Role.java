@@ -12,7 +12,7 @@ public enum Role {
     MEDECIN,
     /** G5. No role table; at most one ACTIVE établissement affectation. */
     RECEPTIONNISTE,
-    /** G3 owns the professional profile; plain account here. */
+    /** G3 owns the professional profile; role table {@code pharmacien} holds only the seeded INPE. */
     PHARMACIEN,
     /** Hub / ms-recherche owns the researcher profile; plain account here. */
     CHERCHEUR,

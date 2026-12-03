@@ -49,6 +49,7 @@ public class MedecinService extends AbstractUserRoleService<MedecinCreateRequest
         User user = createUser(request.compte());
         Medecin medecin = mapper.toEntity(request);
         medecin.setUser(user);
+        medecin.setInpe(Inpe.of(user.getId()));
         medecin.setNumeroOrdre(numeroOrdre);
         medecin = medecins.save(medecin);
         List<AffectationEtablissement> created = affectations.addAll(user, role(), request.affectations());

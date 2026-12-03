@@ -37,7 +37,9 @@ class AccessTokenCustomizerTest {
 
     private final UserRepository users = mock(UserRepository.class);
     private final AffectationEtablissementService affectations = mock(AffectationEtablissementService.class);
-    private final AccessTokenCustomizer customizer = new AccessTokenCustomizer("platform-api", users, affectations);
+    private final com.g1.msidentiteins.service.compte.InpeService inpe =
+            mock(com.g1.msidentiteins.service.compte.InpeService.class);
+    private final AccessTokenCustomizer customizer = new AccessTokenCustomizer("platform-api", users, affectations, inpe);
 
     // ------------------------------------------------------------------ audience / token types
 
@@ -176,8 +178,11 @@ class AccessTokenCustomizerTest {
                 new com.g1.msidentiteins.web.dto.compte.AffectationResponse(1L, "CHU_RABAT", "Cardiologie",
                         com.g1.msidentiteins.entity.StatutAffectation.ACTIVE)));
 
+        when(inpe.of(account)).thenReturn(Optional.of("INPE000000009"));
+
         // the session principal is stale (logged in before MEDECIN was added): the account decides
         JwtClaimsSet claims = customizeFor(user("multi@example.ma", "ROLE_PHARMACIEN"), null);
+        assertThat(claims.getClaimAsString("inpe")).isEqualTo("INPE000000009");
 
         assertThat(claims.getClaimAsStringList("roles")).containsExactly("MEDECIN", "PHARMACIEN");
         assertThat(claims.getClaimAsStringList("etablissements")).containsExactly("CHU_RABAT");
