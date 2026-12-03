@@ -56,21 +56,27 @@ retombe sur la mémoire avec un avertissement dans les logs.
 | GET | `/api/v1/citizen/assistant/sources` | Documents indexés (APPROVED_CANDIDATE / VALIDATED_PUBLIC) |
 
 Les canaux sont volontairement simulés (`status = SIMULATED`) : aucun SMS ou
-e-mail réel n'est envoyé. Les adaptateurs Pharmacy Sentinel et alertes restent
-des contrats de base et renvoient une liste vide plutôt que des données inventées.
+e-mail réel n'est envoyé. Les endpoints pharmacies, médicaments et alertes lisent
+l'adaptateur `app/sentinel.py` ; tant que le contrat Pharmacy Sentinel n'est pas
+accordé, l'adaptateur nul renvoie une liste vide plutôt que des données inventées.
 
 ## IA et RAG
 
 Chaîne de l'assistant (`app/ai/`) :
 
-1. **Garde-fou** : diagnostic, prescription, posologie, traitement, dossiers
-   patients → refus multilingue, sans appel au modèle.
-2. **Embedding** de la question (384 dimensions).
-3. **Recherche vectorielle** dans les documents `docs/rag/` approuvés
+1. **Garde-fou** : mots entiers (diagnostic, prescription, posologie, dosage,
+   traitement, darija latin `dwa`, `chhal`, `3ilaj`…) → refus multilingue, sans
+   appel au modèle. Les expressions du portail qui contiennent un mot médical
+   (« traitement des alertes ») sont autorisées.
+2. **Petit-talk** : salutations, remerciements et demande de capacités.
+3. **Anonymisation** : numéros de téléphone, e-mails et numéros d'identité sont
+   remplacés par `[TEL]`, `[EMAIL]`, `[ID]` avant la recherche et avant Groq.
+4. **Embedding** de la question (384 dimensions).
+5. **Recherche vectorielle** dans les documents `docs/rag/` approuvés
    (`knowledge-manifest.json`), avec `RAG_TOP_K` et `RAG_MIN_SCORE`.
-4. **Génération** Groq si `AI_PROVIDER=groq` et `GROQ_API_KEY` sont définis,
+6. **Génération** Groq si `AI_PROVIDER=groq` et `GROQ_API_KEY` sont définis,
    sinon provider extractif local hors ligne.
-5. **Sources citées** renvoyées par l'API et affichées dans l'assistant.
+7. **Sources citées** renvoyées par l'API et affichées dans l'assistant.
 
 Les documents de conception (`status: DESIGN`) sont exclus de l'ingestion. Un
 score insuffisant produit un refus explicite plutôt qu'une réponse inventée.

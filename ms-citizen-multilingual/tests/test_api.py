@@ -1,11 +1,12 @@
 from collections.abc import Iterator
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.ai.embedder import DIMENSION, HashingEmbedder, cosine
 from app.config import get_settings
-from app.container import reset_container
+from app.container import get_container, reset_container
 from app.main import app
 
 
@@ -246,3 +247,108 @@ def test_hashing_embedder_is_deterministic_and_normalized() -> None:
     assert first == second
     assert len(first) == DIMENSION
     assert cosine(first, first) == pytest.approx(1.0)
+
+
+def test_assistant_does_not_promise_unimplemented_features(client: TestClient) -> None:
+    greeting = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "bonjour", "language": "fr"},
+    ).json()
+    assert greeting["provider"] == "small-talk"
+    assert "pharmacie" not in greeting["message"].lower()
+    assert "abonner" in greeting["message"].lower()
+
+    refusal = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Quel temps fera-t-il demain à Oslo pour un match de hockey ?", "language": "fr"},
+    ).json()
+    assert refusal["provider"] == "rag-refusal"
+    assert "pharmacie" not in refusal["message"].lower()
+
+
+def test_assistant_redacts_personal_data_before_answering(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={
+            "message": "Comment s'abonner aux alertes ? Mon numéro est le 0612345678.",
+            "language": "fr",
+        },
+    ).json()
+    assert "0612345678" not in response["message"]
+
+
+def test_provider_receives_redacted_question_and_history(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured: dict[str, object] = {}
+
+    class SpyProvider:
+        name = "spy"
+
+        def generate(self, question, passages, language, history=None):
+            captured["question"] = question
+            captured["history"] = history
+            return "réponse"
+
+    monkeypatch.setattr(get_container().assistant, "_provider", SpyProvider())
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={
+            "message": "Comment s'abonner aux alertes ? 0612345678",
+            "language": "fr",
+            "history": [{"role": "user", "text": "Mon email est amine@example.ma"}],
+        },
+    ).json()
+
+    assert response["provider"] == "spy"
+    assert "[TEL]" in captured["question"]
+    assert "0612345678" not in captured["question"]
+    assert captured["history"] == [("user", "Mon email est [EMAIL]")]
+
+
+def test_public_endpoints_read_the_sentinel_adapter(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeSentinel:
+        def pharmacies(self, province_code=None, medication_id=None, on_duty=False):
+            return [
+                {
+                    "pharmacy_id": "ph-1",
+                    "name": "Pharmacie Al Amal",
+                    "address": "Rue 1",
+                    "province_code": province_code or "TET",
+                    "is_on_duty": on_duty,
+                }
+            ]
+
+        def medications(self, query):
+            return [{"medication_id": "med-1", "display_name": "Paracétamol"}]
+
+        def alerts(self, language=None, province_code=None):
+            return [
+                {
+                    "alert_id": "al-1",
+                    "title": "Rupture",
+                    "message": "Message validé",
+                    "language": language or "fr",
+                    "severity": "HIGH",
+                    "published_at": "2026-12-01T10:00:00Z",
+                }
+            ]
+
+    monkeypatch.setattr(
+        "app.routers.get_container", lambda: SimpleNamespace(sentinel=FakeSentinel())
+    )
+
+    pharmacies = client.get(
+        "/api/v1/citizen/pharmacies", params={"province_code": "TET", "on_duty": True}
+    ).json()
+    assert pharmacies[0]["pharmacy_id"] == "ph-1"
+    assert pharmacies[0]["is_on_duty"] is True
+
+    medications = client.get("/api/v1/citizen/medications", params={"query": "para"}).json()
+    assert medications[0]["display_name"] == "Paracétamol"
+
+    alerts = client.get("/api/v1/citizen/alerts", params={"language": "fr"}).json()
+    assert alerts[0]["alert_id"] == "al-1"
+    assert alerts[0]["language"] == "fr"

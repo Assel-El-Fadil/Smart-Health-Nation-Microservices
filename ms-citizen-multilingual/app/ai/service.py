@@ -1,30 +1,31 @@
 import re
-import unicodedata
 from dataclasses import dataclass, field
 
 from ..config import Settings
 from .embedder import Embedder
 from .groq import GroqProvider
+from .privacy import redact
 from .rag import DocumentInfo, KnowledgeStore
 from .safety import is_safe_request, safety_response
+from .text import WORD_RE, normalize
 
 _REFUSALS = {
     "fr": (
         "Je ne trouve pas cette fonctionnalité dans la version actuelle du portail. "
-        "Je peux vous aider sur les alertes publiques, les pharmacies, les médicaments "
-        "et les abonnements."
+        "Je peux vous expliquer comment fonctionne le portail, quelles langues il "
+        "propose et comment vous abonner aux alertes."
     ),
     "ar": (
-        "لا أجد هذه الوظيفة في النسخة الحالية من البوابة. يمكنني مساعدتك بخصوص "
-        "التنبيهات العامة والصيدليات والأدوية والاشتراكات."
+        "لا أجد هذه الوظيفة في النسخة الحالية من البوابة. يمكنني شرح كيفية عمل "
+        "البوابة، اللغات المتاحة، وكيفية الاشتراك في التنبيهات."
     ),
     "darija": (
-        "ما لقيتش هاد الخاصية فهاد النسخة ديال البوابة. نقدر نعاونك على التنبيهات "
-        "العامة، الصيدليات، الأدوية والاشتراكات."
+        "ما لقيتش هاد الخاصية فهاد النسخة ديال البوابة. نقدر نشرح ليك كيفاش خدامة "
+        "البوابة، اللغات اللي فيها، وكيفاش تشترك فالتنبيهات."
     ),
     "zgh": (
         "ⵓⵔ ⵓⴼⵉⵖ ⵜⴰⵡⵓⵔⵉ ⴰⴷ ⴳ ⵜⵍⵇⵇⵉⵎⵜ ⴰⴷ ⵏ ⵓⵙⵏⵓⴱⴳ. ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ ⵖⴼ "
-        "ⵉⵙⵍⴰⵏ ⵉⵎⴰⵜⴰⵢⵏ, ⵜⵉⵙⵎⵖⵓⵔⵉⵏ, ⵜⵉⵎⵓⵙⵙⵏⵉⵏ ⴷ ⵉⵙⵎⵓⵜⵜⴳⵏ."
+        "ⵓⵙⵏⵓⴱⴳ ⴷ ⵉⵙⵎⵓⵜⵜⴳⵏ."
     ),
 }
 
@@ -38,20 +39,20 @@ _EXTRACTIVE_PREFIX = {
 _CLARIFY = {
     "fr": (
         "Je n'ai pas compris votre question. Pouvez-vous la reformuler en une phrase "
-        "simple ? Par exemple : « les pharmacies de garde à Tétouan » ou « comment "
-        "s'abonner aux alertes »."
+        "simple ? Par exemple : « quelles langues propose le portail ? » ou « comment "
+        "s'abonner aux alertes ? »."
     ),
     "ar": (
-        "لم أفهم سؤالك. هل يمكنك إعادة صياغته بجملة بسيطة؟ مثلا: «الصيدليات المناوبة "
-        "بتطوان» أو «كيف أشترك في التنبيهات»."
+        "لم أفهم سؤالك. هل يمكنك إعادة صياغته بجملة بسيطة؟ مثلا: «ما اللغات المتاحة "
+        "في البوابة؟» أو «كيف أشترك في التنبيهات؟»."
     ),
     "darija": (
-        "ما فهمتش سؤالك. واش تقدر تعاودو بصياغة بسيطة؟ مثلا: «الصيدليات ديال الحراسة "
-        "فتطوان» ولا «كيفاش نشترك فالتنبيهات»."
+        "ما فهمتش سؤالك. واش تقدر تعاودو بصياغة بسيطة؟ مثلا: «شنو اللغات اللي "
+        "فالبوابة؟» ولا «كيفاش نشترك فالتنبيهات؟»."
     ),
     "zgh": (
         "ⵓⵔ ⴼⵀⵎⵖ ⵙⵇⵙⴰ ⵏⵏⴽ. ⵜⵣⵎⵔⵜ ⴰⴷ ⵜⵙⵎⵓⵏⵏⵜ ⵜⴰⵍⵖⴰ ⵜⴰⵙⵓⵍⴰⵏⵜ? ⴰⵎⴷⵢⴰ: "
-        "«ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⵏ ⵜⵎⵎⵓⴳⵉ ⴳ ⵜⵟⵟⴰⵡⵉⵏ» ⵏⵖ «ⵎⴰⵎⴽ ⴰⴷ ⵙⵙⵓⵜⵜⴳⵖ ⵉⵙⵍⴰⵏ»."
+        "«ⵎⴰⵎⴽ ⴰⴷ ⵙⵙⵓⵜⵜⴳⵖ ⵉⵙⵍⴰⵏ»."
     ),
 }
 
@@ -79,71 +80,67 @@ _SMALL_TALK = {
     "fr": {
         "greeting": (
             "Bonjour ! Je suis l'assistant du portail Smart Health Nation. Je peux vous "
-            "aider sur les alertes publiques, les pharmacies, les médicaments et les "
-            "abonnements. Comment puis-je vous aider ?"
+            "expliquer comment fonctionne le portail, quelles langues il propose et "
+            "comment vous abonner aux alertes. Comment puis-je vous aider ?"
         ),
         "thanks": (
-            "Avec plaisir ! Si vous avez une autre question sur les alertes, les "
-            "pharmacies ou les abonnements, je suis là."
+            "Avec plaisir ! Si vous avez une autre question sur le portail, les langues "
+            "ou les abonnements, je suis là."
         ),
         "capabilities": (
-            "Je peux consulter les alertes publiques, rechercher une pharmacie ou un "
-            "médicament, expliquer les langues du portail et vous abonner aux alertes. "
-            "Je ne donne ni diagnostic ni prescription."
+            "Je peux expliquer comment consulter les alertes, comment s'abonner, quelles "
+            "langues propose le portail et comment accéder à son espace. La recherche de "
+            "pharmacies et de médicaments est prévue, mais elle n'est pas encore "
+            "disponible. Je ne donne ni diagnostic ni prescription."
         ),
     },
     "ar": {
         "greeting": (
-            "مرحبا! أنا مساعد بوابة Smart Health Nation. يمكنني مساعدتك بخصوص التنبيهات "
-            "العامة، الصيدليات، الأدوية والاشتراكات. كيف يمكنني مساعدتك؟"
+            "مرحبا! أنا مساعد بوابة Smart Health Nation. يمكنني شرح كيفية عمل البوابة، "
+            "اللغات المتاحة، وكيفية الاشتراك في التنبيهات. كيف يمكنني مساعدتك؟"
         ),
         "thanks": (
-            "على الرحب والسعة! إذا كان لديك سؤال آخر حول التنبيهات أو الصيدليات أو "
+            "على الرحب والسعة! إذا كان لديك سؤال آخر حول البوابة أو اللغات أو "
             "الاشتراكات، فأنا هنا."
         ),
         "capabilities": (
-            "يمكنني مساعدتك في الاطلاع على التنبيهات العامة، البحث عن صيدلية أو دواء، "
-            "معرفة لغات البوابة، والاشتراك في التنبيهات. لا أقدم تشخيصا ولا وصفة طبية."
+            "يمكنني شرح كيفية الاطلاع على التنبيهات، كيفية الاشتراك، اللغات المتاحة في "
+            "البوابة، وكيفية الوصول إلى فضائك. البحث عن الصيدليات والأدوية متوقع لكنه "
+            "غير متاح حاليا. لا أقدم تشخيصا ولا وصفة طبية."
         ),
     },
     "darija": {
         "greeting": (
-            "سلام! أنا المساعد ديال بوابة Smart Health Nation. نقدر نعاونك فالتنبيهات "
-            "العامة، الصيدليات، الأدوية والاشتراكات. كيفاش نعاونك؟"
+            "سلام! أنا المساعد ديال بوابة Smart Health Nation. نقدر نشرح ليك كيفاش "
+            "خدامة البوابة، اللغات اللي فيها، وكيفاش تشترك فالتنبيهات. كيفاش نعاونك؟"
         ),
         "thanks": (
-            "بلا جميل! إلا عندك سؤال آخر على التنبيهات، الصيدليات ولا الاشتراكات، أنا هنا."
+            "بلا جميل! إلا عندك سؤال آخر على البوابة، اللغات ولا الاشتراكات، أنا هنا."
         ),
         "capabilities": (
-            "نقدر نعاونك تشوف التنبيهات العامة، تبحث على صيدلية ولا دواء، تعرف لغات "
-            "البوابة، وتشترك فالتنبيهات. ما كنعطيش تشخيص ولا وصفة."
+            "نقدر نشرح ليك كيفاش تشوف التنبيهات، كيفاش تشترك، اللغات اللي فالبوابة، "
+            "وكيفاش توصل لفضائك. البحث على الصيدليات والأدوية متوقع ولكن مازال ما "
+            "خدامش. ما كنعطيش تشخيص ولا وصفة."
         ),
     },
     "zgh": {
         "greeting": (
             "ⴰⵣⵓⵍ! ⵏⴽⴽⵉ ⴰⵎⵙⵙⵏ ⵏ ⵓⵙⵏⵓⴱⴳ Smart Health Nation. ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ ⵖⴼ "
-            "ⵉⵙⵍⴰⵏ ⵉⵎⴰⵜⴰⵢⵏ، ⵜⵉⵙⵎⵖⵓⵔⵉⵏ، ⵜⵉⵎⵓⵙⵙⵏⵉⵏ ⴷ ⵉⵙⵎⵓⵜⵜⴳⵏ. "
-            "ⵎⴰⵎⴽ ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ?"
+            "ⵓⵙⵏⵓⴱⴳ ⴷ ⵉⵙⵎⵓⵜⵜⴳⵏ. ⵎⴰⵎⴽ ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ?"
         ),
         "thanks": (
             "ⵜⴰⵏⵎⵎⵉⵔⵜ! ⵎⴽ ⵜⵍⵍⴰ ⵜⵎⵙⵙⵉⵔⵜ ⵢⴰⴹⵏⵉⵏ، ⵏⴽⴽⵉ ⴷⴰ ⵖⵓⵔⴽ."
         ),
         "capabilities": (
-            "ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ ⵖⴼ ⵉⵙⵍⴰⵏ ⵉⵎⴰⵜⴰⵢⵏ، ⵜⵉⵙⵎⵖⵓⵔⵉⵏ، ⵜⵉⵎⵓⵙⵙⵏⵉⵏ "
-            "ⴷ ⵉⵙⵎⵓⵜⵜⴳⵏ. ⵓⵔ ⵜⵜⴰⴽⵖ ⵜⴰⵙⵙⵉⵏⵜ ⵏⵖ ⵜⴰⵡⵓⵔⵉ ⵏ ⵓⵎⵙⵙⴰⵏ."
+            "ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ ⵖⴼ ⵓⵙⵏⵓⴱⴳ ⴷ ⵉⵙⵎⵓⵜⵜⴳⵏ. ⵓⵔ ⵜⵜⴰⴽⵖ ⵜⴰⵙⵙⵉⵏⵜ "
+            "ⵏⵖ ⵜⴰⵡⵓⵔⵉ ⵏ ⵓⵎⵙⵙⴰⵏ."
         ),
     },
 }
 
 
-def _normalize(text: str) -> str:
-    folded = unicodedata.normalize("NFD", text.casefold())
-    folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn")
-    return " ".join(_WORD_RE.findall(folded))
-
-
 def _small_talk_intent(message: str) -> str | None:
-    normalized = _normalize(message)
+    normalized = normalize(message)
     if not normalized:
         return None
     padded = f" {normalized} "
@@ -177,7 +174,7 @@ _VOWELS = frozenset("aeiouy")
 
 
 def _looks_unintelligible(message: str) -> bool:
-    normalized = _normalize(message)
+    normalized = normalize(message)
     if not normalized:
         return True
     tokens = normalized.split()
@@ -233,7 +230,6 @@ class LocalFallbackProvider:
         return f"{prefix}\n{body}"
 
 
-_WORD_RE = re.compile(r"[a-z0-9\u00e0-\u00ff\u0600-\u06ff\u2d30-\u2d7f]+", re.IGNORECASE)
 _SENTENCE_RE = re.compile(r"\n+|(?<=[.!?])\s+")
 _STOPWORDS = frozenset(
     "le la les de des du un une et en a au aux pour par avec sans sur dans que qui "
@@ -245,7 +241,7 @@ _STOPWORDS = frozenset(
 def _words(text: str) -> list[str]:
     return [
         word
-        for word in _WORD_RE.findall(text.casefold())
+        for word in WORD_RE.findall(normalize(text))
         if len(word) > 2 and word not in _STOPWORDS
     ]
 
@@ -329,6 +325,10 @@ class CitizenAssistant:
         if intent is not None:
             copy = _SMALL_TALK.get(language, _SMALL_TALK["fr"])
             return AssistantReply(message=copy[intent], provider="small-talk", grounded=True)
+
+        # From here on the message reaches retrieval and the provider: redact first.
+        message = redact(message)
+        history = [(role, redact(text)) for role, text in history]
 
         query_embedding = self._embedder.embed(_search_query(message, history))
         hits = self._knowledge.search(

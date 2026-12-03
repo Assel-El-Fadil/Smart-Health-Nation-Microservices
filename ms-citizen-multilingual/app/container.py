@@ -6,6 +6,7 @@ from .ai.embedder import Embedder, build_embedder
 from .ai.rag import KnowledgeStore, MemoryKnowledgeStore, build_index
 from .ai.service import CitizenAssistant
 from .config import Settings, get_settings
+from .sentinel import NullSentinelAdapter, SentinelAdapter
 from .storage.memory import MemoryNotificationStore, MemorySubscriptionStore
 from .storage.postgres import PgKnowledgeStore, PgNotificationStore, PgSubscriptionStore
 
@@ -20,6 +21,16 @@ class Container:
     subscriptions: MemorySubscriptionStore | PgSubscriptionStore
     notifications: MemoryNotificationStore | PgNotificationStore
     assistant: CitizenAssistant
+    sentinel: SentinelAdapter
+
+
+def _build_sentinel(settings: Settings) -> SentinelAdapter:
+    if settings.pharmacy_sentinel_base_url:
+        logger.warning(
+            "pharmacy_sentinel_base_url is set but no Sentinel contract is implemented "
+            "yet: pharmacy, medication and alert endpoints stay empty"
+        )
+    return NullSentinelAdapter()
 
 
 def _build_stores(settings: Settings, embedder: Embedder):
@@ -56,6 +67,7 @@ def get_container() -> Container:
         subscriptions=subscriptions,
         notifications=notifications,
         assistant=assistant,
+        sentinel=_build_sentinel(settings),
     )
 
 

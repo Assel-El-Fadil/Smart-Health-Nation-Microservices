@@ -41,6 +41,7 @@
   "retrieval_policy": {
     "require_status": ["APPROVED_CANDIDATE", "VALIDATED_PUBLIC"],
     "min_score": 0.7,
+    "min_score_note": "Target for the multilingual fastembed model. The service currently runs the hashing embedder with RAG_MIN_SCORE=0.15; this value is not read by the code yet.",
     "top_k": 5,
     "must_return_source_ids": true,
     "must_not_answer_from_design_only": true
