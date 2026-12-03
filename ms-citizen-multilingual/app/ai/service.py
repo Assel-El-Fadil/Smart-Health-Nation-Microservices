@@ -1,5 +1,5 @@
-from dataclasses import dataclass, field
 import re
+from dataclasses import dataclass, field
 
 from ..config import Settings
 from .embedder import Embedder
@@ -57,21 +57,71 @@ class LocalFallbackProvider:
     name = "local-fallback"
 
     def generate(self, question: str, passages: list[str], language: str) -> str:
-        del question
         prefix = _EXTRACTIVE_PREFIX.get(language, _EXTRACTIVE_PREFIX["fr"])
-        return f"{prefix}\n{_clean_passage(passages[0])}"
+        selected = _relevant_sentences(question, passages)
+        if not selected:
+            selected = [_clean_passage(passages[0])[:600]]
+        body = (
+            "\n".join(f"- {sentence}" for sentence in selected)
+            if len(selected) > 1
+            else selected[0]
+        )
+        return f"{prefix}\n{body}"
 
 
-def _clean_passage(passage: str, max_chars: int = 600) -> str:
+_WORD_RE = re.compile(r"[a-z0-9\u00e0-\u00ff\u0600-\u06ff\u2d30-\u2d7f]+", re.IGNORECASE)
+_SENTENCE_RE = re.compile(r"\n+|(?<=[.!?])\s+")
+_STOPWORDS = frozenset(
+    "le la les de des du un une et en a au aux pour par avec sans sur dans que qui "
+    "quoi comment ou est sont ce cette ces mon ma mes votre vos nos notre je tu il "
+    "elle on nous vous ils elles plus pas ne se sa son ses the of to and is are".split()
+)
+
+
+def _words(text: str) -> list[str]:
+    return [
+        word
+        for word in _WORD_RE.findall(text.casefold())
+        if len(word) > 2 and word not in _STOPWORDS
+    ]
+
+
+def _stem(word: str) -> str:
+    return word[:5] if len(word) >= 5 else word
+
+
+def _clean_passage(passage: str) -> str:
     text = re.sub(r"^#+\s*", "", passage, flags=re.MULTILINE)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
-    if len(text) <= max_chars:
-        return text
-    window = text[:max_chars]
-    boundary = max(window.rfind(". "), window.rfind("\n"))
-    if boundary < max_chars // 2:
-        boundary = max_chars
-    return f"{window[: boundary + 1].strip()} …"
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _relevant_sentences(question: str, passages: list[str], limit: int = 3) -> list[str]:
+    query = {_stem(word) for word in _words(question)}
+    if not query:
+        return []
+    scored: list[tuple[float, str]] = []
+    seen: set[str] = set()
+    for passage in passages[:4]:
+        for raw in _SENTENCE_RE.split(_clean_passage(passage)):
+            sentence = raw.strip(" \t-•*")
+            if len(sentence) < 20:
+                continue
+            key = sentence.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            words = {_stem(word) for word in _words(sentence)}
+            if not words:
+                continue
+            overlap = len(query & words)
+            if overlap == 0:
+                continue
+            score = overlap / len(words) ** 0.5
+            if sentence.endswith("?"):
+                score *= 0.5
+            scored.append((score, sentence))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [sentence for _, sentence in scored[:limit]]
 
 
 class CitizenAssistant:

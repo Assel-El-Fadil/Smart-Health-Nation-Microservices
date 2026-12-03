@@ -94,6 +94,25 @@ def test_assistant_refuses_out_of_scope_questions(client: TestClient) -> None:
     assert response["sources"] == []
 
 
+def test_offline_assistant_reports_simulated_sms_channel(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Comment s'abonner aux alertes et recevoir un SMS ?", "language": "fr"},
+    ).json()
+    assert response["provider"] == "local-fallback"
+    assert "SMS" in response["message"]
+    assert "simul" in response["message"].lower()
+
+
+def test_offline_assistant_reports_postgresql_capability(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Est-ce que PostgreSQL et pgvector sont disponibles ?", "language": "fr"},
+    ).json()
+    assert "PostgreSQL" in response["message"]
+    assert "pgvector" in response["message"]
+
+
 def test_sources_list_excludes_design_documents(client: TestClient) -> None:
     documents = client.get("/api/v1/citizen/assistant/sources").json()
     assert documents

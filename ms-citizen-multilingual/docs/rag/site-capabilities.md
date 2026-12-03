@@ -8,24 +8,24 @@
 - Maquette de recherche de pharmacies avec filtres ville, médicament et ouverture.
 - Assistant flottant accessible depuis toutes les pages.
 - Interface RTL pour l'arabe et l'Amazigh.
+- Affichage des sources citées sous les réponses de l'assistant.
 
 ## Disponible dans le backend
 
 - /health, /ready, /info et /docs.
 - Endpoints squelettes pour pharmacies, médicaments et alertes.
-- Souscription de notification en mémoire.
+- Assistant RAG : recherche vectorielle dans les documents approuvés, réponses sourcées et refus hors périmètre.
+- Embeddings hors ligne déterministes (384 dimensions), avec option fastembed multilingue.
+- Génération Groq optionnelle ; repli extractif local sans clé.
+- Persistance PostgreSQL 16 + pgvector, avec repli en mémoire si la base est absente.
+- Abonnements aux alertes avec consentement et statut PENDING_VERIFICATION.
+- Canaux web, SMS, email et push simulés via les abonnements ; aucun envoi réel, numéro non conservé.
 - Garde-fous de sécurité de l'assistant.
-- Adaptateur Groq préparé, sans appel par défaut tant que le RAG validé n'est pas branché.
 
 ## À développer
 
-- PostgreSQL, migrations Alembic et pgvector.
-- Documents de connaissance versionnés et approuvés.
-- Recherche RAG avec citations.
-- Connexion à Pharmacy Sentinel.
-- Réception A2 des alertes validées.
+- Connexion à Pharmacy Sentinel et réception A2 des alertes validées.
 - Sessions citoyennes et consentement complet.
-- Canaux SMS et vocal simulés.
 - Authentification G1/Keycloak.
 - Redirection vers les espaces selon le rôle actif.
 - Choix du rôle pour les utilisateurs multirôles.

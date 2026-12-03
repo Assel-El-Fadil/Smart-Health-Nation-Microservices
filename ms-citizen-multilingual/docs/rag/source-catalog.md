@@ -13,10 +13,17 @@ Ce catalogue est destiné au RAG. Le chatbot doit respecter la colonne Statut.
 | /api/v1/citizen/pharmacies | GET | SQUELETTE | Recherche publique ; retourne actuellement une liste vide en attendant Sentinel |
 | /api/v1/citizen/medications | GET | SQUELETTE | Recherche publique ; catalogue à brancher |
 | /api/v1/citizen/alerts | GET | SQUELETTE | Alertes publiques ; source validée à brancher |
-| /api/v1/citizen/subscriptions | POST | PROTOTYPE | Souscription en mémoire avec statut de vérification |
-| /api/v1/citizen/assistant/chat | POST | PROTOTYPE | Assistant avec garde-fou et fallback local ; RAG/Groq à brancher |
+| /api/v1/citizen/subscriptions | POST | IMPLEMENTÉ | Abonnement avec consentement (statut PENDING_VERIFICATION), stocké en mémoire ou PostgreSQL |
+| /api/v1/citizen/subscriptions/{id} | DELETE | IMPLEMENTÉ | Retrait du consentement ; 404 si l'abonnement est inconnu |
+| /api/v1/citizen/channels/sms | POST | IMPLEMENTÉ | Envoi SMS simulé ; destination validée mais non conservée |
+| /api/v1/citizen/channels/notifications | POST | IMPLEMENTÉ | Notifications simulées vers les abonnements d'une province, filtrables par langue |
+| /api/v1/citizen/assistant/chat | POST | IMPLEMENTÉ | RAG pgvector + Groq optionnel, repli local, refus hors périmètre et sources citées |
+| /api/v1/citizen/assistant/sources | GET | IMPLEMENTÉ | Liste les documents indexés et approuvés utilisés par le RAG |
 
-Sources : [main.py](../../app/main.py), [routers.py](../../app/routers.py), [assistant_router.py](../../app/assistant_router.py).
+Le RAG n'indexe que les documents dont le statut figure dans `require_status` du manifest
+(`APPROVED_CANDIDATE`, `VALIDATED_PUBLIC`) ; les documents `DESIGN` sont exclus.
+
+Sources : [main.py](../../app/main.py), [routers.py](../../app/routers.py), [assistant_router.py](../../app/assistant_router.py), [notifications_router.py](../../app/notifications_router.py), [rag.py](../../app/ai/rag.py), [init.sql](../../db/init.sql).
 
 ## Pharmacy Sentinel — état réel
 
