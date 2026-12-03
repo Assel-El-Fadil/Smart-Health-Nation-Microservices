@@ -236,29 +236,36 @@ class CircuitBreakerRetryIntegrationTest {
 
     @Test
     void directFallbackCallNeedsTokenAndThenOnlyGetsTheSame503() {
-        client.get().uri("/fallback/ms-identite-ins").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/fallback/ms-identite-ins").exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.code").isEqualTo("UNAUTHENTICATED");
 
         client.mutateWith(mockJwt()).delete().uri("/fallback/ms-identite-ins").exchange()
                 .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
-                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectHeader().contentType(MediaType.APPLICATION_JSON)
                 .expectBody()
                 .jsonPath("$.status").isEqualTo(503)
+                .jsonPath("$.code").isEqualTo("SERVICE_UNAVAILABLE")
                 // only the caller's own request path - nothing about any downstream request
-                .jsonPath("$.instance").isEqualTo("/fallback/ms-identite-ins");
+                .jsonPath("$.path").isEqualTo("/fallback/ms-identite-ins");
     }
 
     // ------------------------------------------------------------------ helpers
 
+    /** The fallback uses the platform's uniform error format. */
     private static void expectFallback(WebTestClient.ResponseSpec response, String originalPath) {
         response.expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
-                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectHeader().contentType(MediaType.APPLICATION_JSON)
                 .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "2")   // = open-state wait (test: 2 s)
                 .expectBody()
-                .jsonPath("$.type").isEqualTo("urn:smart-health-nation:problem:service-unavailable")
-                .jsonPath("$.title").isEqualTo("Service Unavailable")
                 .jsonPath("$.status").isEqualTo(503)
-                .jsonPath("$.detail").value(detail -> assertThat((String) detail).contains("ms-identite-ins"))
-                .jsonPath("$.instance").isEqualTo(originalPath);
+                .jsonPath("$.error").isEqualTo("Service Unavailable")
+                .jsonPath("$.code").isEqualTo("SERVICE_UNAVAILABLE")
+                .jsonPath("$.message").value(message -> assertThat((String) message).contains("ms-identite-ins"))
+                .jsonPath("$.path").isEqualTo(originalPath)
+                .jsonPath("$.timestamp").isNotEmpty()
+                .jsonPath("$.correlation_id").isNotEmpty()
+                .jsonPath("$.details").isArray();
     }
 
     private static WireMockServer startWireMock() {

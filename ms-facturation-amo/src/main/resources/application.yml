@@ -25,6 +25,24 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 1
+      properties:
+        max.block.ms: ${KAFKA_PRODUCER_MAX_BLOCK_MS:3000}
+        request.timeout.ms: ${KAFKA_PRODUCER_REQUEST_TIMEOUT_MS:3000}
+        delivery.timeout.ms: ${KAFKA_PRODUCER_DELIVERY_TIMEOUT_MS:5000}
+    consumer:
+      group-id: ms-facturation-amo
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      auto-startup: ${facturation.kafka.enabled:false}
+
   security:
     oauth2:
       resourceserver:
@@ -33,6 +51,23 @@ spring:
           jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
           issuer-uri: ${IDENTITY_ISSUER:http://localhost:8001}
           audiences: ${JWT_AUDIENCE:platform-api}
+
+facturation:
+  kafka:
+    enabled: ${FACTURATION_KAFKA_ENABLED:false}
+    topics:
+      fse-validee: ${KAFKA_TOPIC_FSE_VALIDEE:fse.validee}
+      paiement-ordonne: ${KAFKA_TOPIC_PAIEMENT_ORDONNE:paiement.ordonne}
+      paiement-ordonne-dlt: ${KAFKA_TOPIC_PAIEMENT_ORDONNE_DLT:paiement.ordonne.DLT}
+      partitions: ${KAFKA_TOPIC_PARTITIONS:1}
+      replicas: ${KAFKA_TOPIC_REPLICAS:1}
+    relay:
+      fixed-delay-ms: ${OUTBOX_RELAY_DELAY_MS:1000}
+      batch-size: ${OUTBOX_RELAY_BATCH_SIZE:50}
+      send-timeout-ms: ${OUTBOX_RELAY_SEND_TIMEOUT_MS:5000}
+    consumer:
+      retry-interval-ms: ${KAFKA_CONSUMER_RETRY_INTERVAL_MS:1000}
+      max-retries: ${KAFKA_CONSUMER_MAX_RETRIES:2}
 
 identity:
   service:

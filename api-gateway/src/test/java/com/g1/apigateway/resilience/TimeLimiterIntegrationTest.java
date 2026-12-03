@@ -71,7 +71,8 @@ class TimeLimiterIntegrationTest {
         long start = System.nanoTime();
         client.post().uri("/oauth2/token").exchange()
                 .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
-                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON);
+                .expectHeader().contentType(MediaType.APPLICATION_JSON)
+                .expectBody().jsonPath("$.code").isEqualTo("SERVICE_UNAVAILABLE");
         Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
 
         assertThat(elapsed).isLessThan(Duration.ofMillis(2500));       // cut at ~500 ms, not after 3 s

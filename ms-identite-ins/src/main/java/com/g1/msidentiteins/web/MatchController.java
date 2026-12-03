@@ -23,10 +23,15 @@ import java.util.List;
 /**
  * LOT 2 identity matching endpoint. Uses the match service as the single source
  * of decisions; this controller only maps HTTP to/from its decision record.
+ * <p>
+ * Read-write transaction (not readOnly): a match can lock the candidate patient
+ * ({@code SELECT ... FOR UPDATE}) and attach a new IPP, which MySQL rejects inside a
+ * read-only transaction. The transaction also keeps the session open while the
+ * response maps the lazily loaded IPP list.
  */
 @RestController
 @RequestMapping("/api/v1/ins")
-@Transactional(readOnly = true)
+@Transactional
 public class MatchController {
 
     private final IdentityMatchService identityMatchService;

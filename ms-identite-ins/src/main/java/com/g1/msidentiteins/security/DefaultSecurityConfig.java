@@ -1,52 +1,62 @@
 package com.g1.msidentiteins.security;
 
+import com.g1.msidentiteins.otp.OtpService;
+import com.g1.msidentiteins.repository.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
-import org.springframework.security.config.Customizer;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Filter chain 3 (fallback): form login for the browser-based authorization-code flow,
- * public health/info probes and error page. Also defines the shared {@link PasswordEncoder}.
+ * Filter chain 3 (fallback): the login of the browser-based authorization-code flow, public
+ * health/info probes and error page. Also defines the shared {@link PasswordEncoder}.
+ * <ul>
+ *     <li>CIN + one-time password (every role except SUPER_ADMIN): pages served by
+ *     {@code LoginPageController}, code checked by {@link OtpAuthenticationFilter} on
+ *     {@code POST /login/otp};</li>
+ *     <li>e-mail + password (SUPER_ADMIN only): Spring form login on {@code POST /login}, accounts from
+ *     {@link AccountUserDetailsService}.</li>
+ * </ul>
+ * Both keep CSRF protection and produce the same session authentication, hence the same tokens.
  */
 @Configuration(proxyBeanMethods = false)
 public class DefaultSecurityConfig {
 
     @Bean
     @Order(3)
-    SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http, OtpService otpService) throws Exception {
+        OtpAuthenticationFilter otpFilter = new OtpAuthenticationFilter(
+                new ProviderManager(new OtpAuthenticationProvider(otpService)));
         http
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/health", "/error")
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/health", "/error",
+                                "/login", "/login/**")
                         .permitAll()
                         .anyRequest().authenticated())
-                .formLogin(Customizer.withDefaults());
+                .formLogin(form -> form.loginPage("/login").permitAll())
+                .addFilterBefore(otpFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
     /**
      * Delegating encoder: stored hashes carry an {@code {id}} prefix ({@code {bcrypt}} by default),
-     * so Argon2id can be adopted later without migrating existing hashes. Used for client
-     * secrets now and for user passwords once the account domain exists.
+     * so Argon2id can be adopted later without migrating existing hashes. Used for client secrets,
+     * SUPER_ADMIN passwords and one-time-password hashes.
      */
     @Bean
     PasswordEncoder passwordEncoder() {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-    /**
-     * TODO(account-domain): EXTENSION POINT. Replace this bean with a {@code UserDetailsService}
-     *  backed by the account domain (user/role/permission entities, Flyway migrations V3+).
-     *  Until then no user can log in; use the client_credentials grant to exercise the stack.
-     *  This placeholder also stops Spring Boot from creating its default in-memory user.
-     */
+    /** E-mail + password login, SUPER_ADMIN accounts only (see {@link AccountUserDetailsService}). */
     @Bean
-    UserDetailsService userDetailsService() {
-        return new NoUsersYetUserDetailsService();
+    UserDetailsService userDetailsService(UserRepository users) {
+        return new AccountUserDetailsService(users);
     }
 }

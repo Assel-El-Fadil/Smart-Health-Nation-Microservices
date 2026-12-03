@@ -25,7 +25,9 @@ import com.g1.msfacturationamo.web.dto.PrescriptionVerification;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -60,19 +62,22 @@ public class PostFsePharmacyService {
     private final FsePharmacyMapper mapper;
     private final ObjectMapper objectMapper;
     private final String sourceSystem;
+    /** Used to run finalizeOk + outbox insert in one atomic transaction. */
+    private final TransactionTemplate transactionTemplate;
 
     public PostFsePharmacyService(
             FsePharmacyRepository repository,
             FsePharmacyStore store,
             IdentityInsClient identityInsClient,
-            PrescriptionVerificationPort prescriptionVerificationPort,
+            @Nullable PrescriptionVerificationPort prescriptionVerificationPort,
             Optional<ConsentCheckPort> consentCheckPort,
-            FraudCheckPort fraudCheckPort,
+            @Nullable FraudCheckPort fraudCheckPort,
             LiquidationPort liquidationPort,
             FseValidatedEventPublisher eventPublisher,
             FsePharmacyMapper mapper,
             ObjectMapper objectMapper,
-            @Value("${identity.service.source-system:PHARMACY_SENTINEL}") String sourceSystem) {
+            @Value("${identity.service.source-system:PHARMACY_SENTINEL}") String sourceSystem,
+            TransactionTemplate transactionTemplate) {
         this.repository = repository;
         this.store = store;
         this.identityInsClient = identityInsClient;
@@ -84,6 +89,7 @@ public class PostFsePharmacyService {
         this.mapper = mapper;
         this.objectMapper = objectMapper;
         this.sourceSystem = sourceSystem;
+        this.transactionTemplate = transactionTemplate;
     }
 
     public PharmacyFseResponse submit(PharmacyDispensationRequest request, String idempotencyKey) {
@@ -96,6 +102,10 @@ public class PostFsePharmacyService {
         Optional<FsePharmacy> existing = repository.findBySourceSystemAndIdempotencyKey(sourceSystem, key);
         if (existing.isPresent()) {
             return replay(existing.get(), payloadHash);
+        }
+        if (prescriptionVerificationPort == null || fraudCheckPort == null) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PHARMACIE_INDISPONIBLE",
+                    "Les contrôles externes du parcours pharmacie sont indisponibles.");
         }
 
         String mode = liquidationPort instanceof StubLiquidationPort ? MODE_STUB : MODE_REAL;
@@ -191,17 +201,24 @@ public class PostFsePharmacyService {
                     null, null, null, null, null);
             return;
         }
-        store.finalizeOk(
-                id,
-                STATUT_VALIDEE,
-                liquidation.statutLiquidation(),
-                liquidation.baseTnr(),
-                liquidation.tauxAmoApplique(),
-                liquidation.partAmoRembourse(),
-                liquidation.resteACharge(),
-                liquidation.liquidationId());
-        eventPublisher.publish(new FseValidatedEvent(
-                stored.getFseId(), ins, stored.getDispensationId(), correlationId));
+        // ── Atomic: FSE status update + outbox insert in one transaction ───────
+        // transactionTemplate opens a new transaction (or joins an existing one)
+        // so that finalizeOk and eventPublisher.publish commit/rollback together.
+        transactionTemplate.executeWithoutResult(tx -> {
+            store.finalizeOk(
+                    id,
+                    STATUT_VALIDEE,
+                    liquidation.statutLiquidation(),
+                    liquidation.baseTnr(),
+                    liquidation.tauxAmoApplique(),
+                    liquidation.partAmoRembourse(),
+                    liquidation.resteACharge(),
+                    liquidation.liquidationId());
+            eventPublisher.publish(new FseValidatedEvent(
+                    stored.getFseId(), ins, stored.getDispensationId(), correlationId,
+                    stored.getInpePharmacien(), stored.getDateDispensation(),
+                    stored.getMontantFacture(), "PHARMACY", liquidation.baseTnr(), liquidation.codeNgap()));
+        });
     }
 
     private ApiException conflict() {
