@@ -60,9 +60,13 @@ Afin de garantir la cohérence entre l'arborescence Git, le DNS interne Docker/P
 
 3. **Démarrer les services en utilisant Docker Compose :**
    ```bash
-   docker-compose up -d --build
+   docker compose up -d --build
    ```
-   Les blocs de services sont actuellement commentés en attendant les implémentations et Dockerfiles. La commande ne démarrera donc aucun microservice ; décommentez chaque bloc après l'ajout de son implémentation.
+   Compose démarre le prototype fraude G1, son consommateur Kafka,
+   un broker et PostgreSQL. Il initialise `db_ia_fraude` et le topic
+   `fse.validee`. La démo est accessible sur [localhost:8003/demo](http://127.0.0.1:8003/demo).
+   Les blocs commentés concernent les autres implémentations à intégrer.
+   Voir les [commandes de vérification du lot 5](ms-ia-fraude/README.md#démo-avec-docker-compose).
 
 ## Développement
 
