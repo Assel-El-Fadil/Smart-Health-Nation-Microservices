@@ -1,15 +1,6 @@
-from datetime import UTC, datetime
-from uuid import uuid4
+from fastapi import APIRouter, Query
 
-from fastapi import APIRouter, Query, status
-
-from .models import (
-    AlertSummary,
-    MedicationSummary,
-    PharmacySummary,
-    SubscriptionCreate,
-    SubscriptionResponse,
-)
+from .models import AlertSummary, MedicationSummary, PharmacySummary
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["citizen"])
 
@@ -40,18 +31,4 @@ def list_public_alerts(
     """List validated and published alerts only."""
     del language, province_code
     return []
-
-
-@router.post(
-    "/subscriptions",
-    response_model=SubscriptionResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_subscription(payload: SubscriptionCreate) -> SubscriptionResponse:
-    """Record a consented notification subscription in the prototype store."""
-    return SubscriptionResponse(
-        subscription_id=f"sub-{uuid4()}",
-        status="PENDING_VERIFICATION",
-        consent_recorded_at=datetime.now(UTC),
-    )
 

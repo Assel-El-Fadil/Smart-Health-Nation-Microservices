@@ -1,33 +1,164 @@
-from app.main import app, health
-from app.models import SubscriptionCreate
-from app.routers import create_subscription
-from app.assistant_router import chat
-from app.models import AssistantRequest
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.ai.embedder import DIMENSION, HashingEmbedder, cosine
+from app.container import reset_container
+from app.main import app
 
 
-def test_health() -> None:
-    response = health()
-    assert response["status"] == "UP"
+@pytest.fixture()
+def client() -> Iterator[TestClient]:
+    reset_container()
+    with TestClient(app) as test_client:
+        yield test_client
+    reset_container()
 
 
-def test_openapi_is_available() -> None:
-    paths = app.openapi()["paths"]
-    assert "/api/v1/citizen/pharmacies" in paths
-    assert "/api/v1/citizen/subscriptions" in paths
-
-
-def test_subscription_validates_language_and_channel() -> None:
-    payload = SubscriptionCreate(
-        language="fr",
-        province_code="TET",
-        channel="email",
-        destination="citizen@example.test",
+def create_subscription(
+    client: TestClient,
+    province_code: str = "TET",
+    language: str = "fr",
+    channel: str = "sms",
+    destination: str = "+212600000000",
+) -> str:
+    response = client.post(
+        "/api/v1/citizen/subscriptions",
+        json={
+            "language": language,
+            "province_code": province_code,
+            "channel": channel,
+            "destination": destination,
+        },
     )
-    response = create_subscription(payload)
-    assert response.status == "PENDING_VERIFICATION"
+    assert response.status_code == 201
+    return response.json()["subscription_id"]
 
 
-def test_assistant_applies_health_safety_boundary() -> None:
-    response = chat(AssistantRequest(message="Can you diagnose my illness?", language="fr"))
-    assert response.safety_notice is True
-    assert response.provider == "safety-guard"
+def test_health_ready_info(client: TestClient) -> None:
+    assert client.get("/health").json()["status"] == "UP"
+    assert client.get("/ready").json()["status"] == "READY"
+    assert client.get("/info").json()["service"] == "ms-citizen-multilingual"
+
+
+def test_openapi_exposes_citizen_contract(client: TestClient) -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+    for path in (
+        "/api/v1/citizen/pharmacies",
+        "/api/v1/citizen/alerts",
+        "/api/v1/citizen/subscriptions",
+        "/api/v1/citizen/subscriptions/{subscription_id}",
+        "/api/v1/citizen/channels/sms",
+        "/api/v1/citizen/channels/notifications",
+        "/api/v1/citizen/assistant/chat",
+        "/api/v1/citizen/assistant/sources",
+    ):
+        assert path in paths
+
+
+def test_public_catalogs_stay_empty_until_adapters_land(client: TestClient) -> None:
+    assert client.get("/api/v1/citizen/pharmacies").json() == []
+    assert client.get("/api/v1/citizen/alerts").json() == []
+    assert client.get("/api/v1/citizen/medications", params={"query": "para"}).json() == []
+
+
+def test_assistant_blocks_medical_questions(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Peux-tu me diagnostiquer et me donner un dosage ?", "language": "fr"},
+    ).json()
+    assert response["safety_notice"] is True
+    assert response["provider"] == "safety-guard"
+    assert response["sources"] == []
+
+
+def test_assistant_answers_from_approved_sources(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Quelles langues propose le portail citoyen ?", "language": "fr"},
+    ).json()
+    assert response["grounded"] is True
+    assert response["provider"] == "local-fallback"
+    assert response["sources"]
+    document_ids = {source["document_id"] for source in response["sources"]}
+    assert document_ids <= {"site-capabilities", "chatbot-scope", "endpoint-catalog"}
+
+
+def test_assistant_refuses_out_of_scope_questions(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Quel temps fera-t-il demain à Oslo pour un match de hockey ?", "language": "fr"},
+    ).json()
+    assert response["provider"] == "rag-refusal"
+    assert response["sources"] == []
+
+
+def test_sources_list_excludes_design_documents(client: TestClient) -> None:
+    documents = client.get("/api/v1/citizen/assistant/sources").json()
+    assert documents
+    statuses = {document["status"] for document in documents}
+    assert statuses == {"APPROVED_CANDIDATE"}
+    for document in documents:
+        assert document["chunk_count"] > 0
+
+
+def test_subscription_lifecycle(client: TestClient) -> None:
+    subscription_id = create_subscription(client)
+    assert client.delete(f"/api/v1/citizen/subscriptions/{subscription_id}").status_code == 204
+    assert client.delete(f"/api/v1/citizen/subscriptions/{subscription_id}").status_code == 404
+
+
+def test_sms_channel_is_simulated_and_hides_destination(client: TestClient) -> None:
+    payload = {"destination": "+212612345678", "message": "Alerte test Tétouan"}
+    response = client.post("/api/v1/citizen/channels/sms", json=payload)
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "SIMULATED"
+    assert body["channel"] == "sms"
+    assert body["message"] == payload["message"]
+    assert "+212612345678" not in str(body)
+
+
+def test_notifications_dispatch_to_matching_subscriptions(client: TestClient) -> None:
+    french_id = create_subscription(client, province_code="TET", language="fr")
+    create_subscription(client, province_code="TET", language="ar")
+    create_subscription(client, province_code="RAB", language="fr")
+
+    alert = {
+        "alert_id": "alert-heat-2026",
+        "province_code": "TET",
+        "title": "Vague de chaleur",
+        "message": "Hydratez-vous entre 11h et 17h.",
+    }
+
+    filtered = client.post(
+        "/api/v1/citizen/channels/notifications",
+        json={**alert, "language": "fr"},
+    ).json()
+    assert len(filtered) == 1
+    assert filtered[0]["subscription_id"] == french_id
+    assert filtered[0]["status"] == "SIMULATED"
+    assert filtered[0]["alert_id"] == "alert-heat-2026"
+
+    all_languages = client.post(
+        "/api/v1/citizen/channels/notifications", json=alert
+    ).json()
+    assert len(all_languages) == 2
+
+
+def test_sms_message_is_limited_to_160_characters(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/channels/sms",
+        json={"destination": "+212600000000", "message": "x" * 161},
+    )
+    assert response.status_code == 422
+
+
+def test_hashing_embedder_is_deterministic_and_normalized() -> None:
+    embedder = HashingEmbedder()
+    first = embedder.embed("Pharmacies de garde à Tétouan")
+    second = embedder.embed("Pharmacies de garde à Tétouan")
+    assert first == second
+    assert len(first) == DIMENSION
+    assert cosine(first, first) == pytest.approx(1.0)

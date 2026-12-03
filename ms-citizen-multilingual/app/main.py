@@ -1,14 +1,29 @@
+import logging
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .config import get_settings
 from .assistant_router import router as assistant_router
+from .config import get_settings
+from .container import get_container
+from .notifications_router import router as notifications_router
 from .routers import router
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    try:
+        get_container()
+    except Exception:
+        logger.warning("Assistant bootstrap failed, endpoints will retry on demand", exc_info=True)
+    yield
+
 
 app = FastAPI(
     title="Multilingual Citizen Layer",
@@ -17,13 +32,14 @@ app = FastAPI(
         "pharmacy orientation and citizen alert subscriptions."
     ),
     version=settings.app_version,
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Accept", "X-Request-ID"],
 )
 
@@ -62,4 +78,5 @@ async def unhandled_exception_handler(_: Request, __: Exception) -> JSONResponse
 
 app.include_router(router)
 app.include_router(assistant_router)
+app.include_router(notifications_router)
 

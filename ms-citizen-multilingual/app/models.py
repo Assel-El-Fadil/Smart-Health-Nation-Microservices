@@ -55,6 +55,44 @@ class SubscriptionResponse(BaseModel):
     consent_recorded_at: datetime
 
 
+class NotificationRequest(BaseModel):
+    alert_id: str = Field(min_length=1, max_length=64)
+    province_code: str = Field(min_length=2, max_length=32)
+    language: SupportedLanguage | None = None
+    title: str = Field(default="Alerte sanitaire", min_length=1, max_length=200)
+    message: str = Field(default="", max_length=500)
+
+
+class SmsRequest(BaseModel):
+    destination: str = Field(min_length=3, max_length=255)
+    message: str = Field(min_length=1, max_length=160)
+
+
+class NotificationEventResponse(BaseModel):
+    event_id: str
+    subscription_id: str | None = None
+    alert_id: str | None = None
+    channel: str
+    status: str
+    message: str
+    created_at: datetime
+
+
+class SourceRef(BaseModel):
+    document_id: str
+    title: str
+    chunk_index: int
+
+
+class KnowledgeSource(BaseModel):
+    document_id: str
+    title: str
+    language: str
+    version: str
+    status: str
+    chunk_count: int
+
+
 class AssistantRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     language: SupportedLanguage = SupportedLanguage.FR
@@ -65,4 +103,4 @@ class AssistantResponse(BaseModel):
     provider: str
     grounded: bool
     safety_notice: bool = False
-
+    sources: list[SourceRef] = Field(default_factory=list)

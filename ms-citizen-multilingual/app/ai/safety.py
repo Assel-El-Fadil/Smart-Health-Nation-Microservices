@@ -1,10 +1,22 @@
 UNSAFE_PATTERNS = (
+    "diagnostic",
+    "diagnostique",
+    "diagnostiquer",
     "diagnose",
-    "prescribe",
-    "stop taking",
-    "stop your treatment",
+    "prescri",
+    "ordonnance",
+    "posologie",
     "dosage",
     "dose",
+    "traitement",
+    "guerir",
+    "guérir",
+    "تشخيص",
+    "وصفة",
+    "جرعة",
+    "دوز",
+    "علاج",
+    "دوا",
 )
 
 
@@ -21,4 +33,3 @@ def safety_response(language: str) -> str:
         "zgh": "ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⵛⵎ ⵉⵙⵍⴰⵏ ⵉⵎⴰⵣⵉⵖⵏ، ⵎⴰⵛⴰ ⵓⵔ ⵣⵎⵔⵖ ⴰⴷ ⵙⵙⵏⵖ ⵏⵉⵖ ⴰⴷ ⵙⵙⵔⵙⵖ ⴰⵙⵙⵏⴼ. ⵙⵇⵙⴰ ⴰⵎⵙⵙⵉⵡⴰⴹ ⵏ ⵓⵙⵏⴰⵡ.",
     }
     return messages.get(language, messages["fr"])
-

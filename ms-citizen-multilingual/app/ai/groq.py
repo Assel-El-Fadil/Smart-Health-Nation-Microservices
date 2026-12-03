@@ -1,54 +1,62 @@
+"""Groq adapter.
+
+Groq only reformulates the approved passages it receives. It is never the
+source of truth and never receives personal or medical data.
+"""
+
 import json
 from urllib import request
 
-from .service import AssistantReply
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+SYSTEM_PROMPT = (
+    "Tu es l'assistant citoyen du portail santé marocain. "
+    "Réponds UNIQUEMENT à partir du contexte fourni, dans la langue demandée. "
+    "Si le contexte ne contient pas la réponse, dis-le clairement. "
+    "Le contexte contient un catalogue avec des statuts (IMPLEMENTÉ, SQUELETTE, "
+    "PROTOTYPE, À DÉVELOPPER). Ne dis jamais qu'une fonctionnalité est disponible "
+    "si son statut n'est pas IMPLEMENTÉ : dis qu'elle est prévue mais pas encore "
+    "disponible. N'invente jamais d'endpoint ni de fonctionnalité. "
+    "Ne donne jamais de diagnostic, de prescription, de dosage ni de conseil de "
+    "traitement. Sois concis (5 phrases maximum)."
+)
 
 
 class GroqProvider:
-    """Groq adapter reserved for grounded RAG answers.
-
-    The caller must provide approved context. The provider is not enabled by
-    default until the RAG index and prompt policy are configured.
-    """
-
     name = "groq"
 
-    def __init__(self, api_key: str, model: str) -> None:
-        self.api_key = api_key
-        self.model = model
+    def __init__(self, api_key: str, model: str, timeout_seconds: float = 20.0) -> None:
+        self._api_key = api_key
+        self._model = model
+        self._timeout = timeout_seconds
 
-    def answer(self, message: str, language: str, context: list[str]) -> AssistantReply:
-        if not context:
-            raise ValueError("Groq requires approved RAG context")
-
+    def generate(self, question: str, passages: list[str], language: str) -> str:
+        context = "\n\n---\n\n".join(passages)
         prompt = (
-            "Answer only from the supplied context. If the answer is absent, say "
-            "that the information is unavailable. Never diagnose, prescribe, or "
-            "invent site features. Respond in the requested language.\n\n"
-            f"Language: {language}\nQuestion: {message}\nContext:\n"
-            + "\n---\n".join(context)
+            f"Langue de réponse: {language}\n"
+            f"Contexte approuvé:\n{context}\n\n"
+            f"Question: {question}"
         )
-        payload = json.dumps({
-            "model": self.model,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.1,
-        }).encode("utf-8")
+        payload = json.dumps(
+            {
+                "model": self._model,
+                "temperature": 0.2,
+                "max_tokens": 400,
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt},
+                ],
+            }
+        ).encode("utf-8")
         req = request.Request(
-            "https://api.groq.com/openai/v1/chat/completions",
+            GROQ_URL,
             data=payload,
             headers={
-                "Authorization": f"Bearer {self.api_key}",
+                "Authorization": f"Bearer {self._api_key}",
                 "Content-Type": "application/json",
             },
             method="POST",
         )
-        with request.urlopen(req, timeout=20) as response:
+        with request.urlopen(req, timeout=self._timeout) as response:
             data = json.load(response)
-
-        text = data["choices"][0]["message"]["content"]
-        return AssistantReply(
-            message=text,
-            provider=self.name,
-            grounded=True,
-        )
-
+        return data["choices"][0]["message"]["content"].strip()
