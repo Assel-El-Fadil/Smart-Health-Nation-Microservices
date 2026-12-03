@@ -5,7 +5,7 @@ import com.g1.msidentiteins.entity.IdentityStatus;
 import com.g1.msidentiteins.entity.LocalIdentifier;
 import com.g1.msidentiteins.entity.MergeAction;
 import com.g1.msidentiteins.entity.Patient;
-import com.g1.msidentiteins.entity.ROLE;
+import com.g1.msidentiteins.entity.Role;
 import com.g1.msidentiteins.repository.IdentityMergeLogRepository;
 import com.g1.msidentiteins.repository.LocalIdentifierRepository;
 import com.g1.msidentiteins.repository.PatientRepository;
@@ -245,8 +245,7 @@ public class IdentityLifecycleService {
         if (actor == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentification requise.");
         }
-        ROLE r = actor.role();
-        if (r != ROLE.RECEPTIONNISTE && r != ROLE.AGENT_AMO && r != ROLE.AGENT_AGENCE) {
+        if (!actor.hasAnyRole(Role.RECEPTIONNISTE, Role.AGENT_AMO, Role.AGENT_AGENCE)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN",
                     "Seuls RECEPTIONNISTE, AGENT_AMO ou AGENT_AGENCE peuvent fusionner ou séparer des identités.");
         }

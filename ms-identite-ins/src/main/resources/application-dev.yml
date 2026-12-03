@@ -13,3 +13,19 @@ identity:
     client-secret: ${DEV_CLIENT_SECRET:dev-secret}      # local-dev default only
     redirect-uri: ${DEV_CLIENT_REDIRECT_URI:http://localhost:3000/callback}
     access-token-ttl: ${DEV_CLIENT_ACCESS_TOKEN_TTL:15m}
+
+  # Without SMTP_HOST, one-time passwords are written to the log (WARN "[DEV] One-time password ...").
+  otp:
+    log-codes: ${OTP_LOG_CODES:true}
+
+  # Dev super admin (role SUPER_ADMIN), created at startup if no active super admin exists.
+  super-admin:
+    email: ${SUPER_ADMIN_EMAIL:superadmin@smart-health.local}
+    password: ${SUPER_ADMIN_PASSWORD:superadmin-dev-secret}     # local-dev default only
+
+  # Back-office machine client (client_credentials) with the account-management scope
+  # "comptes.gestion" for machine-to-machine account management (super-admin accounts excluded). Dev profile only.
+  dev-backoffice-client:
+    client-id: ${DEV_BACKOFFICE_CLIENT_ID:platform-backoffice}
+    client-secret: ${DEV_BACKOFFICE_CLIENT_SECRET:backoffice-secret}   # local-dev default only
+    access-token-ttl: ${DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL:15m}

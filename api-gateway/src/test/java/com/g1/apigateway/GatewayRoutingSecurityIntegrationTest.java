@@ -160,6 +160,13 @@ class GatewayRoutingSecurityIntegrationTest {
 
         webTestClient.get().uri("/login").exchange().expectStatus().isOk();
         assertThat(LAST_REQUEST.get().path()).isEqualTo("/login");
+
+        // CIN + one-time-password steps
+        webTestClient.get().uri("/login/otp").exchange().expectStatus().isOk();
+        assertThat(LAST_REQUEST.get().path()).isEqualTo("/login/otp");
+        webTestClient.post().uri("/login/otp/send").bodyValue("cin=AB123456").exchange().expectStatus().isOk();
+        assertThat(LAST_REQUEST.get().method()).isEqualTo("POST");
+        assertThat(LAST_REQUEST.get().path()).isEqualTo("/login/otp/send");
     }
 
     @Test

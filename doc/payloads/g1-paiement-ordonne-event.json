@@ -1,0 +1,31 @@
+{
+  "_comment": "Exemple d'événement consommé depuis le topic 'paiement.ordonne' par ms-facturation-amo (Groupe 1).",
+  "_topic": "paiement.ordonne",
+  "_kafka_key": "LOT2BILL-PH-2026-00001",
+  "_producer": "ms-paiement",
+  "_consumer_group": "ms-facturation-amo",
+
+  "event_id":          "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+  "type":              "paiement.ordonne",
+  "version":           1,
+  "occurred_at":       "2026-11-29T20:00:00Z",
+
+  "fse_id":            "LOT2BILL-PH-2026-00001",
+  "payment_reference": "PAY-CNSS-2026-00042",
+  "status":            "PAID",
+  "montant":           24.50,
+  "motif":             null,
+
+  "_example_rejected": {
+    "_comment": "Exemple de paiement refusé (status=REJECTED, motif renseigné)",
+    "event_id":          "c3d4e5f6-a7b8-9012-cdef-123456789012",
+    "type":              "paiement.ordonne",
+    "version":           1,
+    "occurred_at":       "2026-11-29T20:05:00Z",
+    "fse_id":            "LOT2BILL-PH-2026-00002",
+    "payment_reference": "PAY-CNSS-2026-00043",
+    "status":            "REJECTED",
+    "montant":           18.00,
+    "motif":             "RIB invalide"
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "_comment": "Référentiel des tarifs NGAP / TNR de démonstration aligné sur ms-facturation-amo (amo.rules dans application.yml). Aucune table SQL dédiée n'existe pour les tarifs : TnrLiquidationServiceImpl les charge via @ConfigurationProperties.",
+  "version": "2026.1-LOI-54-23",
+  "rates": {
+    "AMBULATOIRE": 0.70,
+    "HOSPITALISATION": 0.90,
+    "ALD": 1.00
+  },
+  "tnr_catalog": [
+    {
+      "code_ngap": "CS-150",
+      "libelle": "Consultation médecin spécialiste",
+      "tnr_mad": 150.00,
+      "categorie": "CONSULTATION"
+    },
+    {
+      "code_ngap": "CG-100",
+      "libelle": "Consultation médecin généraliste",
+      "tnr_mad": 100.00,
+      "categorie": "CONSULTATION"
+    },
+    {
+      "code_ngap": "BIO-120",
+      "libelle": "Bilan biologique standard",
+      "tnr_mad": 120.00,
+      "categorie": "BIOLOGIE"
+    },
+    {
+      "code_ngap": "IMG-1800",
+      "libelle": "Imagerie médicale (IRM / Scanner)",
+      "tnr_mad": 1800.00,
+      "categorie": "IMAGERIE"
+    },
+    {
+      "code_ngap": "PHARM-300",
+      "libelle": "Forfait médicament remboursable TNR",
+      "tnr_mad": 300.00,
+      "categorie": "PHARMACIE"
+    }
+  ],
+  "liquidate_samples": [
+    {
+      "label": "Ambulatoire 70 % — ALAMI Youssef (INS-MA-2026-88492014)",
+      "endpoint": "POST /api/v1/fse/liquidate",
+      "request": {
+        "fse_id": "FSE-LIQ-DEMO-001",
+        "ins": "INS-MA-2026-88492014",
+        "organisme_amo": "CNSS",
+        "inpe_praticien": "INPE-0451298",
+        "type_parcours": "AMBULATOIRE",
+        "date_soin": "2026-11-19",
+        "actes": [
+          {
+            "code_ngap": "CS-150",
+            "libelle": "Consultation médecin spécialiste",
+            "montant_facture": 250.00,
+            "tnr": 150.00
+          }
+        ]
+      }
+    },
+    {
+      "label": "ALD 100 % — BENALI Salma (INS-MA-2026-77120345)",
+      "endpoint": "POST /api/v1/fse/liquidate",
+      "request": {
+        "fse_id": "FSE-LIQ-DEMO-002",
+        "ins": "INS-MA-2026-77120345",
+        "organisme_amo": "CNOPS",
+        "inpe_praticien": "INPE-0451298",
+        "type_parcours": "ALD",
+        "date_soin": "2026-11-20",
+        "actes": [
+          {
+            "code_ngap": "BIO-120",
+            "libelle": "Bilan biologique standard",
+            "montant_facture": 120.00,
+            "tnr": 120.00
+          },
+          {
+            "code_ngap": "PHARM-300",
+            "libelle": "Forfait médicament remboursable TNR",
+            "montant_facture": 300.00,
+            "tnr": 300.00
+          }
+        ]
+      }
+    }
+  ]
+}

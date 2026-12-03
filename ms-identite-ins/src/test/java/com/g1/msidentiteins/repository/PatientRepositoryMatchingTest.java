@@ -42,12 +42,15 @@ class PatientRepositoryMatchingTest {
 
     @BeforeEach
     void insertTestPatients() {
-        // Two patients share AB123456, as in the dev seeder; findByCnie is used only on unique CNIEs.
-        save("INS-MATCH-1", "AB123456", "ALAMI", "M", LocalDate.of(1990, 1, 15), IdentityStatus.QUALIFIEE);
-        save("INS-MATCH-2", "AB123456", "ALAMI", "F", LocalDate.of(1990, 2, 20), IdentityStatus.VALIDEE);
-        save("INS-MATCH-3", "CD789012", "BENNANI", "F", LocalDate.of(1992, 5, 5), IdentityStatus.FUSIONNEE);
-        save("INS-MATCH-4", "EF112233", "CHERIF", "M", LocalDate.of(1985, 3, 3), IdentityStatus.QUALIFIEE);
-        save("INS-MATCH-5", "GH445566", "IDRISSI", "M", LocalDate.of(1990, 6, 6), IdentityStatus.FUSIONNEE);
+        // Two patients share a CNIE (duplicate case); findByCnie is used only on unique CNIEs.
+        // RT9... CNIEs never collide with identities committed to the shared test database by other
+        // test classes (e.g. the LOT 3 dev seeder's AB123456 / CD789012). This class's own rows are
+        // rolled back after each test (@DataJpaTest).
+        save("INS-MATCH-1", "RT900001", "ALAMI", "M", LocalDate.of(1990, 1, 15), IdentityStatus.QUALIFIEE);
+        save("INS-MATCH-2", "RT900001", "ALAMI", "F", LocalDate.of(1990, 2, 20), IdentityStatus.VALIDEE);
+        save("INS-MATCH-3", "RT900003", "BENNANI", "F", LocalDate.of(1992, 5, 5), IdentityStatus.FUSIONNEE);
+        save("INS-MATCH-4", "RT900004", "CHERIF", "M", LocalDate.of(1985, 3, 3), IdentityStatus.QUALIFIEE);
+        save("INS-MATCH-5", "RT900005", "IDRISSI", "M", LocalDate.of(1990, 6, 6), IdentityStatus.FUSIONNEE);
     }
 
     @Test
@@ -60,7 +63,7 @@ class PatientRepositoryMatchingTest {
 
     @Test
     void exactCnieLookupIsAvailable() {
-        assertThat(patientRepository.findByCnie("EF112233"))
+        assertThat(patientRepository.findByCnie("RT900004"))
                 .isPresent()
                 .get()
                 .extracting(Patient::getIns)
@@ -70,10 +73,10 @@ class PatientRepositoryMatchingTest {
 
     @Test
     void duplicateCnieReturnsTwoRows() {
-        assertThat(patientRepository.findAllByCnie("AB123456"))
+        assertThat(patientRepository.findAllByCnie("RT900001"))
                 .extracting(Patient::getIns)
                 .containsExactlyInAnyOrder("INS-MATCH-1", "INS-MATCH-2");
-        assertThat(patientRepository.findAllByCnieIgnoreCase("ab123456"))
+        assertThat(patientRepository.findAllByCnieIgnoreCase("rt900001"))
                 .extracting(Patient::getIns)
                 .containsExactlyInAnyOrder("INS-MATCH-1", "INS-MATCH-2");
     }

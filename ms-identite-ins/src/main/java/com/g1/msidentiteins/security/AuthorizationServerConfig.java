@@ -1,6 +1,8 @@
 package com.g1.msidentiteins.security;
 
 import com.g1.msidentiteins.config.IdentityProperties;
+import com.g1.msidentiteins.repository.UserRepository;
+import com.g1.msidentiteins.service.compte.AffectationEtablissementService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -74,7 +76,8 @@ public class AuthorizationServerConfig {
     }
 
     @Bean
-    OAuth2TokenCustomizer<JwtEncodingContext> accessTokenCustomizer(IdentityProperties properties) {
-        return new AccessTokenCustomizer(properties.audience());
+    OAuth2TokenCustomizer<JwtEncodingContext> accessTokenCustomizer(IdentityProperties properties, UserRepository users,
+                                                                    AffectationEtablissementService affectations) {
+        return new AccessTokenCustomizer(properties.audience(), users, affectations);
     }
 }
