@@ -124,6 +124,15 @@ def test_assistant_handles_greetings_instead_of_refusing(client: TestClient) -> 
     assert "Smart Health Nation" in darija["message"]
 
 
+def test_assistant_replies_in_the_message_language(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "سلام", "language": "fr"},
+    ).json()
+    assert response["provider"] == "small-talk"
+    assert "مرحبا" in response["message"]
+
+
 def test_offline_assistant_reports_simulated_sms_channel(client: TestClient) -> None:
     response = client.post(
         "/api/v1/citizen/assistant/chat",

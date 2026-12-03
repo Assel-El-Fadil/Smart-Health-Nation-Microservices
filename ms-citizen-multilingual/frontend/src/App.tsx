@@ -5,6 +5,7 @@ type Language = "fr" | "ar" | "darija" | "zgh";
 type View = "home" | "alerts" | "pharmacies";
 
 type AssistantSource = { document_id: string; title: string; chunk_index: number };
+type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources: AssistantSource[] };
 
 type Copy = {
   home: string; alerts: string; pharmacies: string; heroEyebrow: string; heroTitle: string; heroSubtitle: string;
@@ -139,22 +140,25 @@ export default function App() {
   const [view, setView] = useState<View>("home");
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [message, setMessage] = useState("");
-  const [reply, setReply] = useState("");
-  const [sources, setSources] = useState<AssistantSource[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const t = translations[language];
   const rtl = language === "ar" || language === "zgh";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!message.trim()) return;
+    const question = message.trim();
+    if (!question) return;
+    setMessage("");
+    setMessages((current) => [...current, { id: Date.now(), role: "user", text: question, sources: [] }]);
     setLoading(true);
     try {
-      const response = await fetch("/api/v1/citizen/assistant/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, language }) });
+      const response = await fetch("/api/v1/citizen/assistant/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: question, language }) });
       const data = await response.json();
-      setReply(data.message ?? t.assistantHelp);
-      setSources(Array.isArray(data.sources) ? data.sources : []);
-    } catch { setReply(t.sourceSoonText); setSources([]); } finally { setLoading(false); }
+      setMessages((current) => [...current, { id: Date.now() + Math.random(), role: "assistant", text: data.message ?? t.assistantHelp, sources: Array.isArray(data.sources) ? data.sources : [] }]);
+    } catch {
+      setMessages((current) => [...current, { id: Date.now() + Math.random(), role: "assistant", text: t.sourceSoonText, sources: [] }]);
+    } finally { setLoading(false); }
   }
   function navigate(next: View) { setView(next); window.scrollTo({ top: 0, behavior: "smooth" }); }
 
@@ -163,7 +167,7 @@ export default function App() {
     {view === "home" && <Home t={t} navigate={navigate} onOpenAssistant={() => setAssistantOpen(true)} />}
     {view === "alerts" && <Alerts t={t} />}
     {view === "pharmacies" && <Pharmacies t={t} />}
-    <AssistantWidget open={assistantOpen} setOpen={setAssistantOpen} t={t} message={message} setMessage={setMessage} reply={reply} sources={sources} loading={loading} submit={submit} />
+    <AssistantWidget open={assistantOpen} setOpen={setAssistantOpen} t={t} message={message} setMessage={setMessage} messages={messages} loading={loading} submit={submit} />
     <footer><span>MAROC SMART HEALTH NATION</span><span>{t.footerSources}</span></footer>
   </main>;
 }
@@ -182,15 +186,14 @@ function Pharmacies({ t }: { t: Copy }) {
   return <section className="map-page"><div className="map-heading"><div><p className="eyebrow">{t.orientation}</p><h1>{t.pharmaciesTitle}</h1><p>{t.pharmaciesLead}</p></div><span className="demo-badge">{t.demoData}</span></div><div className="map-search"><span className="search-icon">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchPlaceholder} /><span className="search-divider" /><select value={city} onChange={(event) => setCity(event.target.value)}><option>{t.allCities}</option><option>Tétouan</option><option>Martil</option><option>M'diq</option></select><select value={medicine} onChange={(event) => setMedicine(event.target.value)}><option>{t.allMedicines}</option><option>Paracétamol</option><option>Amoxicilline</option><option>Insuline</option><option>Vitamine D</option></select><button className={openOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setOpenOnly(!openOnly)}>{t.openNow}</button></div><div className="map-layout"><aside className="pharmacy-results"><div className="results-header"><b>{pharmacies.length} {t.results}</b><span>{t.sortDistance}</span></div>{pharmacies.map((pharmacy) => <button className={selected?.id === pharmacy.id ? "pharmacy-result selected" : "pharmacy-result"} key={pharmacy.id} onClick={() => setSelectedId(pharmacy.id)}><div className="pharmacy-photo">✚</div><div className="pharmacy-content"><div className="result-top"><b>{pharmacy.name}</b><span>{pharmacy.distance}</span></div><p>{pharmacy.area}, {pharmacy.city}</p><span className={pharmacy.open ? "open-status" : "closed-status"}>{pharmacy.open ? t.open : t.closed}</span><small>{pharmacy.medicines.slice(0, 2).join(" · ")}</small></div></button>)}{pharmacies.length === 0 && <div className="no-results"><span>⌖</span><b>{t.sourceSoon}</b><p>{t.sourceSoonText}</p></div>}</aside><PharmacyMap pharmacies={pharmacies} selectedId={selected?.id} onSelect={setSelectedId} openLabel={t.open} closedLabel={t.closed} /><div className="map-visual" aria-hidden="true"><div className="map-grid-lines" /></div></div></section>;
 }
 
-function AssistantWidget({ open, setOpen, t, message, setMessage, reply, sources, loading, submit }: { open: boolean; setOpen: (value: boolean) => void; t: Copy; message: string; setMessage: (value: string) => void; reply: string; sources: AssistantSource[]; loading: boolean; submit: (event: FormEvent) => void }) {
-  const cited = Array.from(new Map(sources.map((source) => [source.document_id, source])).values());
+function AssistantWidget({ open, setOpen, t, message, setMessage, messages, loading, submit }: { open: boolean; setOpen: (value: boolean) => void; t: Copy; message: string; setMessage: (value: string) => void; messages: ChatMessage[]; loading: boolean; submit: (event: FormEvent) => void }) {
   const [expanded, setExpanded] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const thread = threadRef.current;
     if (thread) thread.scrollTop = thread.scrollHeight;
-  }, [reply, sources, open]);
-  return <div className="assistant-widget">{open && <section className={expanded ? "assistant-panel expanded" : "assistant-panel"} aria-label={t.assistantTitle}><div className="assistant-panel-header"><div><span className="assistant-status">{t.assistantOnline}</span><h2>{t.assistantTitle}</h2></div><div className="assistant-panel-actions"><button className="expand-assistant" onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Réduire la fenêtre" : "Agrandir la fenêtre"}>{expanded ? "⤡" : "⤢"}</button><button className="close-assistant" onClick={() => setOpen(false)} aria-label="×">×</button></div></div><div className="assistant-thread" ref={threadRef}><div className="chat-welcome"><span className="avatar">✦</span><div><b>{t.assistantGreeting}</b><p>{t.assistantHelp}</p></div></div>{reply && <div className="reply"><p>{reply}</p>{cited.length > 0 && <div className="assistant-sources"><span>{t.sourcesLabel}</span><ul>{cited.map((source) => <li key={source.document_id}>{source.title || source.document_id}</li>)}</ul></div>}</div>}</div><form className="assistant-form" onSubmit={submit}><textarea value={message} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={t.assistantPlaceholder} rows={3} /><div className="chat-footer"><span>{t.assistantDisclaimer}</span><button className="primary" disabled={loading}>{loading ? "..." : t.send}</button></div></form></section>}<button className={open ? "assistant-fab open" : "assistant-fab"} onClick={() => setOpen(!open)} aria-label={open ? t.assistantTitle : t.help}><span>{open ? "×" : "✦"}</span>{!open && <b>{t.help}</b>}</button></div>;
+  }, [messages, open]);
+  return <div className="assistant-widget">{open && <section className={expanded ? "assistant-panel expanded" : "assistant-panel"} aria-label={t.assistantTitle}><div className="assistant-panel-header"><div><span className="assistant-status">{t.assistantOnline}</span><h2>{t.assistantTitle}</h2></div><div className="assistant-panel-actions"><button className="expand-assistant" onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Réduire la fenêtre" : "Agrandir la fenêtre"}>{expanded ? "⤡" : "⤢"}</button><button className="close-assistant" onClick={() => setOpen(false)} aria-label="×">×</button></div></div><div className="assistant-thread" ref={threadRef}><div className="chat-welcome"><span className="avatar">✦</span><div><b>{t.assistantGreeting}</b><p>{t.assistantHelp}</p></div></div>{messages.map((entry) => { const cited = Array.from(new Map(entry.sources.map((source) => [source.document_id, source])).values()); return <div className={`chat-message ${entry.role}`} key={entry.id}><p>{entry.text}</p>{entry.role === "assistant" && cited.length > 0 && <div className="assistant-sources"><span>{t.sourcesLabel}</span><ul>{cited.map((source) => <li key={source.document_id}>{source.title || source.document_id}</li>)}</ul></div>}<div className="message-actions"><button type="button" className="message-action" onClick={() => { navigator.clipboard?.writeText(entry.text).catch(() => {}); }} aria-label="Copier le message" title="Copier">⧉</button>{entry.role === "user" && <button type="button" className="message-action" onClick={() => setMessage(entry.text)} aria-label="Modifier le message" title="Modifier">✎</button>}</div></div>; })}</div><form className="assistant-form" onSubmit={submit}><textarea value={message} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={t.assistantPlaceholder} rows={3} /><div className="chat-footer"><span>{t.assistantDisclaimer}</span><button className="primary" disabled={loading}>{loading ? "..." : t.send}</button></div></form></section>}<button className={open ? "assistant-fab open" : "assistant-fab"} onClick={() => setOpen(!open)} aria-label={open ? t.assistantTitle : t.help}><span>{open ? "×" : "✦"}</span>{!open && <b>{t.help}</b>}</button></div>;
 }
 

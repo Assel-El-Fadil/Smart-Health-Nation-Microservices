@@ -139,6 +139,19 @@ def _small_talk_intent(message: str) -> str | None:
     return None
 
 
+_ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
+_TIFINAGH_RE = re.compile(r"[\u2d30-\u2d7f]")
+_SUPPORTED_LANGUAGES = frozenset({"fr", "ar", "darija", "zgh"})
+
+
+def _detect_language(message: str, fallback: str) -> str:
+    if _ARABIC_RE.search(message):
+        return "darija" if fallback == "darija" else "ar"
+    if _TIFINAGH_RE.search(message):
+        return "zgh"
+    return fallback if fallback in _SUPPORTED_LANGUAGES else "fr"
+
+
 @dataclass(frozen=True)
 class AnswerSource:
     document_id: str
@@ -250,6 +263,7 @@ class CitizenAssistant:
         return self._knowledge.documents()
 
     def answer(self, message: str, language: str) -> AssistantReply:
+        language = _detect_language(message, language)
         if not is_safe_request(message):
             return AssistantReply(
                 message=safety_response(language),
