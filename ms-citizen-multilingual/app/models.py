@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -93,9 +94,15 @@ class KnowledgeSource(BaseModel):
     chunk_count: int
 
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(min_length=1, max_length=2000)
+
+
 class AssistantRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     language: SupportedLanguage = SupportedLanguage.FR
+    history: list[ChatTurn] = Field(default_factory=list, max_length=24)
 
 
 class AssistantResponse(BaseModel):

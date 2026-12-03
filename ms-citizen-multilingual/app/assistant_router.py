@@ -8,7 +8,11 @@ router = APIRouter(prefix="/api/v1/citizen/assistant", tags=["assistant"])
 
 @router.post("/chat", response_model=AssistantResponse)
 def chat(payload: AssistantRequest) -> AssistantResponse:
-    reply = get_container().assistant.answer(payload.message, payload.language.value)
+    reply = get_container().assistant.answer(
+        payload.message,
+        payload.language.value,
+        [(turn.role, turn.text) for turn in payload.history],
+    )
     return AssistantResponse(
         message=reply.message,
         provider=reply.provider,

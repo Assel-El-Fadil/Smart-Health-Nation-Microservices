@@ -133,6 +133,32 @@ def test_assistant_replies_in_the_message_language(client: TestClient) -> None:
     assert "مرحبا" in response["message"]
 
 
+def test_assistant_uses_history_to_resolve_follow_up(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={
+            "message": "et à Martil ?",
+            "language": "fr",
+            "history": [
+                {"role": "user", "text": "Quelles pharmacies sont ouvertes à Tétouan ?"},
+                {"role": "assistant", "text": "Voici les pharmacies de garde à Tétouan."},
+            ],
+        },
+    ).json()
+    assert response["provider"] == "local-fallback"
+    assert response["sources"]
+
+
+def test_assistant_asks_to_reformulate_unintelligible_message(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "jjkvbkl", "language": "fr"},
+    ).json()
+    assert response["provider"] == "clarify"
+    assert "reformuler" in response["message"]
+    assert response["sources"] == []
+
+
 def test_offline_assistant_reports_simulated_sms_channel(client: TestClient) -> None:
     response = client.post(
         "/api/v1/citizen/assistant/chat",

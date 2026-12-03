@@ -35,6 +35,26 @@ _EXTRACTIVE_PREFIX = {
     "zgh": "ⵙⴳ ⵉⵙⵍⴰⵏ ⵉⵎⴰⵜⴰⵢⵏ:",
 }
 
+_CLARIFY = {
+    "fr": (
+        "Je n'ai pas compris votre question. Pouvez-vous la reformuler en une phrase "
+        "simple ? Par exemple : « les pharmacies de garde à Tétouan » ou « comment "
+        "s'abonner aux alertes »."
+    ),
+    "ar": (
+        "لم أفهم سؤالك. هل يمكنك إعادة صياغته بجملة بسيطة؟ مثلا: «الصيدليات المناوبة "
+        "بتطوان» أو «كيف أشترك في التنبيهات»."
+    ),
+    "darija": (
+        "ما فهمتش سؤالك. واش تقدر تعاودو بصياغة بسيطة؟ مثلا: «الصيدليات ديال الحراسة "
+        "فتطوان» ولا «كيفاش نشترك فالتنبيهات»."
+    ),
+    "zgh": (
+        "ⵓⵔ ⴼⵀⵎⵖ ⵙⵇⵙⴰ ⵏⵏⴽ. ⵜⵣⵎⵔⵜ ⴰⴷ ⵜⵙⵎⵓⵏⵏⵜ ⵜⴰⵍⵖⴰ ⵜⴰⵙⵓⵍⴰⵏⵜ? ⴰⵎⴷⵢⴰ: "
+        "«ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⵏ ⵜⵎⵎⵓⴳⵉ ⴳ ⵜⵟⵟⴰⵡⵉⵏ» ⵏⵖ «ⵎⴰⵎⴽ ⴰⴷ ⵙⵙⵓⵜⵜⴳⵖ ⵉⵙⵍⴰⵏ»."
+    ),
+}
+
 _GREETING_TOKENS = frozenset(
     """
     bonjour bonsoir salut hello hi hey hy howdy coucou cc salam salem salamo
@@ -152,6 +172,27 @@ def _detect_language(message: str, fallback: str) -> str:
     return fallback if fallback in _SUPPORTED_LANGUAGES else "fr"
 
 
+_ASCII_TOKEN_RE = re.compile(r"^[a-z]+$")
+_VOWELS = frozenset("aeiouy")
+
+
+def _looks_unintelligible(message: str) -> bool:
+    normalized = _normalize(message)
+    if not normalized:
+        return True
+    tokens = normalized.split()
+    if all(len(token) <= 2 for token in tokens):
+        return True
+    if len(tokens) == 1 and _ASCII_TOKEN_RE.match(tokens[0]) and not (_VOWELS & set(tokens[0])):
+        return True
+    return False
+
+
+def _search_query(message: str, history: list[tuple[str, str]]) -> str:
+    previous = next((text for role, text in reversed(history) if role == "user"), "")
+    return f"{previous}\n{message}" if previous else message
+
+
 @dataclass(frozen=True)
 class AnswerSource:
     document_id: str
@@ -173,9 +214,15 @@ class LocalFallbackProvider:
 
     name = "local-fallback"
 
-    def generate(self, question: str, passages: list[str], language: str) -> str:
+    def generate(
+        self,
+        question: str,
+        passages: list[str],
+        language: str,
+        history: list[tuple[str, str]] | None = None,
+    ) -> str:
         prefix = _EXTRACTIVE_PREFIX.get(language, _EXTRACTIVE_PREFIX["fr"])
-        selected = _relevant_sentences(question, passages)
+        selected = _relevant_sentences(_search_query(question, history or []), passages)
         if not selected:
             selected = [_clean_passage(passages[0])[:600]]
         body = (
@@ -262,7 +309,13 @@ class CitizenAssistant:
     def documents(self) -> list[DocumentInfo]:
         return self._knowledge.documents()
 
-    def answer(self, message: str, language: str) -> AssistantReply:
+    def answer(
+        self,
+        message: str,
+        language: str,
+        history: list[tuple[str, str]] | None = None,
+    ) -> AssistantReply:
+        history = history or []
         language = _detect_language(message, language)
         if not is_safe_request(message):
             return AssistantReply(
@@ -277,13 +330,19 @@ class CitizenAssistant:
             copy = _SMALL_TALK.get(language, _SMALL_TALK["fr"])
             return AssistantReply(message=copy[intent], provider="small-talk", grounded=True)
 
-        query_embedding = self._embedder.embed(message)
+        query_embedding = self._embedder.embed(_search_query(message, history))
         hits = self._knowledge.search(
             query_embedding,
             k=self._settings.rag_top_k,
             min_score=self._settings.rag_min_score,
         )
         if not hits:
+            if _looks_unintelligible(message):
+                return AssistantReply(
+                    message=_CLARIFY.get(language, _CLARIFY["fr"]),
+                    provider="clarify",
+                    grounded=True,
+                )
             return AssistantReply(
                 message=_REFUSALS.get(language, _REFUSALS["fr"]),
                 provider="rag-refusal",
@@ -293,9 +352,9 @@ class CitizenAssistant:
         passages = [hit.content for hit in hits]
         provider = self._provider
         try:
-            text = provider.generate(message, passages, language)
+            text = provider.generate(message, passages, language, history)
         except Exception:
-            text = self._fallback.generate(message, passages, language)
+            text = self._fallback.generate(message, passages, language, history)
             provider = self._fallback
 
         sources: list[AnswerSource] = []

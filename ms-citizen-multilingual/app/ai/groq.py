@@ -21,6 +21,17 @@ SYSTEM_PROMPT = (
     "traitement. Sois concis (5 phrases maximum)."
 )
 
+_HISTORY_LIMIT = 8
+_HISTORY_CHARS = 600
+
+
+def _format_history(history: list[tuple[str, str]]) -> str:
+    lines = []
+    for role, text in history[-_HISTORY_LIMIT:]:
+        speaker = "Citoyen" if role == "user" else "Assistant"
+        lines.append(f"{speaker}: {text.strip()[:_HISTORY_CHARS]}")
+    return "\n".join(lines)
+
 
 class GroqProvider:
     name = "groq"
@@ -30,13 +41,21 @@ class GroqProvider:
         self._model = model
         self._timeout = timeout_seconds
 
-    def generate(self, question: str, passages: list[str], language: str) -> str:
+    def generate(
+        self,
+        question: str,
+        passages: list[str],
+        language: str,
+        history: list[tuple[str, str]] | None = None,
+    ) -> str:
         context = "\n\n---\n\n".join(passages)
-        prompt = (
-            f"Langue de réponse: {language}\n"
-            f"Contexte approuvé:\n{context}\n\n"
-            f"Question: {question}"
-        )
+        parts = [f"Langue de réponse: {language}"]
+        recent = _format_history(history or [])
+        if recent:
+            parts.append(f"Conversation récente (contexte, pas une source):\n{recent}")
+        parts.append(f"Contexte approuvé:\n{context}")
+        parts.append(f"Question: {question}")
+        prompt = "\n\n".join(parts)
         payload = json.dumps(
             {
                 "model": self._model,

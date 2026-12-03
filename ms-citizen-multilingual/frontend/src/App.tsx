@@ -153,7 +153,7 @@ export default function App() {
     setMessages((current) => [...current, { id: Date.now(), role: "user", text: question, sources: [] }]);
     setLoading(true);
     try {
-      const response = await fetch("/api/v1/citizen/assistant/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: question, language }) });
+      const response = await fetch("/api/v1/citizen/assistant/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: question, language, history: messages.slice(-8).map(({ role, text }) => ({ role, text })) }) });
       const data = await response.json();
       setMessages((current) => [...current, { id: Date.now() + Math.random(), role: "assistant", text: data.message ?? t.assistantHelp, sources: Array.isArray(data.sources) ? data.sources : [] }]);
     } catch {
