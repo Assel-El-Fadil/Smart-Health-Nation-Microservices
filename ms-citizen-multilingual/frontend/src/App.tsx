@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import PharmacyMap, { type PharmacyMapItem } from "./components/PharmacyMap";
 
 type Language = "fr" | "ar" | "darija" | "zgh";
@@ -184,6 +184,13 @@ function Pharmacies({ t }: { t: Copy }) {
 
 function AssistantWidget({ open, setOpen, t, message, setMessage, reply, sources, loading, submit }: { open: boolean; setOpen: (value: boolean) => void; t: Copy; message: string; setMessage: (value: string) => void; reply: string; sources: AssistantSource[]; loading: boolean; submit: (event: FormEvent) => void }) {
   const cited = Array.from(new Map(sources.map((source) => [source.document_id, source])).values());
-  return <div className="assistant-widget">{open && <section className="assistant-panel" aria-label={t.assistantTitle}><div className="assistant-panel-header"><div><span className="assistant-status">{t.assistantOnline}</span><h2>{t.assistantTitle}</h2></div><button className="close-assistant" onClick={() => setOpen(false)} aria-label="×">×</button></div><div className="chat-welcome"><span className="avatar">✦</span><div><b>{t.assistantGreeting}</b><p>{t.assistantHelp}</p></div></div><form onSubmit={submit}><textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder={t.assistantPlaceholder} rows={4} /><div className="chat-footer"><span>{t.assistantDisclaimer}</span><button className="primary" disabled={loading}>{loading ? "..." : t.send}</button></div></form>{reply && <div className="reply"><p>{reply}</p>{cited.length > 0 && <div className="assistant-sources"><span>{t.sourcesLabel}</span><ul>{cited.map((source) => <li key={source.document_id}>{source.title || source.document_id}</li>)}</ul></div>}</div>}</section>}<button className={open ? "assistant-fab open" : "assistant-fab"} onClick={() => setOpen(!open)} aria-label={open ? t.assistantTitle : t.help}><span>{open ? "×" : "✦"}</span>{!open && <b>{t.help}</b>}</button></div>;
+  const [expanded, setExpanded] = useState(false);
+  const threadRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const thread = threadRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [reply, sources, open]);
+  return <div className="assistant-widget">{open && <section className={expanded ? "assistant-panel expanded" : "assistant-panel"} aria-label={t.assistantTitle}><div className="assistant-panel-header"><div><span className="assistant-status">{t.assistantOnline}</span><h2>{t.assistantTitle}</h2></div><div className="assistant-panel-actions"><button className="expand-assistant" onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Réduire la fenêtre" : "Agrandir la fenêtre"}>{expanded ? "⤡" : "⤢"}</button><button className="close-assistant" onClick={() => setOpen(false)} aria-label="×">×</button></div></div><div className="assistant-thread" ref={threadRef}><div className="chat-welcome"><span className="avatar">✦</span><div><b>{t.assistantGreeting}</b><p>{t.assistantHelp}</p></div></div>{reply && <div className="reply"><p>{reply}</p>{cited.length > 0 && <div className="assistant-sources"><span>{t.sourcesLabel}</span><ul>{cited.map((source) => <li key={source.document_id}>{source.title || source.document_id}</li>)}</ul></div>}</div>}</div><form className="assistant-form" onSubmit={submit}><textarea value={message} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={t.assistantPlaceholder} rows={3} /><div className="chat-footer"><span>{t.assistantDisclaimer}</span><button className="primary" disabled={loading}>{loading ? "..." : t.send}</button></div></form></section>}<button className={open ? "assistant-fab open" : "assistant-fab"} onClick={() => setOpen(!open)} aria-label={open ? t.assistantTitle : t.help}><span>{open ? "×" : "✦"}</span>{!open && <b>{t.help}</b>}</button></div>;
 }
 

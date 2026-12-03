@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from ..config import Settings
@@ -33,6 +34,109 @@ _EXTRACTIVE_PREFIX = {
     "darija": "حسب المصادر العمومية:",
     "zgh": "ⵙⴳ ⵉⵙⵍⴰⵏ ⵉⵎⴰⵜⴰⵢⵏ:",
 }
+
+_GREETING_TOKENS = frozenset(
+    """
+    bonjour bonsoir salut hello hi hey hy howdy coucou cc salam salem salamo
+    alaykom alaikum ahlan ahlen marhaba marhaban mrhba azul ⴰⵣⵓⵍ fellawen sbah
+    lkhir labas labes ca va comment vas tu allez vous how are you
+    """.split()
+)
+_THANKS_TOKENS = frozenset(
+    "merci chokran choukran shukran saha thanks thank you thx tanemmirt".split()
+)
+_GREETING_PHRASES = (
+    "السلام عليكم", "سلام", "مرحبا", "أهلا", "اهلا", "صباح الخير", "مساء الخير", "لاباس",
+)
+_CAPABILITY_HINTS = (
+    "que peux tu faire", "qu est ce que tu peux faire", "que sais tu faire",
+    "tu peux faire quoi", "tu sers a quoi", "qui es tu", "what can you do",
+    "aide moi", "aidez moi", "j ai besoin d aide",
+    "ماذا يمكنك", "شنو تقدر", "كيفاش تقدر", "من انت",
+)
+
+_SMALL_TALK = {
+    "fr": {
+        "greeting": (
+            "Bonjour ! Je suis l'assistant du portail Smart Health Nation. Je peux vous "
+            "aider sur les alertes publiques, les pharmacies, les médicaments et les "
+            "abonnements. Comment puis-je vous aider ?"
+        ),
+        "thanks": (
+            "Avec plaisir ! Si vous avez une autre question sur les alertes, les "
+            "pharmacies ou les abonnements, je suis là."
+        ),
+        "capabilities": (
+            "Je peux consulter les alertes publiques, rechercher une pharmacie ou un "
+            "médicament, expliquer les langues du portail et vous abonner aux alertes. "
+            "Je ne donne ni diagnostic ni prescription."
+        ),
+    },
+    "ar": {
+        "greeting": (
+            "مرحبا! أنا مساعد بوابة Smart Health Nation. يمكنني مساعدتك بخصوص التنبيهات "
+            "العامة، الصيدليات، الأدوية والاشتراكات. كيف يمكنني مساعدتك؟"
+        ),
+        "thanks": (
+            "على الرحب والسعة! إذا كان لديك سؤال آخر حول التنبيهات أو الصيدليات أو "
+            "الاشتراكات، فأنا هنا."
+        ),
+        "capabilities": (
+            "يمكنني مساعدتك في الاطلاع على التنبيهات العامة، البحث عن صيدلية أو دواء، "
+            "معرفة لغات البوابة، والاشتراك في التنبيهات. لا أقدم تشخيصا ولا وصفة طبية."
+        ),
+    },
+    "darija": {
+        "greeting": (
+            "سلام! أنا المساعد ديال بوابة Smart Health Nation. نقدر نعاونك فالتنبيهات "
+            "العامة، الصيدليات، الأدوية والاشتراكات. كيفاش نعاونك؟"
+        ),
+        "thanks": (
+            "بلا جميل! إلا عندك سؤال آخر على التنبيهات، الصيدليات ولا الاشتراكات، أنا هنا."
+        ),
+        "capabilities": (
+            "نقدر نعاونك تشوف التنبيهات العامة، تبحث على صيدلية ولا دواء، تعرف لغات "
+            "البوابة، وتشترك فالتنبيهات. ما كنعطيش تشخيص ولا وصفة."
+        ),
+    },
+    "zgh": {
+        "greeting": (
+            "ⴰⵣⵓⵍ! ⵏⴽⴽⵉ ⴰⵎⵙⵙⵏ ⵏ ⵓⵙⵏⵓⴱⴳ Smart Health Nation. ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ ⵖⴼ "
+            "ⵉⵙⵍⴰⵏ ⵉⵎⴰⵜⴰⵢⵏ، ⵜⵉⵙⵎⵖⵓⵔⵉⵏ، ⵜⵉⵎⵓⵙⵙⵏⵉⵏ ⴷ ⵉⵙⵎⵓⵜⵜⴳⵏ. "
+            "ⵎⴰⵎⴽ ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ?"
+        ),
+        "thanks": (
+            "ⵜⴰⵏⵎⵎⵉⵔⵜ! ⵎⴽ ⵜⵍⵍⴰ ⵜⵎⵙⵙⵉⵔⵜ ⵢⴰⴹⵏⵉⵏ، ⵏⴽⴽⵉ ⴷⴰ ⵖⵓⵔⴽ."
+        ),
+        "capabilities": (
+            "ⵣⵎⵔⵖ ⴰⴷ ⴽⵯⴰⵡⵙⵖ ⵖⴼ ⵉⵙⵍⴰⵏ ⵉⵎⴰⵜⴰⵢⵏ، ⵜⵉⵙⵎⵖⵓⵔⵉⵏ، ⵜⵉⵎⵓⵙⵙⵏⵉⵏ "
+            "ⴷ ⵉⵙⵎⵓⵜⵜⴳⵏ. ⵓⵔ ⵜⵜⴰⴽⵖ ⵜⴰⵙⵙⵉⵏⵜ ⵏⵖ ⵜⴰⵡⵓⵔⵉ ⵏ ⵓⵎⵙⵙⴰⵏ."
+        ),
+    },
+}
+
+
+def _normalize(text: str) -> str:
+    folded = unicodedata.normalize("NFD", text.casefold())
+    folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn")
+    return " ".join(_WORD_RE.findall(folded))
+
+
+def _small_talk_intent(message: str) -> str | None:
+    normalized = _normalize(message)
+    if not normalized:
+        return None
+    padded = f" {normalized} "
+    if any(phrase in normalized for phrase in _GREETING_PHRASES):
+        return "greeting"
+    tokens = set(normalized.split())
+    if len(tokens) <= 6 and tokens <= _GREETING_TOKENS:
+        return "greeting"
+    if tokens <= _THANKS_TOKENS:
+        return "thanks"
+    if any(hint in padded for hint in _CAPABILITY_HINTS):
+        return "capabilities"
+    return None
 
 
 @dataclass(frozen=True)
@@ -153,6 +257,11 @@ class CitizenAssistant:
                 grounded=True,
                 safety_notice=True,
             )
+
+        intent = _small_talk_intent(message)
+        if intent is not None:
+            copy = _SMALL_TALK.get(language, _SMALL_TALK["fr"])
+            return AssistantReply(message=copy[intent], provider="small-talk", grounded=True)
 
         query_embedding = self._embedder.embed(message)
         hits = self._knowledge.search(

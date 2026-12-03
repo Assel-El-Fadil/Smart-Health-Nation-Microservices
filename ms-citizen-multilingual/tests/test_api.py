@@ -101,6 +101,29 @@ def test_assistant_refuses_out_of_scope_questions(client: TestClient) -> None:
     assert response["sources"] == []
 
 
+def test_assistant_handles_greetings_instead_of_refusing(client: TestClient) -> None:
+    greeting = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "hy", "language": "fr"},
+    ).json()
+    assert greeting["provider"] == "small-talk"
+    assert greeting["sources"] == []
+    assert "Smart Health Nation" in greeting["message"]
+
+    thanks = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "merci", "language": "fr"},
+    ).json()
+    assert thanks["provider"] == "small-talk"
+
+    darija = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "salam", "language": "darija"},
+    ).json()
+    assert darija["provider"] == "small-talk"
+    assert "Smart Health Nation" in darija["message"]
+
+
 def test_offline_assistant_reports_simulated_sms_channel(client: TestClient) -> None:
     response = client.post(
         "/api/v1/citizen/assistant/chat",
