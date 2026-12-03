@@ -54,6 +54,8 @@ class GroqProvider:
             headers={
                 "Authorization": f"Bearer {self._api_key}",
                 "Content-Type": "application/json",
+                # Groq's edge rejects the default Python-urllib user agent with a 403.
+                "User-Agent": "ms-citizen-multilingual/0.2",
             },
             method="POST",
         )

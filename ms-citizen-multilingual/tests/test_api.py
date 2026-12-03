@@ -4,16 +4,23 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.ai.embedder import DIMENSION, HashingEmbedder, cosine
+from app.config import get_settings
 from app.container import reset_container
 from app.main import app
 
 
 @pytest.fixture()
-def client() -> Iterator[TestClient]:
+def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    # Keep tests offline and hermetic even when a local .env enables Groq or PostgreSQL.
+    monkeypatch.setenv("AI_PROVIDER", "local-fallback")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "")
+    get_settings.cache_clear()
     reset_container()
     with TestClient(app) as test_client:
         yield test_client
     reset_container()
+    get_settings.cache_clear()
 
 
 def create_subscription(

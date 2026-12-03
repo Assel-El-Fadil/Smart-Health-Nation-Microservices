@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     ai_provider: str = "local-fallback"
     groq_api_key: str | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     groq_timeout_seconds: float = 20.0
 
     embedding_provider: str = "hashing"
