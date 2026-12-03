@@ -141,18 +141,29 @@ Produit par `ms-facturation-amo`, clé Kafka = `fse_id`.
   "type":        "fse.validee",
   "version":     1,
   "occurred_at": "2026-11-29T19:00:00Z",
-  "fse_id":      "LOT2BILL-PH-2026-00001",
-  "inpe":        "INPE-PH-00881",
+  "fse_id":      "FSE-CONS-DEMO-001",
+  "ins":        "INS-MA-2026-88492014",
+  "dispensation_id": "CONS-DEMO-001",
+  "inpe":        "045123789",
   "date_soins":  "2026-11-28",
-  "montant_total": 24.50,
-  "type_fse":    "PHARMACY",
+  "montant_total": 150.00,
+  "base_tnr":    150.00,
+  "code_ngap":   "CS-150",
+  "actes_ngap":  ["CS-150"],
+  "type_fse":    "CONSULTATION",
   "correlation_id": "corr-xyz-001"
 }
 ```
 
-> **PII** : `ins` (numéro d'identification du patient) n'est **pas** inclus dans
-> l'enveloppe. `inpe` (identifiant praticien) est présent car nécessaire au downstream.
-> `montant_total` est loggé **sans** unité patient — conformément à la politique du groupe.
+Les champs `base_tnr`, `code_ngap` et `actes_ngap` sont des ajouts au contrat v1.
+Sur les événements historiques, ils peuvent être absents. Si un port pharmacie externe
+fournit un tarif sans code NGAP, `code_ngap` est nul et `actes_ngap` est vide.
+Pour une consultation, `dispensation_id` contient l'identifiant de consultation.
+
+Pour le scoreur, mapper `inpe` vers `inpe_praticien`, `date_soins` vers `date_soin`
+et `montant_total` vers `montant_total_facture`. Transmettre `base_tnr` et `actes_ngap`
+tels quels. L'enveloppe contient les identifiants techniques INS et INPE, à exclure des logs.
+Lorsque `app.stubs.enabled=false`, l'écriture outbox est active même si le relais Kafka est désactivé.
 
 ### 4.2 `paiement.ordonne` — topic consommé
 

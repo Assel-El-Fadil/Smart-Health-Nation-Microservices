@@ -14,10 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Outbox adapter: serialises the event envelope as JSONB and inserts it into
  * {@code outbox_event} within the caller's existing transaction.
  *
- * <p>This bean is active only when {@code facturation.kafka.enabled=true}
- * (see {@link com.g1.msfacturationamo.config.OutboxKafkaConfiguration}).
- * When disabled, {@link com.g1.msfacturationamo.integration.NoOpFseValidatedEventPublisher}
- * is used instead.
+ * <p>En mode réel, la persistance ne dépend pas de l'activation du relais Kafka.
  *
  * <p><strong>Contract:</strong> the caller MUST already be inside an active transaction so
  * that the outbox insert and the FSE status update commit or roll back atomically.
@@ -49,7 +46,7 @@ public class OutboxFseValidatedEventPublisher implements FseValidatedEventPublis
         String payload = serialise(envelope);
 
         OutboxEvent row = OutboxEvent.of(
-                "FsePharmacy",
+                "CONSULTATION".equals(event.typeFse()) ? "FseConsultation" : "FsePharmacy",
                 event.fseId(),
                 FseValidatedEventEnvelope.EVENT_TYPE,
                 FseValidatedEventEnvelope.EVENT_VERSION,

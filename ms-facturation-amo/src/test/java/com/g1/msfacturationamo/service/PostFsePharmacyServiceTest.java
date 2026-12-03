@@ -289,7 +289,7 @@ class PostFsePharmacyServiceTest {
                 new BigDecimal("1.0000"),
                 new BigDecimal("20.00"),
                 new BigDecimal("4.50"),
-                "LIQ-99");
+                "LIQ-99", "PHARM-300");
         when(liquidationPort.liquidate(any())).thenReturn(result);
 
         PharmacyFseResponse response = service.submit(request, KEY);
@@ -310,6 +310,9 @@ class PostFsePharmacyServiceTest {
         assertThat(event.getValue().dateSoins()).isEqualTo(request.dateDispensation());
         assertThat(event.getValue().montantTotal()).isEqualByComparingTo(request.montantFacture());
         assertThat(event.getValue().typeFse()).isEqualTo("PHARMACY");
+        assertThat(event.getValue().baseTnr()).isEqualByComparingTo("20.00");
+        assertThat(event.getValue().codeNgap()).isEqualTo("PHARM-300");
+        assertThat(event.getValue().actesNgap()).containsExactly("PHARM-300");
     }
 
     @Test

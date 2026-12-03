@@ -2,11 +2,15 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVICE_DIR))
 
 from app.main import FraudAnalyzeRequest, analyze_fraud
+from app.ml.fraud_scorer import EXPLANATIONS_FR, FraudScoringEngine
 
 
 class FraudScorerTest(unittest.TestCase):
@@ -47,5 +51,42 @@ class FraudScorerTest(unittest.TestCase):
         requete = FraudAnalyzeRequest(**self.contrat["request_body"])
         reponse = analyze_fraud(requete)
 
-        self.assertEqual(reponse.keys(), self.contrat["response_200"].keys())
+        self.assertEqual(reponse.keys(), self.contrat["response_200"].keys() | {
+            "requires_human_review", "top_reasons",
+        })
         self.assertEqual(reponse["fse_id"], requete.fse_id)
+
+
+def test_img_1800_surfacture_exige_une_revue_humaine():
+    requete = FraudAnalyzeRequest(
+        fse_id="FSE-IMG-1800", ins="INS-MA-2026-88492014", inpe_praticien="045123789",
+        date_soin="2026-11-19", montant_total_facture=7500, base_tnr=1800, actes_ngap=["IMG-1800"],
+    )
+
+    reponse = analyze_fraud(requete)
+
+    assert reponse["risk_level"] in {"MEDIUM", "HIGH"}
+    assert reponse["requires_human_review"] is reponse["supervision_humaine_requise"] is True
+    assert "Tarif National de Référence" in reponse["top_reasons"][0]
+    assert reponse["top_reasons"][0] in reponse["explanations"]
+
+
+def test_tree_explainer_classe_les_contributions_et_retombe_sur_numpy(monkeypatch):
+    class Explainer:
+        def __init__(self, model, *, feature_perturbation):
+            assert model["trees"][0]["values"].shape[1] == 1
+            assert feature_perturbation == "tree_path_dependent"
+
+        def shap_values(self, x):
+            assert x.shape == (1, 5)
+            return np.array([[0.1, -0.3, 0.0, 0.4, 0.0]])
+
+    monkeypatch.setitem(sys.modules, "shap", SimpleNamespace(TreeExplainer=Explainer))
+    moteur = FraudScoringEngine()
+
+    def analyse():
+        return moteur.analyze("FSE-TEST", 250, 150, ["CS-150"])["top_reasons"]
+
+    assert analyse() == [EXPLANATIONS_FR["doctor_daily_volume"], EXPLANATIONS_FR["amount_ratio_to_tnr"]]
+    monkeypatch.setattr(moteur._tree_explainer, "shap_values", lambda x: np.array([np.nan]))
+    assert EXPLANATIONS_FR["amount_ratio_to_tnr"] in analyse()
