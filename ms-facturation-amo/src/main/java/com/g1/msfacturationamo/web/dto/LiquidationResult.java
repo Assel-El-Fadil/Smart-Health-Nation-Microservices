@@ -11,6 +11,11 @@ public record LiquidationResult(
         @JsonProperty("taux_amo_applique") BigDecimal tauxAmoApplique,
         @JsonProperty("part_amo_remboursee") BigDecimal partAmoRembourse,
         @JsonProperty("reste_a_charge") BigDecimal resteACharge,
-        @JsonProperty("liquidation_id") String liquidationId
+        @JsonProperty("liquidation_id") String liquidationId,
+        @JsonProperty("code_ngap") String codeNgap
 ) {
+    public LiquidationResult(String statutLiquidation, BigDecimal baseTnr, BigDecimal tauxAmoApplique,
+                             BigDecimal partAmoRembourse, BigDecimal resteACharge, String liquidationId) {
+        this(statutLiquidation, baseTnr, tauxAmoApplique, partAmoRembourse, resteACharge, liquidationId, null);
+    }
 }

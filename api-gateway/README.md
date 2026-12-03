@@ -34,7 +34,7 @@ Single entry point of the Smart Health Nation platform. It's a **reactive** Spri
 | Route id | Order | Paths (forwarded unchanged) | Auth at gateway |
 |---|---|---|---|
 | `identity-token` | 1 | `/oauth2/token` | public |
-| `identity-oauth2` | 2 | `/oauth2/**`, `/.well-known/**`, `/login`, `/logout` | public |
+| `identity-oauth2` | 2 | `/oauth2/**`, `/.well-known/**`, `/login`, `/login/**`, `/logout` | public |
 | `identity-api` | 3 | `/api/v1/ins/**` | JWT required |
 
 **Business API routes (JWT required).** These follow the platform routing convention: one prefix per service. All of them are configured in [`application.yml`](src/main/resources/application.yml). The route id is the service name. Resilience filters aren't applied to these yet; see [11.8](#118-production-todos).
@@ -89,7 +89,7 @@ Code:
 | `resilience` | `FailOpenAwareRedisRateLimiter` | rate limiter with fail-open warning |
 | `resilience` | `ResilienceConfig` | limiter bean and breaker transition logging |
 | `resilience` | `OriginalPathRecordingFilter` | keeps the original path for the fallback |
-| `web` | `FallbackController` | the 503 problem response |
+| `web` | `FallbackController`, `CorrelationIdWebFilter`, `UniformErrorBodyWebFilter`, `GatewayErrorAttributes`, `GatewayErrors`, `ErrorResponse` | uniform JSON error format (section 12), correlation id |
 
 Routes and all tuning values are in [`application.yml`](src/main/resources/application.yml).
 
@@ -164,7 +164,7 @@ The gateway still works without Redis, but rate limiting is then **off** (fail-o
 | `POST http://localhost:8080/oauth2/token` | Token endpoint (forwarded to the identity service; strict rate limit, never retried) |
 | `GET http://localhost:8080/.well-known/openid-configuration` | OIDC discovery (forwarded) |
 | `GET http://localhost:8080/oauth2/authorize?...` | Authorization endpoint (forwarded; browsers are sent to `/login`) |
-| `GET http://localhost:8080/login`, `/logout` | Login and logout pages of the identity service (forwarded) |
+| `GET http://localhost:8080/login`, `/login/otp`, `/logout` | Login pages of the identity service: CIN, then one-time code (`/login/otp`); administrators e-mail + password (forwarded) |
 | `GET http://localhost:8080/api/v1/ins/ping` | Smoke-test endpoint (JWT required) |
 | `GET http://localhost:8080/actuator/health`, `/actuator/info` | Public probes (status only; details incl. breaker/Redis state for authenticated callers) |
 | `/fallback/{service}` | Internal circuit-breaker fallback (a direct call needs a JWT and only gets the same 503) |
@@ -198,17 +198,20 @@ curl -s -o /dev/null -w "%{http_code}\n" -X OPTIONS -H "Origin: http://evil.exam
 
 Resilience checks are in [11.7](#117-verifying-it-works).
 
-**Automated tests.** `./mvnw clean verify` runs **53 tests**.
+**Automated tests.** `./mvnw clean verify` runs **69 tests**.
 
 | Test class | Needs Redis | Covers |
 |---|---|---|
 | `ApiGatewayApplicationTests` | no | Context load; `401` without a token; public health; mocked JWT gets through security; actuator not public; every convention prefix gives `401` without a token, and a route exists (`503` rather than `404`). |
-| `GatewayRoutingSecurityIntegrationTest` | no | Real Netty server against a stub identity service. Tokens forwarded with `Authorization` and path unchanged; wrong `aud`/`iss`, expired tokens and unknown keys rejected; public token endpoint with Basic credentials passed through; `X-Forwarded-Host`; CORS. |
-| `CircuitBreakerRetryIntegrationTest` | no | WireMock as ms-identite-ins. The breaker opens after 5xx and then skips the backend; problem+json fallback with `Retry-After`; the forward works without a token; no internals leaked; `401`/`400` pass through and aren't failures; slow responses are cut by the response timeout, retried, and fall back inside the TimeLimiter; HALF_OPEN → CLOSED recovery; `503,503,200` gives `200` after 3 requests and counts as **one** breaker call; generic `500` not retried; `POST /oauth2/token` and POSTs not retried; direct `/fallback` calls. |
+| `GatewayRoutingSecurityIntegrationTest` | no | Real Netty server against a stub identity service. Tokens forwarded with `Authorization` and path unchanged; wrong `aud`/`iss`, expired tokens and unknown keys rejected; public token endpoint with Basic credentials passed through; public login pages incl. the CIN + one-time-password steps (`/login/**`); `X-Forwarded-Host`; CORS. |
+| `CircuitBreakerRetryIntegrationTest` | no | WireMock as ms-identite-ins. The breaker opens after 5xx and then skips the backend; uniform JSON fallback (`SERVICE_UNAVAILABLE`) with `Retry-After`; the forward works without a token; no internals leaked; `401`/`400` pass through and aren't failures; slow responses are cut by the response timeout, retried, and fall back inside the TimeLimiter; HALF_OPEN → CLOSED recovery; `503,503,200` gives `200` after 3 requests and counts as **one** breaker call; generic `500` not retried; `POST /oauth2/token` and POSTs not retried; direct `/fallback` calls. |
+| `UniformErrorFormatIntegrationTest` | no | Real Netty server. Uniform JSON body for `401` (missing and invalid token, `WWW-Authenticate` kept), unrouted `404` and no-instance `503`; `correlation_id` matches the `X-Correlation-ID` header; caller id forwarded downstream and echoed once, forged id replaced; downstream error bodies pass through byte for byte. |
+| `G1BusinessRoutesResilienceIntegrationTest` | no | Business routes (`ms-facturation-amo`, `ms-ia-fraude`): a slow GET times out, is retried and falls back (uniform 503) within the TimeLimiter; an open business breaker shows in health details without failing the gateway. |
+| `DownstreamHealthIntegrationTest`, `DownstreamHealthCachingAndDiscoveryTest` | no | `/actuator/health/services`: public, `ok` normalised to `UP`, `DEGRADED` (gateway still `UP`) when one service is down, no URLs leaked, parallel probes cut at the timeout, Eureka (`lb://`) resolution with a 5 s cache. |
 | `TimeLimiterIntegrationTest` | no | A slow call beyond the TimeLimiter falls back and counts as a failure. |
 | `RetryLoadBalancerIntegrationTest` | no | Retries go back through the load balancer: dead, 503 and healthy instances, and every request ends on the healthy one. |
 | `RateLimiterFailOpenIntegrationTest` | no (Redis pointed at a closed port) | Requests beyond the burst still pass; one WARN; redis health `DOWN`; probes stay `UP`. |
-| `RateLimitingIntegrationTest` | **yes** | `429` after the token burst, with `X-RateLimit-*` headers; limited requests reach neither WireMock nor the breaker; forged `X-Forwarded-For` ignored; independent buckets per JWT `sub`; a retried request uses one token; health details for authorized callers only. |
+| `RateLimitingIntegrationTest` | **yes** | `429` after the token burst, with `X-RateLimit-*` headers and the uniform JSON body; limited requests reach neither WireMock nor the breaker; forged `X-Forwarded-For` ignored; independent buckets per JWT `sub`; a retried request uses one token; health details for authorized callers only. |
 
 `RateLimitingIntegrationTest` uses a Testcontainers `redis:7-alpine` when Docker is available, or an existing Redis via `TEST_REDIS_HOST`/`TEST_REDIS_PORT`. With neither, its 6 tests are reported as **skipped**. It deletes only `request_rate_limiter.*` keys.
 
@@ -224,6 +227,7 @@ TEST_REDIS_HOST=localhost ./mvnw clean verify    # against a local Redis
 - **CORS:** exact origins only. A wildcard combined with credentials is rejected at startup.
 - **Downstream trust:** services must not trust the gateway blindly. They validate the forwarded JWT themselves.
 - **Fallback:** the breaker's internal `forward:` bypasses the security filter chain (it was already applied to the original request). Direct calls to `/fallback/**` need a JWT and get the same content-free 503.
+- **Error bodies:** gateway-produced errors never contain exception messages, stack traces, hosts or instance details (section 12). A caller-supplied `X-Correlation-ID` is reused only if it matches `[A-Za-z0-9._-]{1,64}`; anything else is replaced.
 - **Rate-limit keys:** `X-Forwarded-For` is ignored unless `RATE_LIMIT_TRUSTED_PROXIES` > 0, so clients can't escape their limit with a forged header.
 - **Dev-only:** the default `GATEWAY_TRUSTED_PROXIES` trusts only loopback callers; the `http://localhost:*` URLs; Redis without a password.
 
@@ -262,7 +266,7 @@ Every identity route runs its filters in this order (list order in `application.
 ```
 request ─► RequestRateLimiter ─► CircuitBreaker ─► Retry ─► LoadBalancer ─► ms-identite-ins instance
              │ 429 if over limit     │ fallback 503      │ re-runs LB + call
-             │ (never reaches        │ (problem+json)    │ for GET/HEAD on
+             │ (never reaches        │ (uniform JSON)    │ for GET/HEAD on
              ▼  breaker/backend)     ▼                   ▼ 502/503/504 / I/O errors
 ```
 
@@ -275,7 +279,7 @@ request ─► RequestRateLimiter ─► CircuitBreaker ─► Retry ─► Load
 | Route | Circuit breaker | Retry | Rate limit (replenish/s, burst, tokens per request) | Key |
 |---|---|---|---|---|
 | `identity-token` (`/oauth2/token`) | `ms-identite-ins` | **never** | 1, 10, 1 (strict) | client IP (`ipKeyResolver`) |
-| `identity-oauth2` (`/oauth2/**`, `/.well-known/**`, `/login`, `/logout`) | `ms-identite-ins` | GET/HEAD, 2 retries | 10, 20, 1 | client IP (`ipKeyResolver`) |
+| `identity-oauth2` (`/oauth2/**`, `/.well-known/**`, `/login`, `/login/**`, `/logout`) | `ms-identite-ins` | GET/HEAD, 2 retries | 10, 20, 1 | client IP (`ipKeyResolver`) |
 | `identity-api` (`/api/v1/ins/**`) | `ms-identite-ins` | GET/HEAD, 2 retries | 20, 40, 1 | JWT `sub` (`userKeyResolver`) |
 
 There is one breaker instance per downstream service, shared by its routes, so all three identity routes feed `ms-identite-ins`. A future service gets its own instance; the `default` config applies to it automatically.
@@ -325,15 +329,17 @@ Observed in the manual run: with the identity service stopped, each request took
 
 ```http
 HTTP/1.1 503 Service Unavailable
-Content-Type: application/problem+json
+Content-Type: application/json
 Retry-After: 10
+X-Correlation-ID: 3f6c1e0a-...
 
-{"type":"urn:smart-health-nation:problem:service-unavailable","title":"Service Unavailable","status":503,
- "detail":"The service 'ms-identite-ins' is temporarily unavailable. Please retry later.",
- "instance":"/.well-known/openid-configuration"}
+{"status":503,"error":"Service Unavailable","code":"SERVICE_UNAVAILABLE",
+ "message":"Le service « ms-identite-ins » est temporairement indisponible. Réessayez plus tard.",
+ "path":"/.well-known/openid-configuration","timestamp":"2026-11-29T10:15:30.123Z",
+ "correlation_id":"3f6c1e0a-...","details":[]}
 ```
 
-- `instance` is the path the client originally requested.
+- Same uniform format as every other error (section 12); `path` is the path the client originally requested.
 - `Retry-After` defaults to the open-state wait.
 - The response never contains a fake success, and never includes exception messages, stack traces or instance hosts.
 
@@ -411,7 +417,7 @@ for i in $(seq 1 14); do
   curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" http://localhost:8080/.well-known/openid-configuration
 done
 # -> 10 x "503 ~3.4s" (attempts + retries), then "503 ~0.01s" (OPEN, fast fallback)
-curl -s -i http://localhost:8080/.well-known/openid-configuration      # problem+json, Retry-After: 10
+curl -s -i http://localhost:8080/.well-known/openid-configuration      # uniform JSON 503, Retry-After: 10
 # Restart ms-identite-ins; after >= 10 s the breaker goes HALF_OPEN, trial calls succeed -> CLOSED:
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/.well-known/openid-configuration   # 200
 # Gateway log: "changed state: CLOSED -> OPEN", "OPEN -> HALF_OPEN", "HALF_OPEN -> CLOSED"
@@ -438,4 +444,45 @@ done
 - **Metrics and alerting:** export Resilience4j and gateway metrics (`resilience4j_circuitbreaker_state`, failure and slow-call rates, `429` counts, rate-limiter fail-open), for example with `micrometer-registry-prometheus` on a private port. Alert on OPEN breakers and on Redis down.
 - **Bulkheads:** limit concurrent calls per downstream (Resilience4j bulkhead) so one slow service can't use up the gateway's connections.
 - **Future business services:** give each route its own `CircuitBreaker` (instance named after the service, with `fallbackUri: forward:/fallback/<service>`). Add `Retry` only for idempotent methods, a per-route response timeout that satisfies the alignment formula, and a `RequestRateLimiter` with `userKeyResolver`.
-- **Fallback documentation:** publish the problem type URN in the platform API documentation.
+- **Error documentation:** publish the gateway error codes (section 12) in the platform API documentation.
+
+## 12. Error format
+
+Errors **produced by the gateway itself** use the same JSON body as ms-identite-ins (its README, section 12), so a client parses one format whatever answered:
+
+```json
+{
+  "status": 401,
+  "error": "Unauthorized",
+  "code": "UNAUTHENTICATED",
+  "message": "Authentification requise (jeton Bearer valide).",
+  "path": "/api/v1/ins/ping",
+  "timestamp": "2026-11-29T10:15:30.123Z",
+  "correlation_id": "3f6c1e0a-9b1d-4c55-8a51-2f0d8c7e4b21",
+  "details": []
+}
+```
+
+`Content-Type: application/json`. `details` is always an array (empty at the gateway, which never validates bodies). Messages are in French, like the services'.
+
+| Situation | Status | `code` |
+|---|---|---|
+| No token, malformed/expired/forged token, wrong `iss`/`aud` | 401 (+ `WWW-Authenticate: Bearer …`) | `UNAUTHENTICATED` |
+| Authenticated but not allowed | 403 | `FORBIDDEN` |
+| Authenticated request to an unrouted path | 404 | `RESOURCE_NOT_FOUND` |
+| Method not allowed / unsupported media type / payload too large | 405 / 415 / 413 | `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` / `PAYLOAD_TOO_LARGE` |
+| Rate limit exceeded (+ `X-RateLimit-*` headers) | 429 | `TOO_MANY_REQUESTS` |
+| Circuit-breaker fallback (+ `Retry-After`), or no instance registered for the route | 503 | `SERVICE_UNAVAILABLE` |
+| Bad gateway / gateway timeout | 502 / 504 | `BAD_GATEWAY` / `GATEWAY_TIMEOUT` |
+| Anything unexpected | 500 | `INTERNAL_ERROR` |
+
+**Responses from downstream services are never touched.** A `409` from ms-identite-ins reaches the client byte for byte, already in this format.
+
+**Correlation id.** Every response carries `X-Correlation-ID`, and the body's `correlation_id` is the same value. A caller-supplied id is kept if it matches `[A-Za-z0-9._-]{1,64}` (otherwise a UUID is generated) and is forwarded downstream, so one id follows a request through the gateway and the service logs.
+
+**How it works** (package `web`):
+- `CorrelationIdWebFilter` (first filter): resolves the id, stores it on the exchange, adds it to the response and to the forwarded request.
+- `UniformErrorBodyWebFilter` (second filter): Spring Security's 401/403 handlers and the `RequestRateLimiter` complete with an empty body. This filter writes the JSON body in that case only (error status, nothing written, not committed, not `HEAD`), keeping the headers already set.
+- `GatewayErrorAttributes`: replaces Boot's default attributes, so exceptions handled by the WebFlux error handler (unrouted `404`, no-instance `503`, `500`) render the same keys.
+- `FallbackController`: builds the 503 directly.
+- `GatewayErrors`: status → `code` and message mapping; add new gateway codes there.

@@ -16,6 +16,8 @@ CB_PERMITTED_CALLS_IN_HALF_OPEN_STATE: 2
 #   (2 retries + 1) x 1000 ms + (100 + 200) ms backoff = 3300 ms  <  TimeLimiter 4 s
 # (1 s rather than less: the first request of a cold JVM can take several hundred ms.)
 IDENTITY_RESPONSE_TIMEOUT_MS: 1000
+FACTURATION_RESPONSE_TIMEOUT_MS: 1000
+FRAUDE_RESPONSE_TIMEOUT_MS: 1000
 CB_TIMEOUT_DURATION: 4s
 
 # Rate limits high enough not to interfere with breaker/retry tests.
