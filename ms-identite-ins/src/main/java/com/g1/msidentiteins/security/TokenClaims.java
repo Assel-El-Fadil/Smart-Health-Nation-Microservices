@@ -10,6 +10,8 @@ public final class TokenClaims {
     public static final String UID = "uid";
     /** Account e-mail (login identifier). */
     public static final String EMAIL = "email";
+    /** Seeded INPE (identifiant national du professionnel de santé): MEDECIN / PHARMACIEN accounts only. */
+    public static final String INPE = "inpe";
     /** Roles: see {@link PlatformRoles#ROLES_CLAIM}. */
     public static final String ROLES = PlatformRoles.ROLES_CLAIM;
     /** Établissements the user may act for (MEDECIN, DECLARANT_HOPITAL, RECEPTIONNISTE only). */
