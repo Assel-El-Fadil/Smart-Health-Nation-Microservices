@@ -117,6 +117,8 @@ class LoginAndTokenIntegrationTest {
         assertThat(claims.path("uid").asText()).isEqualTo(String.valueOf(id));
         assertThat(claims.path("sub").asText()).isEqualTo(email);
         assertThat(claims.path("email").asText()).isEqualTo(email);
+        assertThat(claims.path("inpe").asText()).as("seeded INPE next to uid / email / roles")
+                .isEqualTo(String.format("INPE%09d", id));
         assertThat(claims.path("etablissements").toString()).contains("CHU_A_" + RUN, "CHU_B_" + RUN);
         assertThat(claims.path("etablissement_actif").asText()).isEqualTo("CHU_B_" + RUN);
         assertThat(claims.path("aud").toString()).contains("platform-api");
@@ -132,14 +134,16 @@ class LoginAndTokenIntegrationTest {
                 """.formatted(cin, email));
         assertThat(added.statusCode()).as(added.body()).isEqualTo(201);
         JsonNode account = objectMapper.readTree(added.body());
-        assertThat(account.path("id").asLong()).as("same account, not a second one").isEqualTo(id);
-        assertThat(account.path("roles").toString()).isEqualTo("[\"MEDECIN\",\"PHARMACIEN\"]");
+        assertThat(account.path("compte").path("id").asLong()).as("same account, not a second one").isEqualTo(id);
+        assertThat(account.path("compte").path("roles").toString()).isEqualTo("[\"MEDECIN\",\"PHARMACIEN\"]");
+        assertThat(account.path("inpe").asText()).isEqualTo(String.format("INPE%09d", id));
 
         JsonNode claims = claims(objectMapper.readTree(exchange(authorize(cin, email, true, null)).body())
                 .path("access_token").asText());
         assertThat(claims.path("roles").toString()).isEqualTo("[\"MEDECIN\",\"PHARMACIEN\"]");
         assertThat(claims.path("uid").asText()).isEqualTo(String.valueOf(id));
         assertThat(claims.path("etablissements").toString()).isEqualTo("[\"CHU_M_" + RUN + "\"]");
+        assertThat(claims.path("inpe").asText()).isEqualTo(String.format("INPE%09d", id));
 
         // removing one role keeps the account and the other role
         assertThat(api("DELETE", "/api/v1/ins/comptes/pharmaciens/" + id, null).statusCode()).isEqualTo(204);
@@ -184,6 +188,7 @@ class LoginAndTokenIntegrationTest {
         JsonNode claims = claims(objectMapper.readTree(exchange(code).body()).path("access_token").asText());
         assertThat(claims.path("roles").toString()).isEqualTo("[\"SUPER_ADMIN\"]");
         assertThat(claims.has("etablissements")).isFalse();
+        assertThat(claims.has("inpe")).as("only MEDECIN / PHARMACIEN have an INPE").isFalse();
 
         assertThat(passwordLogin("superadmin@smart-health.local", "wrong-password")).isNull();
     }

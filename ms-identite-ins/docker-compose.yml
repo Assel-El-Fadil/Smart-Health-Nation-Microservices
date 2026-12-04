@@ -1,8 +1,14 @@
-# Local development database for ms-identite-ins (MySQL 8).
-#   docker compose up -d
-# Credentials below are LOCAL-DEV DEFAULTS ONLY; override them through a .env file or the shell.
-# If port 3306 is already used on your machine, set MYSQL_HOST_PORT (e.g. 3307) and point
-# DB_URL at that port.
+# ms-identite-ins + its MySQL database, as deployed on the Proxmox host 192.168.1.11.
+#   cp .env.example .env                 # then replace every CHANGE ME
+#   mkdir -p secrets && keytool ...       # JWT signing keystore, see DEPLOYMENT.md
+#   docker compose up -d --build
+# See DEPLOYMENT.md. Start order on the platform: service-registry -> ms-identite-ins -> api-gateway.
+#
+# Local development (no service container): `docker compose up -d mysql` starts only MySQL, reachable
+# from this machine at 127.0.0.1:${MYSQL_HOST_PORT:-3306}. The defaults below are LOCAL-DEV ONLY;
+# a deployment sets every password in .env.
+
+name: ms-identite-ins
 
 services:
   mysql:
@@ -15,7 +21,7 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD:-identity}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-dev-only}
     ports:
-      - "${MYSQL_HOST_PORT:-3306}:3306"
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - identity-mysql-data:/var/lib/mysql
     healthcheck:
@@ -24,6 +30,35 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+
+  ms-identite-ins:
+    build: .
+    image: smart-health/ms-identite-ins:${IMAGE_TAG:-latest}
+    container_name: ms-identite-ins
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # The database is the container above; Flyway creates / migrates the schema at startup.
+      DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-identity_db}?preserveInstants=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
+      DB_USERNAME: ${DB_USERNAME:-identity}
+      DB_PASSWORD: ${DB_PASSWORD:-identity}
+      # RSA signing key (PKCS12), mounted read-only below; password and kid come from .env.
+      JWT_KEYSTORE_PATH: file:/run/secrets/identity-signing.p12
+    volumes:
+      - ./secrets/identity-signing.p12:/run/secrets/identity-signing.p12:ro
+    ports:
+      # Same port inside and outside: Eureka advertises EUREKA_INSTANCE_IP_ADDRESS:8001.
+      - "8001:8001"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   identity-mysql-data:

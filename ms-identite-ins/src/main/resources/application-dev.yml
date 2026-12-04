@@ -7,7 +7,10 @@ identity:
     # If JWT_KEYSTORE_PATH is empty, generate an ephemeral RSA key at startup (WARN logged).
     allow-generated-key: true
 
-  # Confidential client seeded at startup if it does not exist yet (dev profile only).
+  # OAuth2 clients seeded at startup if they do not exist yet (local defaults; SEED_CLIENTS is implied).
+  seed-clients: true
+
+  # Confidential frontend client.
   dev-client:
     client-id: ${DEV_CLIENT_ID:platform-dev-client}
     client-secret: ${DEV_CLIENT_SECRET:dev-secret}      # local-dev default only

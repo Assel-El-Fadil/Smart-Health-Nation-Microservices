@@ -27,6 +27,7 @@ public class DeclarantHopital {
     @JoinColumn(name = "user_id")
     private User user;
 
+    /** Professional staff number of the declarant, unique. */
     @Column(name = "matricule_professionnel", nullable = false, unique = true, length = 64)
     private String matriculeProfessionnel;
 

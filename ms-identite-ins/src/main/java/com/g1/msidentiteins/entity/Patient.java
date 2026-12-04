@@ -15,7 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * MPI master identity. Shared with LOT 2 (they own POST /ins/match on this table).
+ * Master identity of the MPI (master patient index): one row per national health identity (INS).
+ * Patients do not log in here (no {@code users} row). Used by LOT 2 (identity matching,
+ * {@code POST /api/v1/ins/match}) and LOT 3 (patient card, consent, merge / split).
  */
 @Entity
 @Table(name = "patient")
@@ -25,37 +27,49 @@ public class Patient {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** The INS (identifiant national de santé), unique: the identifier other services exchange. */
     @Column(nullable = false, unique = true, length = 64)
     private String ins;
 
+    /** CNIE (national ID card) number; null for provisional identities. */
     @Column(length = 16)
     private String cnie;
 
+    /** Family name. */
     @Column(nullable = false, length = 80)
     private String nom;
 
+    /** First name. */
     @Column(nullable = false, length = 80)
     private String prenom;
 
+    /** Date of birth. */
     private LocalDate dateNaissance;
 
+    /** Sex ({@code M} / {@code F}). */
     @Column(length = 16)
     private String sexe;
 
+    /** Trust level of the identity, see {@link IdentityStatus}. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)
     private IdentityStatus statut = IdentityStatus.QUALIFIEE;
 
+    /** For a FUSIONNEE identity: the INS it was merged into. */
     @Column(length = 64)
     private String mergedIntoIns;
 
+    /** Health insurance body (AMO): CNSS or CNOPS. */
     @Column(length = 32)
     private String organismeAmo;
 
+    /** Insurance rights are open (the patient is covered today). */
     private boolean droitsOuverts;
 
+    /** Long-term illness status (ALD, affection de longue durée): higher reimbursement. */
     private boolean statutAld;
 
+    /** Hospital numbers (IPP) linked to this identity. */
     @OneToMany(mappedBy = "patient")
     private List<LocalIdentifier> localIdentifiers = new ArrayList<>();
 

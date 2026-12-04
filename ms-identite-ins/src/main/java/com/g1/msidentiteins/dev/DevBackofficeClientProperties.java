@@ -8,8 +8,9 @@ import org.springframework.validation.annotation.Validated;
 import java.time.Duration;
 
 /**
- * Dev-only back-office client ({@code identity.dev-backoffice-client.*}, defined in application-dev.yml):
- * a machine client ({@code client_credentials}) holding the account-management scope.
+ * Back-office machine client ({@code client_credentials}, account-management scope) seeded by
+ * {@link DevRegisteredClientSeeder} ({@code identity.dev-backoffice-client.*}): local defaults in
+ * application-dev.yml, required {@code DEV_BACKOFFICE_CLIENT_*} variables with {@code SEED_CLIENTS=true}.
  */
 @Validated
 @ConfigurationProperties("identity.dev-backoffice-client")
