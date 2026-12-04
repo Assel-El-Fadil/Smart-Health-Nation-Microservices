@@ -12,6 +12,8 @@
 - `consultations`
 - `audit_events`
 
+Plus one technical collection, `counters` (`_id` = collection name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN`, initialised from the highest id already stored. Not part of the data model.
+
 **IDs** — string, following the reference convention (`pat-001`, `cons-042`, `aud-001`). Mongo `_id` **is** this string directly — no ObjectId, no separate field. Matches FHIR references 1-to-1 (`Patient/pat-001`).
 
 **Sub-resource ID prefixes** (from `DPI_Reference.md` §5, pinned here so both mappers agree): `pres-` (prescriptions), `cond-` (conditions), `all-` (allergies), `obs-` (observations), `proc-` (procedures), `disp-` (dispensations), `doc-` (attached documents). FHIR references build on these verbatim, e.g. `MedicationRequest/pres-108`, `MedicationDispense/disp-pres108-01`, `DocumentReference/doc-cons042-01`.
@@ -98,6 +100,12 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 **`agent.role` resolution**: single value, taken from the JWT's `etablissement_actif` role binding. If multi-role without active binding, fall back to the role actually used to pass the matrix for this operation.
 
 > ⚠️ **TODO — wording to revisit.** `etablissement_actif` in the JWT is just the establishment ID, not a role binding. Actual role resolution requires a lookup against `affectation_etablissement(user_id, etablissement_actif)` — or a new `role_actif` claim from G1. Deferred; interim behavior = the fallback rule above.
+
+**Proposed, pending Person 1's agreement** (implemented in Phase 2):
+- `agent.identity`: the `inpe` claim when present, else `uid:<uid>` (G1 only puts `inpe` on `MEDECIN` / `PHARMACIEN`), else the token `sub` for machine callers.
+- `agent.network`: the TCP peer address; `X-Forwarded-For` is not trusted yet.
+- Refused Encounter create: `action=C`, `outcome=4`, `entity.resource=Consultation`, `entity.id=null`, `entity.patient_id` from `subject.reference` when well-formed, `scope=encounter.write`, `reason=permission_denied` or `patient_not_found`. Success: same with `outcome=0`, the new id, `reason=encounter_created`.
+- `Consultation.doctor` is empty at create and set by a later PATCH (DPI_Reference §2.2 marks it mandatory: to be reworded together).
 
 **Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the permission filter (refusals) and from write-path controllers (successes). AuditEvent **is its own collection** — never embedded.
 
@@ -239,6 +247,7 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `MINIO_SECRET_KEY` | *(required)* | — |
 | `MINIO_BUCKET` | `s4-dossiers` | Bucket name |
 | `EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE` | `http://service-registry:8761/eureka/` | Eureka URL |
+| `MDP_DEV_TOKEN_MINT_ENABLED` | `false` | `dev` profile only: local `/dev/mint-token` for curl testing. While on, `ms-identite-ins` tokens are rejected |
 
 `MDP_*` entries in the root `.env.example` are a G1-coordinated add, not our file.
 

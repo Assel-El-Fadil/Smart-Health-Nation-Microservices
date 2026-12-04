@@ -115,18 +115,22 @@ Carried into Phase 2: the JWT validation with a real token and the call to `ms-i
 
 **Goal**: prove the write → read loop works through both halves, with permissions and audit wired. This is the most important phase — don't skip steps to save time.
 
+**Status** (2026-12-04): Person 2's half is built; the wrong-role clause of the "done when" is met. The POST → GET round trip is still pending because Person 1's reads have not landed on the branch yet.
+
 **Person 1 — first reads**
 - `GET /fhir/v1/mdp/Patient?identifier={ins}` → returns Salma as a FHIR Patient
 - `GET /fhir/v1/mdp/Patient/{id}`
 - `GET /fhir/v1/mdp/Encounter?patient={id}`
 - Full read-side mapper for Patient and Encounter
 
-**Person 2 — first write + enforcement**
-- `POST /fhir/v1/mdp/Encounter` (creates a Consultation in Mongo)
-- On Encounter create: if the referenced Patient has no `insurance` yet, call `ms-identite-ins` `GET /api/v1/ins/{ins}` and populate `Patient.insurance` before writing the Consultation.
-- `PermissionMatrixFilter` skeleton: reads JWT `roles`, applies matrix for `Encounter write` only (Reception / Médecin per DPI_Ref §4.3)
-- `AuditEventService.record(...)` wired and called on this write
-- Write-side mapper for Encounter (FHIR payload → internal Consultation doc)
+**Person 2 — first write + enforcement** (done)
+- `POST /fhir/v1/mdp/Encounter` creates a `Consultation` in Mongo; id from the `counters` collection (`cons-NNN`, atomic `findAndModify $inc`). `doctor` is empty at create and assigned by a later PATCH (DPI_Reference §2.2 to be reworded with Person 1).
+- On Encounter create, if `Patient.insurance` is null, fill from `ms-identite-ins` `GET /api/v1/ins/{ins}` (partial: `organisme`, `statut`, `ald.actif` only, until G1 extends `PatientCardResponse`). 404 and audit (outcome 4) when the patient is absent.
+- `PermissionMatrixFilter` enforces DPI_Reference §4.3 for Encounter writes: Réception only. The plan's earlier "Reception / Médecin" phrasing was loose — Médecin is `PATCH` only in §4.3.
+- `AuditEventService.record(...)` writes both success (outcome 0) and refusal (outcome 4). `agent.identity` is the JWT `inpe` when present, else `uid:<uid>`, else the token subject (machines).
+- Write-side `EncounterMapper` (FHIR payload → internal `Consultation`).
+- Dev-only `/dev/mint-token`, gated by profile `dev` + `mdp.dev.token-mint.enabled`, mints RS256 tokens shaped like G1's for local curl testing. While on, real identity tokens are rejected.
+- Covered by 24 tests, including a full write path against Testcontainers Mongo through the real security chain.
 
 **Shared — mapper conventions session**
 - Agree how references are built, how embedded sub-resources map (observations, diagnoses, etc.)

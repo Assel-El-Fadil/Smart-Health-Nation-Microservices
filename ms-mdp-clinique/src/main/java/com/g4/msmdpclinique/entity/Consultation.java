@@ -32,6 +32,11 @@ public record Consultation(
         @Field("compte_rendu") @JsonProperty("compte_rendu") CompteRendu compteRendu,
         @Field("attached_documents") @JsonProperty("attached_documents") List<AttachedDocument> attachedDocuments) {
 
+    public Consultation withId(String newId) {
+        return new Consultation(newId, patientId, status, encounterClass, type, motif, startDate, endDate, doctor,
+                organization, observations, diagnoses, procedures, prescriptions, compteRendu, attachedDocuments);
+    }
+
     public record Doctor(String inpe, String nom, String prenom, String specialite) {
     }
 

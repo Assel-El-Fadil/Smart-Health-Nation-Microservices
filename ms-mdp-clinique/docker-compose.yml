@@ -55,6 +55,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       SERVER_PORT: 8012
+      MDP_DEV_TOKEN_MINT_ENABLED: ${MDP_DEV_TOKEN_MINT_ENABLED:-false}
       SPRING_DATA_MONGODB_URI: ${SPRING_DATA_MONGODB_URI:-mongodb://mongo:27017/mdp}
       IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://ms-identite-ins:8001}
       IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://ms-identite-ins:8001/oauth2/jwks}

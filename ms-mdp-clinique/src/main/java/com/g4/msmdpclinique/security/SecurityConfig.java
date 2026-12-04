@@ -1,6 +1,7 @@
 package com.g4.msmdpclinique.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g4.msmdpclinique.service.AuditEventService;
 import com.g4.msmdpclinique.web.ApiErrors;
 import com.g4.msmdpclinique.web.ErrorCodes;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,6 +19,7 @@ import org.springframework.security.oauth2.server.resource.web.access.BearerToke
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 import java.io.IOException;
 
@@ -39,12 +41,14 @@ public class SecurityConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain fhirSecurityFilterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
+    SecurityFilterChain fhirSecurityFilterChain(HttpSecurity http, ObjectMapper objectMapper,
+                                                AuditEventService audit) throws Exception {
         AuthenticationEntryPoint entryPoint = jsonEntryPoint(objectMapper);
         AccessDeniedHandler deniedHandler = jsonAccessDeniedHandler(objectMapper);
         http
                 .securityMatcher("/fhir/**")
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
+                .addFilterAfter(new PermissionMatrixFilter(audit, objectMapper), AuthorizationFilter.class)
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new PlatformJwtAuthenticationConverter()))
                         .authenticationEntryPoint(entryPoint)
