@@ -100,6 +100,7 @@ Routes and all tuning values are in [`application.yml`](src/main/resources/appli
 | `SERVER_PORT` | `8080` | HTTP port. |
 | `SPRING_PROFILES_ACTIVE` | *(none)* | `dev` logs which route matched each request. |
 | `EUREKA_URL` | `http://localhost:8761/eureka/` | Eureka server(s), comma-separated. |
+| `EUREKA_INSTANCE_IP_ADDRESS` | *(detected)* | IP the gateway advertises in Eureka. **Set it in Docker** to the host's IP (the container IP is not reachable from other hosts). |
 | `IDENTITY_SERVICE_URI` | `lb://ms-identite-ins` | Route target for the identity service. Override with a direct URL only if Eureka isn't used. |
 | `IDENTITY_JWK_SET_URI` | `http://localhost:8001/oauth2/jwks` | JWKS of the identity service (direct URL, not `lb://`). |
 | `IDENTITY_ISSUER` | `http://localhost:8001` | Expected `iss`. Must equal the identity service's `IDENTITY_ISSUER`. |
@@ -143,11 +144,13 @@ Allowed CORS headers are `Authorization` and `Content-Type`. Allowed methods are
 
 ## 5. Running locally
 
-Prerequisites: JDK 21 and Redis 7 (`docker compose up -d` in this folder, or any Redis on `REDIS_HOST:REDIS_PORT`). `service-registry` and `ms-identite-ins` (profile `dev`) should be running; see their READMEs. Start order: **Redis, service-registry → ms-identite-ins → api-gateway**.
+**Deploying on Proxmox (Docker):** see [DEPLOYMENT.md](DEPLOYMENT.md). The [Dockerfile](Dockerfile) builds the image, [docker-compose.yml](docker-compose.yml) runs the gateway with its Redis, and [.env.example](.env.example) lists the deployment settings.
+
+Prerequisites: JDK 21 and Redis 7 (`docker compose up -d redis` in this folder, or any Redis on `REDIS_HOST:REDIS_PORT`). `service-registry` and `ms-identite-ins` (profile `dev`) should be running; see their READMEs. Start order: **Redis, service-registry → ms-identite-ins → api-gateway**.
 
 ```bash
 cd api-gateway
-docker compose up -d                                        # Redis 7 with healthcheck (REDIS_HOST_PORT if 6379 is taken)
+docker compose up -d redis                                  # Redis 7 only, with healthcheck (REDIS_HOST_PORT if 6379 is taken)
 ./mvnw spring-boot:run                                      # Windows: mvnw.cmd spring-boot:run
 # or
 ./mvnw clean package && java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
@@ -380,7 +383,7 @@ X-Correlation-ID: 3f6c1e0a-...
 - **`ipKeyResolver`:** `ip:<client IP>`. By default this is the TCP peer's address. `X-Forwarded-For` is used **only** when `RATE_LIMIT_TRUSTED_PROXIES=n` (n > 0), with `XForwardedRemoteAddressResolver.maxTrustedIndex(n)`. That takes the address added by the outermost of your `n` proxies. With the default `0`, a forged header changes nothing (tested). Behind a load balancer that leaves the default, every client shares the load balancer's IP, so set `n` correctly in production.
 - **`userKeyResolver`:** `user:<JWT sub>`. It falls back to the client IP if there's no authenticated principal. On `identity-api` there always is one, because security runs first.
 
-**Redis.** Configure it with `REDIS_HOST`, `REDIS_PORT` and `REDIS_PASSWORD`. For local use, `docker compose up -d` starts Redis 7 with a healthcheck.
+**Redis.** Configure it with `REDIS_HOST`, `REDIS_PORT` and `REDIS_PASSWORD`. For local use, `docker compose up -d redis` starts Redis 7 with a healthcheck.
 
 **Fail-open (important).** If Redis is unreachable, `RedisRateLimiter` **allows every request**, and rate limiting is effectively off. That library default was kept on purpose: availability over strictness. It is made visible:
 - **WARN log:** `com.g1.apigateway.ratelimit … Rate limiter FAILING OPEN (route '…'): Redis is unreachable …`, at most every 30 s. The library's own per-request ERROR with stack trace is turned off; re-enable it with `LOG_LEVEL_REDIS_RATE_LIMITER=ERROR`.
@@ -399,7 +402,7 @@ All new variables are in section 4. The groups are:
 
 ### 11.7 Verifying it works
 
-You need Redis (`docker compose up -d`), MySQL, service-registry, ms-identite-ins (`dev`) and the gateway running.
+You need Redis (`docker compose up -d redis`), MySQL, service-registry, ms-identite-ins (`dev`) and the gateway running.
 
 ```bash
 # Rate limit: fire 20 token requests in parallel -> ~10-12 x 200, the rest 429

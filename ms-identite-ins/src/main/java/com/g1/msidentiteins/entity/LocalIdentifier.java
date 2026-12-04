@@ -11,6 +11,11 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+/**
+ * A hospital's own patient number (IPP) linked to an INS: one patient has one IPP per établissement.
+ * Lets a hospital find the national identity from its local number; moved to the kept identity when
+ * duplicates are merged.
+ */
 @Entity
 @Table(
         name = "local_identifier",
@@ -21,12 +26,15 @@ public class LocalIdentifier {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Code of the établissement that issued the IPP (e.g. CHU_RABAT). */
     @Column(name = "establishment_code", nullable = false, length = 64)
     private String establishmentCode;
 
+    /** The local patient number; unique per établissement. */
     @Column(nullable = false, length = 64)
     private String ipp;
 
+    /** The national identity this IPP belongs to. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false)
     private Patient patient;

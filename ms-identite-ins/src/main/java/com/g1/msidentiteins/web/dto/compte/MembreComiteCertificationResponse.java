@@ -5,6 +5,7 @@ import com.g1.msidentiteins.entity.StatutAffectation;
 
 import java.time.LocalDate;
 
+/** A MEMBRE_COMITE_CERT account with its nomination and mandate. */
 public record MembreComiteCertificationResponse(
         CompteResponse compte,
         @JsonProperty("matricule_agence") String matriculeAgence,

@@ -15,6 +15,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * MPI identities: lookups by INS / CNIE, a locked re-read before attaching an IPP, and the candidate
+ * prefilter of probabilistic matching (sex and birth-date window; names are compared in Java).
+ */
 public interface PatientRepository extends JpaRepository<Patient, Long> {
 
     Optional<Patient> findByIns(String ins);
