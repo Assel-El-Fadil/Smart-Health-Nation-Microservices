@@ -2,9 +2,10 @@
 
 > **Groupe :** G4 (Gouvernance IA, Cybersécurité & DPI)
 > **Service :** `ms-macert-soc` · port `8011` · route gateway `/api/v1/macert/**` · IP Proxmox `192.168.1.14`
-> **Version :** 2.1 · décisions arrêtées
+> **Version :** 2.2 · décisions arrêtées (v2.2 : pièces jointes, rattachement manuel des alertes, rapport PDF, suivi des recommandations par l'analyste, regroupement sur cible identifiée, assignation à un autre analyste)
 > **Destinataires :** équipes G1, G2, G3, G5, et équipes S1, S2, S4 du groupe G4
 > **Contrat JSON associé :** [`doc/payloads/g4-ms-macert-soc.json`](payloads/g4-ms-macert-soc.json)
+> **Maquette interactive :** [`ms-macert-soc/maquettes/`](../ms-macert-soc/maquettes/README.md) (`npm install` puis `npm run dev`) : chaque écran indique l'endpoint qu'il utilise
 > **Questions et remarques :** ouvrir une *issue* sur le dépôt commun, ou commenter la Pull Request de G4, avec le préfixe `[G4-S3]`
 
 Ce document est **la référence** pour tout échange avec S3. Il fixe ce que fait S3, comment il communique, et **ce que chaque groupe doit implémenter**. Toutes les décisions y sont arrêtées : il n'y a plus de point ouvert. Si un point est incompatible avec votre service, signalez-le à G4 **avant** de développer ; toute modification passera par une nouvelle version de ce document.
@@ -62,7 +63,7 @@ Ce document est **la référence** pour tout échange avec S3. Il fixe ce que fa
 | D10 | Vérification de l'IA dans S1 | **Adoptée**, non bloquante : si S1 ne répond pas, M2 part quand même |
 | D11 | Route M2 | `POST /api/v1/certification/incidents` sur S2 |
 | D12 | M4 | `GET /fhir/v1/mdp/AuditEvent?agent=&date=ge&date=le&_count=100` sur S4 ; période **≤ 31 jours** ; délai d'attente **3 s**, 2 nouvelles tentatives |
-| D13 | Regroupement des alertes | Même `compte_uid` **ou** même `cible`, fenêtre de **2 h**, incident non clos |
+| D13 | Regroupement des alertes | Même `compte_uid` **ou** même `cible` identifiée (`NATURE:identifiant`), fenêtre de **2 h**, incident non clos ; l'analyste peut rattacher ou détacher une alerte |
 | D14 | Anti-avalanche | Au plus **1 alerte par minute** pour un même couple (compte ou cible, type) ; au-delà, l'émetteur agrège |
 | D15 | Idempotence | `Idempotency-Key` **obligatoire** sur tous les POST ; clés conservées **7 jours** |
 | D16 | Données | **Aucune** identité de patient ni donnée de santé dans S3 ; champs inconnus refusés |
@@ -313,18 +314,23 @@ Préfixe : `/api/v1/macert`. Pagination : `?page=0&size=20&sort=date_declaration
 | POST | `/incidents` | `DECLARANT_HOPITAL` | 201 + incident |
 | GET | `/incidents?statut=&gravite=&type=&etablissement=&du=&au=` | `DECLARANT_HOPITAL` (son établissement), `ANALYSTE_CERT` | 200 page |
 | GET | `/incidents/{numero}` | idem | 200 détail + historique |
-| POST | `/incidents/{numero}/assignation` | `ANALYSTE_CERT` | 200 |
+| POST | `/incidents/{numero}/assignation` | `ANALYSTE_CERT` | 200 (corps facultatif, §9.8) |
 | POST | `/incidents/{numero}/qualification` | `ANALYSTE_CERT` | 200 (+ M2 si nécessaire) |
 | POST | `/incidents/{numero}/fausse-alerte` | `ANALYSTE_CERT` | 200 |
 | POST | `/incidents/{numero}/messages` | `DECLARANT_HOPITAL` (son incident), `ANALYSTE_CERT` | 201 |
 | GET | `/incidents/{numero}/messages` | idem | 200 |
+| POST | `/incidents/{numero}/pieces-jointes` | `DECLARANT_HOPITAL` (son incident), `ANALYSTE_CERT` | 201 (multipart, §9.8) |
+| GET | `/incidents/{numero}/pieces-jointes` | idem | 200 liste |
+| GET | `/pieces-jointes/{id}` | idem | 200 fichier |
 | POST | `/incidents/{numero}/audits` | `ANALYSTE_CERT` | 201 + résultats M4 |
 | GET | `/incidents/{numero}/audits` | `ANALYSTE_CERT` | 200 |
 | GET | `/incidents/{numero}/notifications-m2` | `ANALYSTE_CERT`, `SUPER_ADMIN` | 200 |
 | POST | `/incidents/{numero}/notifications-m2/renvoi` | `ANALYSTE_CERT` | 202 (relance après `ECHEC`) |
 | POST | `/incidents/{numero}/recommandations` | `ANALYSTE_CERT` | 201 |
+| POST | `/incidents/{numero}/evenements/{evenement_id}` | `ANALYSTE_CERT` | 200 (rattacher une alerte, §9.8) |
+| DELETE | `/incidents/{numero}/evenements/{evenement_id}` | `ANALYSTE_CERT` | 200 (détacher : nouvel incident `DECLARE`) |
 | POST | `/incidents/{numero}/cloture` | `ANALYSTE_CERT` | 200 |
-| GET | `/recommandations?groupe=&statut=` | Référent, `DECLARANT_HOPITAL` | 200 page |
+| GET | `/recommandations?groupe=&service=&statut=&en_retard=` | Référent (son service), `DECLARANT_HOPITAL` (son établissement), `ANALYSTE_CERT` (toutes) | 200 page |
 | GET | `/recommandations/{id}` | Référent, `DECLARANT_HOPITAL` (destinataires), `ANALYSTE_CERT` | 200 |
 | PATCH | `/recommandations/{id}` | `ANALYSTE_CERT` | 200 (modifier l'action ou l'échéance, ou annuler) |
 | POST | `/recommandations/{id}/confirmation` | Référent, `DECLARANT_HOPITAL` | 200 |
@@ -334,6 +340,7 @@ Préfixe : `/api/v1/macert`. Pagination : `?page=0&size=20&sort=date_declaration
 | POST | `/incidents/{numero}/decisions-s2` | Jeton système `sub = ms-certification-dm-ia` | 200 |
 | GET | `/referentiels` | Tout jeton valide (utilisateur ou service) | 200 |
 | GET | `/indicateurs?du=&au=` | `ANALYSTE_CERT`, `SUPER_ADMIN`, `DECLARANT_HOPITAL` (son établissement) | 200 |
+| GET | `/indicateurs/rapport.pdf?du=&au=` | `ANALYSTE_CERT`, `SUPER_ADMIN` | 200 `application/pdf` |
 | GET / POST / DELETE | `/admin/referents` | `SUPER_ADMIN` | 200 / 201 / 204 |
 | GET / PUT | `/admin/sources` | `SUPER_ADMIN` | 200 |
 | GET | `/actuator/health` | Public | 200 |
@@ -481,6 +488,19 @@ DECLARE ──► QUALIFIE ──► EN_TRAITEMENT ──► EN_ATTENTE_CONFIRMA
 | `EN_ATTENTE_CONFIRMATION` | `EN_TRAITEMENT` | Une recommandation passe `BLOQUEE` ou une nouvelle est ajoutée |
 | `QUALIFIE`, `EN_TRAITEMENT`, `EN_ATTENTE_CONFIRMATION` | `CLOS` | Clôture, si **toutes** les recommandations sont `CONFIRMEE` ou `ANNULEE` |
 | Toute autre | — | Refus `422 TRANSITION_INTERDITE` |
+
+### 9.8 Pièces jointes, rattachement des alertes, rapport et rafraîchissement
+
+| Sujet | Règle |
+|---|---|
+| Assignation | Corps facultatif `{ "analyste_uid": "2215" }` ; absent = l'appelant s'assigne l'incident. L'`uid` doit porter le rôle `ANALYSTE_CERT` (sinon `400 VALIDATION_ERROR`). Réassignation possible tant que l'incident n'est ni `CLOS` ni `FAUSSE_ALERTE` ; chaque assignation est tracée. |
+| Pièces jointes | `multipart/form-data` ; **20 Mo** par fichier, **10 fichiers** par incident ; extensions `pdf`, `png`, `jpg`, `jpeg`, `txt`, `log`, `csv` ; stockage hors base avec empreinte SHA-256 ; **aucune donnée médicale** (rappel affiché à l'envoi). Le RSSI les ajoute après le `201` de la déclaration, sur le numéro reçu. |
+| Rattacher une alerte | `POST /incidents/{numero}/evenements/{evenement_id}` : l'alerte quitte son incident actuel (non clos) ; l'opération est inscrite dans l'historique des deux incidents. |
+| Détacher une alerte | `DELETE /incidents/{numero}/evenements/{evenement_id}` : S3 crée un nouvel incident `DECLARE` pour cette alerte (type selon §18.4). Une alerte n'est jamais « orpheline ». |
+| Recommandations en retard | « En retard » n'est pas un statut : c'est `A_FAIRE` avec une échéance dépassée. `GET /recommandations?en_retard=true` (analyste) les liste. |
+| Rapport | `GET /indicateurs/rapport.pdf?du=&au=` produit le rapport réglementaire (loi 05-20) de la période. |
+| Tableau de bord | Le front relit `GET /incidents?statut=DECLARE` et `GET /evenements?du=…` toutes les **10 s** (REST, D1) : ni WebSocket ni Kafka. |
+| Historique | Les entrées internes (alertes techniques, enquêtes M4) ne sont pas renvoyées au RSSI. |
 
 ---
 
@@ -717,7 +737,7 @@ Un type non autorisé pour la source est refusé (`403 FORBIDDEN`). Les seuils s
 
 ### 11.5 Regroupement
 
-Une alerte rejoint un incident existant si elle concerne **le même `compte_uid` ou la même `cible`**, dans une **fenêtre de 2 h**, et si l'incident n'est ni `CLOS` ni `FAUSSE_ALERTE`. Sinon, S3 crée un nouvel incident de statut `DECLARE`, avec le type d'incident correspondant (§18.4) et une échéance de qualification calculée sur `gravite_estimee`.
+Une alerte rejoint un incident existant si elle concerne **le même `compte_uid` ou la même `cible` identifiée** (forme `NATURE:identifiant` ; `COMPTE` ou `FSE` seuls ne suffisent pas), dans une **fenêtre de 2 h** après une alerte de cet incident, et si l'incident n'est ni `CLOS` ni `FAUSSE_ALERTE`. Sinon, S3 crée un nouvel incident de statut `DECLARE`, avec le type d'incident correspondant (§18.4) et une échéance de qualification calculée sur `gravite_estimee`.
 
 ### 11.6 Comportement obligatoire de l'émetteur
 

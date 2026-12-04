@@ -1,7 +1,7 @@
 {
   "service": "ms-macert-soc",
   "groupe": "G4",
-  "version_contrat": "2.1",
+  "version_contrat": "2.2",
   "port": 8011,
   "route_api_gateway": "/api/v1/macert/**",
   "documentation": "doc/g4-ms-macert-soc-integration.md",
@@ -200,7 +200,15 @@
       "endpoint": "/api/v1/macert/incidents/{numero}/assignation",
       "roles": [
         "ANALYSTE_CERT"
-      ]
+      ],
+      "regles": [
+        "Corps facultatif : absent = l'appelant s'assigne l'incident",
+        "analyste_uid doit porter le rôle ANALYSTE_CERT, sinon 400 VALIDATION_ERROR",
+        "Réassignation possible tant que l'incident n'est ni CLOS ni FAUSSE_ALERTE ; tracée dans l'historique"
+      ],
+      "request_example": {
+        "analyste_uid": "2215"
+      }
     },
     {
       "id": "qualifier",
@@ -248,6 +256,46 @@
       "request_example": {
         "contenu": "Pouvez-vous joindre les journaux du pare-feu ?"
       }
+    },
+    {
+      "id": "ajouter_piece_jointe",
+      "method": "POST",
+      "endpoint": "/api/v1/macert/incidents/{numero}/pieces-jointes",
+      "roles": [
+        "DECLARANT_HOPITAL (son incident)",
+        "ANALYSTE_CERT"
+      ],
+      "content_type": "multipart/form-data",
+      "regles": [
+        "20 Mo par fichier, 10 fichiers par incident",
+        "extensions : pdf, png, jpg, jpeg, txt, log, csv",
+        "empreinte SHA-256 calculée par S3",
+        "aucune donnée médicale"
+      ],
+      "response_201_example": {
+        "id": "PJ-0590-2",
+        "nom": "journaux-radio.log",
+        "taille_ko": 238,
+        "sha256": "4b1d…07cc"
+      }
+    },
+    {
+      "id": "lister_pieces_jointes",
+      "method": "GET",
+      "endpoint": "/api/v1/macert/incidents/{numero}/pieces-jointes",
+      "roles": [
+        "DECLARANT_HOPITAL (son incident)",
+        "ANALYSTE_CERT"
+      ]
+    },
+    {
+      "id": "telecharger_piece_jointe",
+      "method": "GET",
+      "endpoint": "/api/v1/macert/pieces-jointes/{id}",
+      "roles": [
+        "DECLARANT_HOPITAL (son incident)",
+        "ANALYSTE_CERT"
+      ]
     },
     {
       "id": "enquete_m4",
@@ -323,10 +371,11 @@
     {
       "id": "lister_recommandations",
       "method": "GET",
-      "endpoint": "/api/v1/macert/recommandations?statut=&page=&size=",
+      "endpoint": "/api/v1/macert/recommandations?groupe=&service=&statut=&en_retard=&page=&size=",
       "roles": [
         "Référent enregistré dans S3 (ses services)",
-        "DECLARANT_HOPITAL (son établissement)"
+        "DECLARANT_HOPITAL (son établissement)",
+        "ANALYSTE_CERT (toutes ; en_retard=true pour le suivi)"
       ],
       "response_200_example": {
         "content": [
@@ -398,6 +447,29 @@
       ]
     },
     {
+      "id": "rattacher_evenement",
+      "method": "POST",
+      "endpoint": "/api/v1/macert/incidents/{numero}/evenements/{evenement_id}",
+      "roles": [
+        "ANALYSTE_CERT"
+      ],
+      "regles": [
+        "l'alerte quitte son incident actuel (non clos)",
+        "tracé dans l'historique des deux incidents"
+      ]
+    },
+    {
+      "id": "detacher_evenement",
+      "method": "DELETE",
+      "endpoint": "/api/v1/macert/incidents/{numero}/evenements/{evenement_id}",
+      "roles": [
+        "ANALYSTE_CERT"
+      ],
+      "regles": [
+        "S3 crée un nouvel incident DECLARE pour l'alerte (type selon la correspondance événement → incident)"
+      ]
+    },
+    {
       "id": "cloturer",
       "method": "POST",
       "endpoint": "/api/v1/macert/incidents/{numero}/cloture",
@@ -425,7 +497,7 @@
         "type doit être autorisé pour la source (sinon 403)",
         "date_detection ni future ni antérieure de plus de 7 jours",
         "description ≤ 1 000 caractères, aucune donnée patient",
-        "regroupement : même compte_uid ou même cible, fenêtre 2 h, incident non clos",
+        "regroupement : même compte_uid ou même cible identifiée (NATURE:identifiant), fenêtre 2 h, incident non clos",
         "émetteur : envoi non bloquant, nouvelles tentatives à 1 min, 5 min, 15 min puis toutes les heures pendant 24 h, même Idempotency-Key",
         "anti-avalanche : au plus 1 alerte par minute pour un même couple (compte ou cible, type)"
       ],
@@ -523,6 +595,16 @@
         "SUPER_ADMIN",
         "DECLARANT_HOPITAL (son établissement)"
       ]
+    },
+    {
+      "id": "rapport_pdf",
+      "method": "GET",
+      "endpoint": "/api/v1/macert/indicateurs/rapport.pdf?du=&au=",
+      "roles": [
+        "ANALYSTE_CERT",
+        "SUPER_ADMIN"
+      ],
+      "response": "application/pdf"
     },
     {
       "id": "admin_referents",
