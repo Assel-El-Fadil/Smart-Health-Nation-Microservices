@@ -12,6 +12,7 @@ class SubscriptionRecord:
     status: str
     consent_recorded_at: datetime
     created_at: datetime
+    owner: str | None = None
 
 
 @dataclass(frozen=True)

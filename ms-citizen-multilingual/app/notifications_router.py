@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, status
 
 from .container import get_container
 from .models import (
@@ -6,12 +6,15 @@ from .models import (
     NotificationRequest,
     SmsRequest,
     SubscriptionCreate,
+    SubscriptionDetail,
     SubscriptionResponse,
 )
 from .storage.memory import SIMULATED_STATUS
 from .storage.records import NotificationEventRecord
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["notifications"])
+
+_TOKEN_HEADER = Header(default=None, alias="X-Citizen-Token")
 
 
 def _to_event(record: NotificationEventRecord) -> NotificationEventResponse:
@@ -26,18 +29,31 @@ def _to_event(record: NotificationEventRecord) -> NotificationEventResponse:
     )
 
 
+def _require_token(token: str | None) -> str:
+    if not token or not token.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing X-Citizen-Token header",
+        )
+    return token.strip()
+
+
 @router.post(
     "/subscriptions",
     response_model=SubscriptionResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_subscription(payload: SubscriptionCreate) -> SubscriptionResponse:
+def create_subscription(
+    payload: SubscriptionCreate, x_citizen_token: str | None = _TOKEN_HEADER
+) -> SubscriptionResponse:
     container = get_container()
+    owner = x_citizen_token.strip() if x_citizen_token else None
     record = container.subscriptions.create(
         language=payload.language.value,
         province_code=payload.province_code,
         channel=payload.channel,
         destination=payload.destination,
+        owner=owner,
     )
     return SubscriptionResponse(
         subscription_id=record.id,
@@ -46,10 +62,58 @@ def create_subscription(payload: SubscriptionCreate) -> SubscriptionResponse:
     )
 
 
+@router.get("/subscriptions", response_model=list[SubscriptionDetail])
+def list_subscriptions(
+    x_citizen_token: str | None = _TOKEN_HEADER,
+) -> list[SubscriptionDetail]:
+    """Read back the subscriptions of the calling citizen only."""
+    owner = _require_token(x_citizen_token)
+    return [
+        SubscriptionDetail(
+            subscription_id=record.id,
+            language=record.language,
+            province_code=record.province_code,
+            channel=record.channel,
+            destination=record.destination,
+            status=record.status,
+            consent_recorded_at=record.consent_recorded_at,
+            created_at=record.created_at,
+        )
+        for record in get_container().subscriptions.list_for_owner(owner)
+    ]
+
+
+@router.get("/notifications", response_model=list[NotificationEventResponse])
+def list_notifications(
+    x_citizen_token: str | None = _TOKEN_HEADER,
+) -> list[NotificationEventResponse]:
+    """Read back the notification events of the calling citizen only."""
+    owner = _require_token(x_citizen_token)
+    container = get_container()
+    subscription_ids = {
+        record.id for record in container.subscriptions.list_for_owner(owner)
+    }
+    return [
+        _to_event(event)
+        for event in container.notifications.list_for_subscriptions(subscription_ids)
+    ]
+
+
 @router.delete("/subscriptions/{subscription_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_subscription(subscription_id: str) -> None:
-    if not get_container().subscriptions.delete(subscription_id):
+def delete_subscription(
+    subscription_id: str, x_citizen_token: str | None = _TOKEN_HEADER
+) -> None:
+    """Delete a subscription, only for the citizen who owns it.
+
+    An unknown id and another citizen's id answer the same 404 so the
+    endpoint never reveals which subscriptions exist.
+    """
+    owner = _require_token(x_citizen_token)
+    container = get_container()
+    record = container.subscriptions.get(subscription_id)
+    if record is None or record.owner != owner:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    container.subscriptions.delete(subscription_id)
 
 
 @router.post(

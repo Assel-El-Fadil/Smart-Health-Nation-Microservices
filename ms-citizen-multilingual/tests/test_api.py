@@ -1,13 +1,16 @@
 from collections.abc import Iterator
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.ai.embedder import DIMENSION, HashingEmbedder, cosine
+from app.ai.understanding import looks_like_darija_latin
 from app.config import get_settings
 from app.container import get_container, reset_container
 from app.main import app
+from app.storage.memory import MemorySubscriptionStore
 
 
 @pytest.fixture()
@@ -30,7 +33,9 @@ def create_subscription(
     language: str = "fr",
     channel: str = "sms",
     destination: str = "+212600000000",
+    token: str | None = None,
 ) -> str:
+    headers = {"X-Citizen-Token": token} if token else None
     response = client.post(
         "/api/v1/citizen/subscriptions",
         json={
@@ -39,9 +44,23 @@ def create_subscription(
             "channel": channel,
             "destination": destination,
         },
+        headers=headers,
     )
     assert response.status_code == 201
     return response.json()["subscription_id"]
+
+
+def seed_active(subscription_id: str) -> None:
+    """Fictive activation of a simulated channel, seeded only in tests.
+
+    The citizen flow cannot activate SMS/email yet (no verification exists), so
+    the demo of their event path rewrites the stored record directly.
+    """
+    store = get_container().subscriptions
+    assert isinstance(store, MemorySubscriptionStore)
+    store._items[subscription_id] = replace(
+        store._items[subscription_id], status="ACTIVE"
+    )
 
 
 def test_health_ready_info(client: TestClient) -> None:
@@ -89,8 +108,12 @@ def test_assistant_answers_from_approved_sources(client: TestClient) -> None:
     assert response["grounded"] is True
     assert response["provider"] == "local-fallback"
     assert response["sources"]
+    approved = {
+        document["document_id"]
+        for document in client.get("/api/v1/citizen/assistant/sources").json()
+    }
     document_ids = {source["document_id"] for source in response["sources"]}
-    assert document_ids <= {"site-capabilities", "chatbot-scope", "endpoint-catalog"}
+    assert document_ids <= approved
 
 
 def test_assistant_refuses_out_of_scope_questions(client: TestClient) -> None:
@@ -163,7 +186,10 @@ def test_assistant_asks_to_reformulate_unintelligible_message(client: TestClient
 def test_offline_assistant_reports_simulated_sms_channel(client: TestClient) -> None:
     response = client.post(
         "/api/v1/citizen/assistant/chat",
-        json={"message": "Comment s'abonner aux alertes et recevoir un SMS ?", "language": "fr"},
+        json={
+            "message": "Le canal SMS envoie-t-il réellement les messages après un abonnement ?",
+            "language": "fr",
+        },
     ).json()
     assert response["provider"] == "local-fallback"
     assert "SMS" in response["message"]
@@ -189,9 +215,75 @@ def test_sources_list_excludes_design_documents(client: TestClient) -> None:
 
 
 def test_subscription_lifecycle(client: TestClient) -> None:
-    subscription_id = create_subscription(client)
-    assert client.delete(f"/api/v1/citizen/subscriptions/{subscription_id}").status_code == 204
-    assert client.delete(f"/api/v1/citizen/subscriptions/{subscription_id}").status_code == 404
+    subscription_id = create_subscription(client, token="citizen-a")
+    headers = {"X-Citizen-Token": "citizen-a"}
+    assert (
+        client.delete(
+            f"/api/v1/citizen/subscriptions/{subscription_id}", headers=headers
+        ).status_code
+        == 204
+    )
+    assert (
+        client.delete(
+            f"/api/v1/citizen/subscriptions/{subscription_id}", headers=headers
+        ).status_code
+        == 404
+    )
+
+
+def test_delete_subscription_is_scoped_to_its_owner(client: TestClient) -> None:
+    a = create_subscription(client, token="citizen-a", channel="web", destination="Tétouan")
+    b = create_subscription(client, token="citizen-b", channel="web", destination="Tétouan")
+    headers_a = {"X-Citizen-Token": "citizen-a"}
+    headers_b = {"X-Citizen-Token": "citizen-b"}
+    delete_url = "/api/v1/citizen/subscriptions/{}"
+
+    # No token: the caller cannot be identified, so nothing is deleted.
+    assert client.delete(delete_url.format(a)).status_code == 400
+    # Another citizen's id answers like an unknown id: no existence leak.
+    assert client.delete(delete_url.format(a), headers=headers_b).status_code == 404
+    assert client.delete(delete_url.format("00000000-0000-0000-0000-000000000000"), headers=headers_a).status_code == 404
+    # A's subscription survived both attempts.
+    a_list = client.get("/api/v1/citizen/subscriptions", headers=headers_a).json()
+    assert {item["subscription_id"] for item in a_list} == {a}
+
+    # Each citizen can delete their own subscription.
+    assert client.delete(delete_url.format(a), headers=headers_a).status_code == 204
+    assert client.delete(delete_url.format(b), headers=headers_b).status_code == 204
+    # A second delete of the same id is a 404 for the owner too.
+    assert client.delete(delete_url.format(a), headers=headers_a).status_code == 404
+    assert client.get("/api/v1/citizen/subscriptions", headers=headers_a).json() == []
+    assert client.get("/api/v1/citizen/subscriptions", headers=headers_b).json() == []
+
+    # After A's unsubscribe, a new simulated alert for the zone must not
+    # recreate an event for that subscription (B deleted theirs too).
+    events = client.post(
+        "/api/v1/citizen/channels/notifications",
+        json={
+            "alert_id": "alert-after-unsubscribe",
+            "province_code": "TET",
+            "title": "Vague de chaleur",
+        },
+    ).json()
+    assert events == []
+    assert (
+        client.get(
+            "/api/v1/citizen/notifications", headers=headers_a
+        ).json()
+        == []
+    )
+
+
+def test_delete_subscription_refuses_an_anonymous_subscription(client: TestClient) -> None:
+    # Created without a token, the record has no owner: no token can match it.
+    anonymous = create_subscription(client)
+    assert (
+        client.delete(
+            f"/api/v1/citizen/subscriptions/{anonymous}",
+            headers={"X-Citizen-Token": "citizen-a"},
+        ).status_code
+        == 404
+    )
 
 
 def test_sms_channel_is_simulated_and_hides_destination(client: TestClient) -> None:
@@ -206,9 +298,15 @@ def test_sms_channel_is_simulated_and_hides_destination(client: TestClient) -> N
 
 
 def test_notifications_dispatch_to_matching_subscriptions(client: TestClient) -> None:
-    french_id = create_subscription(client, province_code="TET", language="fr")
-    create_subscription(client, province_code="TET", language="ar")
-    create_subscription(client, province_code="RAB", language="fr")
+    french_id = create_subscription(
+        client, province_code="TET", language="fr", channel="web", destination="Tétouan"
+    )
+    create_subscription(
+        client, province_code="TET", language="ar", channel="web", destination="Tétouan"
+    )
+    create_subscription(
+        client, province_code="RAB", language="fr", channel="web", destination="Rabat"
+    )
 
     alert = {
         "alert_id": "alert-heat-2026",
@@ -230,6 +328,135 @@ def test_notifications_dispatch_to_matching_subscriptions(client: TestClient) ->
         "/api/v1/citizen/channels/notifications", json=alert
     ).json()
     assert len(all_languages) == 2
+
+
+def test_web_is_active_immediately_and_sms_stays_pending(client: TestClient) -> None:
+    web = client.post(
+        "/api/v1/citizen/subscriptions",
+        json={
+            "language": "darija",
+            "province_code": "TET",
+            "channel": "web",
+            "destination": "Tétouan",
+        },
+    ).json()
+    assert web["status"] == "ACTIVE"
+
+    sms = client.post(
+        "/api/v1/citizen/subscriptions",
+        json={
+            "language": "darija",
+            "province_code": "TET",
+            "channel": "sms",
+            "destination": "+212600000000",
+        },
+    ).json()
+    assert sms["status"] == "PENDING_VERIFICATION"
+
+
+def test_pending_subscription_is_excluded_from_dispatch(client: TestClient) -> None:
+    web_id = create_subscription(
+        client,
+        token="citizen-a",
+        province_code="TET",
+        channel="web",
+        destination="Tétouan",
+    )
+    create_subscription(
+        client,
+        token="citizen-b",
+        province_code="TET",
+        channel="sms",
+        destination="+212600000000",
+    )
+
+    events = client.post(
+        "/api/v1/citizen/channels/notifications",
+        json={"alert_id": "alert-pending-check", "province_code": "TET", "title": "Test"},
+    ).json()
+
+    # Only the active web subscription is served; the pending SMS one is not.
+    assert len(events) == 1
+    assert events[0]["subscription_id"] == web_id
+    assert events[0]["channel"] == "web"
+    assert events[0]["status"] == "SIMULATED"
+
+    assert (
+        client.get(
+            "/api/v1/citizen/notifications", headers={"X-Citizen-Token": "citizen-b"}
+        ).json()
+        == []
+    )
+
+
+def test_sms_and_email_stay_pending_and_receive_no_events(client: TestClient) -> None:
+    sms = create_subscription(
+        client, token="citizen-sms", channel="sms", destination="+212600000001"
+    )
+    email = create_subscription(
+        client, token="citizen-email", channel="email", destination="synthetic@example.test"
+    )
+    for subscription_id, token in ((sms, "citizen-sms"), (email, "citizen-email")):
+        listed = client.get(
+            "/api/v1/citizen/subscriptions", headers={"X-Citizen-Token": token}
+        ).json()
+        assert [item["subscription_id"] for item in listed] == [subscription_id]
+        assert listed[0]["status"] == "PENDING_VERIFICATION"
+
+    events = client.post(
+        "/api/v1/citizen/channels/notifications",
+        json={"alert_id": "alert-pending-sms-email", "province_code": "TET", "title": "Test"},
+    ).json()
+    assert events == []
+    for token in ("citizen-sms", "citizen-email"):
+        assert (
+            client.get(
+                "/api/v1/citizen/notifications", headers={"X-Citizen-Token": token}
+            ).json()
+            == []
+        )
+
+
+def test_active_sms_and_email_receive_simulated_events_without_duplicates(
+    client: TestClient,
+) -> None:
+    # Fictive active subscriptions: seeded here, never through the citizen flow.
+    sms = create_subscription(
+        client, token="citizen-sms", channel="sms", destination="+212600000001"
+    )
+    email = create_subscription(
+        client, token="citizen-email", channel="email", destination="synthetic@example.test"
+    )
+    seed_active(sms)
+    seed_active(email)
+
+    alert = {
+        "alert_id": "alert-sms-email-active",
+        "province_code": "TET",
+        "title": "Vague de chaleur",
+        "message": "Hydratez-vous.",
+    }
+    first = client.post("/api/v1/citizen/channels/notifications", json=alert).json()
+    by_subscription = {event["subscription_id"]: event for event in first}
+    assert set(by_subscription) == {sms, email}
+    assert by_subscription[sms]["channel"] == "sms"
+    assert by_subscription[email]["channel"] == "email"
+    assert {event["status"] for event in first} == {"SIMULATED"}
+
+    replay = client.post("/api/v1/citizen/channels/notifications", json=alert).json()
+    assert {event["event_id"] for event in replay} == {
+        event["event_id"] for event in first
+    }
+    for token in ("citizen-sms", "citizen-email"):
+        assert (
+            len(
+                client.get(
+                    "/api/v1/citizen/notifications",
+                    headers={"X-Citizen-Token": token},
+                ).json()
+            )
+            == 1
+        )
 
 
 def test_sms_message_is_limited_to_160_characters(client: TestClient) -> None:
@@ -306,6 +533,202 @@ def test_provider_receives_redacted_question_and_history(
     assert captured["history"] == [("user", "Mon email est [EMAIL]")]
 
 
+def test_unsafe_provider_answer_is_replaced_by_the_safety_message(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class LeakyProvider:
+        name = "leaky"
+
+        def generate(self, question, passages, language, history=None):
+            return "La posologie est de 500 mg toutes les six heures."
+
+    monkeypatch.setattr(get_container().assistant, "_provider", LeakyProvider())
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Comment s'abonner aux alertes ?", "language": "fr"},
+    ).json()
+
+    assert response["provider"] == "safety-guard"
+    assert "500 mg" not in response["message"]
+    assert response["sources"] == []
+
+
+def test_empty_provider_completion_falls_back_to_the_local_answer(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A reasoning model can spend every token on its reasoning and return an
+    # empty string. That is a provider failure, not an answer: the citizen must
+    # still get the extractive answer over the retrieved passages.
+    class EmptyProvider:
+        name = "groq"
+
+        def generate(self, question, passages, language, history=None):
+            return ""
+
+    monkeypatch.setattr(get_container().assistant, "_provider", EmptyProvider())
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Comment s'abonner aux alertes ?", "language": "fr"},
+    ).json()
+
+    assert response["provider"] == "local-fallback"
+    assert response["grounded"] is True
+    assert response["message"].strip()
+    assert "abonn" in response["message"].lower()
+
+
+def test_rate_limited_groq_falls_back_locally_with_a_single_call(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A free-tier quota answers HTTP 429. The citizen must still get the local
+    # extractive answer, and the request must not keep retrying Groq: one call
+    # per message, then the fallback.
+    from urllib.error import HTTPError
+
+    calls = {"count": 0}
+
+    class RateLimitedProvider:
+        name = "groq"
+
+        def generate(self, question, passages, language, history=None):
+            calls["count"] += 1
+            raise HTTPError(
+                "https://api.groq.com/openai/v1/chat/completions",
+                429,
+                "Too Many Requests",
+                None,
+                None,
+            )
+
+    monkeypatch.setattr(get_container().assistant, "_provider", RateLimitedProvider())
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Comment s'abonner aux alertes ?", "language": "fr"},
+    ).json()
+
+    assert response["provider"] == "local-fallback"
+    assert response["grounded"] is True
+    assert response["message"].strip()
+    assert "abonn" in response["message"].lower()
+    assert calls["count"] == 1
+
+
+def test_truncated_groq_answer_falls_back_locally_with_a_single_call(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # finish_reason="length" means the text may end mid-sentence: the service
+    # must drop it and answer once from the local extractive fallback.
+    from app.ai.groq import GroqTruncatedResponse
+
+    calls = {"count": 0}
+
+    class TruncatedProvider:
+        name = "groq"
+
+        def generate(self, question, passages, language, history=None):
+            calls["count"] += 1
+            raise GroqTruncatedResponse("finish_reason=length")
+
+    monkeypatch.setattr(get_container().assistant, "_provider", TruncatedProvider())
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Comment s'abonner aux alertes ?", "language": "fr"},
+    ).json()
+
+    assert response["provider"] == "local-fallback"
+    assert response["grounded"] is True
+    assert response["message"].strip()
+    assert "abonn" in response["message"].lower()
+    assert calls["count"] == 1
+
+
+def test_groq_length_stop_is_treated_as_a_failed_generation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # gpt-oss-120b bills its hidden reasoning against max_tokens: a "length"
+    # stop can return a partial sentence. The adapter must refuse it so the
+    # service answers once from the local extractive fallback.
+    import json as jsonlib
+
+    from app.ai import groq
+
+    class FakeResponse:
+        def read(self) -> bytes:
+            return jsonlib.dumps(
+                {
+                    "choices": [
+                        {
+                            "message": {"content": "L portail huwa site 3omomi li kay3"},
+                            "finish_reason": "length",
+                        }
+                    ]
+                }
+            ).encode("utf-8")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info) -> bool:
+            return False
+
+    monkeypatch.setattr(groq.request, "urlopen", lambda *args, **kwargs: FakeResponse())
+    provider = groq.GroqProvider("test-key", "openai/gpt-oss-120b")
+
+    with pytest.raises(groq.GroqTruncatedResponse):
+        provider.generate("chno kayn f had l portail ?", ["passage"], "darija-latin")
+
+
+def test_groq_complete_answer_is_still_returned(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json as jsonlib
+
+    from app.ai import groq
+
+    class FakeResponse:
+        def read(self) -> bytes:
+            return jsonlib.dumps(
+                {
+                    "choices": [
+                        {
+                            "message": {"content": "Réponse complète."},
+                            "finish_reason": "stop",
+                        }
+                    ]
+                }
+            ).encode("utf-8")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info) -> bool:
+            return False
+
+    monkeypatch.setattr(groq.request, "urlopen", lambda *args, **kwargs: FakeResponse())
+    provider = groq.GroqProvider("test-key", "openai/gpt-oss-120b")
+
+    assert provider.generate("question", ["passage"], "fr") == "Réponse complète."
+
+
+def test_darija_written_in_latin_letters_is_detected(client: TestClient) -> None:
+    """A Latin-letter Darija question is answered in Latin-letter Darija."""
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "wach kayn chi haja jdida f l portail ?", "language": "fr"},
+    ).json()
+
+    answer = response["message"]
+    assert not any("\u0600" <= char <= "\u06ff" for char in answer)
+    assert looks_like_darija_latin(answer)
+
+
+def test_french_message_with_digits_is_not_taken_for_darija(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "Comment s'abonner aux alertes ?", "language": "fr"},
+    ).json()
+
+    assert response["provider"] == "local-fallback"
+
+
 def test_public_endpoints_read_the_sentinel_adapter(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -352,3 +775,150 @@ def test_public_endpoints_read_the_sentinel_adapter(
     alerts = client.get("/api/v1/citizen/alerts", params={"language": "fr"}).json()
     assert alerts[0]["alert_id"] == "al-1"
     assert alerts[0]["language"] == "fr"
+
+
+def test_zone_catalog_supports_the_subscription_form(client: TestClient) -> None:
+    zones = client.get("/api/v1/citizen/zones").json()
+    codes = {zone["code"] for zone in zones}
+    assert {"TET", "RAB"} <= codes
+    tet = next(zone for zone in zones if zone["code"] == "TET")
+    assert tet["names"]["fr"] == "Tétouan"
+    # Every offered zone carries the four portal languages.
+    assert {"fr", "ar", "darija", "zgh"} <= set(tet["names"])
+
+
+def test_subscriptions_are_scoped_to_the_calling_citizen(client: TestClient) -> None:
+    a1 = create_subscription(client, token="citizen-a")
+    a2 = create_subscription(
+        client, token="citizen-a", channel="web", destination="Tétouan"
+    )
+    b1 = create_subscription(client, token="citizen-b")
+
+    a_list = client.get(
+        "/api/v1/citizen/subscriptions", headers={"X-Citizen-Token": "citizen-a"}
+    ).json()
+    assert {item["subscription_id"] for item in a_list} == {a1, a2}
+    statuses = {item["subscription_id"]: item["status"] for item in a_list}
+    # Web needs no contact to verify: active immediately. SMS stays pending
+    # until its verification flow exists.
+    assert statuses == {a1: "PENDING_VERIFICATION", a2: "ACTIVE"}
+
+    b_list = client.get(
+        "/api/v1/citizen/subscriptions", headers={"X-Citizen-Token": "citizen-b"}
+    ).json()
+    assert {item["subscription_id"] for item in b_list} == {b1}
+
+    # Without a token the citizen cannot be identified: refuse rather than leak.
+    assert client.get("/api/v1/citizen/subscriptions").status_code == 400
+
+
+def test_notifications_are_scoped_per_citizen_and_idempotent(client: TestClient) -> None:
+    a = create_subscription(
+        client, token="citizen-a", channel="web", destination="Tétouan"
+    )
+    b = create_subscription(
+        client, token="citizen-b", channel="web", destination="Tétouan"
+    )
+    alert = {
+        "alert_id": "alert-heat",
+        "province_code": "TET",
+        "title": "Vague de chaleur",
+        "message": "Hydratez-vous.",
+    }
+
+    first = client.post("/api/v1/citizen/channels/notifications", json=alert).json()
+    assert len(first) == 2
+
+    # Replaying the same validated alert must not create a second event.
+    replay = client.post("/api/v1/citizen/channels/notifications", json=alert).json()
+    assert {event["event_id"] for event in replay} == {
+        event["event_id"] for event in first
+    }
+
+    a_events = client.get(
+        "/api/v1/citizen/notifications", headers={"X-Citizen-Token": "citizen-a"}
+    ).json()
+    assert len(a_events) == 1
+    assert a_events[0]["subscription_id"] == a
+    assert a_events[0]["alert_id"] == "alert-heat"
+    assert a_events[0]["channel"] == "web"
+    assert a_events[0]["status"] == "SIMULATED"
+
+    b_events = client.get(
+        "/api/v1/citizen/notifications", headers={"X-Citizen-Token": "citizen-b"}
+    ).json()
+    assert {event["subscription_id"] for event in b_events} == {b}
+
+    assert client.get("/api/v1/citizen/notifications").status_code == 400
+
+
+def test_alert_for_another_zone_creates_no_notification(client: TestClient) -> None:
+    create_subscription(
+        client, token="citizen-a", province_code="TET", channel="web",
+        destination="Tétouan",
+    )
+    other = client.post(
+        "/api/v1/citizen/channels/notifications",
+        json={"alert_id": "alert-rabat", "province_code": "RAB", "title": "Rabat"},
+    ).json()
+    assert other == []
+    events = client.get(
+        "/api/v1/citizen/notifications", headers={"X-Citizen-Token": "citizen-a"}
+    ).json()
+    assert events == []
+
+
+def test_unsubscribed_citizen_receives_no_new_notification(client: TestClient) -> None:
+    subscription_id = create_subscription(
+        client, token="citizen-a", channel="web", destination="Tétouan"
+    )
+    assert (
+        client.delete(
+            f"/api/v1/citizen/subscriptions/{subscription_id}",
+            headers={"X-Citizen-Token": "citizen-a"},
+        ).status_code
+        == 204
+    )
+
+    # A new validated alert after the unsubscribe produces nothing for them.
+    events = client.post(
+        "/api/v1/citizen/channels/notifications",
+        json={"alert_id": "alert-heat", "province_code": "TET", "title": "Chaleur"},
+    ).json()
+    assert events == []
+    assert (
+        client.get(
+            "/api/v1/citizen/notifications", headers={"X-Citizen-Token": "citizen-a"}
+        ).json()
+        == []
+    )
+
+
+def test_assistant_points_to_the_subscription_form(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "kifach ntchtrk f tanbihat", "language": "darija"},
+    ).json()
+    assert response["provider"] == "local-fallback"
+    assert response["action"] == "open_subscriptions"
+    assert response["sources"]
+
+
+def test_assistant_greets_without_generic_sources(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "salam akhuya", "language": "darija"},
+    ).json()
+    assert response["provider"] == "small-talk"
+    assert response["sources"] == []
+    assert response["message"].strip()
+
+
+def test_isolated_ah_gets_a_readable_follow_up(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/citizen/assistant/chat",
+        json={"message": "ah", "language": "fr"},
+    ).json()
+    assert response["provider"] == "clarify"
+    assert response["sources"] == []
+    assert response["message"].strip()

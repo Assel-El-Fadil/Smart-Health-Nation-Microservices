@@ -55,7 +55,11 @@ class RetrievedChunk:
 
 class KnowledgeStore(Protocol):
     def search(
-        self, query_embedding: list[float], k: int, min_score: float
+        self,
+        query_embedding: list[float],
+        k: int,
+        min_score: float,
+        language: str | None = None,
     ) -> list[RetrievedChunk]: ...
 
     def documents(self) -> list[DocumentInfo]: ...
@@ -101,7 +105,11 @@ def _split_chunks(text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
     chunks: list[str] = []
     buffer = ""
     for block in blocks:
-        if buffer and len(buffer) + len(block) + 2 > max_chars:
+        # A heading introduces the paragraphs below it: packing it at the end of
+        # the previous chunk detaches "## 7. Limites" from the limits text, so
+        # the retrieval of a limits question misses the section it names.
+        starts_section = block.startswith("#")
+        if buffer and (starts_section or len(buffer) + len(block) + 2 > max_chars):
             chunks.append(buffer)
             buffer = block
         else:
@@ -175,7 +183,11 @@ class MemoryKnowledgeStore:
         ]
 
     def search(
-        self, query_embedding: list[float], k: int, min_score: float
+        self,
+        query_embedding: list[float],
+        k: int,
+        min_score: float,
+        language: str | None = None,
     ) -> list[RetrievedChunk]:
         scored = [
             RetrievedChunk(
@@ -186,6 +198,7 @@ class MemoryKnowledgeStore:
                 score=cosine(query_embedding, chunk.embedding),
             )
             for document, chunk in self._entries
+            if language is None or document.language == language
         ]
         scored.sort(key=lambda item: item.score, reverse=True)
         return [item for item in scored[:k] if item.score >= min_score]

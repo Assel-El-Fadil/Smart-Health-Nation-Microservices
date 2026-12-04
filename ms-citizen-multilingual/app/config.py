@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     embedding_provider: str = "hashing"
     embedding_model: str = "intfloat/multilingual-e5-small"
     knowledge_manifest: str = "docs/rag/knowledge-manifest.json"
-    rag_top_k: int = 5
+    rag_top_k: int = 10
     rag_min_score: float = 0.15
 
     database_url: str | None = None

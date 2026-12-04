@@ -27,7 +27,32 @@ py -3.13 -m venv .venv
 
 Sans `DATABASE_URL`, le service utilise des stores mémoire : tests et démo
 fonctionnent hors ligne. Documentation OpenAPI : `http://localhost:8005/docs`.
-Portail frontend : `http://localhost:5173`.
+Portail frontend : `http://localhost:5173`. Au démarrage, le log indique le
+stockage retenu (`storage: in-memory` ou `storage: PostgreSQL ...`, sans mot de
+passe).
+
+### Démo sans Groq (mode local)
+
+Aucune clé et aucun appel externe ne sont nécessaires : le provider extractif
+local répond à partir des documents indexés. Forcer le mode local, même si un
+`.env` contient une clé :
+
+```powershell
+$env:AI_PROVIDER = "local-fallback"
+$env:GROQ_API_KEY = ""
+\.venv\Scripts\python -m uvicorn app.main:app --port 8005
+```
+
+```bash
+AI_PROVIDER=local-fallback GROQ_API_KEY= \
+  .venv/Scripts/python.exe -m uvicorn app.main:app --port 8005
+```
+
+Poser par exemple « Comment s'abonner aux alertes ? » : la réponse renvoie
+`"provider": "local-fallback"`, `"grounded": true` et des `sources` non vides.
+Si Groq est demandé mais répond une erreur (quota HTTP 429, réseau), la requête
+bascule sur cette même réponse locale après **un seul** appel Groq, avec un
+avertissement dans les logs ; aucun nouvel essai n'est fait pour ce message.
 
 ## Démarrage Docker
 
@@ -48,7 +73,7 @@ retombe sur la mémoire avec un avertissement dans les logs.
 | GET | `/api/v1/citizen/pharmacies` | Contrat Pharmacy Sentinel (liste vide tant que l'adaptateur n'est pas branché) |
 | GET | `/api/v1/citizen/medications?query=...` | Catalogue public (idem) |
 | GET | `/api/v1/citizen/alerts` | Alertes validées et publiées uniquement |
-| POST | `/api/v1/citizen/subscriptions` | Abonnement consenti (`PENDING_VERIFICATION`) |
+| POST | `/api/v1/citizen/subscriptions` | Abonnement consenti : web `ACTIVE` immédiat, SMS/e-mail/push `PENDING_VERIFICATION` |
 | DELETE | `/api/v1/citizen/subscriptions/{id}` | Retrait du consentement (`204` / `404`) |
 | POST | `/api/v1/citizen/channels/sms` | Envoi SMS **simulé**, numéro validé mais jamais conservé |
 | POST | `/api/v1/citizen/channels/notifications` | Notifications **simulées** vers les abonnements de la province |

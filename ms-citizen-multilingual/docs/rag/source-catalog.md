@@ -1,8 +1,8 @@
 # Catalogue des endpoints et fonctionnalités
 
-Ce catalogue est destiné au RAG. Le chatbot doit respecter la colonne Statut.
+Cette page inventorie les services du portail et indique, pour chacun, s'il est disponible aujourd'hui.
 
-## Citizen Layer — code actuel
+## Services du portail aujourd'hui
 
 | Endpoint | Méthode | Statut | Fonction |
 |---|---:|---|---|
@@ -20,32 +20,22 @@ Ce catalogue est destiné au RAG. Le chatbot doit respecter la colonne Statut.
 | /api/v1/citizen/assistant/chat | POST | IMPLEMENTÉ | RAG pgvector + Groq optionnel, repli local, refus hors périmètre et sources citées |
 | /api/v1/citizen/assistant/sources | GET | IMPLEMENTÉ | Liste les documents indexés et approuvés utilisés par le RAG |
 
-Le RAG n'indexe que les documents dont le statut figure dans `require_status` du manifest
-(`APPROVED_CANDIDATE`, `VALIDATED_PUBLIC`) ; les documents `DESIGN` sont exclus.
-
-Sources : [main.py](../../app/main.py), [routers.py](../../app/routers.py), [assistant_router.py](../../app/assistant_router.py), [notifications_router.py](../../app/notifications_router.py), [rag.py](../../app/ai/rag.py), [init.sql](../../db/init.sql).
-
 ## Pharmacy Sentinel — état réel
 
 | Endpoint | Statut | Fonction |
 |---|---|---|
 | /api/v1/sentinel/pharmacies | NON IMPLÉMENTÉ | Le contrôleur existe mais n'expose actuellement aucune méthode |
-| /api/v1/sentinel/** | ROUTE GATEWAY | Préfixe prévu par la Gateway, pas une preuve qu'un endpoint existe |
-
-Sources : [PharmacyController.java](../../../ms-pharmacy-sentinel/src/main/java/ma/healthnation/pharmacy/controller/PharmacyController.java), [README Pharmacy Sentinel](../../../ms-pharmacy-sentinel/README.md).
+| /api/v1/sentinel/** | NON DISPONIBLE | Préfixe réservé à la passerelle ; aucun service n'est encore exposé |
 
 ## Endpoints cibles non disponibles
 
-| Endpoint cible | Origine | Statut |
-|---|---|---|
-| /api/v1/sentinel/signalements | Conception G2 | À DÉVELOPPER |
-| /api/v1/sentinel/pharmacies?province= | Conception G2 | À CONTRACTUALISER |
-| /api/v1/citizen/alertes | Échange A2 | À CONTRACTUALISER |
-| /api/v1/citizen/sessions | Spécification Citizen | À DÉVELOPPER |
-| /api/v1/citizen/sessions/{id}/messages | Spécification Citizen | À DÉVELOPPER |
-| /api/v1/citizen/alertes?province=&langue= | Spécification Citizen | À DÉVELOPPER |
-| /api/v1/citizen/services | Proposition d'annuaire | PROPOSITION |
-| /api/v1/citizen/auth/redirect | Portail et rôles G1 | À ALIGNER AVEC G1 |
-
-Le chatbot doit dire « disponible » uniquement pour IMPLEMENTÉ. Pour SQUELETTE, PROTOTYPE ou À DÉVELOPPER, il doit dire que la fonctionnalité est prévue ou en cours.
-
+| Endpoint cible | Statut |
+|---|---|
+| /api/v1/sentinel/signalements | À DÉVELOPPER |
+| /api/v1/sentinel/pharmacies?province= | À CONTRACTUALISER |
+| /api/v1/citizen/alertes | À CONTRACTUALISER |
+| /api/v1/citizen/sessions | À DÉVELOPPER |
+| /api/v1/citizen/sessions/{id}/messages | À DÉVELOPPER |
+| /api/v1/citizen/alertes?province=&langue= | À DÉVELOPPER |
+| /api/v1/citizen/services | PROPOSITION |
+| /api/v1/citizen/auth/redirect | À ALIGNER |

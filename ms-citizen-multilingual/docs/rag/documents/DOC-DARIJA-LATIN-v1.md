@@ -1,0 +1,129 @@
+# Wathaeq l portail — darija b l hrouf latiniya
+
+## 1. Ta3rif l portail
+
+L portail howa site 3omomi l ma3lomat 3la s7a 3omomiya. Tzourou bla ma tsayeb 7sab w bla ma dkhol.
+
+Chno t9der dir l portail daba:
+
+- T9ra les alertes 3omomiya li msadeq 3lihom f safha les alertes.
+- Tkhtar lougha l wajihat: fransiya, 3arabiya, darija wla tamazight.
+- Tsowel l assistant mn ay safha b l btton «7tajt msa3da?».
+- Tchof safha les pharmacies li kaybayn daba 7it b7t tajribi.
+
+Chno ma katdirch l portail:
+
+- Ma kaynch daba 7sab l mostakhdem wla fada shakhsi, dkhol ma kaynch.
+- Ma kat3ti ta ra2y tibbi.
+- Ma katfta7 ta malaf tibbi.
+- Ma katdir ta ijra2 idari blastek.
+
+Kifach tst3mlha: 7el safha ra2isiya, khtar lougha dyalek mn chrit l fo9, klik 3la «chof les alertes» bach t9ra les alertes li tnachro, w klik 3la «7tajt msa3da?» bach tsowel l assistant.
+
+Chno ma kat3awdch l portail: l portail kat3ti ma3lomat 3amiya, ma kat3awdch tbib wla saydali wla masla7a idariya. L ay so2al 3la s7tek, sir 3nd mhnni s7i.
+
+## 2. Khtiyar l lougha
+
+Les langues li f l portail homa 4: fransiya, 3arabiya, darija w tamazight. Wach l portail kayn b l3arabiya? Iye, l portail kayn b l3arabiya w b fransiya w b darija w b tamazight.
+
+Kifach tbeddel l lougha: kayn selecteur dyal lougha f chrit l fo9 f kol safha. Ghi khtar l lougha li bghiti w les textes dyal l wajihat kaytbedlo dghya.
+
+Chno kaytbeddel mnin tbeddel l lougha:
+
+- Kol les textes dyal l wajihat kaydouzou l lougha li khtarity: les titres, les bttonat w les messages.
+- L3arabiya w darija b l hrouf 3arabiya kayt3rdo mn limen l shmal; tamazight (tifinagh) w darija b l hrouf latiniya kayt3rdo mn l yasar l limen.
+- L assistant kayjaweb b lougha dyal so2al li katsowel, 7ta ila kant mkhtalfa 3la lougha dyal l wajihat.
+
+Les langues li kaynin: fransiya b l hrouf latiniya, 3arabiya b l hrouf 3arabiya, darija b l hrouf 3arabiya, tamazight b tifinagh. Ma kayna ta lougha okhra f l wajihat.
+
+## 3. Les alertes 3omomiya
+
+L alerte 3omomiya hiya risala ma3lomat 3la s7a 3omomiya mwajha l skan iqlim. Fiha 3onwan, text, darajat khtoura w tarikh nashr.
+
+Shkon kaynshar l alerte: les alertes kayntjhom w kaymsadeq 3lihom service Pharmacy Sentinel. L portail ma katnsharch hiya b nafsha: ghir kat3red les alertes li sbeq w tmsadeq 3lihom w tnachro. Alerte ma msadeqch 3liha ma kaybanch abadan.
+
+Chno kat3red l portail daba: ma kayn ta alerte mnashra daba, 7it rabt m3a Pharmacy Sentinel mazal ma tf3elch. Safha les alertes kaybayn «ma kayn ta alerte motawafra». Awal ma kaynshar alerte msadeq 3liha, kayban f safha ra2isiya w f safha les alertes m3a l iqlim w darajat khtoura dyalha.
+
+Kifach ttwassel b alerte: l abonnement f les alertes kayn f safha «les alertes» b btton «M'abonner aux alertes», b 4 qanawat: web, SMS, email w ishar. L qana web ma katlobch ittisal, w l isharat kaybano f «Mes notifications». Ma kayn ta risala katsift b s7i7 daba, l irsal m7aka.
+
+Chno machi alerte rasmiya:
+
+- Risala ma msadeqch 3liha mn l service lmokhtassa.
+- Ma3loma mnashra f les reseaux sociaux bla masdar rasmi.
+- Risala mn assistant l portail: l assistant kaychra7 l portail, ma kaynsharch ta alerte.
+
+## 4. Les pharmacies w l medikaman
+
+L b7t 3la les pharmacies mazal ma kaynch b ma3lomat 7a9i9iya.
+
+Chno kaybayn safha les pharmacies daba: safha les pharmacies kat3red b7t tajribi, w 3liha 3alama «ma3lomat tajribiya»: les pharmacies, l mdon, l masafat w l medikaman li kaybano amthila khayaliya, msnou3a bach twarri kifach katkhdem safha. Ma ktatabeq ta pharmacie 7a9i9iya.
+
+Kifach n9eleb 3la pharmacie: t9der tjerreb les filtres 7sab l mdina, 7sab l medikaman w 7sab l ftou7, ghir 3la had l ma3lomat tajribiya. Wach n7dded l mdina f l recherche? Iye, t9der tkhtar l mdina mn l filtre, walakin ghir 3la l ma3lomat tajribiya.
+
+Chno ma kaynch:
+
+- Ma kayna ta pharmacie 7a9i9iya: la ism, la 3onwan, la twa9it.
+- Ma kayna ta tawafur 7a9i9i dyal l medikaman.
+- L b7t 3la l medikaman ma kaynch f l wajihat.
+
+3lach: l portail khassha twsylha l ma3lomat mn service Pharmacy Sentinel. Rabt bin l jouj services mazal ma tf3elch 7it l 3a9d dyal tabadol ma tmsadeqch 3lih. 7ta ma kaynch had rabt, l portail ma katwselha ta ma3lomat w ma katbaynch walou 7a9i9i.
+
+Chno dir f l intizar: bach tl9a pharmacie dyal l 7irasa wla t3ref wach medikaman motawafar, sir direct l pharmacie wla l masale7 s7iya dyal iqlimk. L portail ma t9derch tjaweb 3la had so2al daba.
+
+## 5. Abonnement, isharat w SMS
+
+L abonnement f les alertes kayn f safha «les alertes», w btton «M'abonner aux alertes» kaybqa bayn 7ta mli ma kayn ta alerte mnashra.
+
+L qanawat l motawafra: 4 qanawat: web, SMS, email w ishar.
+
+Kifach ntsajel f les alertes: mn safha «les alertes» klik 3la «M'abonner aux alertes», w mn b3d khtar l iqlim mn l lista rasmia (Tétouan, Rabat, Casablanca, Fès, Marrakech, Tanger), lougha l istiqbal li katakhod lougha dyal l portail b dakhel, w l qana. L qana web ma katlobch ittisal w isharat dyalha kaybano f «Mes notifications»; SMS, email w ishar fawri kaytlbo l ittisal l monasib. Akked b «Confirmer l'abonnement»; ma ymkench tsift ktar mn talab wa7ed 7ta kaykml l 3amaliya, w l ikhtiyarat kaybqaw m7fudin ila wqe3 khta2.
+
+Chno kaywqe3 mn b3d l abonnement: l 7ala kay7eddadha server 3la 7sab l qana. L qana web katsayeb l abonnement nichan b l 7ala «ACTIVE» (nchit) 7it ma katlobch ittisal, w l portail kay3red «Abonnement actif». L SMS, l email w l isharat fores kiytsaybo b l 7ala «PENDING_VERIFICATION» (f intizar tta7a99oq) w kaybqaw f intizar w ma kaytwaslouch b ta ishar 7ta ytf3el tta7a99oq dyal ittisal. L portail kay3red ghir l 7ala li kayrje3ha server. L portail kaybqa y3ref l abonnement mn b3d reload dyal safha, w kol mo6atin kaychof ghir abonnements w isharat dyalo.
+
+Chno kaysift: wach les notifications kiytsiftou b s7i7? La, ma kayn ta risala katsift b s7i7 daba. L irsal m7aka: l nizam kaysjjel l 7adath, walakin ma katsel ta SMS, ta email w ta ishar fawri l tilifon wla l boite email. Ishar web kayban f «Mes notifications» b 3alama «Simulé», w irsal SMS tajribi ma kay7afedch 3la r9m li st3malti.
+
+Mli kaytsayeb ishar: ghir l abonnement mf3el li kytabeq iqlim dyal l alerte li t3aljat. L abonnement li mazal f intizar tta7a99oq mstb3ed mn tawzi3 w ma kaytwaslch b ta ishar 7ta ila tabeq iqlim dyalo. Alerte mn iqlim akhor wla alerte ma msadeqch 3liha ma katsayebch ishar, i3adat nafs l alerte ma katsayebch tikrar, w abonnement mlghi ma kaytwaslch b ishar jdid. Ma katsel ta alertes 7a9i9iya 7ta ytf3el rabt m3a Pharmacy Sentinel; w l karta «Démo — alerte simulée» katsme7 tsayeb alerte tajribiya mwsouma ka alerte istina3iya.
+
+Kifach tlghi l abonnement: mn qism «Mon abonnement» klik 3la «Se désabonner» w akked; l 3ard kayt7edeth mn b3d ta2kid dyal server. W ymken ta l 7adhf 3abar wajihat l barmaja.
+
+## 6. L ma3lomat shakhsiya
+
+Chno ma kayt7afedch: mo7tawa l mo7adathat m3a l assistant ma kaytsjjelch. L mo7adatha katbqa f tab dyal navigateur: katmchi mnin t3awd t7emmel safha, wla mnin klik 3la btton l mash, wla mn b3d 15 d9i9a bla nishat.
+
+Bach t9der tl9a l abonnement w l isharat dyal had navigateur, l portail kay7afed fih identifiant teknik 3achwa2i. Had l identifiant ma fihch ta ma3loma shakhsiya, w t9der t7aydo mnin tmse7 ma3lomat l site; mn b3d l abonnement kaytfasel 3la had navigateur.
+
+Wach l portail kay7afed 3la les conversations? La, les conversations ma kaytsjjloch w ma kaybqawch ila f tab dyal navigateur.
+
+Chno kaytster qbel l irsal: mnin kaysir so2al l moteur li kaykteb l jawab, ar9am tilifon, 3anawin email w ar9am l kart nta2iya kaytbedlo b 3alamat. Nnas l asli ma kaytnqlch.
+
+Chno kayt7afed: l abonnement f les alertes kaysjjel lougha li khtarity, l iqlim, l qana, l ittisal li st3malti w tarikh l mowafaqa, w kol ishar m7aka kaytsjjel b l qana w l 7ala. Mazal ma t7ddadat ta modda dyal 7ifz l had l ma3lomat.
+
+Ma kayn ta malaf tibbi mota7 mn l portail.
+
+7adhf abonnement: t9der t7yed l abonnement 3abar wajihat l barmaja, wla mn qism «Mon abonnement» b btton «Se désabonner» f safha «les alertes».
+
+## 7. 7odod l assistant
+
+Assistant l portail kay3ti ma3lomat 3amiya 3la l portail nafsha. Machi mhnni s7i.
+
+Kifach khaddam l assistant f l portail? Kaychra7 l portail, kayjaweb mn l wathaeq l msadeq 3lihom, w kaygoul ma l9ach l wadifa ila khraj so2al 3la l portail.
+
+Chno y9der ydir l assistant:
+
+- Ychra7 kifach katkhdem l portail, chno homa les langues li kat3red w kifach ttsajel f les alertes.
+- Yjaweb mn l wathaeq l msadeq 3lihom, w kaydsher les sources dyal l jawab. Wach l assistant kay3ti les sources? Iye, kaydsher les sources li 3tamed 3lihom f kol jawab.
+- Ygoul ma l9ach l wadifa li tlbti mnin so2al kaykhroj 3la l portail.
+
+Chno ma kaydirch l assistant abadan:
+
+- Ma kaychkhisch f l 7ala.
+- Ma kay3tich ta medikaman.
+- Ma kay3tich ta miqdar dyal l medikaman.
+- Ma kaybeddelch ta 7aja f chi 7aja li 3ta tbib.
+- Ma kaywselch l ta malaf tibbi.
+
+Chno kaywqe3 ila tlbti mnnou hadchi: mnin so2al kaytleb chi 7aja tibbiya, l assistant kayrfd w kayjaweb blli kay3ti ghir ma3lomat 3amiya, w mn b3d kaywjjhek l mhnni s7i. So2al 7ta ma kaytnqlch l wathaeq l portail.
+
+Chno dir blasto: l ay so2al 3la chi 3arad wla chi 7aja tibbiya, sir 3nd tbib wla saydali. L assistant ma kay3awdch mhnni s7i.
+
+L mawdo3 tamen, l ittisal w l tawari, ma dakhch f had l malaf: wathiqto mazal naqsa w ma katfhrsch 7ta t3mmer ar9am tawari rasmaiya w t7a99eq mnha l groupe.

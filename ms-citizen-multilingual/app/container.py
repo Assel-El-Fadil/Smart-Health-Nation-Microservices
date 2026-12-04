@@ -1,4 +1,5 @@
 import logging
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -40,9 +41,15 @@ def _build_stores(settings: Settings, embedder: Embedder):
         try:
             knowledge = PgKnowledgeStore(settings)
             knowledge.ensure_seeded(documents)
+            subscriptions = PgSubscriptionStore(settings)
+            subscriptions.migrate()
+            logger.info(
+                "storage: PostgreSQL (knowledge, subscriptions, notifications) at %s",
+                _redacted_database_url(settings.database_url),
+            )
             return (
                 knowledge,
-                PgSubscriptionStore(settings),
+                subscriptions,
                 PgNotificationStore(settings),
             )
         except Exception:
@@ -50,8 +57,16 @@ def _build_stores(settings: Settings, embedder: Embedder):
                 "PostgreSQL unavailable, falling back to in-memory stores",
                 exc_info=True,
             )
+    else:
+        logger.info("storage: in-memory (DATABASE_URL is not set)")
 
     return MemoryKnowledgeStore(documents), MemorySubscriptionStore(), MemoryNotificationStore()
+
+
+def _redacted_database_url(url: str) -> str:
+    """Host and database only: the password must never reach the logs."""
+    match = re.match(r"^[^:]+://(?:[^@/]*@)?([^/]+)/([^?]+)", url)
+    return f"{match.group(1)}/{match.group(2)}" if match else "configured"
 
 
 @lru_cache

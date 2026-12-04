@@ -56,6 +56,30 @@ class SubscriptionResponse(BaseModel):
     consent_recorded_at: datetime
 
 
+class SubscriptionDetail(BaseModel):
+    """A citizen's own subscription, read back for the management panel."""
+
+    subscription_id: str
+    language: SupportedLanguage
+    province_code: str
+    channel: str
+    destination: str
+    status: str
+    consent_recorded_at: datetime
+    created_at: datetime
+
+
+class ZoneInfo(BaseModel):
+    """Zone the portal offers in the subscription form.
+
+    Demo catalog pending the Sentinel province contract: the codes match the
+    ones the alert payloads use (TET, RAB, ...).
+    """
+
+    code: str
+    names: dict[str, str]
+
+
 class NotificationRequest(BaseModel):
     alert_id: str = Field(min_length=1, max_length=64)
     province_code: str = Field(min_length=2, max_length=32)
@@ -103,6 +127,7 @@ class AssistantRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     language: SupportedLanguage = SupportedLanguage.FR
     history: list[ChatTurn] = Field(default_factory=list, max_length=24)
+    pending: str | None = Field(default=None, max_length=64)
 
 
 class AssistantResponse(BaseModel):
@@ -111,3 +136,5 @@ class AssistantResponse(BaseModel):
     grounded: bool
     safety_notice: bool = False
     sources: list[SourceRef] = Field(default_factory=list)
+    pending: str | None = None
+    action: str | None = None

@@ -34,11 +34,18 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     destination          varchar(255) NOT NULL,
     status               varchar(32) NOT NULL,
     consent_recorded_at  timestamptz NOT NULL,
-    created_at           timestamptz NOT NULL DEFAULT now()
+    created_at           timestamptz NOT NULL DEFAULT now(),
+    owner                varchar(64)
 );
+
+-- Existing databases created before the owner column: add it without a reset.
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS owner varchar(64);
 
 CREATE INDEX IF NOT EXISTS subscriptions_province_idx
     ON subscriptions (province_code, language);
+
+CREATE INDEX IF NOT EXISTS subscriptions_owner_idx
+    ON subscriptions (owner);
 
 CREATE TABLE IF NOT EXISTS notification_events (
     id               uuid PRIMARY KEY,
@@ -52,3 +59,17 @@ CREATE TABLE IF NOT EXISTS notification_events (
 
 CREATE INDEX IF NOT EXISTS notification_events_alert_idx
     ON notification_events (alert_id);
+
+-- Idempotence: replaying one validated alert for one subscription must not
+-- create a second event.
+CREATE UNIQUE INDEX IF NOT EXISTS notification_events_dedup_idx
+    ON notification_events (subscription_id, alert_id)
+    WHERE subscription_id IS NOT NULL AND alert_id IS NOT NULL;
+
+-- Web subscriptions are ACTIVE as soon as consent is recorded (the web channel
+-- has no contact to verify). Promote rows created before this rule; consent is
+-- traceable on every row. The store also replays this update at startup for
+-- databases created earlier.
+UPDATE subscriptions SET status = 'ACTIVE'
+WHERE channel = 'web' AND status = 'PENDING_VERIFICATION'
+  AND consent_recorded_at IS NOT NULL;

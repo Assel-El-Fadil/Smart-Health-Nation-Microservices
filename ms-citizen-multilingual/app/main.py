@@ -14,6 +14,7 @@ from .routers import router
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
+logging.basicConfig(level=settings.log_level.upper(), format="%(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager

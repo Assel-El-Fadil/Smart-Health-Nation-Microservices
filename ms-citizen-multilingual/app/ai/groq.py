@@ -25,6 +25,10 @@ _HISTORY_LIMIT = 8
 _HISTORY_CHARS = 600
 
 
+class GroqTruncatedResponse(RuntimeError):
+    """Groq stopped on its token budget: the text may end mid-sentence."""
+
+
 def _format_history(history: list[tuple[str, str]]) -> str:
     lines = []
     for role, text in history[-_HISTORY_LIMIT:]:
@@ -80,4 +84,12 @@ class GroqProvider:
         )
         with request.urlopen(req, timeout=self._timeout) as response:
             data = json.load(response)
-        return data["choices"][0]["message"]["content"].strip()
+        choice = data["choices"][0]
+        # gpt-oss-120b counts its hidden reasoning against max_tokens: a
+        # "length" stop can leave a partial sentence ("… li kay3"). Refuse the
+        # text so the service answers from the local extractive fallback.
+        if choice.get("finish_reason") == "length":
+            raise GroqTruncatedResponse(
+                "finish_reason=length; the completion budget was exhausted"
+            )
+        return choice["message"]["content"].strip()

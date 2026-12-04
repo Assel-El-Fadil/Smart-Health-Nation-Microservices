@@ -12,6 +12,7 @@ def chat(payload: AssistantRequest) -> AssistantResponse:
         payload.message,
         payload.language.value,
         [(turn.role, turn.text) for turn in payload.history],
+        pending=payload.pending,
     )
     return AssistantResponse(
         message=reply.message,
@@ -26,6 +27,8 @@ def chat(payload: AssistantRequest) -> AssistantResponse:
             )
             for source in reply.sources
         ],
+        pending=reply.pending,
+        action=reply.action,
     )
 
 

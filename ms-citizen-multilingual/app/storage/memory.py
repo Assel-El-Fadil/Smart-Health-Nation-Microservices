@@ -7,6 +7,7 @@ from uuid import uuid4
 from .records import NotificationEventRecord, SubscriptionRecord
 
 SUBSCRIPTION_STATUS = "PENDING_VERIFICATION"
+ACTIVE_STATUS = "ACTIVE"
 SIMULATED_STATUS = "SIMULATED"
 
 
@@ -16,7 +17,12 @@ class MemorySubscriptionStore:
         self._lock = Lock()
 
     def create(
-        self, language: str, province_code: str, channel: str, destination: str
+        self,
+        language: str,
+        province_code: str,
+        channel: str,
+        destination: str,
+        owner: str | None = None,
     ) -> SubscriptionRecord:
         now = datetime.now(UTC)
         record = SubscriptionRecord(
@@ -25,9 +31,13 @@ class MemorySubscriptionStore:
             province_code=province_code,
             channel=channel,
             destination=destination,
-            status=SUBSCRIPTION_STATUS,
+            # The web channel needs no contact to verify, so it is active as
+            # soon as the server records the consent. The other channels stay
+            # pending until their verification flow exists.
+            status=ACTIVE_STATUS if channel == "web" else SUBSCRIPTION_STATUS,
             consent_recorded_at=now,
             created_at=now,
+            owner=owner,
         )
         with self._lock:
             self._items[record.id] = record
@@ -37,6 +47,19 @@ class MemorySubscriptionStore:
         with self._lock:
             return self._items.pop(subscription_id, None) is not None
 
+    def get(self, subscription_id: str) -> SubscriptionRecord | None:
+        with self._lock:
+            return self._items.get(subscription_id)
+
+    def list_for_owner(self, owner: str | None) -> list[SubscriptionRecord]:
+        """A citizen only sees the subscriptions recorded under their token."""
+        with self._lock:
+            return [
+                record
+                for record in self._items.values()
+                if owner is not None and record.owner == owner
+            ]
+
     def list_matching(
         self, province_code: str, language: str | None = None
     ) -> list[SubscriptionRecord]:
@@ -44,7 +67,8 @@ class MemorySubscriptionStore:
             return [
                 record
                 for record in self._items.values()
-                if record.province_code == province_code
+                if record.status == ACTIVE_STATUS
+                and record.province_code == province_code
                 and (language is None or record.language == language)
             ]
 
@@ -76,9 +100,28 @@ class MemoryNotificationStore:
             created_at=datetime.now(UTC),
         )
         with self._lock:
+            # Idempotence: replaying the same validated alert for the same
+            # subscription must not create a second event.
+            if subscription_id is not None and alert_id is not None:
+                for existing in self._items:
+                    if (
+                        existing.subscription_id == subscription_id
+                        and existing.alert_id == alert_id
+                    ):
+                        return existing
             self._items.append(record)
         return record
 
     def list_all(self) -> list[NotificationEventRecord]:
         with self._lock:
             return list(self._items)
+
+    def list_for_subscriptions(
+        self, subscription_ids: set[str]
+    ) -> list[NotificationEventRecord]:
+        with self._lock:
+            return [
+                record
+                for record in self._items
+                if record.subscription_id in subscription_ids
+            ]

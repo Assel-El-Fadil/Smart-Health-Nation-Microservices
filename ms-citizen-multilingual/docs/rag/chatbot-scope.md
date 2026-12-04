@@ -1,4 +1,4 @@
-# Périmètre du chatbot Groq + RAG
+# Rôle de l'assistant
 
 ## Mission
 
@@ -14,10 +14,10 @@ Le chatbot aide le citoyen à comprendre et utiliser le portail Smart Health Nat
 
 ## Sources autorisées
 
-Le RAG peut utiliser uniquement :
+L'assistant s'appuie uniquement sur :
 
 1. la documentation versionnée du portail ;
-2. le catalogue des endpoints ;
+2. les services du portail tels qu'ils existent aujourd'hui ;
 3. les contrats publics validés ;
 4. les textes d'interface approuvés ;
 5. les alertes publiques validées ;

@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Query
 
 from .container import get_container
-from .models import AlertSummary, MedicationSummary, PharmacySummary
+from .models import AlertSummary, MedicationSummary, PharmacySummary, ZoneInfo
+from .zones import ZONES
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["citizen"])
 
@@ -40,3 +41,9 @@ def list_public_alerts(
         AlertSummary.model_validate(item)
         for item in sentinel.alerts(language, province_code)
     ]
+
+
+@router.get("/zones", response_model=list[ZoneInfo])
+def list_zones() -> list[ZoneInfo]:
+    """Zones offered by the subscription form (demo catalog, see app/zones.py)."""
+    return [ZoneInfo.model_validate(zone) for zone in ZONES]

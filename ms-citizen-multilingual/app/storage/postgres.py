@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover - dependency is declared
     pg = None
 
 SUBSCRIPTION_STATUS = "PENDING_VERIFICATION"
+ACTIVE_STATUS = "ACTIVE"
 
 
 def _connect(settings: Settings):
@@ -60,7 +61,11 @@ class PgKnowledgeStore:
             return int(cursor.fetchone()[0])
 
     def search(
-        self, query_embedding: list[float], k: int, min_score: float
+        self,
+        query_embedding: list[float],
+        k: int,
+        min_score: float,
+        language: str | None = None,
     ) -> list[RetrievedChunk]:
         literal = _vector_literal(query_embedding)
         sql = """
@@ -68,12 +73,16 @@ class PgKnowledgeStore:
                    1 - (c.embedding <=> %s::vector) AS score
             FROM knowledge_chunks c
             JOIN knowledge_documents d ON d.id = c.document_id
-            ORDER BY c.embedding <=> %s::vector
-            LIMIT %s
         """
+        params: tuple = (literal,)
+        if language is not None:
+            sql += " WHERE d.language = %s"
+            params += (language,)
+        sql += " ORDER BY c.embedding <=> %s::vector LIMIT %s"
+        params += (literal, k)
         with _connection(self._settings) as connection:
             cursor = connection.cursor()
-            cursor.execute(sql, (literal, literal, k))
+            cursor.execute(sql, params)
             rows = cursor.fetchall()
 
         results: list[RetrievedChunk] = []
@@ -119,11 +128,15 @@ class PgKnowledgeStore:
         if not documents:
             return
         with _connection(self._settings) as connection:
-            cursor = connection.cursor()
-            cursor.execute("SELECT count(*) FROM knowledge_documents")
-            if int(cursor.fetchone()[0]) > 0:
-                return
             self._replace_all(connection, documents)
+            # A document removed from the manifest must stop answering, so drop
+            # rows the current manifest no longer lists (chunks cascade).
+            cursor = connection.cursor()
+            cursor.execute(
+                "DELETE FROM knowledge_documents WHERE NOT (id = ANY(%s))",
+                ([document.document_id for document in documents],),
+            )
+            connection.commit()
 
     def _replace_all(self, connection, documents: list[IndexedDocument]) -> None:
         cursor = connection.cursor()
@@ -182,7 +195,12 @@ class PgSubscriptionStore:
         self._settings = settings
 
     def create(
-        self, language: str, province_code: str, channel: str, destination: str
+        self,
+        language: str,
+        province_code: str,
+        channel: str,
+        destination: str,
+        owner: str | None = None,
     ) -> SubscriptionRecord:
         now = datetime.now(UTC)
         record = SubscriptionRecord(
@@ -191,15 +209,19 @@ class PgSubscriptionStore:
             province_code=province_code,
             channel=channel,
             destination=destination,
-            status=SUBSCRIPTION_STATUS,
+            # The web channel needs no contact to verify, so it is active as
+            # soon as the server records the consent. The other channels stay
+            # pending until their verification flow exists.
+            status=ACTIVE_STATUS if channel == "web" else SUBSCRIPTION_STATUS,
             consent_recorded_at=now,
             created_at=now,
+            owner=owner,
         )
         sql = """
             INSERT INTO subscriptions
                 (id, language, province_code, channel, destination, status,
-                 consent_recorded_at, created_at)
-            VALUES (%s::uuid, %s, %s, %s, %s, %s, %s, %s)
+                 consent_recorded_at, created_at, owner)
+            VALUES (%s::uuid, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         with _connection(self._settings) as connection:
             cursor = connection.cursor()
@@ -214,6 +236,7 @@ class PgSubscriptionStore:
                     record.status,
                     record.consent_recorded_at,
                     record.created_at,
+                    record.owner,
                 ),
             )
             connection.commit()
@@ -232,37 +255,79 @@ class PgSubscriptionStore:
     ) -> list[SubscriptionRecord]:
         sql = """
             SELECT id::text, language, province_code, channel, destination, status,
-                   consent_recorded_at, created_at
+                   consent_recorded_at, created_at, owner
             FROM subscriptions
-            WHERE province_code = %s
+            WHERE status = %s AND province_code = %s
         """
-        params: tuple = (province_code,)
+        params: tuple = (ACTIVE_STATUS, province_code)
         if language is not None:
             sql += " AND language = %s"
-            params = (province_code, language)
+            params = (ACTIVE_STATUS, province_code, language)
         with _connection(self._settings) as connection:
             cursor = connection.cursor()
             cursor.execute(sql, params)
             rows = cursor.fetchall()
-        return [
-            SubscriptionRecord(
-                id=str(row[0]),
-                language=str(row[1]),
-                province_code=str(row[2]),
-                channel=str(row[3]),
-                destination=str(row[4]),
-                status=str(row[5]),
-                consent_recorded_at=row[6],
-                created_at=row[7],
-            )
-            for row in rows
-        ]
+        return [self._record(row) for row in rows]
+
+    def get(self, subscription_id: str) -> SubscriptionRecord | None:
+        sql = """
+            SELECT id::text, language, province_code, channel, destination, status,
+                   consent_recorded_at, created_at, owner
+            FROM subscriptions WHERE id = %s::uuid
+        """
+        with _connection(self._settings) as connection:
+            cursor = connection.cursor()
+            cursor.execute(sql, (subscription_id,))
+            row = cursor.fetchone()
+        return self._record(row) if row else None
+
+    def list_for_owner(self, owner: str | None) -> list[SubscriptionRecord]:
+        if owner is None:
+            return []
+        sql = """
+            SELECT id::text, language, province_code, channel, destination, status,
+                   consent_recorded_at, created_at, owner
+            FROM subscriptions WHERE owner = %s ORDER BY created_at
+        """
+        with _connection(self._settings) as connection:
+            cursor = connection.cursor()
+            cursor.execute(sql, (owner,))
+            rows = cursor.fetchall()
+        return [self._record(row) for row in rows]
+
+    @staticmethod
+    def _record(row) -> SubscriptionRecord:
+        return SubscriptionRecord(
+            id=str(row[0]),
+            language=str(row[1]),
+            province_code=str(row[2]),
+            channel=str(row[3]),
+            destination=str(row[4]),
+            status=str(row[5]),
+            consent_recorded_at=row[6],
+            created_at=row[7],
+            owner=str(row[8]) if row[8] else None,
+        )
 
     def count(self) -> int:
         with _connection(self._settings) as connection:
             cursor = connection.cursor()
             cursor.execute("SELECT count(*) FROM subscriptions")
             return int(cursor.fetchone()[0])
+
+    def migrate(self) -> None:
+        """Promote legacy web subscriptions that were recorded before web
+        became active immediately. Consent is traceable on every row
+        (``consent_recorded_at`` is NOT NULL), so only rows lacking it would be
+        left untouched; there are none by construction."""
+        with _connection(self._settings) as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "UPDATE subscriptions SET status = %s WHERE channel = 'web'"
+                " AND status = %s AND consent_recorded_at IS NOT NULL",
+                (ACTIVE_STATUS, SUBSCRIPTION_STATUS),
+            )
+            connection.commit()
 
 
 class PgNotificationStore:
@@ -286,13 +351,31 @@ class PgNotificationStore:
             message=message,
             created_at=datetime.now(UTC),
         )
-        sql = """
-            INSERT INTO notification_events
-                (id, subscription_id, alert_id, channel, status, message, created_at)
-            VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s, %s)
-        """
         with _connection(self._settings) as connection:
             cursor = connection.cursor()
+            if subscription_id is not None and alert_id is not None:
+                cursor.execute(
+                    "SELECT id::text, subscription_id::text, alert_id, channel, status,"
+                    " message, created_at FROM notification_events"
+                    " WHERE subscription_id = %s::uuid AND alert_id = %s",
+                    (subscription_id, alert_id),
+                )
+                existing = cursor.fetchone()
+                if existing:
+                    return NotificationEventRecord(
+                        id=str(existing[0]),
+                        subscription_id=str(existing[1]) if existing[1] else None,
+                        alert_id=str(existing[2]) if existing[2] else None,
+                        channel=str(existing[3]),
+                        status=str(existing[4]),
+                        message=str(existing[5]),
+                        created_at=existing[6],
+                    )
+            sql = """
+                INSERT INTO notification_events
+                    (id, subscription_id, alert_id, channel, status, message, created_at)
+                VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s, %s)
+            """
             cursor.execute(
                 sql,
                 (
@@ -319,15 +402,34 @@ class PgNotificationStore:
             cursor = connection.cursor()
             cursor.execute(sql)
             rows = cursor.fetchall()
-        return [
-            NotificationEventRecord(
-                id=str(row[0]),
-                subscription_id=str(row[1]) if row[1] else None,
-                alert_id=str(row[2]) if row[2] else None,
-                channel=str(row[3]),
-                status=str(row[4]),
-                message=str(row[5]),
-                created_at=row[6],
-            )
-            for row in rows
-        ]
+        return [self._record(row) for row in rows]
+
+    def list_for_subscriptions(
+        self, subscription_ids: set[str]
+    ) -> list[NotificationEventRecord]:
+        if not subscription_ids:
+            return []
+        sql = """
+            SELECT id::text, subscription_id::text, alert_id, channel, status,
+                   message, created_at
+            FROM notification_events
+            WHERE subscription_id = ANY(%s::uuid[])
+            ORDER BY created_at
+        """
+        with _connection(self._settings) as connection:
+            cursor = connection.cursor()
+            cursor.execute(sql, (list(subscription_ids),))
+            rows = cursor.fetchall()
+        return [self._record(row) for row in rows]
+
+    @staticmethod
+    def _record(row) -> NotificationEventRecord:
+        return NotificationEventRecord(
+            id=str(row[0]),
+            subscription_id=str(row[1]) if row[1] else None,
+            alert_id=str(row[2]) if row[2] else None,
+            channel=str(row[3]),
+            status=str(row[4]),
+            message=str(row[5]),
+            created_at=row[6],
+        )
