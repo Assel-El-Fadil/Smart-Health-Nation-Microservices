@@ -1,0 +1,7 @@
+mdp:
+  seed:
+    enabled: true
+
+logging:
+  level:
+    com.g4.msmdpclinique: DEBUG

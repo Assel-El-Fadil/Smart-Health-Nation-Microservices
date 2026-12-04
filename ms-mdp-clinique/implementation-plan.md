@@ -1,0 +1,304 @@
+# S4 — Implementation Plan `ms-mdp-clinique`
+
+> The blueprint of the work. 2 people, 5 phases, dependency-driven (no timeline).
+> Companion to `conventions.md` (internal rules) and the 3 reference docs.
+> Last updated: 2026-12-04.
+
+---
+
+## 1. Context
+
+- **Service**: `ms-mdp-clinique` (S4 — DPI Clinique), port 8012, gateway route `/fhir/v1/mdp/**`.
+- **Stack**: Spring Boot 3.5 / Java 21, MongoDB, MinIO, Kafka, React (portal). Locked per Truth doc §8.3.
+- **Team**: 2 people, split on read vs write (Option B).
+- **Source of truth for the model, API, and permission matrix**: `DPI_Reference.md`.
+- **Source of truth for our internal rules**: `conventions.md`.
+
+This file says **what gets built, in what order, by whom**. It does not re-spec the model — that's in DPI_Reference.
+
+---
+
+## 2. Team split (ref: `conventions.md`)
+
+### Person 1 — Reads + external read consumers + portal
+
+- All FHIR `GET`s from DPI_Ref §4.2 (Patient, Encounter, Observation, Condition, Allergy, MedicationRequest, MedicationDispense, DiagnosticReport, DocumentReference, Composition, AuditEvent)
+- `$everything` bundle assembly
+- Search-param translation
+- FHIR façade — read-side mappers (internal doc → FHIR R4 JSON)
+- MinIO streaming `GET /files/{storage_key}`
+- External read integrations: G5 Exchange / Reception / Scribe / Discharge, G2 Pharmacy Sentinel (scoped read)
+- Patient portal (React, dossier view, consent toggle UI)
+
+### Person 2 — Writes + Kafka + audit + enforcement + skeleton
+
+- Walking skeleton (Phase 1)
+- All FHIR writes (`POST`, `PATCH`) from DPI_Ref §4.2
+- Write-side mappers (FHIR → internal doc)
+- Permission matrix enforcement (DPI_Ref §4.3)
+- AuditEvent writer + agent-role resolution
+- Kafka Topic B consumer (merge G5 payloads into Mongo)
+- Kafka Topic A producer (consent-gated, full dossier)
+- MinIO upload `POST /files`
+- Consent endpoint (`PUT /fhir/v1/mdp/patient/{ins}/research-consent`) — (non-FHIR endpoint, snake_case body, but must sit under `/fhir/v1/mdp/**` — our only gateway route, and the gateway does no path rewriting.)
+
+### Shared / coordination
+- Mongo schema (3 collections, agreed before repo code is written)
+- FHIR mapper conventions (naming, references, date formats)
+- Role normalization helper (G1 uppercase → matrix lowercase)
+- Local `docker-compose.yml` (Person 2 ships v1, both update)
+
+---
+
+## 3. Phase dependency graph
+
+```
+Phase 1 — Foundation
+    │
+    └──► Phase 2 — First end-to-end slice (serial gate — both halves must click)
+            │
+            └──► Phase 3 — Fill FHIR coverage + matrix + MinIO
+                    │
+                    ├──► Phase 4a — Kafka (Person 2)       ─┐
+                    │                                        ├──► Phase 5 — Scenarios + demo
+                    └──► Phase 4b — Portal + consent (P1)  ─┘
+```
+
+**Serial gates**: Phase 1 → 2 → 3 → (4a+4b) → 5.
+**Parallel windows**: inside every phase except Phase 2, the two people work in parallel on their own halves.
+
+---
+
+## 4. Phase 1 — Foundation
+
+**Goal**: both people can start their halves against a running service with real data.
+
+**Status** (2026-12-04): Person 2's part is built and C1 is met. Person 1's part and the joint session still close the phase.
+
+**Person 2 — skeleton + persistence** ✅
+- Spring Boot 3.5 / Java 21 project, Maven wrapper, groupId `com.g4`
+- Dependencies: web, data-mongodb, oauth2-resource-server, actuator, netflix-eureka-client, micrometer-registry-prometheus, kafka, minio client, springdoc-openapi
+- JWKS resource-server config (issuer, audience, JWKS URL from env)
+- Eureka client registration as `ms-mdp-clinique`
+- Outbound HTTP client to `ms-identite-ins` (`IDENTITY_BASE_URL`), `WebClient`-based, used for `GET /api/v1/ins/{ins}` to resolve `PatientCardResponse` → `Patient.insurance` on Encounter create. `client_credentials` auth (`platform-dev-client` in dev).
+- Mongo config + connection
+- `@Document` classes: `Patient`, `Consultation`, `AuditEvent` (full fields per DPI_Ref §2)
+- Spring Data repositories (empty interfaces)
+- Index declarations (see `conventions.md` §1)
+- Seed loader (`SeedRunner`, dev-only) that inserts Salma from DPI_Ref §5
+- `/health`, `/metrics`, `/docs` endpoints wired to the paths in `conventions.md` §11
+- Dockerfile
+- Minimal `docker-compose.yml` with the service + Mongo, plus Mongo Express (`:8081`, dev database viewer) and a local `service-registry` (`:8761`) built from the shared folder — it has no Dockerfile and no root-compose entry
+
+Carried into Phase 2: the JWT validation with a real token and the call to `ms-identite-ins` are wired but not yet exercised.
+
+**Person 1 — parallel work (no backend dependency)**
+- React + Vite + TS portal scaffold (align with `g1-portal-ui` structure)
+- Routing shell: `/login`, `/dossier`, `/consent`
+- Static FHIR mapping spike: `PatientMapper` and `EncounterMapper` written against the DPI_Ref §5 JSON fixtures (no Mongo yet) — proves the mapper shape before Phase 2
+
+**Shared — 30-min joint session at Phase 1 start**
+- Confirm Mongo field names (anywhere the reference is ambiguous)
+- Confirm mapper package layout and naming
+- Confirm role normalization helper signature
+
+**Done when**
+- `docker-compose up` brings up a service that registers in Eureka, answers `/health`, and has Salma queryable via a Mongo shell
+- Person 1's portal shell renders a blank dossier page
+- Person 1's static mapper spike produces valid FHIR JSON for Salma
+
+**Blocks**: Phase 2 cannot start without the skeleton running.
+
+---
+
+## 5. Phase 2 — First end-to-end slice (serial gate)
+
+**Goal**: prove the write → read loop works through both halves, with permissions and audit wired. This is the most important phase — don't skip steps to save time.
+
+**Person 1 — first reads**
+- `GET /fhir/v1/mdp/Patient?identifier={ins}` → returns Salma as a FHIR Patient
+- `GET /fhir/v1/mdp/Patient/{id}`
+- `GET /fhir/v1/mdp/Encounter?patient={id}`
+- Full read-side mapper for Patient and Encounter
+
+**Person 2 — first write + enforcement**
+- `POST /fhir/v1/mdp/Encounter` (creates a Consultation in Mongo)
+- On Encounter create: if the referenced Patient has no `insurance` yet, call `ms-identite-ins` `GET /api/v1/ins/{ins}` and populate `Patient.insurance` before writing the Consultation.
+- `PermissionMatrixFilter` skeleton: reads JWT `roles`, applies matrix for `Encounter write` only (Reception / Médecin per DPI_Ref §4.3)
+- `AuditEventService.record(...)` wired and called on this write
+- Write-side mapper for Encounter (FHIR payload → internal Consultation doc)
+
+**Shared — mapper conventions session**
+- Agree how references are built, how embedded sub-resources map (observations, diagnoses, etc.)
+- Agree how refusals are logged (shape of the AuditEvent on `outcome=4`)
+
+**Integration checkpoint**
+- Both run service locally, Person 2 posts a new Encounter, Person 1 queries it back. Round trip proves:
+  - Permission filter accepts a valid caller
+  - Mongo write + read see the same doc
+  - FHIR mapping is consistent between write and read sides
+  - AuditEvent is in the collection
+
+**Done when**
+- The POST → GET round trip succeeds end-to-end
+- A POST with a wrong-role JWT returns a FORBIDDEN error envelope AND writes an AuditEvent with `outcome=4`
+
+**Blocks**: Phase 3 — don't expand until this works. Divergence here compounds.
+
+---
+
+## 6. Phase 3 — Fill FHIR coverage + matrix + MinIO
+
+**Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
+
+**Person 1 — reads out to full catalog**
+- Remaining GETs: `Observation`, `Condition`, `AllergyIntolerance`, `MedicationRequest` (+ `status=active`), `MedicationDispense`, `DiagnosticReport`, `DocumentReference`, `Composition`
+- `GET /fhir/v1/mdp/Patient/{id}/$everything` (bundle assembly — new `EverythingService`)
+- `GET /fhir/v1/mdp/AuditEvent` with agent + date filters (the S3 forensic query)
+- `GET /fhir/v1/mdp/files/{storage_key}` streaming from MinIO (auth + matrix check → stream bytes)
+- Search-param translation (date ranges, `?category=`, `?code=`, `?practitioner=`)
+- First smoke integration with G5 Exchange & G2 Pharmacy Sentinel teams — share endpoint URLs + sample responses
+
+**Person 2 — writes out to full catalog + matrix**
+- Remaining writes: `POST Composition`, `POST DocumentReference`, `POST MedicationRequest`, `POST MedicationDispense`, `POST Observation`, `POST AllergyIntolerance`, `PATCH Encounter`
+- `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT subject = INS)
+- `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key`
+- Full matrix wired for every role in DPI_Ref §4.3 (Médecin, Réception, Patient, Pharmacien, Scribe, Discharge, Exchange, Analyste CERT)
+- Scoped reads enforced:
+  - Pharmacien → only active MedicationRequest + minimal Patient + Allergies
+  - Patient self → only their own `$everything`
+  - Analyste CERT → only AuditEvent search
+- AuditEvent writing on all writes + all scoped reads + all MinIO accesses
+- Idempotency key handling on MedicationDispense
+
+**Done when**
+- Every route in DPI_Ref §4.2 answers 2xx under the right role and 403 under the wrong role
+- Every write + scoped read + MinIO access produces an AuditEvent entry
+- Salma's dossier can be fully reconstructed via `$everything`
+
+**Blocks**: Phase 4 (both halves).
+
+---
+
+## 7. Phase 4 — Kafka + portal (parallel halves)
+
+### Phase 4a — Kafka (Person 2)
+
+**Goal**: dossier updates flow in from G5 and out to G3, both idempotent, both audited.
+
+- Add Kafka broker to our local `docker-compose.yml` (single broker, KRaft)
+- **Topic B consumer**: `g5.dossier.updated` (final name TBD with G5)
+  - Deserialize whole-dossier JSON
+  - Upsert Patient doc + upsert each Consultation doc
+  - Log AuditEvent (`system`, `groupe-e.<service>`)
+  - Idempotence: skip if `encounter_id + version` already seen
+  - If `patient.research_consent.granted == true`, trigger Topic A publish
+- **Topic A producer**: `g4.dossier.research-consented`
+  - Payload: full Patient doc + all Consultation docs, JSON (internal format)
+  - Exclude: attached binaries, AuditEvent, consent field
+  - Key: patient INS
+  - Trigger: every durable write on a consented patient (from write endpoints + from Topic B consume)
+- Hook the trigger into every write path in `web/` + the Topic B consumer
+
+**Done when**
+- A mock Topic B message merges into Mongo cleanly, including a replay
+- A write on a consented patient publishes a Topic A message visible in a local consumer
+
+### Phase 4b — Portal + consent (Person 1)
+
+**Goal**: patient can log in, see their dossier, toggle consent.
+
+- Login flow via G1 auth (reuse the pattern from `g1-portal-ui`)
+- Dossier view page: calls `GET /fhir/v1/mdp/Patient/{patientId}/$everything` scoped to own INS
+- Renders Patient header, Conditions, Allergies, Encounters list, per-Encounter detail (Observations, Prescriptions, Procedures)
+- Attached documents: click → `GET /fhir/v1/mdp/files/{storage_key}` streamed
+- Consent toggle UI → calls `PUT /fhir/v1/mdp/patient/{ins}/research-consent`
+- Portal served from its own container in `docker-compose.yml` (Person 1 adds the block, Person 2 reviews)
+
+**Done when**
+- A patient JWT logs in, sees their full dossier, toggles consent on/off, and the toggle round-trips to Mongo
+
+### Converges to Phase 5
+Both 4a and 4b must be done before Phase 5 starts.
+
+---
+
+## 8. Phase 5 — Scenarios + demo
+
+**Goal**: real end-to-end runs of the project scenarios against our stack, deployed.
+
+- **Scenario 2 (consultation)**: G5 Reception creates Encounter → Scribe POSTs Composition + Observations → G5 publishes updated dossier on Topic B → S4 consumes → if consent, Topic A publishes
+- **Scenario 5 (patient portal + consent)**: patient logs in, sees dossier, toggles consent, we verify Topic A behavior changes accordingly
+- **Scenario 7 (pharmacy)**: G2 Pharmacy Sentinel reads active prescriptions by INS (scoped), posts MedicationDispense, matrix enforces write scope, AuditEvent logs the dispensation
+- Fix gaps other groups find when they plug in
+- OpenAPI final pass at `/docs`
+- Dockerfile cleanup, `docker-compose.yml` final version
+- Deploy to Proxmox LXC container
+
+**Done when**
+- The three scenarios run end-to-end without manual intervention
+- Service is reachable from the Proxmox deployment
+- Demo video can be recorded against the live stack
+
+---
+
+## 9. Integration checkpoints
+
+Hard moments where both halves (or external groups) must click. Don't skip these.
+
+| # | Checkpoint | Who | Blocks |
+|---|---|---|---|
+| **C1** | Service runs locally, registers in Eureka, Salma in Mongo | Person 2 | Phase 2 start |
+| **C2** | POST Encounter → GET Encounter round trip + refusal AuditEvent | Both | Phase 3 start |
+| **C3** | Every DPI_Ref §4.2 route answers under correct roles | Both | Phase 4 start |
+| **C4** | Topic B consumer + Topic A producer working on mock messages | Person 2 | Phase 5 start |
+| **C5** | Portal full dossier view + consent toggle working end-to-end | Person 1 | Phase 5 start |
+| **C6** | Scenario 2 runs end-to-end with G5 | Both + G5 | demo |
+| **C7** | Scenario 7 runs end-to-end with G2 | Both + G2 | demo |
+
+---
+
+## 10. External dependencies
+
+| Dep | Owner | Status | Mitigation |
+|---|---|---|---|
+| `inpe` claim in G1 JWT | G1 | ✅ Confirmed Dec 3 | — |
+| Topic B payload shape | G5 | ✅ Agreed: whole medical file | — |
+| Topic B name | G5 | 🔸 Open | Use `g5.dossier.updated` as placeholder; rename before Phase 5 |
+| Topic A consumer lives | G3 (`ms-entrepot-omop`) | 🔸 Confirm with G3 before Phase 5 | Publish anyway, G3 consumes on their schedule |
+| `etablissements.csv` referential | G1 + G3 | 🔸 Open | Use Salma's `CHU-TET-01` + `PHARM-TET-012` as hardcoded values until shared |
+| G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `RoleNormalizer` is one edit if strings change |
+| PATIENT accounts in G1 (`Role.PATIENT` not stored in `users`, no tokens issued today) | G1 | 🔸 Open — blocks Phase 4b end-to-end | Stub PATIENT JWTs locally for portal + consent dev; ask G1 on GC when patient accounts land |
+| Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | 🔸 Open — soft ask | Interim: use the fallback rule in `conventions.md` §4 (role used to pass the matrix); revisit convention wording once G1 decides |
+| G3 adds Kafka consumer for Topic A (G3 README still describes the old HTTP ingest path) | G3 | 🔸 Open — raise in GC | Publish anyway on Topic A; G3 cutover is on their side |
+| `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; our producer behavior is unchanged |
+
+Nothing here blocks Phases 1–3. Phase 4a has one soft ask (Topic B name), everything else is already enough to build against.
+
+---
+
+## 11. Working rules
+
+Rules that keep the two of you unstuck.
+
+1. **Schema changes are never silent.** If you edit a Mongo field or a mapper signature, update `conventions.md` and ping the other person before merging.
+2. **Stub, don't wait.** Any missing external dep gets a mock JSON file in `test/resources/` and a TODO. Never block a phase on another group.
+3. **PR rule**: the other person reviews and approves before merge. No self-merge. No bypass on the shared coordination zone (Mongo, mappers, security).
+4. **One mapping style.** Agreed in Phase 2 session, not renegotiated after.
+5. **Sync at phase boundaries.** 20 min at the end of each phase — what landed, what's next, what hurt.
+6. **Scope discipline.** This plan defines phases. If something is outside the current phase, note it in a `BACKLOG.md` and keep moving.
+7. **Demo-ready at Phase 5 start.** Don't ship anything half-done into Phase 5 — fix it in Phase 3 or 4.
+8. **Group chat for cross-group asks.** The 4 team-group GC is for things that touch other services. Internal S4 things stay between us.
+
+---
+
+## 12. Update protocol
+
+- Edit this file when a phase completes or scope shifts.
+- Bump the `Last updated` date at the top.
+- Remove things that are no longer true (this is a blueprint, not a log).
+- Only update at phase boundaries or when a decision changes.
+
+---
+
+*End — the blueprint.*

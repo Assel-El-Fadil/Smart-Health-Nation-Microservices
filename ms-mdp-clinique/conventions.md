@@ -1,0 +1,247 @@
+# S4 — Conventions internes `ms-mdp-clinique`
+
+> Shared reference between the 2 people working on S4. Anything not here is per-person judgment.
+> Last updated: 2026-12-04.
+
+---
+
+## 1. DB / Mongo
+
+**Collections** (3, per DPI_Reference §2):
+- `patients`
+- `consultations`
+- `audit_events`
+
+**IDs** — string, following the reference convention (`pat-001`, `cons-042`, `aud-001`). Mongo `_id` **is** this string directly — no ObjectId, no separate field. Matches FHIR references 1-to-1 (`Patient/pat-001`).
+
+**Sub-resource ID prefixes** (from `DPI_Reference.md` §5, pinned here so both mappers agree): `pres-` (prescriptions), `cond-` (conditions), `all-` (allergies), `obs-` (observations), `proc-` (procedures), `disp-` (dispensations), `doc-` (attached documents). FHIR references build on these verbatim, e.g. `MedicationRequest/pres-108`, `MedicationDispense/disp-pres108-01`, `DocumentReference/doc-cons042-01`.
+
+**Stored sub-resource IDs** — every embedded entry above carries an `id` field (also those where `DPI_Reference.md` §2 lists none):
+- Format: `{prefix}-{parent id without its hyphen}-{NN}`, e.g. `all-pat001-01`, `cond-pat001-01`, `obs-cons042-01`, `proc-cons042-01`, `disp-pres108-01`, `doc-cons042-01`. Prescriptions keep the reference form `pres-108`.
+- Assigned when the entry is created, never changed afterwards. Next `NN` = highest existing number + 1 (not list size + 1).
+- Never use `storage_key` as an ID: FHIR IDs allow no `/` and at most 64 characters.
+
+**Derived IDs** (not stored, computed by the mappers from the consultation id):
+- `Composition` (from `compte_rendu`): `comp-cons042`
+- `DiagnosticReport` (aggregate of lab observations + lab documents, one per consultation): `diag-cons042`
+
+**Embedding rules** (locked):
+- `Patient` embeds: `insurance`, `allergies[]`, `conditions[]`, `research_consent`
+- `Consultation` embeds: `doctor`, `organization`, `observations[]`, `diagnoses[]`, `procedures[]`, `prescriptions[]` (and `prescriptions[].dispensations[]`), `compte_rendu`, `attached_documents[]`
+- `AuditEvent` — own collection, **never** embedded
+
+**Indexes**:
+- `patients.ins` — unique
+- `consultations.patient_id`
+- `consultations.doctor.inpe`
+- `audit_events.agent.identity + recorded` — compound (for S3 forensic query)
+- `audit_events.entity.patient_id + recorded` — compound
+
+Field names follow DPI_Reference §2 exactly. No renaming.
+
+---
+
+## 2. FHIR mapping
+
+**Package**: `com.g4.msmdpclinique.fhir.mapper`
+
+**One mapper class per FHIR resource** (`PatientMapper`, `EncounterMapper`, `ObservationMapper`, …). Each exposes:
+- `toFhir(internalDoc) → FhirResource`
+- `fromFhir(fhirResource) → internalDoc` (write side only)
+
+**Reference format**: `Patient/pat-001`, `Encounter/cons-042`, `Practitioner/INPE000000001`, `Organization/CHU-TET-01`.
+
+> ⚠️ **INPE is G1-owned and already live.** `ms-identite-ins` V7 ships `INPE` + 9 zero-padded digits (e.g. `INPE000000042`) as the `inpe` claim. Validate with `^INPE\d{9}$`. `DPI_Reference.md` §5 uses the older `INPE-000001` form — follow the implementation, not the reference, for this one field.
+
+**Search params**: translated in the controller layer, not in repositories. Mapper only knows single docs. `$everything` is assembled in a dedicated `EverythingService`, not inside `PatientMapper`.
+
+**Dates**: ISO-8601 with timezone offset. Mongo stores as `Date`; mappers emit ISO strings.
+
+---
+
+## 3. Security / auth
+
+- JWKS from `IDENTITY_JWK_SET_URI` (default `http://ms-identite-ins:8001/oauth2/jwks`)
+- Issuer: `IDENTITY_ISSUER`
+- Audience: `platform-api`
+- Algorithm: RS256
+- JWT revalidated locally on every request (zero-trust, per shared G4 rule)
+
+**Role normalization**: G1 emits uppercase (`MEDECIN`, `RECEPTIONNISTE`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`, …); DPI_Reference matrix uses lowercase (`medecin`, …). A single helper `RoleNormalizer.toMatrixRole(String g1Role)` in `com.g4.msmdpclinique.security` handles the mapping. This is **not** `toLowerCase()` — `RECEPTIONNISTE` must map to `reception`, not `receptionniste`.
+
+Pinned mapping table:
+
+| G1 claim value | Matrix role |
+|---|---|
+| `MEDECIN` | `medecin` |
+| `RECEPTIONNISTE` | `reception` |
+| `PHARMACIEN` | `pharmacien` |
+| `PATIENT` | `patient` |
+| `ANALYSTE_CERT` | `analyste_cert` |
+
+Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10).
+
+**Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny.
+
+---
+
+## 4. AuditEvent writing
+
+**Writes** on:
+- Every FHIR write (POST, PATCH)
+- Every scoped read where the scope is a privacy boundary: Pharmacist read (`prescriptions.active + allergies.read`), Patient self-read, S3 forensic `AuditEvent` search
+- Every permission refusal (`outcome=4` or higher)
+- Every MinIO file access (read + write)
+
+**Not written** for broad clinical reads by Médecin on patients with whom they have an active `Encounter` — those are implicit by role. (Revisit if auditors demand otherwise.)
+
+**`agent.role` resolution**: single value, taken from the JWT's `etablissement_actif` role binding. If multi-role without active binding, fall back to the role actually used to pass the matrix for this operation.
+
+> ⚠️ **TODO — wording to revisit.** `etablissement_actif` in the JWT is just the establishment ID, not a role binding. Actual role resolution requires a lookup against `affectation_etablissement(user_id, etablissement_actif)` — or a new `role_actif` claim from G1. Deferred; interim behavior = the fallback rule above.
+
+**Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the permission filter (refusals) and from write-path controllers (successes). AuditEvent **is its own collection** — never embedded.
+
+---
+
+## 5. HTTP conventions
+
+**Base path**: `/fhir/v1/mdp/**` (matches gateway route, port 8012).
+
+**Error envelope** (copy G1's shape from `api-gateway` README §12):
+```json
+{
+  "status": 403,
+  "error": "Forbidden",
+  "code": "FORBIDDEN",
+  "message": "…",
+  "path": "/fhir/v1/mdp/Encounter/…",
+  "timestamp": "2026-12-03T19:00:00Z",
+  "correlation_id": "…",
+  "details": []
+}
+```
+Stable `code` enum: `UNAUTHENTICATED`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `MALFORMED_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE`.
+
+> Note: these codes are reused from G1's canonical set in `api-gateway` `GatewayErrors` — `MALFORMED_REQUEST` replaces our earlier `VALIDATION_ERROR` (G1 already has one). `UNSUPPORTED_MEDIA_TYPE` and `PAYLOAD_TOO_LARGE` are added for the MinIO upload path.
+
+Messages in French.
+
+**Correlation header**: `X-Correlation-ID`. Generate a UUID if the incoming request doesn't carry one. Propagate to Kafka messages and MinIO calls. Echo back in responses.
+
+**Idempotency**: writes that may be replayed (Topic B upserts, `POST MedicationDispense`) accept an `Idempotency-Key` header. Store the key on the created entity and return `200 OK` on replay instead of `201 Created`.
+
+**JSON style**: FHIR routes return FHIR R4 standard JSON (camelCase per spec). Non-FHIR endpoints (consent toggle, file upload response) return snake_case bodies.
+
+---
+
+## 6. Kafka
+
+**Broker**: our service's `docker-compose.yml` ships a single-broker KRaft Kafka **for local dev testing only** — spins up with the service so Person 2 can integration-test the consumer/producer without reaching outside the folder. For deployment and cross-service integration, the broker is a top-level service in the **root** `docker-compose.yml` (locked, Truth §8.3 — explicitly not G1's local Kafka under `ms-facturation-amo`). Topics A and B are shared with G1/G3/G5, so production runs against the root broker. Our local one is throwaway.
+
+### Topic A — outbound to G3 (we own)
+- Name: `g4.dossier.research-consented`
+- Producer: S4 only
+- Consumer: `ms-entrepot-omop` (G3)
+- Key: patient `ins`
+- Payload: full Patient doc + all its Consultation docs, JSON (internal S4 format, not FHIR)
+- **Excluded** from payload: `attached_documents[]` binaries (keys only), `AuditEvent`, `research_consent` field (implicit by presence)
+- Trigger: any durable change on a patient with `research_consent.granted == true`
+
+### Topic B — inbound from G5
+- Name: TBD with G5 (candidate `g5.dossier.updated`)
+- Producer: G5 services (`ms-medical-scribe`, `ms-hospital-discharge`, `ms-health-data-exchange`)
+- Consumers: S4 + `ms-facturation-amo` (G1), independent
+- Payload: whole medical file (confirmed Dec 3 — full dossier, not a delta)
+- Idempotence key: `encounter_id + version` (or `last_modified`) — S4 stores the last seen value per encounter and skips replays
+- On consume: upsert Patient + Consultation docs → log AuditEvent (`system`, `groupe-e.<service>`) → if consent granted, publish Topic A
+
+---
+
+## 7. MinIO
+
+- Bucket: `s4-dossiers` (private)
+- Path format: `patient-{patient_id}/consult-{consultation_id}/{filename}`
+- Access: only via S4 — no signed URLs, no public URLs. `GET /fhir/v1/mdp/files/{storage_key}` streams bytes server-side after JWT + matrix check.
+- Env: `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`
+- Each file read and write writes an AuditEvent.
+
+---
+
+## 8. Code layout
+
+Mirror the G1 pattern already in `ms-identite-ins` / `ms-facturation-amo`:
+
+```
+src/main/java/com/g4/msmdpclinique/
+    config/         # Beans, properties, Mongo config, Kafka config
+    web/            # Controllers (FHIR + portal-facing), request/response DTOs
+    service/        # Business logic (AuditEventService, EverythingService, ConsentService, …)
+    entity/         # @Document classes (Patient, Consultation, AuditEvent)
+    repository/     # Spring Data Mongo repositories
+    security/       # JWT config, PermissionMatrixFilter, RoleNormalizer
+    integration/
+        kafka/      # Topic A producer, Topic B consumer
+        minio/      # MinIO client wrapper
+    fhir/
+        mapper/     # 1 class per FHIR resource
+        search/     # Search-param translation
+```
+
+**Naming**: `*Controller`, `*Service`, `*Repository`, `*Mapper`.
+
+---
+
+## 9. Git / collaboration
+
+- Branch: `feat/g4-ms-mdp-clinique-<topic>` (e.g. `feat/g4-ms-mdp-clinique-encounter-write`)
+- PR rule: the other person reviews and approves before merge. No self-merge.
+- Commit style: short imperative subject, body if non-trivial. Reference ticket/issue if any.
+- Sync cadence: 20 min sync at the end of each phase, plus async pings on anything that changes the Mongo schema or the FHIR mapping shape.
+- Schema changes: never silent. Edit this file + ping the other person before coding.
+
+---
+
+## 10. Local run
+
+- Everything (service + Mongo + MinIO + Kafka + portal) spins up with `docker-compose up` from the service folder.
+- Compose file lives in `ms-mdp-clinique/docker-compose.yml`. Person 2 ships the first version and we grow it as phases progress.
+- Seed data: `ms-mdp-clinique/src/main/resources/seed/` (`salma-patient.json`, `salma-consultation.json`) — the DPI_Reference §5 example, packaged in the jar. Loaded on dev startup by `SeedRunner`, guarded on the `dev` profile and `mdp.seed.enabled`. Existing documents are not overwritten: run `docker compose down -v` to reload after editing the seed.
+
+---
+
+## 11. Operational endpoints
+
+- `GET /health` — simple up check (NOT `/actuator/health`). Path matches the shape G1 uses for its `platform.health.services` aggregator. ⚠️ `ms-mdp-clinique` is **not yet** in that map (currently lists only `ms-identite-ins`, `ms-facturation-amo`, `ms-ia-fraude`, `ms-entrepot-omop`). Getting added is a G1 gateway PR — not blocking us, but noted.
+- `GET /metrics` — Prometheus format (NOT `/actuator/prometheus`; matches shared `prometheus.yml` scrape target). Requires `micrometer-registry-prometheus` + exposure config remapping.
+- `GET /docs` — OpenAPI UI (springdoc). Static spec also served at `/docs/openapi.json`.
+
+---
+
+## 12. Config / env vars
+
+Full surface the service reads at startup. Defaults are dev-friendly (compose DNS). Production overrides via env.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SERVER_PORT` | `8012` | HTTP port (matches gateway route + prometheus) |
+| `SPRING_DATA_MONGODB_URI` | `mongodb://mongo:27017/mdp` | Mongo connection |
+| `IDENTITY_ISSUER` | `http://ms-identite-ins:8001` | JWT issuer |
+| `IDENTITY_JWK_SET_URI` | `http://ms-identite-ins:8001/oauth2/jwks` | JWKS for RS256 validation |
+| `IDENTITY_AUDIENCE` | `platform-api` | JWT `aud` |
+| `IDENTITY_BASE_URL` | `http://ms-identite-ins:8001` | Outbound HTTP client (INS resolution, AMO rights) |
+| `IDENTITY_CLIENT_ID` | `platform-dev-client` | `client_credentials` client for outbound calls to `ms-identite-ins` |
+| `IDENTITY_CLIENT_SECRET` | `dev-secret` | Its secret — dev default only, override outside dev |
+| `KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` | Local dev broker; override to root-compose broker for integration |
+| `KAFKA_TOPIC_A` | `g4.dossier.research-consented` | Outbound, we produce |
+| `KAFKA_TOPIC_B` | `g5.dossier.updated` | Inbound, we consume (final name TBD with G5) |
+| `MINIO_ENDPOINT` | `http://minio:9000` | MinIO URL |
+| `MINIO_ACCESS_KEY` | *(required)* | — |
+| `MINIO_SECRET_KEY` | *(required)* | — |
+| `MINIO_BUCKET` | `s4-dossiers` | Bucket name |
+| `EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE` | `http://service-registry:8761/eureka/` | Eureka URL |
+
+`MDP_*` entries in the root `.env.example` are a G1-coordinated add, not our file.
+
+---
+
+*End — update as decisions evolve.*

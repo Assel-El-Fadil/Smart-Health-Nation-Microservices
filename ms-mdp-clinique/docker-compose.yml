@@ -1,0 +1,78 @@
+# Local development stack for ms-mdp-clinique. Credentials below are dev-only.
+services:
+
+  mongo:
+    image: mongo:7
+    container_name: mdp-mongo
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mdp-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mongo-express:
+    image: mongo-express:1.0
+    container_name: mdp-mongo-express
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/
+      ME_CONFIG_BASICAUTH: "true"
+      ME_CONFIG_BASICAUTH_USERNAME: ${ME_CONFIG_BASICAUTH_USERNAME:-admin}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${ME_CONFIG_BASICAUTH_PASSWORD:-pass}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # Built from the shared service-registry sources (read only); it ships no Dockerfile of its own.
+  service-registry:
+    build:
+      context: ../service-registry
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-21 AS build
+        WORKDIR /app
+        COPY pom.xml .
+        COPY src ./src
+        RUN mvn -B -DskipTests package
+
+        FROM eclipse-temurin:21-jre
+        WORKDIR /app
+        COPY --from=build /app/target/*.jar app.jar
+        EXPOSE 8761
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    ports:
+      - "8761:8761"
+
+  ms-mdp-clinique:
+    build: .
+    container_name: ms-mdp-clinique
+    ports:
+      - "8012:8012"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SERVER_PORT: 8012
+      SPRING_DATA_MONGODB_URI: ${SPRING_DATA_MONGODB_URI:-mongodb://mongo:27017/mdp}
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://ms-identite-ins:8001}
+      IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://ms-identite-ins:8001/oauth2/jwks}
+      IDENTITY_AUDIENCE: ${IDENTITY_AUDIENCE:-platform-api}
+      IDENTITY_BASE_URL: ${IDENTITY_BASE_URL:-http://ms-identite-ins:8001}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_TOPIC_A: ${KAFKA_TOPIC_A:-g4.dossier.research-consented}
+      KAFKA_TOPIC_B: ${KAFKA_TOPIC_B:-g5.dossier.updated}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-http://minio:9000}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-s4-dossiers}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE:-http://service-registry:8761/eureka/}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      service-registry:
+        condition: service_started
+
+volumes:
+  mdp-mongo-data:
