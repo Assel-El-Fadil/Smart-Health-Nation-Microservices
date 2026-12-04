@@ -1,0 +1,10 @@
+# =====================================================================
+# Développement local uniquement (SPRING_PROFILES_ACTIVE=dev). Jamais en production.
+# =====================================================================
+
+macert:
+  stubs-enabled: true                        # bouchons S1, S2 et S4 (§17.2, T6)
+
+logging:
+  level:
+    com.g4.macertsoc: DEBUG
