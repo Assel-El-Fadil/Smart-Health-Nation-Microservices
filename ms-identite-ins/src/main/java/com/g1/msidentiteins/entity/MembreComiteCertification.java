@@ -31,18 +31,23 @@ public class MembreComiteCertification {
     @JoinColumn(name = "user_id")
     private User user;
 
+    /** Agency staff number, unique. */
     @Column(name = "matricule_agence", nullable = false, unique = true, length = 64)
     private String matriculeAgence;
 
+    /** Role on the committee (e.g. Présidente, rapporteur). */
     @Column(name = "qualite", nullable = false, length = 120)
     private String qualite;
 
+    /** Start of the mandate. */
     @Column(name = "date_debut_mandat", nullable = false)
     private LocalDate dateDebutMandat;
 
+    /** End of the mandate; null while open. Never before the start (also a database CHECK). */
     @Column(name = "date_fin_mandat")
     private LocalDate dateFinMandat;
 
+    /** Whether the nomination is active (INACTIVE once the mandate ended). */
     @Enumerated(EnumType.STRING)
     @Column(name = "statut_nomination", nullable = false, length = 16)
     private StatutAffectation statutNomination;

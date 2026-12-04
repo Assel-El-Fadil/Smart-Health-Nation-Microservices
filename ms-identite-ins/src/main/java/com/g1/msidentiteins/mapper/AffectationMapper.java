@@ -10,6 +10,10 @@ import org.mapstruct.MappingTarget;
 
 import java.util.List;
 
+/**
+ * Maps établissement affectations between requests, entities and responses. The account, the role and
+ * the établissement of an existing affectation are set by the service, never by a request.
+ */
 @Mapper(config = CentralMapperConfig.class)
 public interface AffectationMapper {
 

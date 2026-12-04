@@ -1,0 +1,15 @@
+# Keep the build context small and never send secrets to the Docker daemon.
+target/
+.idea/
+.vscode/
+*.iml
+.git/
+.gitignore
+.gitattributes
+.env
+.env.*
+!.env.example
+secrets/
+*.p12
+*.log
+HELP.md

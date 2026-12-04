@@ -303,7 +303,8 @@ eureka:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: true
-    instance-id: ${spring.application.name}:${spring.cloud.client.ip-address}:${server.port}
+    # Shown in the Eureka dashboard: the advertised IP (EUREKA_INSTANCE_IP_ADDRESS, set in Docker) or the detected one.
+    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP_ADDRESS:${spring.cloud.client.ip-address}}:${server.port}
 
 platform:
   cors:

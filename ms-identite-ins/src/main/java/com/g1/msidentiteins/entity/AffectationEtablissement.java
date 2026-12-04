@@ -33,6 +33,7 @@ public class AffectationEtablissement {
     @Column(nullable = false, length = 32)
     private Role role;
 
+    /** Identifier of the établissement (owned by another service, e.g. CHU_RABAT); unique per account and role. */
     @Column(name = "etablissement_id", nullable = false, length = 64)
     private String etablissementId;
 
@@ -40,6 +41,7 @@ public class AffectationEtablissement {
     @Column(name = "service_affectation", length = 120)
     private String serviceAffectation;
 
+    /** ACTIVE affectations are the établissements the account may work for (token claim {@code etablissements}). */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private StatutAffectation statut;

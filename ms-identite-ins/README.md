@@ -62,7 +62,7 @@ Package layout:
 | Environment variable | Default | Description |
 |---|---|---|
 | `SERVER_PORT` | `8001` | HTTP port. |
-| `SPRING_PROFILES_ACTIVE` | *(none)* | `dev` = ephemeral signing key if none configured, plus the seeded dev client. |
+| `SPRING_PROFILES_ACTIVE` | *(none)* | `dev` = ephemeral signing key if none configured, OAuth2 clients seeded with local defaults, demo INS data. Empty for a deployment. |
 | `DB_URL` | `jdbc:mysql://localhost:3306/identity_db?preserveInstants=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true` | JDBC URL. **Keep the time-zone parameters**; Spring Authorization Server needs them on MySQL to store instants correctly. |
 | `DB_USERNAME` | `identity` | DB user (local-dev default only). |
 | `DB_PASSWORD` | `identity` | DB password (local-dev default only). |
@@ -73,6 +73,7 @@ Package layout:
 | `JWT_KEY_ALIAS` | *(empty)* | Key entry alias. Empty means the keystore's single key entry. |
 | `JWT_KEY_ID` | *(empty)* | `kid` in the JWKS and token headers. Empty means the RFC 7638 thumbprint (stable for a given key). |
 | `EUREKA_URL` | `http://localhost:8761/eureka/` | Eureka server(s). |
+| `EUREKA_INSTANCE_IP_ADDRESS` | *(detected)* | IP advertised in Eureka. **Set it in Docker** to the host's IP (the container IP is not reachable from other hosts). |
 | `FORWARD_HEADERS_STRATEGY` | `native` | How `X-Forwarded-*` headers are honoured. With `native`, Tomcat trusts them only from private-range or loopback proxies. |
 | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | *(unset)*; dev: `superadmin@smart-health.local` / `superadmin-dev-secret` | First platform administrator, created at startup when no active `SUPER_ADMIN` exists (section 11). Set both or neither; password min. 8 characters, never logged. |
 | `SUPER_ADMIN_NOM` / `SUPER_ADMIN_PRENOM` | `Administrateur` / `Plateforme` | Name of that account. |
@@ -82,16 +83,17 @@ Package layout:
 | `OTP_LENGTH` / `OTP_TTL` | `6` / `5m` | Digits of the code; how long it stays valid. |
 | `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN` | `5` / `60s` | Wrong codes allowed before the code is discarded; minimum delay between two codes for one account. |
 | `OTP_LOG_CODES` | `false`; dev: `true` | **Dev only.** Without `SMTP_HOST`, write the code to the log (`WARN [DEV] One-time password ...`). Never enable in production. |
-| **dev profile only** | | |
+| `SEED_CLIENTS` | `false` (dev: `true`) | Create the two OAuth2 clients below at startup if they don't exist. Outside `dev`, the secrets and the redirect URI below have **no default** and startup fails if one is missing. |
+| **seeded OAuth2 clients** (dev profile, or `SEED_CLIENTS=true`) | | |
 | `DEV_CLIENT_ID` | `platform-dev-client` | Seeded client ID. |
-| `DEV_CLIENT_SECRET` | `dev-secret` | Seeded client secret (stored `{bcrypt}`-encoded; local-dev default only). |
-| `DEV_CLIENT_REDIRECT_URI` | `http://localhost:3000/callback` | Redirect URI for `authorization_code`. |
+| `DEV_CLIENT_SECRET` | dev: `dev-secret`; otherwise required | Frontend client secret (stored `{bcrypt}`-encoded). |
+| `DEV_CLIENT_REDIRECT_URI` | dev: `http://localhost:3000/callback`; otherwise required | Redirect URI for `authorization_code` (the frontend's callback). |
 | `DEV_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Access-token lifetime. |
 | `DEV_BACKOFFICE_CLIENT_ID` | `platform-backoffice` | Seeded back-office client (`client_credentials`, scope `comptes.gestion`). |
-| `DEV_BACKOFFICE_CLIENT_SECRET` | `backoffice-secret` | Its secret (local-dev default only). |
+| `DEV_BACKOFFICE_CLIENT_SECRET` | dev: `backoffice-secret`; otherwise required | Its secret. |
 | `DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Its access-token lifetime. |
 | **docker-compose.yml** | | |
-| `MYSQL_DATABASE` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` | `identity_db` / `root-dev-only` / `3306` | Local MySQL container. It also uses `DB_USERNAME` and `DB_PASSWORD`. |
+| `MYSQL_DATABASE` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` | `identity_db` / `root-dev-only` / `3306` | MySQL container (bound to `127.0.0.1`). It also uses `DB_USERNAME` and `DB_PASSWORD`. Deployment values: [.env.example](.env.example). |
 | **integration test** | | |
 | `IT_DB_URL` / `IT_DB_USERNAME` / `IT_DB_PASSWORD` | *(unset)* | Run the integration test against an existing MySQL instead of Testcontainers. |
 
@@ -102,27 +104,29 @@ Other fixed settings:
 
 ## 5. Running locally
 
+**Deploying on Proxmox (Docker):** see [DEPLOYMENT.md](DEPLOYMENT.md). The [Dockerfile](Dockerfile) builds the image, [docker-compose.yml](docker-compose.yml) runs the service with its MySQL, and [.env.example](.env.example) lists the deployment settings.
+
 Prerequisites: JDK 21, plus Docker (for the bundled MySQL) **or** an existing MySQL 8. Start order: **service-registry → ms-identite-ins → api-gateway**.
 
 ```bash
 cd ms-identite-ins
 
 # 1. Database
-docker compose up -d                      # MySQL 8.4, db identity_db, user identity/identity
-#    port 3306 already taken? ->  MYSQL_HOST_PORT=3307 docker compose up -d
+docker compose up -d mysql                # MySQL 8.4 only, db identity_db, user identity/identity
+#    port 3306 already taken? ->  MYSQL_HOST_PORT=3307 docker compose up -d mysql
 #    and DB_URL='jdbc:mysql://localhost:3307/identity_db?preserveInstants=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true'
 #    Existing MySQL instead of Docker:
 #      CREATE DATABASE identity_db;
 #      CREATE USER 'identity'@'localhost' IDENTIFIED BY 'identity';
 #      GRANT ALL ON identity_db.* TO 'identity'@'localhost';
 
-# 2. Start with the dev profile (ephemeral key + seeded client)
+# 2. Start with the dev profile (ephemeral key + seeded clients)
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev     # Windows: mvnw.cmd ...
 # or
 ./mvnw clean package && SPRING_PROFILES_ACTIVE=dev java -jar target/ms-identite-ins-0.0.1-SNAPSHOT.jar
 ```
 
-Flyway applies `V1` and `V2` on first start. The log then shows a WARN about the **ephemeral** signing key and `Seeded dev OAuth2 client 'platform-dev-client'`.
+Flyway applies `V1` to `V7` on first start. The log then shows a WARN about the **ephemeral** signing key and `Seeded OAuth2 client 'platform-dev-client'`.
 
 Running **without** `dev` requires a real key:
 
@@ -177,7 +181,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -u platform-dev-client:wrong -d grant_t
 
 A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7519 allows this, and Spring resource servers treat it as a one-element list.
 
-**Automated tests.** `./mvnw clean verify` runs **202 tests** (40 of them need MySQL).
+**Automated tests.** `./mvnw clean verify` runs **205 tests** (40 of them need MySQL).
 
 | Test class | Needs DB | Covers |
 |---|---|---|
@@ -188,6 +192,7 @@ A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7
 | `OtpServiceTest` (7) | no | Code sent and stored hashed, single use, discarded after max attempts, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
 | `MultiRoleAccountTest` (10) | no | Role added to the account of an existing CIN, same e-mail required, role twice, deactivated account, admin accounts exclusive, e-mail conflicts, role removal vs last role, CIN change conflicts. |
 | `AffectationAndSimpleAccountRulesTest` (24), `RoleServicesTest` (12), `PharmacienServiceTest` (3) | no | Per-role affectation rules and role services with mocked repositories; seeded INPE of pharmaciens. |
+| `ClientSeedingSwitchTest` (3) | no | OAuth2 clients seeded only with `identity.seed-clients=true`, startup refused without secrets, both clients created when configured. |
 | `SuperAdminServiceTest` (4), `SuperAdminBootstrapTest` (7) | no | Last active super admin protected; startup bootstrap (create, skip, reactivate, never promote another role, configuration errors). |
 | `AccessTokenCustomizerTest` (10), `AccountUserDetailsServiceTest` (6) | no | Token claims (audience, roles from the account, `inpe`, établissements of all affectation roles, établissement selection); password login limited to `SUPER_ADMIN`. |
 | `ComptesControllersWebTest` (9), `SuperAdminControllerWebTest` (5), `ErrorHandlingWebTest` (12) | no | Paths, authorization (scope / `SUPER_ADMIN`), validation and the uniform error format. |
@@ -208,7 +213,7 @@ If neither is available, those 40 tests are reported as **skipped**, not passed.
 - **Client secrets** are stored with `DelegatingPasswordEncoder` (`{bcrypt}…`). Argon2id can be adopted later without migrating existing hashes. Secrets are never logged.
 - **Persistence:** OAuth2 authorizations, consents and clients are stored in MySQL, not in memory. Sessions are stored in `SPRING_SESSION`, so login state survives restarts and is shared by replicas.
 - **Endpoints:** `/api/**` is stateless with JWT only. SAS endpoints enforce client authentication where the spec requires it. Form login keeps Spring Security's CSRF protection.
-- **Dev-only:** the `dev` profile (ephemeral key, seeded `platform-dev-client` / `dev-secret`), the DB defaults `identity`/`identity`, the compose credentials, the `http://` URLs, and the test keystore. **Never seed clients outside `dev`**; the seeder is `@Profile("dev")`.
+- **Dev-only:** the `dev` profile (ephemeral key, seeded `platform-dev-client` / `dev-secret`), the DB defaults `identity`/`identity`, the compose credentials, the `http://` URLs, and the test keystore. Outside `dev`, clients are seeded **only** with `SEED_CLIENTS=true` and explicit secrets (no defaults, startup fails otherwise).
 - **Login:** CIN + one-time password for every role except `SUPER_ADMIN` (e-mail + password, bcrypt). Only ACTIF accounts can log in; deactivated accounts' refresh tokens stop working (checked at every token issuance).
 - **One-time passwords:** random 6-digit codes from `SecureRandom`, stored only as a bcrypt hash, one pending code per account, valid 5 min, single use, discarded after 5 wrong attempts, at most one new code per minute per account. The answer to "send a code" is identical whether or not the CIN exists, and the CIN is kept in the server session between the two steps (never taken from the code form). CSRF protection applies to both steps.
 - **Account management** (`/api/v1/ins/comptes/**`) requires a `SUPER_ADMIN` user token or the scope `comptes.gestion` (method security). In dev only the seeded back-office client has the scope. `/comptes/super-admins` accepts `SUPER_ADMIN` users only, so a machine client can never create an administrator.

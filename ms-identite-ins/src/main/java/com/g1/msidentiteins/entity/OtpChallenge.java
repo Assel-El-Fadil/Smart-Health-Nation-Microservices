@@ -19,15 +19,19 @@ public class OtpChallenge {
     @Column(name = "user_id")
     private Long userId;
 
+    /** Bcrypt hash of the code; the code itself is never stored. */
     @Column(name = "code_hash", nullable = false, length = 255)
     private String codeHash;
 
+    /** The code is refused from this instant on (UTC). */
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /** When the code was sent; no new code is sent before {@code sentAt + resend cooldown}. */
     @Column(name = "sent_at", nullable = false)
     private Instant sentAt;
 
+    /** Wrong codes tried so far; the code is discarded when it reaches the maximum. */
     @Column(nullable = false)
     private int attempts;
 
