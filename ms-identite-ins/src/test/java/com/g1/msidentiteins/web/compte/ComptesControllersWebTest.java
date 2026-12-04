@@ -12,12 +12,14 @@ import com.g1.msidentiteins.service.compte.CompteSimpleService;
 import com.g1.msidentiteins.service.compte.DeclarantHopitalService;
 import com.g1.msidentiteins.service.compte.MedecinService;
 import com.g1.msidentiteins.service.compte.MembreComiteCertificationService;
+import com.g1.msidentiteins.service.compte.PharmacienService;
 import com.g1.msidentiteins.service.compte.ReceptionnisteService;
 import com.g1.msidentiteins.web.dto.compte.AffectationResponse;
 import com.g1.msidentiteins.web.dto.compte.CompteCreateRequest;
 import com.g1.msidentiteins.web.dto.compte.CompteResponse;
 import com.g1.msidentiteins.web.dto.compte.MedecinCreateRequest;
 import com.g1.msidentiteins.web.dto.compte.MedecinResponse;
+import com.g1.msidentiteins.web.dto.compte.PharmacienResponse;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,6 +77,7 @@ class ComptesControllersWebTest {
     @MockitoBean private DeclarantHopitalService declarantHopitalService;
     @MockitoBean private ReceptionnisteService receptionnisteService;
     @MockitoBean private CompteSimpleService compteSimpleService;
+    @MockitoBean private PharmacienService pharmacienService;
     @MockitoBean private AffectationEtablissementService affectationService;
 
     private static RequestPostProcessor manager() {
@@ -165,15 +168,22 @@ class ComptesControllersWebTest {
 
         mvc.perform(get("/api/v1/ins/comptes/membres-comite-recherche/1").with(manager()))
                 .andExpect(jsonPath("$.roles[0]").value("COMITE_RECHERCHE"));
-        mvc.perform(get("/api/v1/ins/comptes/pharmaciens/1").with(manager()))
-                .andExpect(jsonPath("$.roles[0]").value("PHARMACIEN"));
         verify(compteSimpleService).getById(Role.COMITE_RECHERCHE, 1L);
-        verify(compteSimpleService).getById(Role.PHARMACIEN, 1L);
+    }
+
+    @Test
+    void pharmacienResponseCarriesTheSeededInpe() throws Exception {
+        when(pharmacienService.getById(1L)).thenReturn(new PharmacienResponse(compteResponse(1L, Role.PHARMACIEN), "INPE000000001"));
+
+        mvc.perform(get("/api/v1/ins/comptes/pharmaciens/1").with(manager()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.compte.roles[0]").value("PHARMACIEN"))
+                .andExpect(jsonPath("$.inpe").value("INPE000000001"));
     }
 
     @Test
     void medecinCrudAndAffectationPaths() throws Exception {
-        MedecinResponse response = new MedecinResponse(compteResponse(7L, Role.MEDECIN), "ORD-7", "Cardiologie",
+        MedecinResponse response = new MedecinResponse(compteResponse(7L, Role.MEDECIN), "INPE000000007", "ORD-7", "Cardiologie",
                 List.of(new AffectationResponse(1L, "CHU_RABAT", "Cardiologie", StatutAffectation.ACTIVE)));
         when(medecinService.create(any(MedecinCreateRequest.class))).thenReturn(response);
         when(medecinService.getAll(any(Pageable.class)))

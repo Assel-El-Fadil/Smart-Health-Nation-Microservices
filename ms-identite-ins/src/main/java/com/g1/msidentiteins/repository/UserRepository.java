@@ -11,6 +11,10 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
+/**
+ * Accounts ({@code users} with their {@code user_roles}): login lookups by e-mail (SUPER_ADMIN) or CIN
+ * (one-time password), uniqueness checks, and accounts by role.
+ */
 public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmailIgnoreCase(String email);
