@@ -1,6 +1,5 @@
 package com.g4.msmdpclinique.service;
 
-import com.g4.msmdpclinique.security.RoleNormalizer;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
@@ -18,7 +17,7 @@ public record AuthenticatedUser(String type, String identity, List<String> matri
     public static AuthenticatedUser from(Jwt jwt, String network) {
         List<String> roles = jwt.getClaimAsStringList("roles");
         List<String> matrixRoles = roles == null ? List.of()
-                : roles.stream().map(RoleNormalizer::toMatrixRole).filter(Objects::nonNull).toList();
+                : roles.stream().filter(role -> role != null && !role.isBlank()).distinct().toList();
         String inpe = jwt.getClaimAsString("inpe");
         String uid = jwt.getClaimAsString("uid");
 

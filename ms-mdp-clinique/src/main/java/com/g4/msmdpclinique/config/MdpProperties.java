@@ -3,10 +3,7 @@ package com.g4.msmdpclinique.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("mdp")
-public record MdpProperties(Identity identity, Kafka kafka, Minio minio, Seed seed) {
-
-    public record Identity(String baseUrl) {
-    }
+public record MdpProperties(Kafka kafka, Minio minio, Seed seed) {
 
     public record Kafka(Topics topics) {
         public record Topics(String outboundA, String inboundB) {

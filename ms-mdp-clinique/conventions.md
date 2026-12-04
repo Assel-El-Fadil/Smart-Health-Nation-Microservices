@@ -32,6 +32,8 @@ Plus one technical collection, `counters` (`_id` = collection name, `seq`): atom
 - `Consultation` embeds: `doctor`, `organization`, `observations[]`, `diagnoses[]`, `procedures[]`, `prescriptions[]` (and `prescriptions[].dispensations[]`), `compte_rendu`, `attached_documents[]`
 - `AuditEvent` — own collection, **never** embedded
 
+**Insurance ownership**: `Patient.insurance` is S4-owned. It lives only in our `patients` collection, S4 is its sole writer, and nothing is fetched from `ms-identite-ins`. Every dossier must carry it: seed data does, and any later Patient-create flow must too.
+
 **Indexes**:
 - `patients.ins` — unique
 - `consultations.patient_id`
@@ -69,19 +71,9 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 - Algorithm: RS256
 - JWT revalidated locally on every request (zero-trust, per shared G4 rule)
 
-**Role normalization**: G1 emits uppercase (`MEDECIN`, `RECEPTIONNISTE`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`, …); DPI_Reference matrix uses lowercase (`medecin`, …). A single helper `RoleNormalizer.toMatrixRole(String g1Role)` in `com.g4.msmdpclinique.security` handles the mapping. This is **not** `toLowerCase()` — `RECEPTIONNISTE` must map to `reception`, not `receptionniste`.
+**Role shape**: the permission matrix is keyed on G1's `roles` claim values as emitted — `RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`. No translation or case change. `AuthenticatedUser.matrixRoles()` returns them de-duplicated, without null or blank entries.
 
-Pinned mapping table:
-
-| G1 claim value | Matrix role |
-|---|---|
-| `MEDECIN` | `medecin` |
-| `RECEPTIONNISTE` | `reception` |
-| `PHARMACIEN` | `pharmacien` |
-| `PATIENT` | `patient` |
-| `ANALYSTE_CERT` | `analyste_cert` |
-
-Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10).
+Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10). The supervision endpoint `GET /fhir/v1/mdp/stats` is one such case: it is gated on the service scope `stats.read` (G3's Hub client), not on a user role.
 
 **Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny.
 
@@ -97,7 +89,7 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 
 **Not written** for broad clinical reads by Médecin on patients with whom they have an active `Encounter` — those are implicit by role. (Revisit if auditors demand otherwise.)
 
-**`agent.role` resolution**: single value, taken from the JWT's `etablissement_actif` role binding. If multi-role without active binding, fall back to the role actually used to pass the matrix for this operation.
+**`agent.role` resolution**: single value, stored in G1's uppercase shape (e.g. `RECEPTIONNISTE`), taken from the JWT's `etablissement_actif` role binding. If multi-role without active binding, fall back to the role actually used to pass the matrix for this operation.
 
 > ⚠️ **TODO — wording to revisit.** `etablissement_actif` in the JWT is just the establishment ID, not a role binding. Actual role resolution requires a lookup against `affectation_etablissement(user_id, etablissement_actif)` — or a new `role_actif` claim from G1. Deferred; interim behavior = the fallback rule above.
 
@@ -138,7 +130,9 @@ Messages in French.
 
 **Idempotency**: writes that may be replayed (Topic B upserts, `POST MedicationDispense`) accept an `Idempotency-Key` header. Store the key on the created entity and return `200 OK` on replay instead of `201 Created`.
 
-**JSON style**: FHIR routes return FHIR R4 standard JSON (camelCase per spec). Non-FHIR endpoints (consent toggle, file upload response) return snake_case bodies.
+**JSON style**: FHIR routes return FHIR R4 standard JSON (camelCase per spec). Non-FHIR endpoints (consent toggle, file upload response, `GET /fhir/v1/mdp/stats`) return snake_case bodies.
+
+**Supervision stats** (`GET /fhir/v1/mdp/stats`): non-FHIR, under our gateway route since that is the only one the gateway forwards (no path rewriting). Returns G3's fixed envelope — `source`, `genere_le`, `elements[]` (each `code`, `libelle`, `donnees`, optional `affichage`). Operational counts only, **never PII** (no name, INS, or dossier id): G3 computes clinical stats from the Topic A dossiers, not from here. Scope-gated (`stats.read`, see §3). Published in `/docs` OpenAPI with a payload sample.
 
 ---
 
@@ -186,7 +180,7 @@ src/main/java/com/g4/msmdpclinique/
     service/        # Business logic (AuditEventService, EverythingService, ConsentService, …)
     entity/         # @Document classes (Patient, Consultation, AuditEvent)
     repository/     # Spring Data Mongo repositories
-    security/       # JWT config, PermissionMatrixFilter, RoleNormalizer
+    security/       # JWT config, PermissionMatrix, PermissionMatrixFilter
     integration/
         kafka/      # Topic A producer, Topic B consumer
         minio/      # MinIO client wrapper
@@ -236,9 +230,6 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `IDENTITY_ISSUER` | `http://ms-identite-ins:8001` | JWT issuer |
 | `IDENTITY_JWK_SET_URI` | `http://ms-identite-ins:8001/oauth2/jwks` | JWKS for RS256 validation |
 | `IDENTITY_AUDIENCE` | `platform-api` | JWT `aud` |
-| `IDENTITY_BASE_URL` | `http://ms-identite-ins:8001` | Outbound HTTP client (INS resolution, AMO rights) |
-| `IDENTITY_CLIENT_ID` | `platform-dev-client` | `client_credentials` client for outbound calls to `ms-identite-ins` |
-| `IDENTITY_CLIENT_SECRET` | `dev-secret` | Its secret — dev default only, override outside dev |
 | `KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` | Local dev broker; override to root-compose broker for integration |
 | `KAFKA_TOPIC_A` | `g4.dossier.research-consented` | Outbound, we produce |
 | `KAFKA_TOPIC_B` | `g5.dossier.updated` | Inbound, we consume (final name TBD with G5) |

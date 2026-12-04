@@ -255,7 +255,7 @@ Chaque lecture, écriture, création, suppression ou refus d'accès au DPI gén�
 | `outcome` | code | ✅ | `0` (success) \| `4` (minor failure) \| `8` (serious failure) \| `12` (major failure) |
 | `agent.type` | code | ✅ | `human` \| `system` |
 | `agent.identity` | string | ✅ | INPE utilisateur ou identifiant système (ex. `groupe-b.pharmacy-sentinel`) |
-| `agent.role` | string | ❌ | **Un seul** rôle : celui effectivement utilisé pour l'opération, parmi les rôles multi-valués portés par le JWT. En pratique : le rôle lié à l'`etablissement_actif` du token, ou le rôle choisi par l'utilisateur à l'ouverture de session. Ex. `medecin`, `pharmacien`, `reception`. |
+| `agent.role` | string | ❌ | **Un seul** rôle : celui effectivement utilisé pour l'opération, parmi les rôles multi-valués portés par le JWT. En pratique : le rôle lié à l'`etablissement_actif` du token, ou le rôle choisi par l'utilisateur à l'ouverture de session. Ex. `MEDECIN`, `PHARMACIEN`, `RECEPTIONNISTE`. |
 | `agent.network` | string | ❌ | Adresse IP de l'appelant |
 | `entity.resource` | string | ✅ | Type de ressource touchée (ex. `Patient`, `Consultation`, `Dispensation`) |
 | `entity.id` | string | ✅ | Identifiant de la ressource |
@@ -374,17 +374,19 @@ Les flux vers G3 (sortant) et depuis G5 (entrant) ne passent pas par HTTP mais p
 
 Chaque écriture et certaines lectures sont restreintes par rôle. Les rôles sont portés par le JWT (claim `roles`, **multi-valuée** depuis la V6 de `ms-identite-ins` — un utilisateur peut cumuler plusieurs rôles). Le middleware API applique la matrice pour chaque rôle présent dans le token et accorde l'**union** des permissions. La journalisation `AuditEvent.agent.role` enregistre un **seul** rôle, celui effectivement utilisé pour l'opération (voir 2.3). Chaque décision est journalisée dans `AuditEvent.outcome`.
 
+Pour les utilisateurs humains, la matrice utilise directement les valeurs de la claim `roles` émises par `ms-identite-ins`, sans transformation (indiquées entre parenthèses ci-dessous).
+
 | Rôle | Lecture | Écriture |
 |---|---|---|
-| **Médecin** | Toutes les ressources d'un patient avec lequel il a un `Encounter` actif ou passé | `Composition`, `Observation`, `AllergyIntolerance`, `MedicationRequest`, `DocumentReference` ; `PATCH Encounter` (statut, period.end) |
-| **Réception** | `Patient` (recherche par INS), `Encounter` (lecture métadonnées), `Practitioner` (liste) | `POST Encounter`, `PATCH Encounter` (association médecin uniquement) |
-| **Patient** | Ses propres ressources (`Patient/$everything` restreint à son INS) — **lecture seule** | aucune |
-| **Pharmacien** (via G2) | `MedicationRequest` actives par INS + `Patient` minimal + `AllergyIntolerance` | `POST MedicationDispense` liée à la `MedicationRequest` d'origine uniquement |
+| **Médecin** (`MEDECIN`) | Toutes les ressources d'un patient avec lequel il a un `Encounter` actif ou passé | `Composition`, `Observation`, `AllergyIntolerance`, `MedicationRequest`, `DocumentReference` ; `PATCH Encounter` (statut, period.end) |
+| **Réception** (`RECEPTIONNISTE`) | `Patient` (recherche par INS), `Encounter` (lecture métadonnées), `Practitioner` (liste) | `POST Encounter`, `PATCH Encounter` (association médecin uniquement) |
+| **Patient** (`PATIENT`) | Ses propres ressources (`Patient/$everything` restreint à son INS) — **lecture seule** | aucune |
+| **Pharmacien** (`PHARMACIEN`, via G2) | `MedicationRequest` actives par INS + `Patient` minimal + `AllergyIntolerance` | `POST MedicationDispense` liée à la `MedicationRequest` d'origine uniquement |
 | **Système G5 Medical Scribe** | `Encounter`, `Patient` du contexte transmis | `POST Composition`, `POST Observation`, `POST DocumentReference` ; `PATCH Encounter.status` |
 | **Système G5 Discharge** | `Encounter`, `Observation`, `DiagnosticReport`, `DocumentReference` du patient | `POST Composition` (compte rendu de sortie), `POST MedicationRequest` (sortie), `PATCH Encounter` (`status=finished`) |
 | **Système G5 Exchange** | Toutes les ressources du patient si contexte autorisé (patient + médecin + établissement + motif) | `POST Observation`, `POST DocumentReference` (résultats labo entrants) |
 | **Système G3 Entrepôt** | aucune (S4 pousse vers lui, pas l'inverse) | aucune |
-| **Analyste CERT** (via S3, M4) | `AuditEvent` filtré par agent + fenêtre temporelle | aucune |
+| **Analyste CERT** (`ANALYSTE_CERT`, via S3, M4) | `AuditEvent` filtré par agent + fenêtre temporelle | aucune |
 
 Toute opération d'écriture passant la matrice est enregistrée avec `AuditEvent.scope` et `AuditEvent.reason` conformes au contexte ; un refus est enregistré avec `outcome=4` (minor failure) ou supérieur.
 
@@ -597,7 +599,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
   "agent": {
     "type": "human",
     "identity": "INPE-123456",
-    "role": "reception",
+    "role": "RECEPTIONNISTE",
     "network": "10.0.0.12"
   },
   "entity": {
@@ -621,7 +623,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
   "agent": {
     "type": "human",
     "identity": "INPE-087654",
-    "role": "pharmacien",
+    "role": "PHARMACIEN",
     "network": "10.1.2.42"
   },
   "entity": {

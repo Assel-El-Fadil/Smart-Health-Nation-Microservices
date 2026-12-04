@@ -9,4 +9,137 @@
 | Port | `8012` |
 | Route API Gateway | `/fhir/v1/mdp/**` |
 
-G4 : ajoutez ici l'implémentation du service et exposez sa documentation OpenAPI à `/docs`.
+Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle interne dénormalisé.
+
+## 1. État d'avancement
+
+| Disponible | Pas encore disponible |
+| :--- | :--- |
+| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Lectures FHIR (`GET`) et `$everything` |
+| Matrice de permissions pour cette écriture, refus journalisés | Autres écritures (`POST`, `PATCH`) |
+| `AuditEvent` en succès et en refus | Fichiers (MinIO) et consentement recherche |
+| Modèle MongoDB et données de démonstration | Kafka (Topics A et B) |
+| `/health`, `/metrics`, `/docs` | Portail patient |
+
+Le découpage par phase est dans [`implementation-plan.md`](implementation-plan.md).
+
+## 2. Démarrage local
+
+Prérequis : Docker avec Compose. Les commandes de ce README se lancent depuis `ms-mdp-clinique/`, dans un shell bash (Git Bash sous Windows).
+
+```bash
+MDP_DEV_TOKEN_MINT_ENABLED=true docker compose up -d --build
+curl http://localhost:8012/health
+```
+
+| Adresse | Contenu |
+| :--- | :--- |
+| `http://localhost:8012/docs` | Interface OpenAPI (spécification : `/docs/openapi.json`) |
+| `http://localhost:8012/metrics` | Métriques Prometheus |
+| `http://localhost:8761` | Eureka local |
+| `http://localhost:8081` | Mongo Express (`admin` / `pass`, développement uniquement) |
+| `localhost:27017` | MongoDB, base `mdp` |
+
+Arrêt, en conservant les données :
+
+```bash
+docker compose down
+```
+
+La pile locale ne contient ni `ms-identite-ins`, ni la gateway, ni Kafka, ni MinIO.
+
+## 3. Authentification
+
+Toutes les routes `/fhir/**` exigent un JWT RS256 (`aud` = `platform-api`), revalidé par le service. En fonctionnement normal, il vient de `ms-identite-ins` (`IDENTITY_ISSUER`, `IDENTITY_JWK_SET_URI`). Ce parcours avec un vrai jeton n'a pas encore été testé.
+
+### Jeton de développement
+
+Avec `MDP_DEV_TOKEN_MINT_ENABLED=true` (profil `dev` uniquement), `POST /dev/mint-token` signe un jeton local valable 15 minutes. Champs : `uid`, `roles`, `inpe` (facultatif).
+
+> ⚠️ Le point d'accès délivre n'importe quel rôle à n'importe qui. Tant qu'il est actif, les jetons de `ms-identite-ins` sont refusés. Ne jamais l'activer hors d'un poste de développement.
+
+### Rôles
+
+La matrice utilise les valeurs de la claim `roles` telles que G1 les émet : `RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`. La matrice complète est dans [`DPI_Reference.md`](DPI_Reference.md) §4.3.
+
+## 4. Exemple : créer une consultation
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8012/dev/mint-token \
+  -H 'content-type: application/json' \
+  -d '{"uid":"42","roles":["RECEPTIONNISTE"]}' \
+  | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
+
+curl -i -X POST http://localhost:8012/fhir/v1/mdp/Encounter \
+  -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/fhir+json' \
+  -d '{
+        "resourceType": "Encounter",
+        "status": "arrived",
+        "class": { "code": "AMB" },
+        "subject": { "reference": "Patient/pat-001" },
+        "period": { "start": "2026-12-04T10:00:00+01:00" },
+        "serviceProvider": { "reference": "Organization/CHU-TET-01" }
+      }'
+```
+
+| Cas | Réponse | `AuditEvent` |
+| :--- | :--- | :--- |
+| Rôle `RECEPTIONNISTE` | `201`, en-tête `Location` | `outcome=0` |
+| Autre rôle | `403 FORBIDDEN` | `outcome=4` |
+| Patient inconnu | `404 RESOURCE_NOT_FOUND` | `outcome=4` |
+| Établissement inconnu | `400 MALFORMED_REQUEST` | aucun |
+| Jeton absent ou invalide | `401 UNAUTHENTICATED` | aucun |
+
+Les erreurs suivent le format commun de la plateforme (`status`, `error`, `code`, `message`, `path`, `timestamp`, `correlation_id`, `details`). L'en-tête `X-Correlation-ID` est repris s'il est fourni, généré sinon.
+
+## 5. Données
+
+Collections : `patients`, `consultations`, `audit_events`, plus `counters` pour la numérotation.
+
+Au démarrage en profil `dev`, la patiente de démonstration Salma Alaoui (`pat-001`) et sa consultation `cons-042` sont insérées. Les documents existants ne sont pas écrasés.
+
+La couverture AMO (`Patient.insurance`) appartient à S4 : elle n'est pas lue depuis `ms-identite-ins`, et tout dossier patient doit la contenir.
+
+```bash
+# Consulter le journal d'audit
+docker exec mdp-mongo mongosh mdp --quiet --eval 'db.audit_events.find()'
+
+# Réinitialiser la base (supprime toutes les données locales)
+docker compose down -v
+```
+
+## 6. Tests
+
+Les tests d'intégration démarrent un MongoDB avec Testcontainers : Docker doit tourner.
+
+Avec un JDK 21 installé :
+
+```bash
+./mvnw verify        # Windows : mvnw.cmd verify
+```
+
+Sans JDK, dans un conteneur (Docker Desktop) :
+
+```bash
+MSYS_NO_PATHCONV=1 docker run --rm \
+  -v "$(pwd):/app" -w /app \
+  -v mdp-m2:/root/.m2 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal \
+  maven:3.9-eclipse-temurin-21 mvn -B verify
+```
+
+## 7. Configuration
+
+La liste des variables d'environnement, avec leurs valeurs par défaut, est dans [`conventions.md`](conventions.md) §12. [`.env.example`](.env.example) peut être copié en `.env`.
+
+## 8. Documentation
+
+| Fichier | Contenu |
+| :--- | :--- |
+| [`DPI_Reference.md`](DPI_Reference.md) | Modèle de données, API FHIR, matrice de permissions |
+| [`conventions.md`](conventions.md) | Règles internes (Mongo, sécurité, HTTP, Kafka, configuration) |
+| [`implementation-plan.md`](implementation-plan.md) | Phases et répartition du travail |
+| [`scenarios.md`](scenarios.md) | Scénarios de bout en bout |
+| [`USI_Project_Truth.md`](USI_Project_Truth.md) | Décisions inter-groupes |

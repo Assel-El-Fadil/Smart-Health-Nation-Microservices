@@ -12,23 +12,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import reactor.core.publisher.Mono;
 
 import java.net.URI;
 import java.util.List;
@@ -41,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The whole write path against a real MongoDB; only identity and the JWT signature are stubbed. */
+/** The whole write path against a real MongoDB; only the JWT signature is stubbed. */
 @SpringBootTest(properties = {
         "mdp.minio.access-key=test",
         "mdp.minio.secret-key=test",
@@ -49,7 +41,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 @Testcontainers
-@Import(EncounterCreateIntegrationTest.StubIdentity.class)
 class EncounterCreateIntegrationTest {
 
     private static final String PATH = "/fhir/v1/mdp/Encounter";
@@ -57,18 +48,6 @@ class EncounterCreateIntegrationTest {
     @Container
     @ServiceConnection
     static final MongoDBContainer MONGO = new MongoDBContainer("mongo:7");
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class StubIdentity {
-        @Bean
-        @Primary
-        WebClient stubIdentityWebClient() {
-            return WebClient.builder().exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .body("{\"organisme_amo\":\"CNSS\",\"droits_ouverts\":false,\"statut_ald\":false}")
-                    .build())).build();
-        }
-    }
 
     @Autowired MockMvc mvc;
     @Autowired MongoOperations mongo;
@@ -109,21 +88,20 @@ class EncounterCreateIntegrationTest {
             assertThat(event.action()).isEqualTo("C");
             assertThat(event.outcome()).isEqualTo("0");
             assertThat(event.agent().identity()).isEqualTo("uid:42");
-            assertThat(event.agent().role()).isEqualTo("reception");
+            assertThat(event.agent().role()).isEqualTo("RECEPTIONNISTE");
             assertThat(event.entity())
                     .isEqualTo(new AuditEvent.EntityRef("Consultation", "cons-043", "pat-001"));
         });
     }
 
     @Test
-    void missingInsuranceIsFilledFromIdentity() throws Exception {
+    void encounterCreationNeverTouchesThePatient() throws Exception {
+        Patient before = patients.findById("pat-002").orElseThrow();
+
         mvc.perform(post(PATH).with(reception()).contentType(MediaType.APPLICATION_JSON).content(body("pat-002")))
                 .andExpect(status().isCreated());
 
-        Patient updated = patients.findById("pat-002").orElseThrow();
-        assertThat(updated.insurance().organisme()).isEqualTo("CNSS");
-        assertThat(updated.insurance().statut()).isEqualTo("suspendu");
-        assertThat(updated.nom()).isEqualTo("Test");
+        assertThat(patients.findById("pat-002")).contains(before);
     }
 
     @Test
@@ -141,7 +119,7 @@ class EncounterCreateIntegrationTest {
         assertThat(audits.findAll()).singleElement().satisfies(event -> {
             assertThat(event.outcome()).isEqualTo("4");
             assertThat(event.reason()).isEqualTo("permission_denied");
-            assertThat(event.agent().role()).isEqualTo("medecin");
+            assertThat(event.agent().role()).isEqualTo("MEDECIN");
             assertThat(event.entity()).isEqualTo(new AuditEvent.EntityRef("Consultation", null, "pat-001"));
         });
     }

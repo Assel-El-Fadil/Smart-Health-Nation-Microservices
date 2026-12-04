@@ -20,7 +20,7 @@ class AuthenticatedUserTest {
                 "10.0.0.1");
 
         assertThat(user).isEqualTo(
-                new AuthenticatedUser("human", "INPE000000007", List.of("medecin"), "10.0.0.1"));
+                new AuthenticatedUser("human", "INPE000000007", List.of("MEDECIN"), "10.0.0.1"));
     }
 
     @Test
@@ -29,7 +29,7 @@ class AuthenticatedUserTest {
                 jwt().claim("uid", "42").claim("roles", List.of("RECEPTIONNISTE")).build(), "10.0.0.1");
 
         assertThat(user.identity()).isEqualTo("uid:42");
-        assertThat(user.matrixRoles()).containsExactly("reception");
+        assertThat(user.matrixRoles()).containsExactly("RECEPTIONNISTE");
     }
 
     @Test

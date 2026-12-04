@@ -41,11 +41,12 @@ This file says **what gets built, in what order, by whom**. It does not re-spec 
 - Kafka Topic A producer (consent-gated, full dossier)
 - MinIO upload `POST /files`
 - Consent endpoint (`PUT /fhir/v1/mdp/patient/{ins}/research-consent`) — (non-FHIR endpoint, snake_case body, but must sit under `/fhir/v1/mdp/**` — our only gateway route, and the gateway does no path rewriting.)
+- Supervision stats endpoint (`GET /fhir/v1/mdp/stats`) for G3's Hub — operational counts only, scope-gated
 
 ### Shared / coordination
 - Mongo schema (3 collections, agreed before repo code is written)
 - FHIR mapper conventions (naming, references, date formats)
-- Role normalization helper (G1 uppercase → matrix lowercase)
+- Role strings (G1's uppercase values, used as-is by the matrix)
 - Local `docker-compose.yml` (Person 2 ships v1, both update)
 
 ---
@@ -80,7 +81,6 @@ Phase 1 — Foundation
 - Dependencies: web, data-mongodb, oauth2-resource-server, actuator, netflix-eureka-client, micrometer-registry-prometheus, kafka, minio client, springdoc-openapi
 - JWKS resource-server config (issuer, audience, JWKS URL from env)
 - Eureka client registration as `ms-mdp-clinique`
-- Outbound HTTP client to `ms-identite-ins` (`IDENTITY_BASE_URL`), `WebClient`-based, used for `GET /api/v1/ins/{ins}` to resolve `PatientCardResponse` → `Patient.insurance` on Encounter create. `client_credentials` auth (`platform-dev-client` in dev).
 - Mongo config + connection
 - `@Document` classes: `Patient`, `Consultation`, `AuditEvent` (full fields per DPI_Ref §2)
 - Spring Data repositories (empty interfaces)
@@ -90,7 +90,7 @@ Phase 1 — Foundation
 - Dockerfile
 - Minimal `docker-compose.yml` with the service + Mongo, plus Mongo Express (`:8081`, dev database viewer) and a local `service-registry` (`:8761`) built from the shared folder — it has no Dockerfile and no root-compose entry
 
-Carried into Phase 2: the JWT validation with a real token and the call to `ms-identite-ins` are wired but not yet exercised.
+Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is wired but not yet exercised.
 
 **Person 1 — parallel work (no backend dependency)**
 - React + Vite + TS portal scaffold (align with `g1-portal-ui` structure)
@@ -100,7 +100,7 @@ Carried into Phase 2: the JWT validation with a real token and the call to `ms-i
 **Shared — 30-min joint session at Phase 1 start**
 - Confirm Mongo field names (anywhere the reference is ambiguous)
 - Confirm mapper package layout and naming
-- Confirm role normalization helper signature
+- Confirm the role strings both halves check (G1's uppercase values)
 
 **Done when**
 - `docker-compose up` brings up a service that registers in Eureka, answers `/health`, and has Salma queryable via a Mongo shell
@@ -124,13 +124,14 @@ Carried into Phase 2: the JWT validation with a real token and the call to `ms-i
 - Full read-side mapper for Patient and Encounter
 
 **Person 2 — first write + enforcement** (done)
+- Insurance is S4-owned: `Patient.insurance` lives only in our `patients` collection and every dossier carries it (project-simulation decision: seed data always has it; later Patient-create flows must too). Encounter create looks up the patient, builds the `Consultation` and saves; 404 and audit (outcome 4) when the patient is absent. No outbound call to `ms-identite-ins`.
+- The permission matrix uses G1's uppercase role values directly (`RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`); `AuditEvent.agent.role` stores the same shape.
 - `POST /fhir/v1/mdp/Encounter` creates a `Consultation` in Mongo; id from the `counters` collection (`cons-NNN`, atomic `findAndModify $inc`). `doctor` is empty at create and assigned by a later PATCH (DPI_Reference §2.2 to be reworded with Person 1).
-- On Encounter create, if `Patient.insurance` is null, fill from `ms-identite-ins` `GET /api/v1/ins/{ins}` (partial: `organisme`, `statut`, `ald.actif` only, until G1 extends `PatientCardResponse`). 404 and audit (outcome 4) when the patient is absent.
-- `PermissionMatrixFilter` enforces DPI_Reference §4.3 for Encounter writes: Réception only. The plan's earlier "Reception / Médecin" phrasing was loose — Médecin is `PATCH` only in §4.3.
+- `PermissionMatrixFilter` enforces DPI_Reference §4.3 for Encounter writes: Réception (`RECEPTIONNISTE`) only. Médecin is `PATCH` only in §4.3.
 - `AuditEventService.record(...)` writes both success (outcome 0) and refusal (outcome 4). `agent.identity` is the JWT `inpe` when present, else `uid:<uid>`, else the token subject (machines).
 - Write-side `EncounterMapper` (FHIR payload → internal `Consultation`).
 - Dev-only `/dev/mint-token`, gated by profile `dev` + `mdp.dev.token-mint.enabled`, mints RS256 tokens shaped like G1's for local curl testing. While on, real identity tokens are rejected.
-- Covered by 24 tests, including a full write path against Testcontainers Mongo through the real security chain.
+- Covered by unit tests and a full write path against Testcontainers Mongo through the real security chain.
 
 **Shared — mapper conventions session**
 - Agree how references are built, how embedded sub-resources map (observations, diagnoses, etc.)
@@ -174,11 +175,15 @@ Carried into Phase 2: the JWT validation with a real token and the call to `ms-i
   - Analyste CERT → only AuditEvent search
 - AuditEvent writing on all writes + all scoped reads + all MinIO accesses
 - Idempotency key handling on MedicationDispense
+- `GET /fhir/v1/mdp/stats` — supervision endpoint for G3's Hub (`ms-entrepot-omop`), hourly pull. Non-FHIR, snake_case, G3's fixed envelope (`source`, `genere_le`, `elements[]`). **Operational counts only, no PII** (G3 derives clinical stats from the Topic A dossiers themselves). Elements: consultations créées (total + par mois), documents attachés créés, écritures refusées (`AuditEvent outcome=4`). Gated on service scope `stats.read` (machine caller = the Hub's client), not a user role. Added to `/docs` OpenAPI + a payload sample.
+
+**Not the same as Kafka Topic A.** Topic A ships the patient dossiers (record-level, consent-gated); `/stats` ships only our service's operational numbers. Both stay.
 
 **Done when**
 - Every route in DPI_Ref §4.2 answers 2xx under the right role and 403 under the wrong role
 - Every write + scoped read + MinIO access produces an AuditEvent entry
 - Salma's dossier can be fully reconstructed via `$everything`
+- `GET /fhir/v1/mdp/stats` returns a valid G3 envelope with a `stats.read` token and `401` without one
 
 **Blocks**: Phase 4 (both halves).
 
@@ -271,11 +276,13 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | Topic B name | G5 | 🔸 Open | Use `g5.dossier.updated` as placeholder; rename before Phase 5 |
 | Topic A consumer lives | G3 (`ms-entrepot-omop`) | 🔸 Confirm with G3 before Phase 5 | Publish anyway, G3 consumes on their schedule |
 | `etablissements.csv` referential | G1 + G3 | 🔸 Open | Use Salma's `CHU-TET-01` + `PHARM-TET-012` as hardcoded values until shared |
-| G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `RoleNormalizer` is one edit if strings change |
+| G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
 | PATIENT accounts in G1 (`Role.PATIENT` not stored in `users`, no tokens issued today) | G1 | 🔸 Open — blocks Phase 4b end-to-end | Stub PATIENT JWTs locally for portal + consent dev; ask G1 on GC when patient accounts land |
 | Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | 🔸 Open — soft ask | Interim: use the fallback rule in `conventions.md` §4 (role used to pass the matrix); revisit convention wording once G1 decides |
 | G3 adds Kafka consumer for Topic A (G3 README still describes the old HTTP ingest path) | G3 | 🔸 Open — raise in GC | Publish anyway on Topic A; G3 cutover is on their side |
 | `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; our producer behavior is unchanged |
+| `stats.read` service scope for G3's Hub client | G1 | 🔸 Open — ask on GC | Build `/stats` anyway; until the scope exists, test with a dev-minted token carrying it |
+| G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | 🔸 Open | Send G3 the element list + a mock `stats.json`; our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting) |
 
 Nothing here blocks Phases 1–3. Phase 4a has one soft ask (Topic B name), everything else is already enough to build against.
 

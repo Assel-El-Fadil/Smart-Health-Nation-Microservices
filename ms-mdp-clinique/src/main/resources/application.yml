@@ -16,19 +16,8 @@ spring:
           issuer-uri: ${IDENTITY_ISSUER:http://ms-identite-ins:8001}
           jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://ms-identite-ins:8001/oauth2/jwks}
           audiences: ${IDENTITY_AUDIENCE:platform-api}
-      client:
-        registration:
-          identity:
-            client-id: ${IDENTITY_CLIENT_ID:platform-dev-client}
-            client-secret: ${IDENTITY_CLIENT_SECRET:dev-secret}
-            authorization-grant-type: client_credentials
-        provider:
-          identity:
-            token-uri: ${IDENTITY_BASE_URL:http://ms-identite-ins:8001}/oauth2/token
 
 mdp:
-  identity:
-    base-url: ${IDENTITY_BASE_URL:http://ms-identite-ins:8001}
   kafka:
     topics:
       outbound-a: ${KAFKA_TOPIC_A:g4.dossier.research-consented}

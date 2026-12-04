@@ -60,7 +60,6 @@ services:
       IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://ms-identite-ins:8001}
       IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://ms-identite-ins:8001/oauth2/jwks}
       IDENTITY_AUDIENCE: ${IDENTITY_AUDIENCE:-platform-api}
-      IDENTITY_BASE_URL: ${IDENTITY_BASE_URL:-http://ms-identite-ins:8001}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
       KAFKA_TOPIC_A: ${KAFKA_TOPIC_A:-g4.dossier.research-consented}
       KAFKA_TOPIC_B: ${KAFKA_TOPIC_B:-g5.dossier.updated}

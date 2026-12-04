@@ -2,7 +2,7 @@
 
 > **Purpose**: This is the single source of truth for our group's project. It reflects the current, locked state of all decisions. It is updated as the project progresses.
 >
-> **Last updated**: Dec 3, 2026
+> **Last updated**: Dec 4, 2026
 >
 > **Companion documents**:
 > - `conventions_BPMN.md` — modeling conventions for the BPMN diagrams (notation, acteurs, colors, tool).
@@ -134,7 +134,7 @@ Morocco wants to transform its healthcare system through digital technology and 
 |---|---|
 | **Role** | Centralize and share each patient's medical record; maintain history of consultations, prescriptions, dispensations, lab results, allergies, vaccinations; keep an immutable access log of every access; hold the patient's research-reuse consent |
 | **APIs exposed** | FHIR R4 GETs (patient, encounter, observation, diagnostic report, document reference, medication request, composition), FHIR writes (dispensation by G2), file streaming for attached documents, patient-portal read endpoints. Full endpoint catalog + role-permission matrix in `DPI_Reference.md` §4. |
-| **Consumes** | Centralized auth service (Groupe D) for JWT validation; `service-identite-ins` (Groupe D) for INS resolution and AMO rights; Kafka **Topic B** (owned by G5) for dossier updates after consultations / discharges. Publishes **Topic A** (owned by G4) with the full dossier on every change touching a research-consented patient — `ms-entrepot-omop` (Groupe A) consumes. |
+| **Consumes** | Centralized auth service (Groupe D) for JWT validation only — insurance (AMO) data is owned and stored by S4; Kafka **Topic B** (owned by G5) for dossier updates after consultations / discharges. Publishes **Topic A** (owned by G4) with the full dossier on every change touching a research-consented patient — `ms-entrepot-omop` (Groupe A) consumes. |
 | **Data** | Voir `DPI_Reference.md` |
 | **Primary users** | Doctors (via Groupe E UI), Reception staff (via Groupe E UI), Patients (via our read-only interface), **Pharmaciens** (via Group B's Pharmacy service, scoped read/write) |
 | **KPI** | 70% of public hospitals equipped by 2030; interoperability score from 1.8/5 → 3.5/5; HL7 FHIR R4 compliance |
@@ -183,7 +183,7 @@ The seven end-to-end scenarios covering S1–S4 and their cross-group interactio
 
 ### 5.2 Cross-group flows (to other project groups)
 - **All services ↔ Groupe D (auth centralisée)**: single auth service issues tokens for every human account type across all groups. Each service maps the token's identity to local permission tags (see §5.3).
-- **S4 ↔ Groupe D `service-identite-ins`**: INS resolution and AMO rights lookup before any S4 operation.
+- **S4 ↔ Groupe D `ms-identite-ins`**: JWT validation only. S4 makes no INS or AMO lookup; insurance data is owned and stored by S4.
 - **S4 → Groupe A `ms-entrepot-omop`** : via **Kafka Topic A** (G4-owned). S4 publishes the full patient dossier whenever it changes, but **only for patients who have ticked the research-reuse consent** in the patient portal. Groupe A pseudonymises on its side.
 - **S4 ↔ Groupe B Pharmacy Sentinel Network** : synchronous FHIR — le pharmacien lit les prescriptions actives et écrit la dispensation. Group B sends the dispense event directly to Groupe D (Facturation) for AMO reimbursement — S4 does not relay it.
 - **S4 ↔ Groupe E (Exchange, Scribe, Discharge, Reception UI)** : two channels.
@@ -218,7 +218,7 @@ Group A's internal reviewers (data-release committee) and our reviewers (certifi
 | **Group A** (Health Data Hub) | 1 | `ms-entrepot-omop` (pseudonymisation + entrepôt OMOP) · `ms-recherche` (portail recherche + registre diabète) · `ms-ia-complications` (IA prédictive de complications, explicable) | Kafka Topic A consumer (S4 publishes consented dossiers); shared researcher identity with S1/S2 |
 | **Group B** | 3 + 4 | Pharmacy Sentinel Network · Multilingual Citizen Layer | Pharmacy Sentinel reads active prescriptions from S4 (FHIR GET) and writes dispensation back (FHIR POST); sends dispense events directly to Groupe D |
 | **Our group** | 1 + 2 | AI-GRC · Certification & Registre DM-IA · maCERT-Santé & SOC · **DPI Clinique** | — |
-| **Group D** (G1) | 1 + 2 | `ms-identite-ins` (INS + droits AMO + centralized auth + practitioner registry with INPE) · `ms-facturation-amo` (FSE + NGAP + TNR + `fse_consultation`) · `ms-ia-fraude` (détection de fraude pré-paiement) · `api-gateway` · `service-registry` (Eureka) | JWT + INS resolution for all our services; subscribes to Kafka Topic B for consultation FSEs; receives pharmacy dispense events from Group B |
+| **Group D** (G1) | 1 + 2 | `ms-identite-ins` (INS + droits AMO + centralized auth + practitioner registry with INPE) · `ms-facturation-amo` (FSE + NGAP + TNR + `fse_consultation`) · `ms-ia-fraude` (détection de fraude pré-paiement) · `api-gateway` · `service-registry` (Eureka) | JWT for all our services; subscribes to Kafka Topic B for consultation FSEs; receives pharmacy dispense events from Group B |
 | **Group E** | 1 + 4 | Smart Health Data Exchange (fédération interhospitalière FHIR R4) · Smart Hospital Discharge (orchestration de sortie) · AI Medical Scribe (STT + NLP + IA générative) | Reads from S4 via FHIR GETs; publishes the updated dossier on Kafka Topic B after consultation / discharge / scribe validation (S4 + Facturation both consume) |
 
 ---
@@ -382,7 +382,7 @@ Topic names are TBD (candidates: `g4.dossier.research-consented` for A, somethin
 *Interlocuteur : Groupe E + Groupe D + nous*
 
 **Role name alignment with G1's JWT**
-G1 emits a `roles` claim with specific uppercase strings (`MEDECIN`, `RECEPTIONNISTE`, `PHARMACIEN`, `AGENT_AMO`, …). Our permission matrix in `DPI_Reference.md` §4.3 uses lowercase labels. Alignment needed at middleware level — straightforward normalization, but the exact string list from G1 must be confirmed.
+G1 emits a `roles` claim with specific uppercase strings (`MEDECIN`, `RECEPTIONNISTE`, `PHARMACIEN`, `AGENT_AMO`, …). Our permission matrix in `DPI_Reference.md` §4.3 uses those strings as emitted, without normalization. The exact string list from G1 must still be confirmed.
 *Interlocuteur : Groupe D (G1)*
 
 **`etablissements.csv` with Groupe A**

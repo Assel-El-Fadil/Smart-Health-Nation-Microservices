@@ -13,7 +13,7 @@ public final class PermissionMatrix {
     }
 
     private static final Map<Operation, Set<String>> GRANTS = Map.of(
-            Operation.ENCOUNTER_CREATE, Set.of("reception"));
+            Operation.ENCOUNTER_CREATE, Set.of("RECEPTIONNISTE"));
 
     private PermissionMatrix() {
     }

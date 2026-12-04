@@ -11,8 +11,9 @@ class PermissionMatrixTest {
 
     @Test
     void onlyReceptionMayCreateAnEncounter() {
-        assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of("reception"))).contains("reception");
-        for (String role : List.of("medecin", "pharmacien", "patient", "analyste_cert")) {
+        assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of("RECEPTIONNISTE")))
+                .contains("RECEPTIONNISTE");
+        for (String role : List.of("MEDECIN", "PHARMACIEN", "PATIENT", "ANALYSTE_CERT")) {
             assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of(role))).as(role).isEmpty();
         }
         assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of())).isEmpty();
@@ -20,14 +21,7 @@ class PermissionMatrixTest {
 
     @Test
     void permissionsAreTheUnionOfAllRoles() {
-        assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of("medecin", "reception")))
-                .contains("reception");
-    }
-
-    @Test
-    void g1RoleNamesMapToMatrixRoles() {
-        assertThat(RoleNormalizer.toMatrixRole("RECEPTIONNISTE")).isEqualTo("reception");
-        assertThat(RoleNormalizer.toMatrixRole("RECEPTION")).isNull();
-        assertThat(RoleNormalizer.toMatrixRole("SUPER_ADMIN")).isNull();
+        assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of("MEDECIN", "RECEPTIONNISTE")))
+                .contains("RECEPTIONNISTE");
     }
 }

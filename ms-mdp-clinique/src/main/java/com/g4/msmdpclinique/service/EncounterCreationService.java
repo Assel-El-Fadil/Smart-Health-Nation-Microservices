@@ -3,7 +3,6 @@ package com.g4.msmdpclinique.service;
 import com.g4.msmdpclinique.config.OrganizationCatalog;
 import com.g4.msmdpclinique.entity.AuditEvent;
 import com.g4.msmdpclinique.entity.Consultation;
-import com.g4.msmdpclinique.entity.Patient;
 import com.g4.msmdpclinique.fhir.mapper.EncounterMapper;
 import com.g4.msmdpclinique.repository.ConsultationRepository;
 import com.g4.msmdpclinique.repository.PatientRepository;
@@ -20,19 +19,16 @@ public class EncounterCreationService {
     private final OrganizationCatalog organizations;
     private final PatientRepository patients;
     private final ConsultationRepository consultations;
-    private final PatientInsuranceResolver insurance;
     private final SequenceService sequences;
     private final AuditEventService audit;
 
     public EncounterCreationService(EncounterMapper mapper, OrganizationCatalog organizations,
                                     PatientRepository patients, ConsultationRepository consultations,
-                                    PatientInsuranceResolver insurance, SequenceService sequences,
-                                    AuditEventService audit) {
+                                    SequenceService sequences, AuditEventService audit) {
         this.mapper = mapper;
         this.organizations = organizations;
         this.patients = patients;
         this.consultations = consultations;
-        this.insurance = insurance;
         this.sequences = sequences;
         this.audit = audit;
     }
@@ -46,14 +42,12 @@ public class EncounterCreationService {
                 .grantingRole(PermissionMatrix.Operation.ENCOUNTER_CREATE, caller.matrixRoles())
                 .orElse(null);
 
-        Patient patient = patients.findById(draft.patientId()).orElse(null);
-        if (patient == null) {
+        if (!patients.existsById(draft.patientId())) {
             audit.record(AuditEventService.ACTION_CREATE, AuditEventService.OUTCOME_REFUSED, caller, role,
                     new AuditEvent.EntityRef("Consultation", null, draft.patientId()),
                     "encounter.write", "patient_not_found");
             throw new NotFoundException("Patient introuvable.");
         }
-        insurance.fillIfMissing(patient);
 
         Consultation created = consultations.insert(draft.withId(sequences.nextId("consultations", "cons")));
         audit.record(AuditEventService.ACTION_CREATE, AuditEventService.OUTCOME_SUCCESS, caller, role,
