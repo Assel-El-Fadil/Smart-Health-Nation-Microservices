@@ -60,7 +60,8 @@ public class EncounterWriteController {
     @Operation(summary = "Associer le médecin, ou mettre à jour status / period.end",
             description = "Une seule intention par requête. participant : rôle RECEPTIONNISTE. status et "
                     + "period.end : rôle MEDECIN, uniquement sur une consultation dont il est le médecin. "
-                    + "Une consultation finished ou cancelled n'est plus modifiable (409).",
+                    + "Une consultation cancelled n'est plus modifiable ; une consultation finished n'accepte "
+                    + "que la correction de period.end par son médecin (sinon 409).",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(
                     mediaType = "application/fhir+json",
                     schema = @Schema(implementation = FhirEncounter.class),

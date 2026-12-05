@@ -140,7 +140,8 @@ Messages in French.
 **PATCH Encounter** (`PATCH /fhir/v1/mdp/Encounter/{id}`): a partial FHIR Encounter with `resourceType`, carrying one intention only.
 - Doctor association (`RECEPTIONNISTE`): `participant` with exactly one `individual` holding `reference` = `Practitioner/INPE#########`, `nom`, `prenom`, optional `specialite`. `nom`, `prenom`, `specialite` are our additions to the FHIR `Reference`. Stored as received, nothing is looked up. Reception may reassign while the consultation is open.
 - `status` and/or `period.end` (`MEDECIN`): only when the token's `inpe` equals `doctor.inpe`. `finished` requires an end date.
-- A `finished` or `cancelled` consultation is closed to both (`409`).
+- A `cancelled` consultation is closed to both (`409`).
+- A `finished` consultation only accepts a correction of `period.end` by its doctor (`status` may be repeated as `finished`). It is never reopened or reassigned (`409`).
 - Any other stored field may be repeated but not changed (`400`).
 
 **Supervision stats** (`GET /fhir/v1/mdp/stats`): non-FHIR, under our gateway route since that is the only one the gateway forwards (no path rewriting). Returns G3's fixed envelope — `source`, `genere_le`, `elements[]` (each `code`, `libelle`, `donnees`, optional `affichage`). Operational counts only, **never PII** (no name, INS, or dossier id): G3 computes clinical stats from the Topic A dossiers, not from here. Scope-gated (`stats.read`, see §3). Published in `/docs` OpenAPI with a payload sample.

@@ -66,10 +66,11 @@ class EncounterPatchIntegrationTest {
         consultations.deleteAll();
         audits.deleteAll();
         mongo.remove(new Query(), "counters");
-        // cons-001 has no doctor yet; cons-002 is the doctor's; cons-003 is the doctor's and closed.
+        // cons-001 has no doctor yet. The others are the doctor's: open, finished and cancelled.
         consultations.insert(consultation("cons-001", "arrived", null));
         consultations.insert(consultation("cons-002", "in-progress", DOCTOR));
         consultations.insert(consultation("cons-003", "finished", DOCTOR));
+        consultations.insert(consultation("cons-004", "cancelled", DOCTOR));
     }
 
     @Test
@@ -167,15 +168,63 @@ class EncounterPatchIntegrationTest {
     }
 
     @Test
-    void aClosedConsultationIsNotModifiableByAnyone() throws Exception {
-        send("cons-003", doctor(DOCTOR), FINISH)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("DATA_CONFLICT"));
+    void theDoctorCanCorrectTheEndOfAFinishedConsultation() throws Exception {
+        send("cons-003", doctor(DOCTOR), endAt("2026-12-05T09:30:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("finished"))
+                .andExpect(jsonPath("$.period.end").value("2026-12-05T09:30:00Z"));
+        // Repeating the status is not a change of status.
+        send("cons-003", doctor(DOCTOR), FINISH).andExpect(status().isOk());
+
+        Consultation corrected = stored("cons-003");
+        assertThat(corrected.status()).isEqualTo("finished");
+        assertThat(corrected.endDate()).isEqualTo(Instant.parse("2026-12-05T10:00:00Z"));
+        assertThat(corrected.doctor().inpe()).isEqualTo(DOCTOR);
+        assertThat(audits.findAll()).extracting(AuditEvent::outcome, AuditEvent::reason)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("0", "encounter_updated"),
+                        org.assertj.core.groups.Tuple.tuple("0", "encounter_updated"));
+    }
+
+    @Test
+    void aFinishedConsultationIsNeitherReopenedNorReassigned() throws Exception {
+        for (String status : List.of("planned", "arrived", "in-progress", "cancelled")) {
+            send("cons-003", doctor(DOCTOR), "{\"resourceType\":\"Encounter\",\"status\":\"" + status
+                    + "\",\"period\":{\"end\":\"2026-12-05T09:30:00Z\"}}")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("DATA_CONFLICT"));
+        }
         send("cons-003", reception(), ASSIGN.replace(DOCTOR, OTHER_DOCTOR)).andExpect(status().isConflict());
 
-        assertThat(stored("cons-003").doctor().inpe()).isEqualTo(DOCTOR);
+        assertThat(stored("cons-003")).isEqualTo(consultation("cons-003", "finished", DOCTOR));
+        assertThat(audits.findAll()).hasSize(5).extracting(AuditEvent::reason)
+                .containsOnly("invalid_status_transition");
+    }
+
+    @Test
+    void anEndCorrectionKeepsTheOtherRules() throws Exception {
+        send("cons-003", doctor(OTHER_DOCTOR), endAt("2026-12-05T09:30:00Z")).andExpect(status().isForbidden());
+        send("cons-003", reception(), endAt("2026-12-05T09:30:00Z")).andExpect(status().isForbidden());
+        send("cons-003", doctor(DOCTOR), endAt("2026-12-05T08:00:00Z")).andExpect(status().isBadRequest());
+
+        assertThat(stored("cons-003")).isEqualTo(consultation("cons-003", "finished", DOCTOR));
         assertThat(audits.findAll()).extracting(AuditEvent::reason)
-                .containsExactly("invalid_status_transition", "invalid_status_transition");
+                .containsExactly("permission_denied", "permission_denied");
+    }
+
+    @Test
+    void aCancelledConsultationIsLocked() throws Exception {
+        send("cons-004", doctor(DOCTOR), endAt("2026-12-05T09:30:00Z")).andExpect(status().isConflict());
+        send("cons-004", doctor(DOCTOR), FINISH).andExpect(status().isConflict());
+        send("cons-004", reception(), ASSIGN.replace(DOCTOR, OTHER_DOCTOR)).andExpect(status().isConflict());
+
+        assertThat(stored("cons-004")).isEqualTo(consultation("cons-004", "cancelled", DOCTOR));
+        assertThat(audits.findAll()).hasSize(3).extracting(AuditEvent::reason)
+                .containsOnly("invalid_status_transition");
+    }
+
+    private static String endAt(String end) {
+        return "{\"resourceType\":\"Encounter\",\"period\":{\"end\":\"" + end + "\"}}";
     }
 
     @Test

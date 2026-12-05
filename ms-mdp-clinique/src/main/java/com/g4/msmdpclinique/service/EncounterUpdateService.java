@@ -18,16 +18,18 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Set;
+import java.util.Optional;
 
 /**
  * PATCH Encounter. One intention per request: either the doctor association (reception) or status /
- * period.end (the assigned doctor only). A finished or cancelled consultation is closed to both.
+ * period.end (the assigned doctor only). A cancelled consultation is closed to both. A finished one only
+ * accepts a correction of period.end by its doctor: it is never reopened or reassigned.
  */
 @Service
 public class EncounterUpdateService {
 
-    private static final Set<String> CLOSED = Set.of("finished", "cancelled");
+    private static final String FINISHED = "finished";
+    private static final String CANCELLED = "cancelled";
 
     private final EncounterMapper mapper;
     private final ConsultationRepository consultations;
@@ -80,17 +82,19 @@ public class EncounterUpdateService {
             refused(caller, auditRole, entity, "forbidden_field");
             throw new BadRequestException("Le champ " + field + " ne peut pas être modifié.");
         });
-        if (CLOSED.contains(current.status())) {
+        String status = association ? null : mapper.statusChange(patch);
+        closedReason(current, association, status).ifPresent(message -> {
             refused(caller, auditRole, entity, "invalid_status_transition");
-            throw new ConflictException("La consultation est terminée ou annulée : elle n'est plus modifiable.");
-        }
+            throw new ConflictException(message);
+        });
 
         Update change = association
                 ? new Update().set("doctor", mapper.doctorFromParticipant(patch))
-                : fieldChange(patch, current);
+                : fieldChange(patch, status, current);
 
-        // The conditions are repeated in the write itself, so that a concurrent PATCH cannot slip in between.
-        Criteria stillAllowed = Criteria.where("_id").is(current.id()).and("status").nin(CLOSED);
+        // The conditions are repeated in the write itself, so that a concurrent PATCH cannot slip in between:
+        // the status must still be the one the decision above was taken on.
+        Criteria stillAllowed = Criteria.where("_id").is(current.id()).and("status").is(current.status());
         if (!association) {
             stillAllowed = stillAllowed.and("doctor.inpe").is(caller.identity());
         }
@@ -106,10 +110,26 @@ public class EncounterUpdateService {
         return updated;
     }
 
-    private Update fieldChange(FhirEncounter patch, Consultation current) {
-        String status = mapper.statusChange(patch);
+    /** Why the consultation's state forbids this change, if it does. {@code status} is the requested one. */
+    private static Optional<String> closedReason(Consultation current, boolean association, String status) {
+        if (CANCELLED.equals(current.status())) {
+            return Optional.of("La consultation est annulée : elle n'est plus modifiable.");
+        }
+        if (!FINISHED.equals(current.status())) {
+            return Optional.empty();
+        }
+        if (association) {
+            return Optional.of("La consultation est terminée : le médecin ne peut plus être associé.");
+        }
+        if (status != null && !FINISHED.equals(status)) {
+            return Optional.of("Une consultation terminée ne change plus de statut : seule sa fin est corrigeable.");
+        }
+        return Optional.empty();
+    }
+
+    private Update fieldChange(FhirEncounter patch, String status, Consultation current) {
         Instant end = mapper.endChange(patch, current.startDate());
-        if ("finished".equals(status) && end == null && current.endDate() == null) {
+        if (FINISHED.equals(status) && end == null && current.endDate() == null) {
             throw new BadRequestException("period.end est obligatoire pour terminer la consultation.");
         }
         Update change = new Update();

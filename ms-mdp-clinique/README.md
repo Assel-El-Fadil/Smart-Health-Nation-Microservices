@@ -126,7 +126,8 @@ curl -i -X PATCH http://localhost:8012/fhir/v1/mdp/Encounter/cons-043 \
 | Changement accepté | `200` |
 | Autre rôle, ou médecin non associé | `403 FORBIDDEN` |
 | Consultation inconnue | `404 RESOURCE_NOT_FOUND` |
-| Consultation `finished` ou `cancelled` | `409 DATA_CONFLICT` |
+| Correction de `period.end` d'une consultation `finished`, par son médecin | `200` |
+| Tout autre changement d'une consultation `finished`, ou tout changement d'une `cancelled` | `409 DATA_CONFLICT` |
 | Corps invalide ou champ non modifiable | `400 MALFORMED_REQUEST` |
 
 `period.end` ne peut pas précéder le début de la consultation.
