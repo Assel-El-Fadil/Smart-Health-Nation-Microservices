@@ -13,7 +13,7 @@ services:
       retries: 10
 
   certification-dm-ia-minio:
-    image: minio/minio
+    image: scnd/minio-mirror:RELEASE.2025-09-07T16-13-09Z
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: minio
@@ -21,11 +21,17 @@ services:
     volumes: [ certification-dm-ia-miniodata:/data ]
     ports: [ "9000:9000", "9001:9001" ]
 
+  ai-grc-stub:
+    image: wiremock/wiremock:3.9.1
+    volumes: [ ./wiremock:/home/wiremock ]
+    ports: [ "8081:8080" ]        # inspect received requests: GET :8081/__admin/requests
+
   certification-dm-ia-service:
     build: .
     depends_on:
       certification-dm-ia-postgres: { condition: service_healthy }
       certification-dm-ia-minio: { condition: service_started }
+      ai-grc-stub: { condition: service_started }
     environment:
       DB_URL: jdbc:postgresql://certification-dm-ia-postgres:5432/certification_dm_ia
       DB_USER: certification_dm_ia_app
@@ -33,10 +39,10 @@ services:
       MINIO_ENDPOINT: http://certification-dm-ia-minio:9000
       MINIO_ACCESS_KEY: minio
       MINIO_SECRET_KEY: change-me-too
-      S1_BASE_URL: http://ai-grc-stub:8080                    # stub arrives in 1.6
-      JSPRING_PROFILES_ACTIVE: dev
-      WKS_URI: http://localhost:8080/dev/jwks.json     # S2 serves its own dev JWKS
-    ports: [ "8080:8080" ]
+      S1_BASE_URL: http://ai-grc-stub:8080
+      SPRING_PROFILES_ACTIVE: dev
+      JWKS_URI: http://localhost:8080/dev/jwks.json     # S2 serves its own dev JWKS
+    ports: [ "8082:8080" ]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health/readiness"]
       interval: 10s

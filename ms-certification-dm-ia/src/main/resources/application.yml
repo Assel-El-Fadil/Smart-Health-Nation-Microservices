@@ -38,8 +38,12 @@ management:
         include: health,prometheus
   endpoint:
     health:
+      show-components: always   # component names and statuses only, no details
       probes:
         enabled: true               # /actuator/health/liveness and /readiness
+      group:
+        readiness:
+          include: readinessState,db,minio
 
 logging:
   structured:
@@ -56,3 +60,13 @@ s2:
     issuer: ${JWT_ISSUER:}    # empty = issuer not checked yet
   audit:
     hash-chain: false     # true = tamper-evident chain (serializes audit writes until commit)
+  storage:
+    endpoint: ${MINIO_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    documents-bucket: s2-dossier-documents
+    test-sets-bucket: s2-sealed-test-sets
+  s1:
+    base-url: ${S1_BASE_URL}         # for example http://ai-grc-stub:8080
+    timeout-ms: 3000
+    retries: 1

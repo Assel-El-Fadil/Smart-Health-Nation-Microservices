@@ -1,0 +1,125 @@
+package com.g4.mscertificationdmia.domain;
+
+import com.g4.mscertificationdmia.integration.S1AiSystem;
+import jakarta.persistence.*;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "certification_dossier")
+public class CertificationDossier {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private DossierType type;
+
+    @Column(name = "ai_id", nullable = false)
+    private String aiId;
+
+    @Column(name = "ai_version")
+    private String aiVersion;
+
+    @Column(name = "owner_uid", nullable = false)
+    private String ownerUid;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private DossierStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "risk_class_snapshot", nullable = false)
+    private RiskClass riskClassSnapshot;
+
+    @Column(name = "ai_name_snapshot", nullable = false)
+    private String aiNameSnapshot;
+
+    @Column(name = "organization_snapshot", nullable = false)
+    private String organizationSnapshot;
+
+    @Column(name = "public_sector", nullable = false)
+    private boolean publicSector;
+
+    @Column(name = "certification_required", nullable = false)
+    private boolean certificationRequired;
+
+    @Column(name = "s1_read_at", nullable = false)
+    private Instant s1ReadAt;
+
+    @Column(name = "opened_at", nullable = false)
+    private Instant openedAt;
+
+    @Column(name = "submitted_at")
+    private Instant submittedAt;
+
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @Version
+    private long version;
+
+    protected CertificationDossier() {}
+
+    /** Copies the S1 snapshot. certificationRequired is display only and never blocks anything. */
+    public static CertificationDossier draftFrom(S1AiSystem ai, RiskClass riskClass, String ownerUid) {
+        var d = new CertificationDossier();
+        d.type = DossierType.INITIAL;
+        d.aiId = ai.aiId();
+        d.aiVersion = ai.version();
+        d.ownerUid = ownerUid;
+        d.status = DossierStatus.DRAFT;
+        d.riskClassSnapshot = riskClass;
+        d.aiNameSnapshot = ai.name();
+        d.organizationSnapshot = ai.organization();
+        d.publicSector = ai.publicSector();
+        d.certificationRequired = ai.certificationRequired();
+        d.s1ReadAt = Instant.now();
+        return d;
+    }
+
+    /** The only way to change the status: validates the transition and stamps the dates. */
+    public void transitionTo(DossierStatus next) {
+        status.requireTransitionTo(next);
+        status = next;
+        Instant now = Instant.now();
+        if (next == DossierStatus.SUBMITTED && submittedAt == null) submittedAt = now;
+        if (next.isTerminal()) closedAt = now;
+    }
+
+    @PrePersist
+    void onCreate() {
+        Instant now = Instant.now();
+        if (openedAt == null) openedAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    public UUID getId() { return id; }
+    public DossierType getType() { return type; }
+    public String getAiId() { return aiId; }
+    public String getAiVersion() { return aiVersion; }
+    public String getOwnerUid() { return ownerUid; }
+    public DossierStatus getStatus() { return status; }
+    public RiskClass getRiskClassSnapshot() { return riskClassSnapshot; }
+    public String getAiNameSnapshot() { return aiNameSnapshot; }
+    public String getOrganizationSnapshot() { return organizationSnapshot; }
+    public boolean isPublicSector() { return publicSector; }
+    public boolean isCertificationRequired() { return certificationRequired; }
+    public Instant getS1ReadAt() { return s1ReadAt; }
+    public Instant getOpenedAt() { return openedAt; }
+    public Instant getSubmittedAt() { return submittedAt; }
+    public Instant getClosedAt() { return closedAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public long getVersion() { return version; }
+}
