@@ -59,7 +59,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {
         AgentAgenceController.class, MembreComiteCertificationController.class, AnalysteCertController.class,
         MedecinController.class, DeclarantHopitalController.class, ReceptionnisteController.class,
-        ChercheurController.class, MembreComiteRechercheController.class, PharmacienController.class})
+        ChercheurController.class, MembreComiteRechercheController.class, PharmacienController.class,
+        AdminPharmacieController.class, AnalysteFraudeController.class, AgentAmoController.class})
 @Import({ResourceServerConfig.class, MethodSecurityConfig.class})
 class ComptesControllersWebTest {
 
@@ -169,6 +170,16 @@ class ComptesControllersWebTest {
         mvc.perform(get("/api/v1/ins/comptes/membres-comite-recherche/1").with(manager()))
                 .andExpect(jsonPath("$.roles[0]").value("COMITE_RECHERCHE"));
         verify(compteSimpleService).getById(Role.COMITE_RECHERCHE, 1L);
+
+        mvc.perform(get("/api/v1/ins/comptes/admins-pharmacie/1").with(manager()))
+                .andExpect(jsonPath("$.roles[0]").value("ADMIN_PHARMACIE"));
+        mvc.perform(get("/api/v1/ins/comptes/analystes-fraude/1").with(manager()))
+                .andExpect(jsonPath("$.roles[0]").value("ANALYSTE_FRAUDE"));
+        verify(compteSimpleService).getById(Role.ADMIN_PHARMACIE, 1L);
+        verify(compteSimpleService).getById(Role.ANALYSTE_FRAUDE, 1L);
+        mvc.perform(get("/api/v1/ins/comptes/agents-amo/1").with(manager()))
+                .andExpect(jsonPath("$.roles[0]").value("AGENT_AMO"));
+        verify(compteSimpleService).getById(Role.AGENT_AMO, 1L);
     }
 
     @Test
