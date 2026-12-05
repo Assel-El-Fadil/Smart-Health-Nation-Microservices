@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { request } from '../../../shared/api/request';
 import Button from '../../../shared/ui/Button';
+import Icon from '../../../shared/ui/Icon';
 import OfficeCoordinates from './OfficeCoordinates';
+import useOfficeGeocoding from './useOfficeGeocoding';
 import TerritorySelects from './TerritorySelects';
 import { validateOfficeCoordinates } from '../coordinates';
 import { endpoint, officeLink, officeApi } from '../paths';
@@ -14,16 +16,41 @@ export default function OfficeForm({ token, office, cancel }) {
     longitude: office?.longitude?.toString() ?? '',
   }));
   const [showCoordinateErrors, setShowCoordinateErrors] = useState(false);
+  const [addressVersion, setAddressVersion] = useState(0);
+  const lastBlurredAddress = useRef(office?.address?.trim() ?? '');
+  const geocode = useOfficeGeocoding((latitude, longitude) => {
+    setCoordinates({ latitude: latitude.toFixed(6), longitude: longitude.toFixed(6) });
+    setAddressVersion(version => version + 1);
+    setShowCoordinateErrors(false);
+  });
+
+  function onAddressBlur(event) {
+    const address = event.currentTarget.value.trim();
+    if (address === lastBlurredAddress.current) return;
+    lastBlurredAddress.current = address;
+    if (address.length > 8) geocode.schedule(event.currentTarget.form);
+  }
+
+  function onTerritoryChange(event) {
+    if (!['regionCode', 'provinceCode'].includes(event.target.name)) return;
+    const form = event.target.form;
+    const shouldLocate = geocode.loading || geocode.match
+      || form.elements.address.value.trim() !== (office?.address?.trim() ?? '') || !office;
+    geocode.invalidate();
+    if (shouldLocate) geocode.schedule(form);
+  }
 
   async function submit(event) {
     event.preventDefault();
-    const { errors, position } = validateOfficeCoordinates(coordinates);
+    if (geocode.loading) return;
+    const { position } = validateOfficeCoordinates(coordinates);
     if (!position) {
       setShowCoordinateErrors(true);
-      event.currentTarget.elements.namedItem(errors.latitude ? 'latitude' : 'longitude').focus();
+      event.currentTarget.querySelector('.office-map-frame')?.focus();
       return;
     }
     const fields = Object.fromEntries(new FormData(event.currentTarget));
+    geocode.cancel();
     const data = {
       ...fields,
       code: office?.code || fields.code,
@@ -46,27 +73,58 @@ export default function OfficeForm({ token, office, cancel }) {
   return <form className="drawer-form" onSubmit={submit}>
     <div className="drawer-body">
       <fieldset className="drawer-section" disabled={pending} aria-labelledby="office-identification">
-        <h3 id="office-identification">Identification et contact</h3>
+        <h3 id="office-identification">Informations générales</h3>
         <div className="drawer-grid">
           <label>Code officine <span className="drawer-required">*</span><input name="code" defaultValue={office?.code} required readOnly={!!office} maxLength={64} pattern="[A-Za-z0-9_\-]+" placeholder="Ex. RAB-001" /></label>
           <label>Nom de l’officine <span className="drawer-required">*</span><input name="name" defaultValue={office?.name} required maxLength={160} /></label>
-          <label className="drawer-wide">Adresse <span className="drawer-required">*</span><input name="address" defaultValue={office?.address} required maxLength={255} placeholder="Numéro, rue et quartier" /></label>
           <label>Téléphone <small>(facultatif)</small><input name="phone" defaultValue={office?.phone} type="tel" maxLength={32} /></label>
         </div>
       </fieldset>
-      <fieldset className="drawer-section" disabled={pending} aria-labelledby="office-administration">
+      <fieldset className="drawer-section" disabled={pending} aria-labelledby="office-address">
+        <h3 id="office-address"><label htmlFor="office-street">Adresse de l’officine <span className="drawer-required">*</span></label></h3>
+        <div className="office-address-panel">
+          <div className="office-address-input">
+            <Icon name="pin" />
+            <input id="office-street" name="address" defaultValue={office?.address} required maxLength={255}
+              placeholder="Numéro, rue et quartier" onBlur={onAddressBlur} onChange={geocode.invalidate} />
+          </div>
+          <div className="office-address-actions">
+            <Button onClick={event => geocode.locate(event.currentTarget.form)} disabled={pending || geocode.loading}>
+              <Icon name="search" />
+              {geocode.loading ? 'Recherche de l’adresse…' : 'Localiser l’adresse sur la carte'}
+            </Button>
+            <small>Recherche d’adresses par <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a></small>
+          </div>
+          {geocode.message && <p className="coordinate-warning" role="status">{geocode.message}</p>}
+          {geocode.suggestions?.length > 1 && <ul className="office-address-results" aria-label="Adresses proposées">
+            {geocode.suggestions.map(item => <li key={item.id}>
+              <Button aria-pressed={item.id === geocode.match?.id} onClick={() => geocode.choose(item)}>
+                <span>{item.label}{item.city && !item.label.includes(item.city) && ` · ${item.city}`}</span>
+              </Button>
+            </li>)}
+          </ul>}
+        </div>
+      </fieldset>
+      <fieldset className="drawer-section" disabled={pending} aria-labelledby="office-administration" onChange={onTerritoryChange}>
         <h3 id="office-administration">Zone administrative</h3>
         <div className="drawer-grid">
           <TerritorySelects token={token} initialRegion={office?.regionCode} initialProvince={office?.provinceCode} />
-          <label>Code commune <small>(facultatif)</small><input name="communeCode" defaultValue={office?.communeCode} maxLength={32} /></label>
+          <label>Code commune <small>(facultatif)</small><input name="communeCode" defaultValue={office?.communeCode} maxLength={32}
+            onChange={geocode.invalidate} onBlur={event => {
+              const form = event.currentTarget.form;
+              if (!office || form.elements.address.value.trim() !== (office.address?.trim() ?? '')) geocode.schedule(form);
+            }} /></label>
         </div>
       </fieldset>
-      <OfficeCoordinates values={coordinates} onChange={setCoordinates} showErrors={showCoordinateErrors} disabled={pending} />
+      <OfficeCoordinates values={coordinates} addressVersion={addressVersion}
+        approximate={Boolean(geocode.match && (geocode.fallback || geocode.match.approximate))}
+        onChange={point => { geocode.invalidate(); setCoordinates(point); }}
+        showErrors={showCoordinateErrors} disabled={pending} />
     </div>
     <div className="drawer-footer">
       {error && <p className="error" role="alert">{error}</p>}
       <Button href={cancel}>Annuler</Button>
-      <Button type="submit" variant="primary" disabled={pending}>{pending ? 'Enregistrement…' : office ? 'Enregistrer les modifications' : 'Créer l’officine'}</Button>
+      <Button type="submit" variant="primary" disabled={pending || geocode.loading}>{pending ? 'Enregistrement…' : office ? 'Enregistrer les modifications' : 'Créer l’officine'}</Button>
     </div>
   </form>;
 }

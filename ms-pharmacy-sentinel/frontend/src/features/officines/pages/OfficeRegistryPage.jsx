@@ -92,7 +92,7 @@ export default function OfficeRegistryPage({ token, children }) {
     });
   }
 
-  const toolbar = <form className="registry-toolbar office-registry-toolbar" action={directory} onSubmit={event => {
+  const toolbar = <form className="registry-toolbar" action={directory} onSubmit={event => {
     event.preventDefault();
     applyFilters(event.currentTarget);
   }}>
@@ -114,7 +114,7 @@ export default function OfficeRegistryPage({ token, children }) {
   const note = applied.length ? <span role="status">Filtres appliqués : {applied.join(" · ")}
     {state.data && <>{" · "}{state.data.length} résultat(s)</>}
   </span> : "Situation du référentiel au " + date.format(new Date());
-  return <OfficinesLayout title="Gestion des officines" subtitle="Registre national des autorisations d’ouverture et des pharmaciens titulaires.">
+  return <OfficinesLayout compact title="Gestion des officines" subtitle="Registre national des autorisations d’ouverture et des pharmaciens titulaires.">
     {all.data && <KpiStrip items={[
       ['Officines référencées', all.data.length], ['Officines actives', active],
       ['Officines désactivées', all.data.length - active],
@@ -122,7 +122,7 @@ export default function OfficeRegistryPage({ token, children }) {
     <DataTableCard title="Registre des officines" note={note}
       toolbar={toolbar} loading={state.loading} error={state.error}
       empty={!table.rows.length && 'Aucune officine ne correspond à cette recherche.'} pagination={table.pagination}>
-      <table className="registry-table office-registry-table">
+      <table className="registry-table registry-table-compact office-registry-table">
         <thead><tr>
           <th scope="col"><input type="checkbox" aria-label="Sélectionner toutes les officines de la page" checked={pageSelected}
             onChange={event => select(table.rows.map(row => row.code), event.target.checked)} /></th>
