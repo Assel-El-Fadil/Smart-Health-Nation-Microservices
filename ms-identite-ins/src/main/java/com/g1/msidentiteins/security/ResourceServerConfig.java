@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -50,6 +51,8 @@ public class ResourceServerConfig {
         http
                 .securityMatcher("/api/**")
                 .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/api/v1/identite/stats")
+                        .access((authentication, context) -> new AuthorizationDecision(StatsAccess.allows(authentication.get())))
                         // --- LOT 3 (identity vigilance, DGSN, consent) - role rules from PV n°2 ---
                         .requestMatchers(HttpMethod.GET, "/api/v1/ins/mock-dgsn/verify")
                         .hasAnyRole(names(RECEPTIONNISTE, MEDECIN, PHARMACIEN, AGENT_AMO, AGENT_AGENCE))
