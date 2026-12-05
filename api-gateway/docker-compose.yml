@@ -1,0 +1,53 @@
+# api-gateway + its Redis (rate limiting), as deployed on the Proxmox host 192.168.1.10.
+#   cp .env.example .env    # then adjust the values
+#   docker compose up -d --build
+# See DEPLOYMENT.md. Start order on the platform: service-registry -> ms-identite-ins -> api-gateway.
+#
+# Local development (no gateway container): `docker compose up -d redis` starts only Redis, reachable
+# from this machine at 127.0.0.1:${REDIS_HOST_PORT:-6379} and never from the network.
+
+name: api-gateway
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: api-gateway-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    # Rate-limit buckets are short-lived: no persistence. Password only if REDIS_PASSWORD is set.
+    command: >
+      sh -c 'exec redis-server --save "" --appendonly no
+      $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}'
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli $${REDIS_PASSWORD:+-a \"$$REDIS_PASSWORD\" --no-auth-warning} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api-gateway:
+    build: .
+    image: smart-health/api-gateway:${IMAGE_TAG:-latest}
+    container_name: api-gateway
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Redis is the container above (same compose network); the password comes from .env.
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    ports:
+      # Same port inside and outside: Eureka advertises EUREKA_INSTANCE_IP_ADDRESS:8080.
+      - "8080:8080"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
