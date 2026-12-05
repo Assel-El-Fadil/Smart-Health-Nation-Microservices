@@ -1,6 +1,6 @@
 # =====================================================================
-# ms-recherche (G3 Health Data Hub) — PostgreSQL, schéma "recherche".
-# Tout est surchargeable par variables d'environnement.
+# ms-recherche (G3 Health Data Hub) — base PostgreSQL dédiée, schéma "recherche".
+# Tout est surchargeable par variables d'environnement ou par ms-recherche/.env.
 # =====================================================================
 
 server:
@@ -11,10 +11,16 @@ spring:
   application:
     name: ms-recherche                 # nom Eureka MS-RECHERCHE (route gateway lb://ms-recherche)
 
+  # En local (lancé depuis ms-recherche/), lit le .env à la racine du dépôt. Absent : ignoré.
+  config:
+    import: optional:file:../.env[.properties]
+
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/hdh}
-    username: ${DB_USERNAME:hdh}       # valeur locale uniquement
-    password: ${DB_PASSWORD:change_me} # valeur locale uniquement
+    # Base dédiée recherche_db (conteneur recherche-postgres), variables RECHERCHE_* du .env racine.
+    # Dans Docker, le compose racine fournit RECHERCHE_DB_URL (hôte recherche-postgres).
+    url: ${RECHERCHE_DB_URL:jdbc:postgresql://localhost:${RECHERCHE_POSTGRES_HOST_PORT:5433}/${RECHERCHE_POSTGRES_DB:recherche_db}}
+    username: ${RECHERCHE_POSTGRES_USER:recherche}
+    password: ${RECHERCHE_POSTGRES_PASSWORD:recherche-dev}
 
   jpa:
     open-in-view: false
@@ -26,7 +32,7 @@ spring:
 
   flyway:
     enabled: true
-    schemas: recherche                 # schéma dédié : la base hdh est partagée avec ms-entrepot-omop
+    schemas: recherche                 # créé par Flyway au premier démarrage
     locations: classpath:db/migration
 
   security:
