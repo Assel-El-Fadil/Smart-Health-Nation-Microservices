@@ -40,7 +40,7 @@ public class DevTokenController {
         this.audience = audience;
     }
 
-    public record TokenRequest(String uid, List<String> roles, String inpe) {
+    public record TokenRequest(String uid, List<String> roles, String inpe, List<String> scopes) {
     }
 
     @PostMapping("/dev/mint-token")
@@ -54,7 +54,9 @@ public class DevTokenController {
                 .expirationTime(Date.from(now.plus(LIFETIME)))
                 .claim("uid", request.uid())
                 .claim("roles", request.roles())
-                .claim("inpe", request.inpe());
+                .claim("inpe", request.inpe())
+                // A list, as ms-identite-ins (Spring Authorization Server) emits it.
+                .claim("scope", request.scopes());
         SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
                 claims.build());
         jwt.sign(new RSASSASigner(key));

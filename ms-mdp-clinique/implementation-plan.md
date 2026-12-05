@@ -2,7 +2,7 @@
 
 > The blueprint of the work. 2 people, 5 phases, dependency-driven (no timeline).
 > Companion to `conventions.md` (internal rules) and the 3 reference docs.
-> Last updated: 2026-12-04.
+> Last updated: 2026-12-05.
 
 ---
 
@@ -156,6 +156,8 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
 
+**Status** (2026-12-05): of Person 2's part, only the supervision endpoint (`GET /fhir/v1/mdp/stats`) is built. It is covered by integration tests and was checked on the local stack with dev-minted tokens.
+
 **Person 1 — reads out to full catalog**
 - Remaining GETs: `Observation`, `Condition`, `AllergyIntolerance`, `MedicationRequest` (+ `status=active`), `MedicationDispense`, `DiagnosticReport`, `DocumentReference`, `Composition`
 - `GET /fhir/v1/mdp/Patient/{id}/$everything` (bundle assembly — new `EverythingService`)
@@ -175,7 +177,9 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
   - Analyste CERT → only AuditEvent search
 - AuditEvent writing on all writes + all scoped reads + all MinIO accesses
 - Idempotency key handling on MedicationDispense
-- `GET /fhir/v1/mdp/stats` — supervision endpoint for G3's Hub (`ms-entrepot-omop`), hourly pull. Non-FHIR, snake_case, G3's fixed envelope (`source`, `genere_le`, `elements[]`). **Operational counts only, no PII** (G3 derives clinical stats from the Topic A dossiers themselves). Elements: consultations créées (total + par mois), documents attachés créés, écritures refusées (`AuditEvent outcome=4`). Gated on service scope `stats.read` (machine caller = the Hub's client), not a user role. Added to `/docs` OpenAPI + a payload sample.
+- ✅ `GET /fhir/v1/mdp/stats` — supervision endpoint for G3's Hub (`ms-entrepot-omop`), hourly pull. Non-FHIR, snake_case, G3's fixed envelope (`source` = `dpi`, `genere_le`, `elements[]`). **Operational counts only, no PII** (G3 derives clinical stats from the Topic A dossiers themselves). Elements: `consultations_total`, `documents_crees_total` (attached documents), `ecritures_refusees` (`AuditEvent outcome=4`). Gated on service scope `stats.read` (machine caller = the Hub's client), not a user role. In `/docs` OpenAPI, sample in `doc/payloads/stats.json`.
+  - To handle when refused reads start being audited: `ecritures_refusees` counts every `outcome=4`, so it must then filter on write actions.
+  - Open: a refused `/stats` call is not audited, although `conventions.md` §4 asks for every refusal to be.
 
 **Not the same as Kafka Topic A.** Topic A ships the patient dossiers (record-level, consent-gated); `/stats` ships only our service's operational numbers. Both stay.
 
@@ -183,7 +187,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 - Every route in DPI_Ref §4.2 answers 2xx under the right role and 403 under the wrong role
 - Every write + scoped read + MinIO access produces an AuditEvent entry
 - Salma's dossier can be fully reconstructed via `$everything`
-- `GET /fhir/v1/mdp/stats` returns a valid G3 envelope with a `stats.read` token and `401` without one
+- `GET /fhir/v1/mdp/stats` returns a valid G3 envelope with a `stats.read` token, `403` without the scope and `401` without a token ✅
 
 **Blocks**: Phase 4 (both halves).
 
@@ -281,8 +285,8 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | 🔸 Open — soft ask | Interim: use the fallback rule in `conventions.md` §4 (role used to pass the matrix); revisit convention wording once G1 decides |
 | G3 adds Kafka consumer for Topic A (G3 README still describes the old HTTP ingest path) | G3 | 🔸 Open — raise in GC | Publish anyway on Topic A; G3 cutover is on their side |
 | `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; our producer behavior is unchanged |
-| `stats.read` service scope for G3's Hub client | G1 | 🔸 Open — ask on GC | Build `/stats` anyway; until the scope exists, test with a dev-minted token carrying it |
-| G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | 🔸 Open | Send G3 the element list + a mock `stats.json`; our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting) |
+| `stats.read` service scope for G3's Hub client | G1 | 🔸 Open — ask on GC | `/stats` is built; until the scope exists, test with a dev-minted token carrying it. Not yet exercised with a real G1 token |
+| G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | ✅ Sent; G3 confirmed Dec 5 they will add our source, `stats.json` and URL | Our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting). A real collection by the Hub is still to be tested |
 
 Nothing here blocks Phases 1–3. Phase 4a has one soft ask (Topic B name), everything else is already enough to build against.
 

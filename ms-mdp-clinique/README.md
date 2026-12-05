@@ -20,6 +20,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | `AuditEvent` en succès et en refus | Fichiers (MinIO) et consentement recherche |
 | Modèle MongoDB et données de démonstration | Kafka (Topics A et B) |
 | `/health`, `/metrics`, `/docs` | Portail patient |
+| `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
 
 Le découpage par phase est dans [`implementation-plan.md`](implementation-plan.md).
 
@@ -54,7 +55,7 @@ Toutes les routes `/fhir/**` exigent un JWT RS256 (`aud` = `platform-api`), reva
 
 ### Jeton de développement
 
-Avec `MDP_DEV_TOKEN_MINT_ENABLED=true` (profil `dev` uniquement), `POST /dev/mint-token` signe un jeton local valable 15 minutes. Champs : `uid`, `roles`, `inpe` (facultatif).
+Avec `MDP_DEV_TOKEN_MINT_ENABLED=true` (profil `dev` uniquement), `POST /dev/mint-token` signe un jeton local valable 15 minutes. Champs : `uid`, `roles`, `inpe` (facultatif) pour un utilisateur ; `scopes` pour un client machine.
 
 > ⚠️ Le point d'accès délivre n'importe quel rôle à n'importe qui. Tant qu'il est actif, les jetons de `ms-identite-ins` sont refusés. Ne jamais l'activer hors d'un poste de développement.
 
@@ -92,6 +93,21 @@ curl -i -X POST http://localhost:8012/fhir/v1/mdp/Encounter \
 | Jeton absent ou invalide | `401 UNAUTHENTICATED` | aucun |
 
 Les erreurs suivent le format commun de la plateforme (`status`, `error`, `code`, `message`, `path`, `timestamp`, `correlation_id`, `details`). L'en-tête `X-Correlation-ID` est repris s'il est fourni, généré sinon.
+
+### Supervision (`GET /fhir/v1/mdp/stats`)
+
+Appelé par le Health Data Hub (`ms-entrepot-omop`). Réservé au scope de service `stats.read` : un rôle utilisateur ne suffit pas. Ce scope reste à créer par G1 ; en attendant, utiliser un jeton de développement.
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8012/dev/mint-token \
+  -H 'content-type: application/json' \
+  -d '{"scopes":["stats.read"]}' \
+  | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
+
+curl -i http://localhost:8012/fhir/v1/mdp/stats -H "authorization: Bearer $TOKEN"
+```
+
+Réponse `200` avec le scope, `403` sans le scope, `401` sans jeton. Le corps ne contient que des compteurs (consultations, documents attachés, écritures refusées) ; exemple dans [`doc/payloads/stats.json`](doc/payloads/stats.json).
 
 ## 5. Données
 

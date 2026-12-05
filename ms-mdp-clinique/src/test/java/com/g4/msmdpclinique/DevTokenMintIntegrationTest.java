@@ -14,6 +14,7 @@ import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,11 +51,28 @@ class DevTokenMintIntegrationTest {
         create(mint("RECEPTIONNISTE") + "x", status().isUnauthorized());
     }
 
+    /** Unlike {@code jwt()} in MockMvc tests, this exercises the {@code scope} claim to authority conversion. */
+    @Test
+    void theStatsScopeClaimOpensStats() throws Exception {
+        stats(mintFrom("{\"scopes\":[\"stats.read\"]}"), status().isOk());
+        stats(mintFrom("{\"scopes\":[\"comptes.gestion\"]}"), status().isForbidden());
+        stats(mint("MEDECIN"), status().isForbidden());
+    }
+
     private String mint(String role) throws Exception {
+        return mintFrom("{\"uid\":\"42\",\"roles\":[\"" + role + "\"]}");
+    }
+
+    private String mintFrom(String request) throws Exception {
         String response = mvc.perform(post("/dev/mint-token").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"uid\":\"42\",\"roles\":[\"" + role + "\"]}"))
+                        .content(request))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(response).path("access_token").asText();
+    }
+
+    private void stats(String token, org.springframework.test.web.servlet.ResultMatcher expected) throws Exception {
+        mvc.perform(get("/fhir/v1/mdp/stats").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(expected);
     }
 
     private void create(String token, org.springframework.test.web.servlet.ResultMatcher expected) throws Exception {

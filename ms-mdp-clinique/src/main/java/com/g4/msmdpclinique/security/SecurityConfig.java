@@ -27,6 +27,9 @@ import java.io.IOException;
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
 
+    /** Service scope of G3's Hub client (machine caller), not a user role. */
+    private static final String STATS_READ_AUTHORITY = "SCOPE_stats.read";
+
     @Bean
     @Order(1)
     SecurityFilterChain publicSecurityFilterChain(HttpSecurity http) throws Exception {
@@ -47,7 +50,10 @@ public class SecurityConfig {
         AccessDeniedHandler deniedHandler = jsonAccessDeniedHandler(objectMapper);
         http
                 .securityMatcher("/fhir/**")
-                .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
+                .authorizeHttpRequests(authorize -> authorize
+                        // Every method, so that HEAD (served by the GET handler) is gated too.
+                        .requestMatchers("/fhir/v1/mdp/stats").hasAuthority(STATS_READ_AUTHORITY)
+                        .anyRequest().authenticated())
                 .addFilterAfter(new PermissionMatrixFilter(audit, objectMapper), AuthorizationFilter.class)
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new PlatformJwtAuthenticationConverter()))
