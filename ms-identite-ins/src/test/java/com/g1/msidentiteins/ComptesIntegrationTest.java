@@ -357,6 +357,39 @@ class ComptesIntegrationTest {
                 .isInstanceOf(DataAccessException.class);
     }
 
+    @Test
+    void pharmacyAdminAndFraudAnalystAreAccountsLikeTheOthers() throws Exception {
+        String cin = nextCin();
+        String email = "fraude." + RUN + "@example.ma";
+        JsonNode analyste = json(send("POST", BASE + "/analystes-fraude", manager(), """
+                {"nom": "Amrani", "prenom": "Yassine", "cin": "%s", "email": "%s"}
+                """.formatted(cin, email)));
+        long id = analyste.path("id").asLong();
+        assertThat(analyste.path("roles").toString()).isEqualTo("[\"ANALYSTE_FRAUDE\"]");
+
+        // the same person can also be a pharmacy admin: one account, both roles
+        JsonNode admin = json(send("POST", BASE + "/admins-pharmacie", manager(), """
+                {"nom": "Amrani", "prenom": "Yassine", "cin": "%s", "email": "%s"}
+                """.formatted(cin, email)));
+        assertThat(admin.path("id").asLong()).isEqualTo(id);
+        assertThat(admin.path("roles").toString()).isEqualTo("[\"ADMIN_PHARMACIE\",\"ANALYSTE_FRAUDE\"]");
+        assertThat(jdbcTemplate.queryForList("SELECT role FROM user_roles WHERE user_id = ? ORDER BY role", String.class, id))
+                .containsExactly("ADMIN_PHARMACIE", "ANALYSTE_FRAUDE");
+
+        // each endpoint only sees its own role; removing one keeps the other
+        assertThat(send("GET", BASE + "/chercheurs/" + id, manager(), null).statusCode()).isEqualTo(404);
+        assertThat(send("DELETE", BASE + "/admins-pharmacie/" + id, manager(), null).statusCode()).isEqualTo(204);
+        assertThat(send("GET", BASE + "/admins-pharmacie/" + id, manager(), null).statusCode()).isEqualTo(404);
+        assertThat(json(send("GET", BASE + "/analystes-fraude/" + id, manager(), null)).path("statut_compte").asText())
+                .isEqualTo("ACTIF");
+
+        // AGENT_AMO accounts (used by identity merge / split and ms-facturation-amo)
+        JsonNode agentAmo = json(send("POST", BASE + "/agents-amo", manager(), """
+                {"nom": "Bennani", "prenom": "Hind", "cin": "%s", "email": "amo.%s@example.ma"}
+                """.formatted(nextCin(), RUN)));
+        assertThat(agentAmo.path("roles").toString()).isEqualTo("[\"AGENT_AMO\"]");
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private String manager() {
