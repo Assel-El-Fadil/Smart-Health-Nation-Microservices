@@ -63,8 +63,12 @@ public class ResourceServerConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/ins/*/consent").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/ins/*/consent")
                         .hasAnyRole(names(PATIENT, RECEPTIONNISTE))
+                        // --- identity lookups: a patient-only token sees its own identity only ---
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ins/ping").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ins/by-cnie/**").access(PatientAccess.notPatientOnly())
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ins/*").access(PatientAccess.ownInsForPatients("/api/v1/ins/"))
                         .requestMatchers(HttpMethod.GET, "/api/v1/ins/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ins/match").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ins/match").access(PatientAccess.notPatientOnly())
                         // --- everything else under /api: a valid token is required ---
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
