@@ -19,3 +19,6 @@ sur le port 8004. G1 identité et G1 facturation démarrent séparément.
 
 Consultez [Dispensation pharmacie et DPI](DISPENSATION-DPI.md) pour les routes,
 le profil de démonstration, les dépendances et les étapes d’intégration.
+
+Consultez [Gestion des signalements de rupture](SHORTAGE-MANAGEMENT.md) pour le
+premier module de rupture, son API et les contrats restant à valider.
