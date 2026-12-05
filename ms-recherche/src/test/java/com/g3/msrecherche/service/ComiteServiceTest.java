@@ -1,12 +1,18 @@
 package com.g3.msrecherche.service;
 
+import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
+import com.g3.msrecherche.entity.DecisionComite;
 import com.g3.msrecherche.entity.Projet;
 import com.g3.msrecherche.entity.StatutProjet;
+import com.g3.msrecherche.entity.TypeDecision;
+import com.g3.msrecherche.exception.ResourceNotFoundException;
 import com.g3.msrecherche.repository.DecisionComiteRepository;
 import com.g3.msrecherche.repository.ProjetRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -14,9 +20,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -64,6 +75,64 @@ class ComiteServiceTest {
             assertThat(d.id()).isEqualTo(3L);
             assertThat(d.statut()).isEqualTo(StatutProjet.EN_EVALUATION);
         });
+    }
+
+    // ---------- getDemande (tâche 3) ----------
+
+    @Test
+    void ouvrirUnProjetSoumisLePasseEnEvaluation() {
+        Projet projet = projet(5L, StatutProjet.SOUMIS);
+        when(projetRepository.findById(5L)).thenReturn(Optional.of(projet));
+        when(projetRepository.saveAndFlush(projet)).thenReturn(projet);
+        when(decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(5L)).thenReturn(List.of());
+
+        DemandeDetailResponse detail = service.getDemande(5L);
+
+        assertThat(detail.statut()).isEqualTo(StatutProjet.EN_EVALUATION);
+        assertThat(projet.getStatut()).isEqualTo(StatutProjet.EN_EVALUATION);
+        verify(projetRepository).saveAndFlush(projet);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StatutProjet.class, names = {"EN_EVALUATION", "ACCEPTE", "REFUSE"})
+    void ouvrirUnProjetDejaPrisEnChargeNeChangePasSonStatut(StatutProjet statut) {
+        Projet projet = projet(6L, statut);
+        when(projetRepository.findById(6L)).thenReturn(Optional.of(projet));
+        when(decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(6L)).thenReturn(List.of());
+
+        DemandeDetailResponse detail = service.getDemande(6L);
+
+        assertThat(detail.statut()).isEqualTo(statut);
+        verify(projetRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void leDetailContientLHistoriqueDesDecisions() {
+        Projet projet = projet(7L, StatutProjet.REFUSE);
+        DecisionComite refus = new DecisionComite();
+        refus.setProjet(projet);
+        refus.setTypeDecision(TypeDecision.REFUSE);
+        refus.setCommentaire("Périmètre trop large");
+        refus.setMembreComiteId("comite-1");
+        when(projetRepository.findById(7L)).thenReturn(Optional.of(projet));
+        when(decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(7L)).thenReturn(List.of(refus));
+
+        DemandeDetailResponse detail = service.getDemande(7L);
+
+        assertThat(detail.decisions()).singleElement().satisfies(d -> {
+            assertThat(d.decision()).isEqualTo(TypeDecision.REFUSE);
+            assertThat(d.commentaire()).isEqualTo("Périmètre trop large");
+        });
+    }
+
+    @Test
+    void unProjetInexistantDonneUneErreur404() {
+        when(projetRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getDemande(99L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Projet 99 introuvable");
+        verifyNoInteractions(decisionComiteRepository);
     }
 
     private static Projet projet(Long id, StatutProjet statut) {

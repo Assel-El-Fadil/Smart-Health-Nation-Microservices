@@ -1,13 +1,16 @@
 package com.g3.msrecherche.controller;
 
+import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
 import com.g3.msrecherche.entity.StatutProjet;
 import com.g3.msrecherche.service.ComiteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,7 +21,7 @@ import java.util.List;
  * Espace Comité — Responsable : Personne 2.
  * Endpoints :
  *   GET   /api/v1/recherche/comite/demandes        liste des demandes
- *   GET   /api/v1/recherche/comite/demandes/{id}   détails d'une demande (tâche 3)
+ *   GET   /api/v1/recherche/comite/demandes/{id}   détails d'une demande (SOUMIS → EN_EVALUATION)
  *   PATCH /api/v1/recherche/projects/{id}/decision enregistrer la décision du comité (tâche 4)
  */
 @RestController
@@ -41,5 +44,16 @@ public class ComiteController {
             @Parameter(description = "Filtre facultatif sur le statut (répétable)")
             @RequestParam(name = "statut", required = false) List<StatutProjet> statuts) {
         return service.listerDemandes(statuts);
+    }
+
+    @GetMapping("/comite/demandes/{id}")
+    @Operation(summary = "Consulter le détail d'une demande",
+            description = "Informations du projet, périmètre et historique des décisions. "
+                    + "Attention : ouvrir un projet SOUMIS le fait passer à EN_EVALUATION "
+                    + "(une seule fois ; les autres statuts ne changent pas).")
+    @ApiResponse(responseCode = "200", description = "Détail de la demande")
+    @ApiResponse(responseCode = "404", description = "Projet introuvable")
+    public DemandeDetailResponse getDemande(@PathVariable Long id) {
+        return service.getDemande(id);
     }
 }

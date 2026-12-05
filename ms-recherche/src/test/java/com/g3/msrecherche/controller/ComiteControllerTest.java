@@ -3,9 +3,11 @@ package com.g3.msrecherche.controller;
 import com.g3.msrecherche.config.CorsConfig;
 import com.g3.msrecherche.config.RechercheProperties;
 import com.g3.msrecherche.config.SecurityConfig;
+import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
 import com.g3.msrecherche.entity.StatutProjet;
 import com.g3.msrecherche.exception.GlobalExceptionHandler;
+import com.g3.msrecherche.exception.ResourceNotFoundException;
 import com.g3.msrecherche.service.ComiteService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -81,6 +83,50 @@ class ComiteControllerTest {
     @Test
     void sansJetonLaRequeteEstRefusee() throws Exception {
         mvc.perform(get(URL)).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(service);
+    }
+
+    // ---------- GET /comite/demandes/{id} (tâche 3) ----------
+
+    @Test
+    void unMembreDuComiteVoitLeDetail() throws Exception {
+        when(service.getDemande(5L)).thenReturn(new DemandeDetailResponse(
+                5L, "Diabète de type 2", "Étude des complications", "Réduire les amputations",
+                "Région Rabat-Salé-Kénitra, 2020-2025", "chercheur-1", StatutProjet.EN_EVALUATION,
+                Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-05T09:00:00Z"), List.of()));
+
+        mvc.perform(get(URL + "/5").with(role("COMITE_RECHERCHE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.perimetre").value("Région Rabat-Salé-Kénitra, 2020-2025"))
+                .andExpect(jsonPath("$.statut").value("EN_EVALUATION"))
+                .andExpect(jsonPath("$.decisions").isArray());
+    }
+
+    @Test
+    void unProjetInexistantDonne404() throws Exception {
+        when(service.getDemande(99L)).thenThrow(new ResourceNotFoundException("Projet 99 introuvable"));
+
+        mvc.perform(get(URL + "/99").with(role("COMITE_RECHERCHE")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("Projet 99 introuvable"));
+    }
+
+    @Test
+    void unIdentifiantNonNumeriqueDonne400() throws Exception {
+        mvc.perform(get(URL + "/abc").with(role("COMITE_RECHERCHE")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION"));
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void unChercheurNePeutPasOuvrirLeDetail() throws Exception {
+        mvc.perform(get(URL + "/5").with(role("CHERCHEUR")))
+                .andExpect(status().isForbidden());
 
         verifyNoInteractions(service);
     }
