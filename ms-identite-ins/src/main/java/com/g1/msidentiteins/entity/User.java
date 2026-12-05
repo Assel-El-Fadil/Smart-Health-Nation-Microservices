@@ -23,8 +23,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Login account, common to every role except {@link Role#PATIENT} (patients are identified by the
- * INS in the LOT 3 MPI, see {@link Patient}). Role-specific data lives in a separate table sharing
+ * Login account, common to every role. A patient's identity itself stays in the LOT 3 MPI
+ * ({@link Patient}); a PATIENT account is linked to it by {@link ComptePatient}. Role-specific data lives in a separate table sharing
  * this primary key (composition, not JPA inheritance); roles without extra data are just this row.
  * <p>
  * {@code id} is the account's unique identifier, meant to be carried in tokens and creation
@@ -63,7 +63,7 @@ public class User {
     @Column(length = 32)
     private String telephone;
 
-    /** The account's roles ({@code user_roles}); never PATIENT. Loaded with the account. */
+    /** The account's roles ({@code user_roles}). Loaded with the account. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
     @Enumerated(EnumType.STRING)

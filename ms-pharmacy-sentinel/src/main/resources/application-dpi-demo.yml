@@ -1,4 +1,6 @@
 pharmacy:
+  assignment:
+    demo-mapping-enabled: true
   demo:
     ins: ${PHARMACY_DEMO_INS:INS-MA-2026-77120345}
   dispensation:

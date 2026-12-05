@@ -1,0 +1,17 @@
+.office-map-frame {
+  height: 280px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--subtle);
+}
+
+.office-coordinate-map { height: 100%; width: 100%; isolation: isolate; }
+.office-map-loading { display: grid; height: 100%; margin: 0; place-items: center; color: var(--muted); }
+.office-map-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.office-map-hint { margin: 7px 0 10px; font-size: 11px; color: var(--muted); }
+.coordinate-error { display: block; margin: 5px 0 0; color: var(--danger); }
+.coordinate-warning { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--subtle); }
+.drawer-grid input[aria-invalid="true"] { border-color: var(--danger); }
+

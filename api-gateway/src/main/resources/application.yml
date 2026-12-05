@@ -149,7 +149,7 @@ spring:
               uri: ${IDENTITY_SERVICE_URI:lb://ms-identite-ins}
               order: 3
               predicates:
-                - Path=/api/v1/ins/**
+                - Path=/api/v1/ins/**,/api/v1/identite/stats
               metadata:
                 response-timeout: ${IDENTITY_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${IDENTITY_CONNECT_TIMEOUT_MS:1000}
@@ -185,7 +185,7 @@ spring:
             - id: ms-facturation-amo
               uri: ${FACTURATION_SERVICE_URI:lb://ms-facturation-amo}
               predicates:
-                - Path=/api/v1/fse/**
+                - Path=/api/v1/fse/**,/api/v1/amo/stats
               metadata:
                 response-timeout: ${FACTURATION_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${FACTURATION_CONNECT_TIMEOUT_MS:1000}
@@ -212,13 +212,14 @@ spring:
                       factor: ${RETRY_BACKOFF_FACTOR:2}
                       basedOnPreviousValue: false
             - id: ms-ia-fraude
-              uri: ${FRAUDE_SERVICE_URI:lb://ms-ia-fraude}
+              uri: ${FRAUDE_SERVICE_URI:http://localhost:8003}
               predicates:
                 - Path=/api/v1/fraude/**
               metadata:
                 response-timeout: ${FRAUDE_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${FRAUDE_CONNECT_TIMEOUT_MS:1000}
               filters:
+                - RewritePath=^/api/v1/fraude(?<suffix>/(?!stats$).*)$, /api/v1/fraud$\{suffix}
                 - name: CircuitBreaker
                   args:
                     name: ms-ia-fraude

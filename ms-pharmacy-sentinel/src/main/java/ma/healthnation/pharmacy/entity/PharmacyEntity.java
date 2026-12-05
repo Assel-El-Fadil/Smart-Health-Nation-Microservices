@@ -1,6 +1,8 @@
 package ma.healthnation.pharmacy.entity;
 
-/** Candidate local pharmacy profile; territory identifiers must follow the national registry contract. */
+import java.math.BigDecimal;
+
+/** Office profile persisted in the Pharmacy Sentinel registry. */
 public record PharmacyEntity(
         String code,
         String name,
@@ -9,5 +11,7 @@ public record PharmacyEntity(
         String provinceCode,
         String communeCode,
         String phone,
-        boolean active) {
+        boolean active,
+        BigDecimal latitude,
+        BigDecimal longitude) {
 }
