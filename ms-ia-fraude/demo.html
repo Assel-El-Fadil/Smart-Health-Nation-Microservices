@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contrôle d’une feuille de soins</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172a32; background: #f1f6f5; line-height: 1.55; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #102f37; color: #fff; }
+    header div, main { width: min(100% - 2rem, 58rem); margin-inline: auto; }
+    header div { padding-block: 1.15rem; font-weight: 650; }
+    main { padding-block: clamp(2rem, 6vw, 4rem); }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); line-height: 1.12; letter-spacing: -.04em; }
+    h2 { font-size: 1.15rem; letter-spacing: -.015em; }
+    main > p { margin: .75rem 0 1.7rem; color: #425b62; }
+    .panel { background: #fff; border: 1px solid #d5e3e0; border-radius: .85rem; padding: clamp(1rem, 3vw, 1.5rem); }
+    .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .selection { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; margin-bottom: 1rem; }
+    .scenarios { display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; }
+    label { display: grid; gap: .25rem; font-weight: 650; flex: 1 1 17rem; }
+    select, button { font: inherit; border: 1px solid #176354; border-radius: .55rem; padding: .65rem .85rem; }
+    select { background: #fff; color: inherit; width: 100%; }
+    button { color: #fff; background: #155b4f; font-weight: 650; cursor: pointer; }
+    :is(button, select):focus-visible { outline: 3px solid #2b7770; outline-offset: 3px; }
+    button:disabled { opacity: .65; cursor: wait; }
+    dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .8rem; margin: .9rem 0 0; }
+    dt { font-size: .84rem; color: #455e63; }
+    dd { margin: .15rem 0 0; font-weight: 650; overflow-wrap: anywhere; }
+    #consultations { margin: .8rem 0 0; padding-inline-start: 1.25rem; }
+    #dpi-info { margin-top: .4rem; color: #425b62; }
+    #resultat { margin-top: 1rem; border-inline-start: .3rem solid #819798; }
+    #resultat[data-statut="OK"] { background: #e8f5ed; border-inline-start-color: #14704c; }
+    #resultat[data-statut="ALERTE"] { background: #fff2dc; border-inline-start-color: #a0500b; }
+    #resultat[data-statut="erreur"] { background: #fbeceb; border-inline-start-color: #a03329; }
+    #motif, #suite-demo { margin-top: .4rem; }
+    .scenario-secondaire { color: #175748; background: #fff; }
+    .essai-frequence { margin: 0 0 1.25rem; }
+    .essai-frequence p { margin-top: .45rem; color: #425b62; font-size: .9rem; }
+    .suivi { margin-top: 1rem; }
+    .checks { margin: .75rem 0 0; padding: 0; list-style: none; }
+    .checks li { display: grid; grid-template-columns: 1fr auto; gap: .2rem .7rem; padding: .55rem 0; border-top: 1px solid #d5e3e0; }
+    .checks small { grid-column: 1 / -1; color: #425b62; }
+    .check-ok { color: #146148; }
+    .check-alert { color: #98460c; }
+    @media (max-width: 42rem) { .comparison { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header><div>Smart Health Nation</div></header>
+  <main>
+    <h1>Contrôle d’une feuille de soins</h1>
+    <p>Choisis une feuille de soins électronique (FSE). Chaque feuille est comparée au même dossier patient simulé et au tarif fictif de la démo.</p>
+
+    <div class="scenarios" role="group" aria-label="Scénarios en un clic">
+      <button type="button" data-feuille-demo="0">FSE cohérente</button>
+      <button type="button" data-feuille-demo="1" class="scenario-secondaire">Acte fantôme</button>
+    </div>
+
+    <form class="selection" id="selection">
+      <label>Feuille à analyser <select id="choix-fse"></select></label>
+      <button type="submit">Analyser la FSE</button>
+    </form>
+
+    <p id="suite-demo">Analyse FSE A, puis FSE C pour un doublon ou FSE I pour le même acte facturé par un second praticien. FSE D teste un écart de montant, FSE G un INPE expiré et FSE H un refus d’accès au dossier patient.</p>
+    <div class="essai-frequence">
+      <button type="button" class="scenario-secondaire" id="scenario-frequence" aria-describedby="freq-aide">Lancer le scénario fréquence</button>
+      <p id="freq-aide">Soumet A, E puis F dans une nouvelle session. Le compteur utilise les FSE soumises dans cette session.</p>
+    </div>
+
+    <div class="comparison">
+      <section class="panel" aria-labelledby="titre-fse">
+        <h2 id="titre-fse">Ce qui a été facturé</h2>
+        <dl>
+          <div><dt>Référence FSE</dt><dd id="reference"></dd></div>
+          <div><dt>INPE du praticien</dt><dd id="inpe-praticien"></dd></div>
+          <div><dt>Date des soins</dt><dd id="date-soin"></dd></div>
+          <div><dt>Actes facturés</dt><dd id="actes"></dd></div>
+          <div><dt>Montant facturé</dt><dd id="montant"></dd></div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-labelledby="titre-dpi">
+        <h2 id="titre-dpi">Ce qui est enregistré dans le dossier patient</h2>
+        <p id="dpi-info">La consultation enregistrée s’affichera après l’analyse.</p>
+        <ul id="consultations" hidden></ul>
+      </section>
+    </div>
+
+    <section class="panel" id="resultat" role="status" aria-atomic="true">
+      <h2 id="statut">Résultat du contrôle</h2>
+      <p id="motif">Clique sur Analyser la FSE pour comparer le patient, le praticien, la date et les actes.</p>
+    </section>
+
+    <section class="panel suivi" aria-labelledby="titre-controles">
+      <h2 id="titre-controles">Vérifications une par une</h2>
+      <ul class="checks" id="controles"></ul>
+    </section>
+
+    <section class="panel suivi" aria-labelledby="titre-historique">
+      <h2 id="titre-historique">Historique de cette démo</h2>
+      <p id="historique-vide">Aucune feuille analysée pour cette session.</p>
+      <ol id="historique"></ol>
+    </section>
+  </main>
+  <script id="fse-demo" type="application/json">__FSE_DEMO_JSON__</script>
+  <script>
+    const feuilles = JSON.parse(document.querySelector("#fse-demo").textContent);
+    const formulaire = document.querySelector("#selection");
+    const choix = document.querySelector("#choix-fse");
+    const bouton = formulaire.querySelector("button");
+    const boutonFrequence = document.querySelector("#scenario-frequence");
+    const raccourcis = document.querySelectorAll("[data-feuille-demo]");
+    const dpiInfo = document.querySelector("#dpi-info");
+    const consultations = document.querySelector("#consultations");
+    const resultat = document.querySelector("#resultat");
+    const statut = document.querySelector("#statut");
+    const motif = document.querySelector("#motif");
+    const detailsControles = document.querySelector("#controles");
+    const historique = document.querySelector("#historique");
+    const historiqueVide = document.querySelector("#historique-vide");
+    let session = crypto.randomUUID();
+    const soumissions = new Map();
+    const libelles = {
+      consentement_dpi: "Autorisation d’accès au dossier patient",
+      patient: "Patient",
+      praticien: "Praticien dans le dossier patient",
+      validite_inpe: "Validité de l’INPE à la date des soins",
+      date: "Date des soins",
+      actes: "Actes facturés",
+      montant: "Montant facturé",
+      base_tnr: "Base de remboursement (TNR)",
+      double_facturation: "Double facturation",
+      frequence: "Fréquence des consultations"
+    };
+    const formatterDate = new Intl.DateTimeFormat("fr-MA", { dateStyle: "long", timeZone: "UTC" });
+    const formatterMontant = new Intl.NumberFormat("fr-MA", { style: "currency", currency: "MAD" });
+    const dateLisible = date => formatterDate.format(new Date(date.split("T")[0]));
+    const titres = {
+      OK: "Contrôle réussi",
+      ALERTE: "Alerte à vérifier",
+      CONTROLE_NON_EFFECTUE: "Contrôle non effectué"
+    };
+
+    feuilles.forEach((fse, index) => {
+      const titre = `FSE ${String.fromCharCode(65 + index)} · ${dateLisible(fse.date_soin)}`;
+      choix.add(new Option(titre, String(index)));
+    });
+
+    function afficherControles(analyse = {}) {
+      detailsControles.replaceChildren();
+      for (const [cle, libelle] of Object.entries(libelles)) {
+        const valeur = analyse.controles?.[cle];
+        const ligne = document.createElement("li");
+        const titre = document.createElement("span");
+        const etat = document.createElement("strong");
+        titre.textContent = libelle;
+        etat.textContent = valeur === true
+          ? ({ double_facturation: "Aucun doublon trouvé", consentement_dpi: "Accès autorisé" }[cle] ?? "Conforme")
+          : valeur === false
+            ? ({ double_facturation: "Doublon détecté", frequence: "Seuil dépassé", validite_inpe: "INPE hors validité", consentement_dpi: "Accès refusé" }[cle] ?? "Écart")
+            : "Non vérifié";
+        etat.className = valeur === true ? "check-ok" : valeur === false ? "check-alert" : "";
+        ligne.append(titre, etat);
+        const attendu = cle === "montant" ? analyse.montant_attendu
+          : cle === "base_tnr" ? analyse.base_tnr_attendue : null;
+        if (attendu != null || (cle === "double_facturation" && analyse.fse_precedentes?.length)) {
+          const note = document.createElement("small");
+          note.textContent = attendu != null
+            ? `Référence fictive de la démo · ${formatterMontant.format(Number(attendu))}`
+            : `Déjà facturé par ${analyse.fse_precedentes.join(", ")}`;
+          ligne.append(note);
+        }
+        if (cle === "validite_inpe" && analyse.inpe_valide_jusqu_au) {
+          const note = document.createElement("small");
+          const dateSoins = dateLisible(feuilles[Number(choix.value)].date_soin);
+          note.textContent = `Référentiel fictif · INPE valide du ${dateLisible(analyse.inpe_valide_du)} au ${dateLisible(analyse.inpe_valide_jusqu_au)} inclus. Date des soins : ${dateSoins}.`;
+          ligne.append(note);
+        }
+        if (cle === "frequence") {
+          for (const mesure of analyse.frequences ?? []) {
+            const note = document.createElement("small");
+            const consultations = mesure.nombre === 1 ? "consultation" : "consultations";
+            note.textContent = `${mesure.acte} · ${mesure.nombre} ${consultations} en ${mesure.jours} jours · seuil fictif ${mesure.seuil}. Période du ${dateLisible(mesure.debut)} au ${dateLisible(mesure.fin)}. FSE comptées : ${mesure.fse_comptees.join(", ")}.`;
+            ligne.append(note);
+          }
+        }
+        detailsControles.append(ligne);
+      }
+    }
+
+    function ajouterHistorique(analyse) {
+      if (!soumissions.has(analyse.fse_id)) {
+        const ligne = document.createElement("li");
+        soumissions.set(analyse.fse_id, ligne);
+        historique.append(ligne);
+        historiqueVide.hidden = true;
+      }
+      soumissions.get(analyse.fse_id).textContent = `${analyse.fse_id} · ${titres[analyse.statut]}`;
+    }
+
+    function afficherFeuille() {
+      const fse = feuilles[Number(choix.value)];
+      document.querySelector("#reference").textContent = fse.fse_id;
+      document.querySelector("#inpe-praticien").textContent = fse.inpe_praticien;
+      document.querySelector("#date-soin").textContent = dateLisible(fse.date_soin);
+      document.querySelector("#actes").textContent = fse.actes_ngap.join(", ");
+      document.querySelector("#montant").textContent = formatterMontant.format(fse.montant_total_facture);
+      afficherControles();
+      consultations.replaceChildren();
+      consultations.hidden = true;
+      dpiInfo.textContent = "La consultation enregistrée s’affichera après l’analyse.";
+      resultat.removeAttribute("data-statut");
+      statut.textContent = "Résultat du contrôle";
+      motif.textContent = "Lance une analyse pour comparer le patient, le praticien, la date et les actes.";
+    }
+
+    function afficherConsultations(analyse) {
+      const consentement = analyse.controles.consentement_dpi;
+      if (consentement !== true) {
+        dpiInfo.textContent = consentement === false
+          ? "Dossier patient non consulté. Le patient a refusé l’accès pour cet audit."
+          : "Dossier patient non consulté. L’autorisation n’a pas pu être confirmée.";
+        return;
+      }
+      const traces = analyse.consultations_dpi;
+      if (!traces) {
+        dpiInfo.textContent = "Dossier patient indisponible.";
+        return;
+      }
+      dpiInfo.textContent = traces.length ? "Consultations enregistrées dans le DPI. Les FSE comptées figurent dans le contrôle de fréquence." : "Aucune consultation enregistrée.";
+      for (const consultation of traces) {
+        const ligne = document.createElement("li");
+        ligne.textContent = `${dateLisible(consultation.debut)} · ${consultation.actes_ngap.join(", ")} · ${consultation.reference}`;
+        consultations.append(ligne);
+      }
+      consultations.hidden = traces.length === 0;
+    }
+
+    async function analyserFeuille() {
+      afficherFeuille();
+      const fse = feuilles[Number(choix.value)];
+      statut.textContent = "Analyse en cours";
+      motif.textContent = "Comparaison avec le dossier patient simulé…";
+      try {
+        const reponse = await fetch("/api/v1/fraude/analyze?" + new URLSearchParams({ session_demo: session }), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(fse)
+        });
+        if (!reponse.ok) throw new Error("Requête refusée");
+        const controle = await reponse.json();
+        afficherConsultations(controle);
+        resultat.dataset.statut = controle.statut;
+        statut.textContent = titres[controle.statut];
+        motif.textContent = controle.motif;
+        if (controle.rejouee) {
+          const rejeu = controle.controles.consentement_dpi !== true
+            ? "L’autorisation d’accès a été vérifiée à nouveau."
+            : controle.frequences?.length
+            ? "Fréquence recalculée avec les feuilles de cette session."
+            : "Le résultat enregistré a été repris.";
+          motif.textContent += ` — Feuille déjà soumise. ${rejeu}`;
+        }
+        afficherControles(controle);
+        ajouterHistorique(controle);
+        return true;
+      } catch {
+        resultat.dataset.statut = "erreur";
+        statut.textContent = "Contrôle indisponible";
+        motif.textContent = "La réponse de l’API n’a pas pu être lue. Vérifie le serveur local et réessaie.";
+        return false;
+      }
+    }
+
+    function bloquerActions(bloquees) {
+      choix.disabled = bouton.disabled = boutonFrequence.disabled = bloquees;
+      raccourcis.forEach(raccourci => { raccourci.disabled = bloquees; });
+    }
+
+    formulaire.addEventListener("submit", async event => {
+      event.preventDefault();
+      bloquerActions(true);
+      try {
+        await analyserFeuille();
+      } finally {
+        bloquerActions(false);
+      }
+    });
+
+    raccourcis.forEach(raccourci => {
+      raccourci.addEventListener("click", () => {
+        choix.value = raccourci.dataset.feuilleDemo;
+        formulaire.requestSubmit();
+      });
+    });
+
+    boutonFrequence.addEventListener("click", async () => {
+      bloquerActions(true);
+      session = crypto.randomUUID();
+      soumissions.clear();
+      historique.replaceChildren();
+      historiqueVide.hidden = false;
+      try {
+        for (const index of [0, 4, 5]) {
+          choix.value = String(index);
+          if (!await analyserFeuille()) break;
+        }
+      } finally {
+        bloquerActions(false);
+      }
+    });
+
+    choix.addEventListener("change", afficherFeuille);
+    afficherFeuille();
+  </script>
+</body>
+</html>
