@@ -1,11 +1,14 @@
 package com.g3.msrecherche.service;
 
+import com.g3.msrecherche.dto.comite.DecisionRequest;
+import com.g3.msrecherche.dto.comite.DecisionResponse;
 import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
 import com.g3.msrecherche.entity.DecisionComite;
 import com.g3.msrecherche.entity.Projet;
 import com.g3.msrecherche.entity.StatutProjet;
 import com.g3.msrecherche.entity.TypeDecision;
+import com.g3.msrecherche.exception.BusinessException;
 import com.g3.msrecherche.exception.ResourceNotFoundException;
 import com.g3.msrecherche.repository.DecisionComiteRepository;
 import com.g3.msrecherche.repository.ProjetRepository;
@@ -13,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -132,6 +136,79 @@ class ComiteServiceTest {
         assertThatThrownBy(() -> service.getDemande(99L))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Projet 99 introuvable");
+        verifyNoInteractions(decisionComiteRepository);
+    }
+
+    // ---------- enregistrerDecision (tâche 4) ----------
+
+    @Test
+    void accepterUnProjetEnEvaluation() {
+        Projet projet = projet(8L, StatutProjet.EN_EVALUATION);
+        when(projetRepository.findByIdForUpdate(8L)).thenReturn(Optional.of(projet));
+        when(decisionComiteRepository.save(any(DecisionComite.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DecisionResponse reponse = service.enregistrerDecision(
+                8L, new DecisionRequest(TypeDecision.ACCEPTE, null), "comite-1");
+
+        assertThat(projet.getStatut()).isEqualTo(StatutProjet.ACCEPTE);
+        assertThat(reponse.decision()).isEqualTo(TypeDecision.ACCEPTE);
+        assertThat(reponse.projetId()).isEqualTo(8L);
+        assertThat(reponse.membreComiteId()).isEqualTo("comite-1");
+        assertThat(reponse.commentaire()).isNull();
+        verify(projetRepository).save(projet);
+    }
+
+    @Test
+    void refuserUnProjetSoumisEnregistreLeCommentaireNettoye() {
+        Projet projet = projet(9L, StatutProjet.SOUMIS);
+        when(projetRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(projet));
+        ArgumentCaptor<DecisionComite> captor = ArgumentCaptor.forClass(DecisionComite.class);
+        when(decisionComiteRepository.save(captor.capture())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.enregistrerDecision(9L, new DecisionRequest(TypeDecision.REFUSE, "  Périmètre trop large  "), "comite-2");
+
+        DecisionComite enregistree = captor.getValue();
+        assertThat(enregistree.getTypeDecision()).isEqualTo(TypeDecision.REFUSE);
+        assertThat(enregistree.getCommentaire()).isEqualTo("Périmètre trop large");
+        assertThat(enregistree.getMembreComiteId()).isEqualTo("comite-2");
+        assertThat(enregistree.getProjet()).isSameAs(projet);
+        assertThat(projet.getStatut()).isEqualTo(StatutProjet.REFUSE);
+    }
+
+    @Test
+    void unCommentaireVideDevientNull() {
+        Projet projet = projet(10L, StatutProjet.EN_EVALUATION);
+        when(projetRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(projet));
+        when(decisionComiteRepository.save(any(DecisionComite.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DecisionResponse reponse = service.enregistrerDecision(
+                10L, new DecisionRequest(TypeDecision.ACCEPTE, "   "), "comite-1");
+
+        assertThat(reponse.commentaire()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StatutProjet.class, names = {"ACCEPTE", "REFUSE"})
+    void unProjetDejaDecideDonneUneErreur409(StatutProjet statut) {
+        Projet projet = projet(11L, statut);
+        when(projetRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(projet));
+
+        assertThatThrownBy(() -> service.enregistrerDecision(
+                11L, new DecisionRequest(TypeDecision.ACCEPTE, null), "comite-1"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("déjà été décidé");
+        assertThat(projet.getStatut()).isEqualTo(statut);
+        verifyNoInteractions(decisionComiteRepository);
+        verify(projetRepository, never()).save(any());
+    }
+
+    @Test
+    void deciderSurUnProjetInexistantDonneUneErreur404() {
+        when(projetRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.enregistrerDecision(
+                99L, new DecisionRequest(TypeDecision.ACCEPTE, null), "comite-1"))
+                .isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(decisionComiteRepository);
     }
 
