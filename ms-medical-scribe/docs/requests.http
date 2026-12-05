@@ -1,0 +1,70 @@
+@base = http://127.0.0.1:8015/api/v1/scribe
+@id = remplacer-par-uuid
+### Modes sans secrets
+GET {{base}}/configuration
+### Consultations autorisees (fictives en local)
+GET {{base}}/consultations
+### Sessions du medecin
+GET {{base}}/jobs?page=0&size=8&q=INS
+### Creation
+POST {{base}}/jobs
+Content-Type: application/json
+
+{"patientIns":"INS-FICTIF-001","encounterId":"CONSULT-FICTIVE-001","sourceWorkflow":"SCRIBE"}
+### Confirmation avant enregistrement
+POST {{base}}/jobs/{{id}}/recording-authorization
+Content-Type: application/json
+
+{"confirmed":true}
+### Upload depuis le navigateur : multipart audio + durationSeconds ; pas de binaire fictif en mode reel
+### Reprise
+GET {{base}}/jobs/{{id}}
+### Correction transcription
+PUT {{base}}/jobs/{{id}}/transcription
+Content-Type: application/json
+
+{"text":"Patient fictif de 42 ans, toux depuis trois jours. Temperature mesuree a 38 degres."}
+### Generation Groq en mode real, simulee seulement en mode mock
+POST {{base}}/jobs/{{id}}/structure
+### Brouillon
+GET {{base}}/jobs/{{id}}/draft
+### Correction six sections
+PUT {{base}}/jobs/{{id}}/draft
+Content-Type: application/json
+
+{"motif_consultation":"Toux depuis trois jours","histoire_clinique":"Patient fictif de 42 ans","examen_observations":"Temperature mesuree a 38 degres","evaluation_diagnostic":"Non precise","traitement_conduite":"Non precise","recommandations_suivi":"Non precise"}
+### Validation explicite
+POST {{base}}/jobs/{{id}}/validate
+Content-Type: application/json
+
+{"confirmed":true}
+### G4 simule, second envoi refuse
+POST {{base}}/jobs/{{id}}/publish
+### Nouvelle revision, non validee
+POST {{base}}/jobs/{{id}}/revisions
+### Seulement si sourceWorkflow=HOSPITAL_DISCHARGE
+GET {{base}}/jobs/{{id}}/handoff
+### Proposition de reformulation : ne sauvegarde pas automatiquement
+POST {{base}}/jobs/{{id}}/reformulate
+Content-Type: application/json
+
+{"currentDraft":{"motif_consultation":"Toux fictive","histoire_clinique":"Fatigue depuis trois jours","antecedents_allergies":"Non precise","examen_observations":"Temperature mesuree a 38 degres","evaluation_diagnostic":"Non precise","traitement_conduite":"Repos recommande","recommandations_suivi":"Surveillance recommandee","conclusion_clinique":"Non precise"},"section":"motif_consultation"}
+### PDF de la derniere version sauvegardee, independant de G4
+GET {{base}}/jobs/{{id}}/pdf?download=false
+### Telechargement
+GET {{base}}/jobs/{{id}}/pdf?download=true
+### Confirmation obligatoire avant tout appel IA reel dans ce prototype
+POST {{base}}/jobs/{{id}}/data-use
+Content-Type: application/json
+
+{"confirmed":true}
+### Presentation enregistree ; interdite apres validation
+PUT {{base}}/jobs/{{id}}/presentation
+Content-Type: application/json
+
+{"template":"SOAP"}
+### Reformulation avec style et une seule section
+POST {{base}}/jobs/{{id}}/reformulate
+Content-Type: application/json
+
+{"currentDraft":{"motif_consultation":"Toux fictive","histoire_clinique":"Fatigue depuis trois jours","antecedents_allergies":"Non precise","examen_observations":"Temperature mesuree a 38 degres","examens_complementaires":"Non precise","evaluation_diagnostic":"Non precise","traitement_conduite":"Repos recommande","recommandations_suivi":"Surveillance recommandee","conclusion_clinique":"Non precise"},"section":"motif_consultation","style":"CONCISE"}
