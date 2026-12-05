@@ -4,6 +4,7 @@ import DataFeedback from './DataFeedback';
 import FormDrawer from './FormDrawer';
 import Icon from './Icon';
 import StatusBadge from './StatusBadge';
+import RegistryHistory from './RegistryHistory';
 import { request } from '../api/request';
 import '../styles/record-detail.css';
 
@@ -21,18 +22,20 @@ export function DetailSection({ title, fields, children }) {
 
 export default function RecordDetailDrawer({
   title, state, record, setRecord, icon, name, reference, statusLabel, closeHref, editHref,
-  deactivatePath, deactivateDescription, token, children,
+  resourcePath, deactivateDescription, reactivateDescription, token, children,
 }) {
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const detail = record || state.data;
 
-  async function deactivate() {
+  const activating = detail?.active === false;
+  const action = activating ? "Réactiver" : "Désactiver";
+  async function changeStatus() {
     setPending(true);
     setError('');
     try {
-      setRecord(await request(deactivatePath, { token, method: 'PUT' }));
+      setRecord(await request(resourcePath + (activating ? '/reactivation' : '/deactivation'), { token, method: 'PUT' }));
       setConfirm(false);
     } catch (failure) {
       setError(failure.message);
@@ -52,19 +55,20 @@ export default function RecordDetailDrawer({
             <StatusBadge enabled={detail.active} positive={statusLabel[0]} negative={statusLabel[1]} />
           </div>
           {children}
+          <RegistryHistory key={String(detail.active)} path={resourcePath + "/history"} token={token} />
         </>}
       </div>
-      {confirm && <section className="record-confirm" aria-label="Confirmation de désactivation">
-            <strong>Confirmer la désactivation ?</strong>
-            <p>{deactivateDescription}</p>
+      {confirm && <section className="record-confirm" aria-label="Confirmation du changement de statut">
+            <strong>Confirmer : {action.toLowerCase()} ?</strong>
+            <p>{activating ? reactivateDescription : deactivateDescription}</p>
             {error && <p className="error" role="alert">{error}</p>}
             <div className="record-confirm-actions">
               <Button disabled={pending} onClick={() => { setConfirm(false); setError(''); }}>Annuler</Button>
-              <Button className="record-danger" disabled={pending} onClick={deactivate}>{pending ? 'Désactivation…' : 'Confirmer la désactivation'}</Button>
+              <Button variant={activating ? "primary" : "secondary"} className={activating ? "" : "record-danger"} disabled={pending} onClick={changeStatus}>{pending ? 'En cours…' : 'Confirmer'}</Button>
             </div>
       </section>}
       <footer className="drawer-footer record-footer">
-        {detail?.active && !confirm && <Button className="record-danger" onClick={() => setConfirm(true)}><Icon name="power" /> Désactiver</Button>}
+        {detail && !confirm && <Button className={activating ? "" : "record-danger"} onClick={() => setConfirm(true)}><Icon name={activating ? "restore" : "power"} />{action}</Button>}
         <div>
           <Button href={closeHref}>Fermer</Button>
           {detail && <Button href={editHref} variant="primary"><Icon name="edit" /> Modifier</Button>}

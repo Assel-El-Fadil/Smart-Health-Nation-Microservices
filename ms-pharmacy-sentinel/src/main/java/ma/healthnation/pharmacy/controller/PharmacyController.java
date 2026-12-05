@@ -6,6 +6,8 @@ import jakarta.validation.Valid;
 import ma.healthnation.pharmacy.dto.PharmacyDto;
 import ma.healthnation.pharmacy.entity.PharmacyEntity;
 import ma.healthnation.pharmacy.service.PharmacyService;
+import ma.healthnation.pharmacy.service.RegistryHistory;
+import ma.healthnation.pharmacy.repository.PharmacyRepository.Territory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,8 +26,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/sentinel/pharmacies")
 public class PharmacyController {
     private final PharmacyService service;
+    private final RegistryHistory history;
 
-    public PharmacyController(PharmacyService service) {
+    public PharmacyController(PharmacyService service, RegistryHistory history) {
+        this.history = history;
         this.service = service;
     }
 
@@ -49,20 +53,38 @@ public class PharmacyController {
     public PharmacyEntity update(@AuthenticationPrincipal Jwt jwt, @PathVariable String code,
                                  @Valid @RequestBody PharmacyDto request) {
         requireAdmin(jwt);
-        return service.update(code, request);
+        return history.writeAs(jwt, () -> service.update(code, request));
     }
 
     @PutMapping("/{code}/deactivation")
     public PharmacyEntity deactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
         requireAdmin(jwt);
-        return service.deactivate(code);
+        return history.writeAs(jwt, () -> service.deactivate(code));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PharmacyEntity create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PharmacyDto request) {
         requireAdmin(jwt);
-        return service.create(request);
+        return history.writeAs(jwt, () -> service.create(request));
+    }
+
+    @GetMapping("/territories")
+    public List<Territory> territories(@AuthenticationPrincipal Jwt jwt) {
+        requireAdmin(jwt);
+        return service.territories();
+    }
+
+    @GetMapping("/{code}/history")
+    public List<RegistryHistory.Entry> history(@AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
+        requireAdmin(jwt);
+        return history.list("office", service.find(code).code());
+    }
+
+    @PutMapping("/{code}/reactivation")
+    public PharmacyEntity reactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
+        requireAdmin(jwt);
+        return history.writeAs(jwt, () -> service.reactivate(code));
     }
 
     static void requireAdmin(Jwt jwt) {

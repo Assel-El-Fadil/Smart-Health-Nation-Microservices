@@ -47,7 +47,11 @@ public class MedicationService {
     }
 
     public MedicationEntity deactivate(UUID id) {
-        return repository.deactivate(id).orElseThrow(MedicationService::notFound);
+        return repository.setActive(id, false).orElseThrow(MedicationService::notFound);
+    }
+
+    public MedicationEntity reactivate(UUID id) {
+        return repository.setActive(id, true).orElseThrow(MedicationService::notFound);
     }
 
     private MedicationEntity fromRequest(UUID id, MedicationRequest request, boolean active) {

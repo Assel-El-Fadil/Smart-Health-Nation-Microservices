@@ -20,7 +20,7 @@ class MedicationControllerTest {
     private static final String CODE = "MED-DEMO-01";
     private final MedicationRepository repository = mock();
     private final MedicationService service = new MedicationService(repository);
-    private final MedicationController controller = new MedicationController(service);
+    private final MedicationController controller = new MedicationController(service, mock(), mock());
     private final MedicationEntity item = new MedicationEntity(UUID.randomUUID(), SYSTEM, CODE,
             "Principe fictif", "Produit fictif", "Dosage fictif", "Comprimé", null,
             "Boîte", "Démo", false, false);

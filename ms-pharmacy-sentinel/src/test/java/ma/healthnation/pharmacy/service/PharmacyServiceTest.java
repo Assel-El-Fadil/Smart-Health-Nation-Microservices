@@ -43,7 +43,7 @@ class PharmacyServiceTest {
     void deactivationKeepsOfficeAccessibleByItsCode() {
         var inactive = new PharmacyEntity("RAB-1", "Officine", "Adresse", "RABAT-SALE-KENITRA",
                 "RAB", null, null, false, BigDecimal.ZERO, BigDecimal.ZERO);
-        when(repository.deactivate("RAB-1")).thenReturn(Optional.of(inactive));
+        when(repository.setActive("RAB-1", false)).thenReturn(Optional.of(inactive));
         when(repository.findByCode("RAB-1")).thenReturn(Optional.of(inactive));
         assertEquals(inactive, service.deactivate("rab-1"));
         assertEquals(inactive, service.find("rab-1"));

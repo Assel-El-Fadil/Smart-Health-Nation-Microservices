@@ -35,15 +35,16 @@ export function SortHeader({ field, label, table }) {
   </th>;
 }
 
-export function RowActions({ detail, active, token, deactivatePath }) {
+export function RowActions({ detail, active, token, resourcePath }) {
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  async function deactivate() {
+  const action = active ? "Désactiver" : "Réactiver";
+  async function changeStatus() {
     setPending(true);
     setError('');
     try {
-      await request(deactivatePath, { token, method: 'PUT' });
+      await request(resourcePath + (active ? '/deactivation' : '/reactivation'), { token, method: 'PUT' });
       window.location.reload();
     } catch (failure) {
       setError(failure.message);
@@ -54,11 +55,10 @@ export function RowActions({ detail, active, token, deactivatePath }) {
   return <div className="registry-row-actions">
     <Button href={detail + window.location.search} className="registry-icon-action" aria-label="Consulter" title="Consulter"><Icon name="eye" /></Button>
     <Button href={detail + '/modifier' + window.location.search} className="registry-icon-action" aria-label="Modifier" title="Modifier"><Icon name="edit" /></Button>
-    {active ? <Button variant="danger-link" className="registry-icon-action" aria-label="Désactiver" title="Désactiver" onClick={() => setConfirm(true)}><Icon name="power" /></Button>
-      : <Button className="registry-icon-action" disabled aria-label="Réactiver (indisponible)" title="Réactivation en attente d’une API"><Icon name="restore" /></Button>}
+    <Button variant={active ? "danger-link" : "secondary"} className="registry-icon-action" aria-label={action} title={action} onClick={() => setConfirm(true)}><Icon name={active ? "power" : "restore"} /></Button>
     {confirm && <div className="registry-confirm">
-      <span>Confirmer la désactivation ?</span>
-      <Button variant="danger-link" disabled={pending} onClick={deactivate}>{pending ? 'En cours…' : 'Confirmer'}</Button>
+      <span>Confirmer : {action.toLowerCase()} ?</span>
+      <Button variant={active ? "danger-link" : "primary"} disabled={pending} onClick={changeStatus}>{pending ? 'En cours…' : 'Confirmer'}</Button>
       <Button variant="text" disabled={pending} onClick={() => { setConfirm(false); setError(''); }}>Annuler</Button>
     </div>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -72,10 +72,10 @@ export function SearchField({ name = 'q', placeholder, value, children }) {
   </label>;
 }
 
-export function FilterSelect({ name, label, value, options }) {
+export function FilterSelect({ name, label, value, options, onChange }) {
   const available = value && !options.some(([key]) => key === value) ? [[value, value], ...options] : options;
   return <label className="registry-filter"><span className="visually-hidden">{label}</span>
-    <select name={name} defaultValue={value || ''}>
+    <select name={name} defaultValue={value || ''} onChange={onChange}>
       <option value="">{label}</option>
       {available.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
     </select>

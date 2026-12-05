@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { request } from '../../../shared/api/request';
 import Button from '../../../shared/ui/Button';
 import OfficeCoordinates from './OfficeCoordinates';
+import TerritorySelects from './TerritorySelects';
 import { validateOfficeCoordinates } from '../coordinates';
 import { endpoint, officeLink, officeApi } from '../paths';
 
@@ -55,10 +56,8 @@ export default function OfficeForm({ token, office, cancel }) {
       </fieldset>
       <fieldset className="drawer-section" disabled={pending} aria-labelledby="office-administration">
         <h3 id="office-administration">Zone administrative</h3>
-        <p>Exemple de codes : RABAT-SALE-KENITRA pour la région et RAB pour la province.</p>
         <div className="drawer-grid">
-          <label>Code région <span className="drawer-required">*</span><input name="regionCode" defaultValue={office?.regionCode} required maxLength={32} /></label>
-          <label>Code province <span className="drawer-required">*</span><input name="provinceCode" defaultValue={office?.provinceCode} required maxLength={32} /></label>
+          <TerritorySelects token={token} initialRegion={office?.regionCode} initialProvince={office?.provinceCode} />
           <label>Code commune <small>(facultatif)</small><input name="communeCode" defaultValue={office?.communeCode} maxLength={32} /></label>
         </div>
       </fieldset>

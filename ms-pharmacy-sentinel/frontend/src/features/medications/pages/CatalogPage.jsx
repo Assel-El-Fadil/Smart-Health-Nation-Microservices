@@ -44,7 +44,7 @@ export default function CatalogPage({ token, children }) {
       <FilterSelect name="active" label="Statut" value={query.get('active')} options={statusOptions} />
       <Button type="submit" aria-label="Rechercher et appliquer les filtres" title="Appliquer les filtres"><Icon name="filter" /></Button>
       <Button href={catalog}>Réinitialiser</Button>
-      <Button disabled title="Import en attente d’une API"><Icon name="upload" /> Importer</Button>
+      <Button href={catalog + '/importer' + window.location.search}><Icon name="upload" /> Importer</Button>
       <Button variant="primary" href={catalog + '/nouveau' + window.location.search}>Nouveau médicament</Button>
     </div>
   </form>;
@@ -73,7 +73,7 @@ export default function CatalogPage({ token, children }) {
           <td className="registry-muted">{item.dispensingUnit}</td><td>{item.productClass}</td>
           <td><PrescriptionBadge required={item.ordonnanceRequise} /></td>
           <td><StatusBadge enabled={item.active} positive="Actif" negative="Désactivé" /></td>
-          <td><RowActions detail={detailPath(item.id)} active={item.active} token={token} deactivatePath={itemApi(item.id) + '/deactivation'} /></td>
+          <td><RowActions detail={detailPath(item.id)} active={item.active} token={token} resourcePath={itemApi(item.id)} /></td>
         </tr>)}</tbody>
       </table>
     </DataTableCard>

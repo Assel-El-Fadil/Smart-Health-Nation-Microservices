@@ -66,8 +66,8 @@ public class MedicationRepository {
                 item.ordonnanceRequise(), item.id()).stream().findFirst();
     }
 
-    public Optional<MedicationEntity> deactivate(UUID id) {
-        return jdbc.query("UPDATE medication_catalog SET active = FALSE WHERE id = ? RETURNING *",
-                mapper, id).stream().findFirst();
+    public Optional<MedicationEntity> setActive(UUID id, boolean active) {
+        return jdbc.query("UPDATE medication_catalog SET active = ? WHERE id = ? RETURNING *",
+                mapper, active, id).stream().findFirst();
     }
 }
