@@ -158,7 +158,20 @@ Le contrat détaillé sera publié dans `doc/payloads/g3-ms-entrepot-omop.json`.
 - **Rôles et scopes :** lus dans le jeton, **gérés uniquement par G1**. Aucune correspondance locale.
 - **Pseudonymisation :** irréversible sans la clé ; la clé n'est jamais dans le code ni dans git.
 - **Aucune donnée nominative** dans l'entrepôt, les journaux ou les réponses.
-- **Accès PostgreSQL :** un rôle d'écriture pour ce service ; un rôle en lecture seule, limité aux schémas régionaux et à `vocab`, pour `ms-recherche` et `ms-ia-complications`.
+- **Accès PostgreSQL :** un rôle d'écriture pour ce service ; un rôle en lecture seule (`entrepot_readonly`), limité aux schémas régionaux (`region_fes`, `region_rabat`, `region_tanger`) et à `vocab`, pour `ms-recherche` et `ms-ia-complications`.
+
+### 8.1 Rôle PostgreSQL en lecture seule (`ms-recherche`, `ms-ia-complications`)
+
+Le script idempotent `db/02_roles_readonly.sql` crée le rôle `entrepot_readonly` et applique les droits minimaux :
+- `CONNECT` sur la base, `USAGE` et `SELECT` (tables actuelles et futures) sur `region_fes`, `region_rabat`, `region_tanger` (et `vocab` s'il existe).
+- Aucun droit d'écriture (`INSERT`, `UPDATE`, `DELETE`) et révocation explicite de tout accès à `admin` (ainsi que `analytics` et `dwh` s'ils existent).
+
+Exécution et configuration (voir `.env.example` pour le placeholder de dev) :
+```bash
+psql "$DATABASE_URL" -f db/02_roles_readonly.sql
+# Côté ms-recherche / ms-ia-complications :
+# DATABASE_URL=postgresql://entrepot_readonly:<mot_de_passe>@data-hub-postgres:5432/hdh
+```
 
 ## 9. Ce dont nous avons besoin des autres groupes
 
