@@ -12,11 +12,11 @@
 - `consultations`
 - `audit_events`
 
-Plus one technical collection, `counters` (`_id` = collection name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN`, initialised from the highest id already stored. Not part of the data model.
+Plus one technical collection, `counters` (`_id` = counter name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN` / `pres-NNN`, initialised from the highest id already stored. `pres-NNN` is global across consultations (counter `prescriptions`). Not part of the data model.
 
 **IDs** — string, following the reference convention (`pat-001`, `cons-042`, `aud-001`). Mongo `_id` **is** this string directly — no ObjectId, no separate field. Matches FHIR references 1-to-1 (`Patient/pat-001`).
 
-**Sub-resource ID prefixes** (from `DPI_Reference.md` §5, pinned here so both mappers agree): `pres-` (prescriptions), `cond-` (conditions), `all-` (allergies), `obs-` (observations), `proc-` (procedures), `disp-` (dispensations), `doc-` (attached documents). FHIR references build on these verbatim, e.g. `MedicationRequest/pres-108`, `MedicationDispense/disp-pres108-01`, `DocumentReference/doc-cons042-01`.
+**Sub-resource ID prefixes** (from `DPI_Reference.md` §5, pinned here so both mappers agree): `pres-` (prescriptions), `cond-` (conditions), `all-` (allergies), `obs-` (observations), `proc-` (procedures), `disp-` (dispensations), `doc-` (attached documents), `dx-` (visit diagnoses → `encounter-diagnosis` Condition). FHIR references build on these verbatim, e.g. `MedicationRequest/pres-108`, `MedicationDispense/disp-pres108-01`, `DocumentReference/doc-cons042-01`.
 
 **Stored sub-resource IDs** — every embedded entry above carries an `id` field (also those where `DPI_Reference.md` §2 lists none):
 - Format: `{prefix}-{parent id without its hyphen}-{NN}`, e.g. `all-pat001-01`, `cond-pat001-01`, `obs-cons042-01`, `proc-cons042-01`, `disp-pres108-01`, `doc-cons042-01`. Prescriptions keep the reference form `pres-108`.
@@ -26,6 +26,10 @@ Plus one technical collection, `counters` (`_id` = collection name, `seq`): atom
 **Derived IDs** (not stored, computed by the mappers from the consultation id):
 - `Composition` (from `compte_rendu`): `comp-cons042`
 - `DiagnosticReport` (aggregate of lab observations + lab documents, one per consultation): `diag-cons042`
+
+**Fields added to the model of `DPI_Reference.md`**:
+- `consultations.prescriptions[].dureeTraitement`: treatment duration in days → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration` (unit `d`).
+- `consultations.compte_rendu_history[]`: earlier versions of `compte_rendu`, appended by each amendment, oldest first. Stored only: not mapped in the entity, not exposed by any read.
 
 **Embedding rules** (locked):
 - `Patient` embeds: `insurance`, `allergies[]`, `conditions[]`, `research_consent`
@@ -87,7 +91,7 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 
 **Changing what is already written** (decided, applies to the clinical writes still to build): the contract stays `POST` only, with no new `PATCH` / `PUT` routes for clinical content, and history is kept. A prescription is never edited: the old one is stopped and a new one issued. An allergy changes by its `status`. The visit report is amended (`status=amended`). Adding any such route later changes the shared API contract and is agreed with the other groups first.
 
-**Allergies** live on the patient, not on a consultation (not built yet): a `MEDECIN` may write one for a patient with whom they have at least one consultation, active or past.
+**Allergies** live on the patient, not on a consultation: a `MEDECIN` may write one for a patient with whom they have at least one consultation, active or past (a `cancelled` one does not count).
 
 ---
 
@@ -114,6 +118,10 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 - `PATCH Encounter`: `action=U`, `scope=encounter.write`. Success (`outcome=0`): `doctor_assigned` or `encounter_updated`. Refused (`outcome=4`): `permission_denied`, `encounter_not_found`, `forbidden_field`, `invalid_status_transition`. Badly formed bodies (`400`) are not audited, as for create.
 
 - `POST Observation`: `action=C`, `scope=observation.write`, `entity.resource=Observation`. Success (`outcome=0`): `observation_created`, with the new id. Refused (`outcome=4`, `entity.id=null`): `permission_denied`, `encounter_not_found`, `patient_mismatch`, `invalid_status_transition` (cancelled), `concurrent_update`. Badly formed bodies (`400`) are not audited.
+
+- `POST Composition`: `scope=composition.write`, `entity.resource=Composition`, `entity.id=comp-…`. Success: `action=C` `composition_created`, or `action=U` `composition_amended`. Refused: the `POST Observation` reasons, plus `author_mismatch` and `report_already_exists`.
+- `POST MedicationRequest`: `action=C`, `scope=medicationrequest.write`, `entity.resource=MedicationRequest`. Success: `medicationrequest_created`. Refused: the `POST Observation` reasons, plus `requester_mismatch`.
+- `POST AllergyIntolerance`: `action=C`, `scope=allergy.write`, `entity.resource=AllergyIntolerance`. Success: `allergy_created`. Refused: `permission_denied`, `patient_not_found` (`entity.patient_id` = the reference as sent), `no_prior_encounter`, `concurrent_update`.
 
 **Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the permission filter (refusals) and from write-path controllers (successes). AuditEvent **is its own collection** — never embedded.
 
@@ -161,6 +169,13 @@ Messages in French.
 - `status` is not stored: it must be absent or `final`. `valueQuantity.comparator` is refused (`400`). Other FHIR fields are ignored.
 - Append-only: no update or delete; a correction is a new observation.
 - `ObservationMapper.toFhirSummary` shapes the `201` response and is pending the same read-side merge as §2.
+
+**POST Composition / MedicationRequest / AllergyIntolerance** (statuses and fields as in `DPI_Reference.md` §2):
+- A list of which only one entry is stored (`author`, `dosageInstruction`, `reaction`, `manifestation`) is refused (`400`) with more than one.
+- Composition: `author` (INPE + `display`) must be the caller; `section.text.div` is stored as the section text; `date` defaults to now; `source` is not accepted yet. A consultation has one report: replacing it requires `status=amended` (`409` otherwise), so a `preliminary` report is also finalised that way.
+- MedicationRequest: `requester`, if sent, must be the caller. `authoredOn` is not stored: responses and reads use the visit start. `expectedSupplyDuration` is a whole number of days.
+- AllergyIntolerance: `patient.reference` takes the S4 id or the INS. `verificationStatus` is ignored.
+- No idempotency key: a request sent twice creates two entries (a second Composition is refused unless `amended`).
 
 **Supervision stats** (`GET /fhir/v1/mdp/stats`): non-FHIR, under our gateway route since that is the only one the gateway forwards (no path rewriting). Returns G3's fixed envelope — `source`, `genere_le`, `elements[]` (each `code`, `libelle`, `donnees`, optional `affichage`). Operational counts only, **never PII** (no name, INS, or dossier id): G3 computes clinical stats from the Topic A dossiers, not from here. Scope-gated (`stats.read`, see §3). Published in `/docs` OpenAPI with a payload sample.
 

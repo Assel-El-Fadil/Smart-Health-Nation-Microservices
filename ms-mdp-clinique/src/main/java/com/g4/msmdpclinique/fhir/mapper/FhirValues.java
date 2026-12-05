@@ -3,9 +3,11 @@ package com.g4.msmdpclinique.fhir.mapper;
 import com.g4.msmdpclinique.web.BadRequestException;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,6 +35,25 @@ final class FhirValues {
         } catch (DateTimeParseException e) {
             throw new BadRequestException(field + " doit être une date-heure ISO-8601 avec fuseau.");
         }
+    }
+
+    static LocalDate localDate(String value, String field) {
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new BadRequestException(field + " doit être une date AAAA-MM-JJ.");
+        }
+    }
+
+    /** The single entry of a list of which only one is stored: a second one would be lost silently. */
+    static <T> T only(List<T> values, String field) {
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        if (values.size() > 1) {
+            throw new BadRequestException(field + " n'accepte qu'une seule entrée.");
+        }
+        return values.get(0);
     }
 
     static boolean isBlank(String value) {

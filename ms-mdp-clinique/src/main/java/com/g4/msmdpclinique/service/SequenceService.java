@@ -8,6 +8,9 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,9 +29,20 @@ public class SequenceService {
     }
 
     public String nextId(String collection, String prefix) {
-        Query counter = Query.query(where("_id").is(collection));
+        return nextId(collection, prefix, () -> mongo.getCollection(collection).find()
+                .projection(new Document("_id", 1))
+                .map(document -> String.valueOf(document.get("_id")))
+                .into(new ArrayList<>()));
+    }
+
+    /**
+     * For ids that are not a collection's {@code _id} (prescriptions, embedded in consultations):
+     * {@code storedIds} is only read when the counter does not exist yet.
+     */
+    public String nextId(String counterName, String prefix, Supplier<? extends Collection<String>> storedIds) {
+        Query counter = Query.query(where("_id").is(counterName));
         if (!mongo.exists(counter, COUNTERS)) {
-            initialise(counter, collection, prefix);
+            initialise(counter, prefix, storedIds.get());
         }
         Document updated = mongo.findAndModify(counter, new Update().inc("seq", 1L),
                 FindAndModifyOptions.options().returnNew(true), Document.class, COUNTERS);
@@ -36,11 +50,11 @@ public class SequenceService {
     }
 
     /** Starts after the highest id already stored, so seeded documents are never reused. */
-    private void initialise(Query counter, String collection, String prefix) {
+    private void initialise(Query counter, String prefix, Collection<String> storedIds) {
         Pattern id = Pattern.compile(Pattern.quote(prefix) + "-(\\d{1,18})");
         long highest = 0;
-        for (Document document : mongo.getCollection(collection).find().projection(new Document("_id", 1))) {
-            Matcher matcher = id.matcher(String.valueOf(document.get("_id")));
+        for (String stored : storedIds) {
+            Matcher matcher = id.matcher(String.valueOf(stored));
             if (matcher.matches()) {
                 highest = Math.max(highest, Long.parseLong(matcher.group(1)));
             }

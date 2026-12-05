@@ -10,4 +10,6 @@ public interface ConsultationRepository extends MongoRepository<Consultation, St
     List<Consultation> findByPatientId(String patientId);
 
     List<Consultation> findByDoctorInpe(String inpe);
+
+    boolean existsByPatientIdAndDoctorInpeAndStatusNot(String patientId, String inpe, String status);
 }

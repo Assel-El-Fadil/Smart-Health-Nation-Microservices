@@ -159,7 +159,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
 
-**Status** (2026-12-05): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor) and `POST Observation` (assigned doctor) are built ✅. Remaining writes (`Composition`, `MedicationRequest`, `AllergyIntolerance`, `DocumentReference`, `MedicationDispense`, `POST /files`, consent) and full read-side matrix enforcement remain pending.
+**Status** (2026-12-05): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor), `POST Observation`, `POST Composition`, `POST MedicationRequest` (assigned doctor) and `POST AllergyIntolerance` (doctor who has seen the patient) are built ✅. Remaining: `DocumentReference`, `MedicationDispense`, `POST /files`, consent, and full read-side matrix enforcement.
 
 Open on `POST Observation`:
 - A wrong observation cannot be marked as such: the model has no `status`, so the correction sits beside the original. Adding one is a schema change, to agree with Person 1.
@@ -178,7 +178,8 @@ Open on `POST Observation`:
 - First smoke integration with G5 Exchange & G2 Pharmacy Sentinel teams — share endpoint URLs + sample responses
 
 **Person 2 — writes out to full catalog + matrix**
-- Remaining writes: `POST Composition`, `POST DocumentReference`, `POST MedicationRequest`, `POST MedicationDispense`, `POST AllergyIntolerance` (✅ `PATCH Encounter` for user roles, ✅ `POST Observation` for the assigned doctor)
+- Remaining writes: `POST DocumentReference`, `POST MedicationDispense` (✅ `PATCH Encounter` for user roles, ✅ `POST Observation`, ✅ `POST Composition`, ✅ `POST MedicationRequest`, ✅ `POST AllergyIntolerance`)
+  - ✅ Schema add on `prescriptions[]` (Topic A bundle follows the read mapper): `dureeTraitement` (treatment duration in days, doctor-entered) → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration`; carry it through `POST MedicationRequest`, the read mapper, and the Topic A bundle (schema change → ping Person 1)
 - `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT subject = INS)
 - `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key`
 - Full matrix wired for every role in DPI_Ref §4.3 (Médecin, Réception, Patient, Pharmacien, Scribe, Discharge, Exchange, Analyste CERT)

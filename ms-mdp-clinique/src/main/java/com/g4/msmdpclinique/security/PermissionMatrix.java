@@ -18,6 +18,12 @@ public final class PermissionMatrix {
         ENCOUNTER_UPDATE,
         /** POST Observation; also limited to the assigned doctor. */
         OBSERVATION_CREATE,
+        /** POST Composition; also limited to the assigned doctor. */
+        COMPOSITION_CREATE,
+        /** POST MedicationRequest; also limited to the assigned doctor. */
+        MEDICATION_REQUEST_CREATE,
+        /** POST AllergyIntolerance; also limited to a doctor who has seen the patient. */
+        ALLERGY_CREATE,
         /** GET /files/{storage_key} MinIO streaming. */
         FILES_READ
     }
@@ -27,6 +33,9 @@ public final class PermissionMatrix {
             Operation.ENCOUNTER_ASSIGN_DOCTOR, Set.of("RECEPTIONNISTE"),
             Operation.ENCOUNTER_UPDATE, Set.of("MEDECIN"),
             Operation.OBSERVATION_CREATE, Set.of("MEDECIN"),
+            Operation.COMPOSITION_CREATE, Set.of("MEDECIN"),
+            Operation.MEDICATION_REQUEST_CREATE, Set.of("MEDECIN"),
+            Operation.ALLERGY_CREATE, Set.of("MEDECIN"),
             Operation.FILES_READ, Set.of("MEDECIN", "PATIENT"));
 
     private PermissionMatrix() {

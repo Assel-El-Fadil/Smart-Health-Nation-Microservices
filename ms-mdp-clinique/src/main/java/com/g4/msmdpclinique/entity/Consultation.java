@@ -37,6 +37,11 @@ public record Consultation(
                 organization, observations, diagnoses, procedures, prescriptions, compteRendu, attachedDocuments);
     }
 
+    public Consultation withCompteRendu(CompteRendu report) {
+        return new Consultation(id, patientId, status, encounterClass, type, motif, startDate, endDate, doctor,
+                organization, observations, diagnoses, procedures, prescriptions, report, attachedDocuments);
+    }
+
     public record Doctor(String inpe, String nom, String prenom, String specialite) {
     }
 
@@ -71,11 +76,17 @@ public record Consultation(
             String posologie,
             Double quantite,
             String unite,
+            Integer dureeTraitement,
             Integer repeats,
             LocalDate validityStart,
             LocalDate validityEnd,
             String status,
             List<Dispensation> dispensations) {
+
+        public Prescription withId(String newId) {
+            return new Prescription(newId, medicament, atcCode, posologie, quantite, unite, dureeTraitement,
+                    repeats, validityStart, validityEnd, status, dispensations);
+        }
     }
 
     public record Dispensation(

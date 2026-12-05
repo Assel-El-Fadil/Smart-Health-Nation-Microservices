@@ -15,8 +15,10 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 
 | Disponible | Pas encore disponible |
 | :--- | :--- |
-| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Lectures FHIR (`GET`) et `$everything` |
-| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Autres écritures (`POST`) |
+| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Contrôle de la matrice sur les lectures |
+| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | `POST DocumentReference` et `MedicationDispense` |
+| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) |  |
+| Lectures FHIR (`GET`) et `$everything` |  |
 | Matrice de permissions pour ces écritures, refus journalisés | Écritures par les services G5 en leur nom propre |
 | `AuditEvent` en succès et en refus | Fichiers (MinIO) et consentement recherche |
 | Modèle MongoDB et données de démonstration | Kafka (Topics A et B) |
@@ -159,6 +161,66 @@ curl -i -X POST http://localhost:8012/fhir/v1/mdp/Observation \
 | Corps invalide, ou `subject` d'un autre patient | `400 MALFORMED_REQUEST` |
 
 Une observation n'est ni modifiée ni supprimée : une correction est une nouvelle observation. La consultation de démonstration `cons-042` porte un `inpe` à l'ancien format (`INPE-000001`) : aucun jeton ne peut y écrire.
+
+### Compte rendu, prescription et allergie (`POST`)
+
+Avec `DOCTOR` et `cons-043` des exemples précédents :
+
+```bash
+curl -i -X POST http://localhost:8012/fhir/v1/mdp/Composition \
+  -H "authorization: Bearer $DOCTOR" -H 'content-type: application/fhir+json' \
+  -d '{
+        "resourceType": "Composition", "status": "final",
+        "type": { "coding": [ { "system": "http://loinc.org", "code": "11488-4" } ] },
+        "subject": { "reference": "Patient/pat-001" },
+        "encounter": { "reference": "Encounter/cons-043" },
+        "author": [ { "reference": "Practitioner/INPE000000042", "display": "Nadia Benali" } ],
+        "title": "Compte rendu de consultation",
+        "section": [ { "title": "Conclusion", "text": { "status": "generated", "div": "Tension stable." } } ]
+      }'
+
+# Corps lu sur l'entrée standard : sous Git Bash (Windows), des accents passés à -d arrivent mal encodés.
+curl -i -X POST http://localhost:8012/fhir/v1/mdp/MedicationRequest \
+  -H "authorization: Bearer $DOCTOR" -H 'content-type: application/fhir+json' \
+  --data-binary @- <<'JSON'
+{
+  "resourceType": "MedicationRequest", "status": "active", "intent": "order",
+  "medicationCodeableConcept": { "text": "Amlodipine 5 mg",
+    "coding": [ { "system": "http://www.whocc.no/atc", "code": "C08CA01" } ] },
+  "subject": { "reference": "Patient/pat-001" },
+  "encounter": { "reference": "Encounter/cons-043" },
+  "dosageInstruction": [ { "text": "1 comprimé par jour" } ],
+  "dispenseRequest": { "validityPeriod": { "start": "2026-12-05", "end": "2027-03-05" },
+    "numberOfRepeatsAllowed": 2, "quantity": { "value": 30, "unit": "comprimé" },
+    "expectedSupplyDuration": { "value": 30, "unit": "d" } }
+}
+JSON
+
+curl -i -X POST http://localhost:8012/fhir/v1/mdp/AllergyIntolerance \
+  -H "authorization: Bearer $DOCTOR" -H 'content-type: application/fhir+json' \
+  -d '{
+        "resourceType": "AllergyIntolerance",
+        "clinicalStatus": { "coding": [ { "code": "active" } ] },
+        "type": "allergy", "criticality": "high",
+        "code": { "text": "Aspirine" },
+        "patient": { "reference": "Patient/pat-001" },
+        "reaction": [ { "manifestation": [ { "text": "Urticaire" } ], "severity": "moderate" } ]
+      }'
+
+# Relecture
+curl -s "http://localhost:8012/fhir/v1/mdp/Composition?patient=pat-001" -H "authorization: Bearer $DOCTOR"
+curl -s "http://localhost:8012/fhir/v1/mdp/MedicationRequest?patient=pat-001" -H "authorization: Bearer $DOCTOR"
+curl -s "http://localhost:8012/fhir/v1/mdp/AllergyIntolerance?patient=pat-001" -H "authorization: Bearer $DOCTOR"
+```
+
+| Cas | Réponse |
+| :--- | :--- |
+| Écriture acceptée | `201`, en-tête `Location` (`comp-cons043`, `pres-109`, `all-pat001-02` sur une base neuve) |
+| Autre rôle, médecin non associé, ou aucun suivi du patient (allergie) | `403 FORBIDDEN` |
+| Second compte rendu sans `status=amended`, ou consultation `cancelled` | `409 DATA_CONFLICT` |
+| Corps invalide | `400 MALFORMED_REQUEST` |
+
+Un compte rendu `amended` remplace le précédent, qui reste conservé dans `compte_rendu_history`. Une prescription n'est pas modifiée.
 
 ### Supervision (`GET /fhir/v1/mdp/stats`)
 

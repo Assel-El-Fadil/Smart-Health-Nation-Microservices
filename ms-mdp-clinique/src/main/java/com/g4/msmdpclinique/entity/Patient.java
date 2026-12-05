@@ -50,6 +50,10 @@ public record Patient(
             String manifestation,
             String severity,
             LocalDate recordedDate) {
+
+        public Allergy withId(String newId) {
+            return new Allergy(newId, substance, type, criticality, status, manifestation, severity, recordedDate);
+        }
     }
 
     public record PatientCondition(

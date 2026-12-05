@@ -1,5 +1,6 @@
 package com.g4.msmdpclinique.security;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.g4.msmdpclinique.entity.AuditEvent;
 import com.g4.msmdpclinique.fhir.mapper.EncounterMapper;
@@ -57,7 +58,16 @@ public class PermissionMatrixFilter extends OncePerRequestFilter {
                     "Consultation", "encounter.write", "Votre rôle ne permet pas de modifier une consultation."),
             new GuardedWrite(route(HttpMethod.POST, "/fhir/v1/mdp/Observation"),
                     EnumSet.of(PermissionMatrix.Operation.OBSERVATION_CREATE), AuditEventService.ACTION_CREATE,
-                    "Observation", "observation.write", "Votre rôle ne permet pas d'ajouter une observation."));
+                    "Observation", "observation.write", "Votre rôle ne permet pas d'ajouter une observation."),
+            new GuardedWrite(route(HttpMethod.POST, "/fhir/v1/mdp/Composition"),
+                    EnumSet.of(PermissionMatrix.Operation.COMPOSITION_CREATE), AuditEventService.ACTION_CREATE,
+                    "Composition", "composition.write", "Votre rôle ne permet pas d'enregistrer un compte rendu."),
+            new GuardedWrite(route(HttpMethod.POST, "/fhir/v1/mdp/MedicationRequest"),
+                    EnumSet.of(PermissionMatrix.Operation.MEDICATION_REQUEST_CREATE), AuditEventService.ACTION_CREATE,
+                    "MedicationRequest", "medicationrequest.write", "Votre rôle ne permet pas de prescrire."),
+            new GuardedWrite(route(HttpMethod.POST, "/fhir/v1/mdp/AllergyIntolerance"),
+                    EnumSet.of(PermissionMatrix.Operation.ALLERGY_CREATE), AuditEventService.ACTION_CREATE,
+                    "AllergyIntolerance", "allergy.write", "Votre rôle ne permet pas d'enregistrer une allergie."));
 
     private final AuditEventService audit;
     private final ObjectMapper objectMapper;
@@ -119,7 +129,10 @@ public class PermissionMatrixFilter extends OncePerRequestFilter {
     private String patientIdOf(HttpServletRequest request) {
         try {
             byte[] body = request.getInputStream().readNBytes(MAX_INSPECTED_BYTES);
-            String reference = objectMapper.readTree(body).path("subject").path("reference").asText("");
+            JsonNode resource = objectMapper.readTree(body);
+            // AllergyIntolerance names its patient under "patient", the other resources under "subject".
+            String reference = resource.path("subject").path("reference")
+                    .asText(resource.path("patient").path("reference").asText(""));
             Matcher matcher = PATIENT_REFERENCE.matcher(reference);
             return matcher.matches() ? matcher.group(1) : null;
         } catch (IOException e) {
