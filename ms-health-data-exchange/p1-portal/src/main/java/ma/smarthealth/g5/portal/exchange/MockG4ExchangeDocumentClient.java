@@ -13,6 +13,7 @@ public class MockG4ExchangeDocumentClient implements G4ExchangeDocumentClient {
     public List<SharedDocument> findDocument(ExchangeRequest request, UserContext user) {
         return List.of(new SharedDocument(
                 "mock-document-" + request.requestReference(),
+                null,
                 request.documentCategory(),
                 request.sourceHospitalId(),
                 "Document fictif pour valider le parcours de partage",
@@ -23,6 +24,7 @@ public class MockG4ExchangeDocumentClient implements G4ExchangeDocumentClient {
     public SharedDocumentContent readDocument(
             ExchangeRequest request, String documentReference, UserContext user) {
         return new SharedDocumentContent("text/plain; charset=utf-8",
-                "Document fictif de démonstration. Aucune donnée médicale réelle n'est contenue ici.");
+                "Document fictif de démonstration. Aucune donnée médicale réelle n'est contenue ici."
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

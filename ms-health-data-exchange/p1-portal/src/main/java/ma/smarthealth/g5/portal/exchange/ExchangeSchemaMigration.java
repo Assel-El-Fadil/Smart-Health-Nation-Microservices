@@ -27,7 +27,11 @@ public class ExchangeSchemaMigration implements ApplicationRunner {
         addColumnIfMissing("request_reference", "VARCHAR(36)");
         addColumnIfMissing("patient_reference", "VARCHAR(100)");
         addColumnIfMissing("document_category", "VARCHAR(64)");
+        addColumnIfMissing("requesting_user_id", "VARCHAR(100)");
+        addColumnIfMissing("expires_at", "DATETIME(3)");
         backfillLegacyReferences();
+        backfillRequestingUserId();
+        backfillExpiry();
         ensureRequestReferenceIndex();
     }
 
@@ -53,6 +57,22 @@ public class ExchangeSchemaMigration implements ApplicationRunner {
             jdbc.update("UPDATE exchange_requests SET request_reference = ? WHERE id = ?",
                     UUID.randomUUID().toString(), id);
         }
+    }
+
+    private void backfillExpiry() {
+        jdbc.update("""
+                UPDATE exchange_requests
+                SET expires_at = TIMESTAMPADD(HOUR, 72, created_at)
+                WHERE expires_at IS NULL
+                """);
+    }
+
+    private void backfillRequestingUserId() {
+        jdbc.update("""
+                UPDATE exchange_requests
+                SET requesting_user_id = requesting_doctor_inpe
+                WHERE requesting_user_id IS NULL OR requesting_user_id = ''
+                """);
     }
 
     private void ensureRequestReferenceIndex() throws Exception {

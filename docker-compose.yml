@@ -30,12 +30,19 @@ services:
       APP_AUTH_MODE: ${APP_AUTH_MODE:-mock}
       APP_AUTH_MOCK_SECRET: ${APP_AUTH_MOCK_SECRET:-local-only-demo-secret-change-before-deployment}
       APP_G4_MODE: ${APP_G4_MODE:-mock}
-      G4_BASE_URL: ${G4_BASE_URL:-http://host.docker.internal:8012}
-      G1_ISSUER_URI: ${G1_ISSUER_URI:-}
-      G1_AUDIENCE: ${G1_AUDIENCE:-}
+      G4_BASE_URL: ${G4_BASE_URL:-http://host.docker.internal:8080/fhir/v1/mdp}
+      G1_ISSUER_URI: ${G1_ISSUER_URI:-http://localhost:8001}
+      G1_JWKS_URI: ${G1_JWKS_URI:-http://host.docker.internal:8001/oauth2/jwks}
+      G1_AUDIENCE: ${G1_AUDIENCE:-platform-api}
+      G1_AUTHORIZATION_ENDPOINT: ${G1_AUTHORIZATION_ENDPOINT:-http://localhost:8080/oauth2/authorize}
+      G1_TOKEN_ENDPOINT: ${G1_TOKEN_ENDPOINT:-http://host.docker.internal:8001/oauth2/token}
+      G1_CLIENT_ID: ${G1_CLIENT_ID:-}
+      G1_CLIENT_SECRET: ${G1_CLIENT_SECRET:-}
+      G1_REDIRECT_URI: ${G1_REDIRECT_URI:-http://localhost:8013/oauth2/callback}
       APP_EXCHANGE_HOSPITAL_IDS: ${APP_EXCHANGE_HOSPITAL_IDS:-}
       APP_EXCHANGE_DOCUMENT_CATEGORIES: ${APP_EXCHANGE_DOCUMENT_CATEGORIES:-}
       APP_EXCHANGE_MOCK_DECISION: ${APP_EXCHANGE_MOCK_DECISION:-AWAITING_AUTHORIZATION}
+      APP_EXCHANGE_EXPIRY_HOURS: ${APP_EXCHANGE_EXPIRY_HOURS:-72}
     depends_on:
       mysql:
         condition: service_healthy
@@ -232,3 +239,4 @@ networks:
 
 volumes:
   mysql_data:
+  data-hub-pgdata:

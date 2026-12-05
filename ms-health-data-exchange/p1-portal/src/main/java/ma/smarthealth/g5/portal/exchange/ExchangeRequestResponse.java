@@ -7,6 +7,7 @@ public record ExchangeRequestResponse(
         String patientIns,
         String patientReference,
         String encounterId,
+        String requestingUserId,
         String requestingDoctorId,
         String sourceHospitalId,
         String targetHospitalId,
@@ -22,6 +23,8 @@ public record ExchangeRequestResponse(
                 request.patientIns(),
                 request.patientReference(),
                 request.encounterId(),
+                request.requestingUserId().equals(request.requestingDoctorId())
+                        ? null : request.requestingUserId(),
                 request.requestingDoctorId(),
                 request.sourceHospitalId(),
                 request.targetHospitalId(),

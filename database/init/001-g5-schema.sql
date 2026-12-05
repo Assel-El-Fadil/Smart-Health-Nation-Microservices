@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS exchange_requests (
     patient_ins              VARCHAR(64) NOT NULL,
     patient_reference        VARCHAR(100) NOT NULL,
     encounter_id             VARCHAR(100) NULL,
+    requesting_user_id       VARCHAR(100) NOT NULL,
     requesting_doctor_inpe    VARCHAR(64) NOT NULL,
     source_hospital_id       VARCHAR(64) NOT NULL,
     target_hospital_id       VARCHAR(64) NOT NULL,
@@ -48,9 +49,11 @@ CREATE TABLE IF NOT EXISTS exchange_requests (
     created_at               DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at               DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
                                       ON UPDATE CURRENT_TIMESTAMP(3),
+    expires_at               DATETIME(3) NOT NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uq_exchange_request_reference (request_reference),
     INDEX idx_exchange_patient (patient_ins),
+    INDEX idx_exchange_user_hospital (requesting_user_id, target_hospital_id, status),
     INDEX idx_exchange_doctor_status (requesting_doctor_inpe, status),
     INDEX idx_exchange_status_created (status, created_at)
 ) ENGINE=InnoDB;

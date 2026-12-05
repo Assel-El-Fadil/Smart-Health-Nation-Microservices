@@ -8,6 +8,7 @@ public record ExchangeRequest(
         String patientIns,
         String patientReference,
         String encounterId,
+        String requestingUserId,
         String requestingDoctorId,
         String sourceHospitalId,
         String targetHospitalId,

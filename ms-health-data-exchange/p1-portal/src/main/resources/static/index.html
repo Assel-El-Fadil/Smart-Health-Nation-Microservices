@@ -43,6 +43,10 @@
             <option value="doctor-demo">Médecin — Dr Amine Démo</option>
             <option value="receptionist-demo">Réceptionniste — Salma Réception</option>
           </select>
+          <div id="g1-hospital-login">
+            <label for="g1-active-hospital">Établissement G1 (si plusieurs affectations)</label>
+            <input id="g1-active-hospital" class="field" autocomplete="organization" placeholder="Ex. CHU_RABAT">
+          </div>
           <button id="login-button" class="button button-primary button-wide" type="button">Entrer dans l’espace <span>→</span></button>
           <p id="login-error" class="error-message" role="alert"></p>
           <div class="login-foot"><span class="lock-icon">◇</span> Accès réservé aux professionnels de santé</div>
@@ -52,7 +56,7 @@
       <section id="workspace-view" class="workspace hidden">
         <div class="workspace-heading">
           <div>
-            <div class="eyebrow"><span class="eyebrow-line"></span> DOSSIER PATIENT</div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> ESPACE MÉDECIN · MES PATIENTS</div>
             <h1>Bonjour, <span id="user-name">professionnel</span></h1>
             <p class="muted">Recherchez un patient à partir de son INS. L’accès clinique est contrôlé par le DPI.</p>
           </div>

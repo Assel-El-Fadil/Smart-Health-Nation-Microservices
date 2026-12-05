@@ -33,8 +33,8 @@ class FhirG4DpiClientTests {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         FhirG4DpiClient client = new FhirG4DpiClient(
-                builder.baseUrl("http://g4.test").build(), "oidc");
-        server.expect(requestTo("http://g4.test/fhir/Patient/INS-0000000001"))
+                builder.baseUrl("http://g4.test/fhir/v1/mdp").build(), "oidc");
+        server.expect(requestTo("http://g4.test/fhir/v1/mdp/Patient?identifier=INS-0000000001"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header("Authorization", "Bearer g1-user-token"))
                 .andRespond(withSuccess(PATIENT, MediaType.parseMediaType("application/fhir+json")));
@@ -54,10 +54,22 @@ class FhirG4DpiClientTests {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         FhirG4DpiClient client = new FhirG4DpiClient(
-                builder.baseUrl("http://g4.test").build(), "oidc");
-        server.expect(requestTo("http://g4.test/fhir/Patient/INS-0000000001/$everything"))
+                builder.baseUrl("http://g4.test/fhir/v1/mdp").build(), "oidc");
+        server.expect(requestTo("http://g4.test/fhir/v1/mdp/Patient?identifier=INS-0000000001"))
+                .andRespond(withSuccess(PATIENT, MediaType.parseMediaType("application/fhir+json")));
+        server.expect(requestTo("http://g4.test/fhir/v1/mdp/Patient/pat-001/$everything"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(everythingBundle(), MediaType.parseMediaType("application/fhir+json")));
+        server.expect(requestTo(
+                        "http://g4.test/fhir/v1/mdp/MedicationRequest?patient=pat-001&status=active"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"resourceType":"Bundle","type":"searchset","entry":[
+                          {"resource":{"resourceType":"MedicationRequest","id":"med-active",
+                            "status":"active","medicationCodeableConcept":{"text":"Amlodipine 5 mg"},
+                            "authoredOn":"2026-11-20"}}
+                        ]}
+                        """, MediaType.parseMediaType("application/fhir+json")));
 
         var summary = client.getClinicalSummaryByIns("INS-0000000001", user());
 
@@ -67,13 +79,14 @@ class FhirG4DpiClientTests {
         assertEquals("Pénicilline (criticité : high)", summary.allergies().get(0));
         assertEquals("Heart rate", summary.observations().get(0).display());
         assertEquals("72", summary.observations().get(0).value());
-        assertEquals("Amlodipine 5 mg, comprimé", summary.medicationRequests().get(0).display());
+        assertEquals("Amlodipine 5 mg", summary.medicationRequests().get(0).display());
+        assertEquals("active", summary.medicationRequests().get(0).status());
         assertEquals("Suture de plaie superficielle", summary.procedures().get(0).display());
         server.verify();
     }
 
     private UserContext user() {
-        return new UserContext("doctor-1", "INPE-1", "Doctor", "MEDECIN",
+        return new UserContext("42", "INPE-1", "Doctor", "MEDECIN", List.of("MEDECIN"),
                 List.of("CHU-TET-01"), "CHU-TET-01", "g1-user-token");
     }
 

@@ -48,6 +48,7 @@ public class SecurityConfiguration {
             SecretKey jwtSecretKey,
             @Value("${app.auth.mode}") String authMode,
             @Value("${app.auth.g1.issuer-uri:}") String issuerUri,
+            @Value("${app.auth.g1.jwks-uri:}") String jwksUri,
             @Value("${app.auth.g1.audience:}") String audience) {
         if ("mock".equalsIgnoreCase(authMode)) {
             return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
@@ -57,7 +58,9 @@ public class SecurityConfiguration {
         if (issuerUri.isBlank() || audience.isBlank()) {
             throw new IllegalStateException("G1 issuer URI and audience are required when app.auth.mode=oidc");
         }
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withIssuerLocation(issuerUri).build();
+        String resolvedJwksUri = jwksUri.isBlank()
+                ? issuerUri.replaceAll("/+$", "") + "/oauth2/jwks" : jwksUri;
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(resolvedJwksUri).build();
         List<OAuth2TokenValidator<Jwt>> validators = new ArrayList<>();
         validators.add(JwtValidators.createDefaultWithIssuer(issuerUri));
         validators.add(jwt -> jwt.getAudience().contains(audience)
@@ -103,6 +106,7 @@ public class SecurityConfiguration {
                         .requestMatchers("/", "/index.html", "/app.js", "/styles.css",
                                 "/api/v1/auth/config", "/favicon.ico").permitAll()
                         .requestMatchers("/api/v1/auth/mock-login").permitAll()
+                        .requestMatchers("/api/v1/auth/oidc/token", "/oauth2/callback").permitAll()
                         .requestMatchers("/api/v1/auth/me").authenticated()
                         .requestMatchers("/api/v1/patients/**", "/api/v1/encounters/**",
                                 "/api/v1/exchange/**")

@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * G4 FHIR R4 integration based on the shared DPI reference contract.
+ * G4 FHIR R4 integration using the S4 MDP API contract.
  */
 @Component
 @ConditionalOnProperty(name = "app.g4.mode", havingValue = "fhir")
@@ -31,6 +31,7 @@ public class FhirG4DpiClient implements G4DpiFhirClient {
         if (!"oidc".equalsIgnoreCase(authMode)) {
             throw new IllegalStateException("G4 FHIR mode requires G1 OIDC token validation");
         }
+
         this.restClient = g4RestClient;
     }
 
@@ -38,7 +39,7 @@ public class FhirG4DpiClient implements G4DpiFhirClient {
     public List<PatientIdentity> findPatientsByIns(String ins, UserContext user) {
         JsonNode response;
         try {
-            response = get("/fhir/Patient/{ins}", ins, user);
+            response = get("/Patient?identifier={ins}", user, ins);
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode() == HttpStatus.NOT_FOUND) {
                 return List.of();
@@ -58,7 +59,9 @@ public class FhirG4DpiClient implements G4DpiFhirClient {
 
     @Override
     public List<EncounterSummary> getEncountersByIns(String ins, UserContext user) {
-        JsonNode response = get("/fhir/Encounter?patient={ins}", ins, user);
+        PatientIdentity patient = getPatientByIns(ins, user)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
+        JsonNode response = get("/Encounter?patient={patientId}", user, patient.patientReference());
         return resources(response).stream()
                 .filter(resource -> "Encounter".equals(text(resource, "resourceType")))
                 .map(this::encounter)
@@ -67,8 +70,15 @@ public class FhirG4DpiClient implements G4DpiFhirClient {
 
     @Override
     public PatientClinicalSummary getClinicalSummaryByIns(String ins, UserContext user) {
-        JsonNode response = get("/fhir/Patient/{ins}/$everything", ins, user);
+        PatientIdentity resolvedPatient = getPatientByIns(ins, user)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
+        JsonNode response = get("/Patient/{patientId}/$everything", user, resolvedPatient.patientReference());
+        JsonNode activeMedicationResponse =
+                get("/MedicationRequest?patient={patientId}&status=active", user, resolvedPatient.patientReference());
         List<JsonNode> allResources = resources(response);
+        List<JsonNode> activeMedicationRequests = resources(activeMedicationResponse).stream()
+                .filter(resource -> "MedicationRequest".equals(text(resource, "resourceType")))
+                .toList();
         PatientIdentity patient = allResources.stream()
                 .filter(resource -> "Patient".equals(text(resource, "resourceType")))
                 .map(resource -> patient(resource, ins))
@@ -107,18 +117,23 @@ public class FhirG4DpiClient implements G4DpiFhirClient {
                         .filter(resource -> "Procedure".equals(text(resource, "resourceType")))
                         .map(this::procedure)
                         .toList(),
-                allResources.stream()
-                        .filter(resource -> "MedicationRequest".equals(text(resource, "resourceType")))
+                activeMedicationRequests.stream()
                         .map(this::medicationRequest)
                         .toList(),
-                List.of(),
-                List.of());
+                allResources.stream()
+                        .filter(resource -> "DiagnosticReport".equals(text(resource, "resourceType")))
+                        .map(this::diagnosticReport)
+                        .toList(),
+                allResources.stream()
+                        .filter(resource -> "DocumentReference".equals(text(resource, "resourceType")))
+                        .map(this::documentReference)
+                        .toList());
     }
 
     @Override
     public Optional<EncounterDetail> getEncounter(
             String encounterId, String patientIns, String patientReference, UserContext user) {
-        JsonNode response = get("/fhir/Patient/{ins}/$everything", patientIns, user);
+        JsonNode response = get("/Patient/{patientId}/$everything", user, patientReference);
         List<JsonNode> allResources = resources(response);
         PatientIdentity patient = allResources.stream()
                 .filter(resource -> "Patient".equals(text(resource, "resourceType")))
@@ -149,17 +164,18 @@ public class FhirG4DpiClient implements G4DpiFhirClient {
                 matchingEncounterItems(allResources, "Procedure", encounterReference, this::procedure),
                 matchingEncounterItems(allResources, "MedicationRequest", encounterReference, this::medicationRequest),
                 List.of(),
-                List.of()));
+                matchingEncounterItems(allResources, "DocumentReference",
+                        encounterReference, this::documentReference)));
     }
 
-    private JsonNode get(String path, String ins, UserContext user) {
+    private JsonNode get(String path, UserContext user, Object... uriVariables) {
         if (user.accessToken() == null || user.accessToken().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                     "A user access token is required to call the G4 DPI");
         }
         try {
             return restClient.get()
-                    .uri(path, ins)
+                    .uri(path, uriVariables)
                     .headers(headers -> headers.setBearerAuth(user.accessToken()))
                     .retrieve()
                     .body(JsonNode.class);
@@ -168,7 +184,10 @@ public class FhirG4DpiClient implements G4DpiFhirClient {
                 case 401 -> HttpStatus.UNAUTHORIZED;
                 case 403 -> HttpStatus.FORBIDDEN;
                 case 404 -> HttpStatus.NOT_FOUND;
-                case 429, 500, 502, 503, 504 -> HttpStatus.SERVICE_UNAVAILABLE;
+                case 413 -> HttpStatus.PAYLOAD_TOO_LARGE;
+                case 415 -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+                case 429 -> HttpStatus.TOO_MANY_REQUESTS;
+                case 500, 502, 503, 504 -> HttpStatus.SERVICE_UNAVAILABLE;
                 default -> HttpStatus.BAD_GATEWAY;
             };
             throw new ResponseStatusException(status,
@@ -275,6 +294,31 @@ public class FhirG4DpiClient implements G4DpiFhirClient {
                 text(resource, "status"),
                 null, null,
                 referenceId(resource.path("encounter").path("reference")));
+    }
+
+    private ClinicalItem diagnosticReport(JsonNode resource) {
+        return item(resource, "DiagnosticReport",
+                firstText(resource.path("code"), "text", "display"),
+                text(resource, "effectiveDateTime"),
+                text(resource, "status"), null, null,
+                referenceId(resource.path("encounter").path("reference")));
+    }
+
+    private ClinicalItem documentReference(JsonNode resource) {
+        String display = firstText(resource.path("type"), "text", "display");
+        if (display == null) {
+            display = text(resource, "description");
+        }
+        return item(resource, "DocumentReference", display,
+                text(resource, "date"), text(resource, "status"),
+                null, null, firstReference(resource.path("context").path("encounter")));
+    }
+
+    private String firstReference(JsonNode references) {
+        if (references.isArray() && !references.isEmpty()) {
+            return referenceId(references.get(0).path("reference"));
+        }
+        return referenceId(references.path("reference"));
     }
 
     private ClinicalItem item(

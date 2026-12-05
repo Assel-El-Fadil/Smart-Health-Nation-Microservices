@@ -2,6 +2,7 @@ package ma.smarthealth.g5.portal.exchange;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import ma.smarthealth.g5.portal.security.UserContext;
 import ma.smarthealth.g5.portal.security.UserContextResolver;
 import jakarta.validation.Valid;
@@ -22,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/exchange")
 public class ExchangeRequestController {
+    private static final Set<String> INLINE_SAFE_MEDIA_TYPES =
+            Set.of("application/pdf", "image/jpeg", "image/png", "text/plain");
     private final ExchangeRequestService service;
     private final UserContextResolver contextResolver;
 
@@ -90,10 +93,20 @@ public class ExchangeRequestController {
             @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
         SharedDocumentContent content = service.openDocument(
                 requestId, documentId, contextResolver.resolve(jwt, activeHospitalId, true));
-        MediaType mediaType = MediaType.parseMediaType(content.mediaType());
+        MediaType upstreamMediaType;
+        try {
+            upstreamMediaType = MediaType.parseMediaType(content.mediaType());
+        } catch (IllegalArgumentException exception) {
+            upstreamMediaType = MediaType.APPLICATION_OCTET_STREAM;
+        }
+        String mediaTypeName = upstreamMediaType.getType() + "/" + upstreamMediaType.getSubtype();
+        MediaType mediaType = INLINE_SAFE_MEDIA_TYPES.contains(mediaTypeName)
+                ? upstreamMediaType : MediaType.APPLICATION_OCTET_STREAM;
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment")
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .contentType(mediaType)
-                .body(content.content().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                .body(content.content());
     }
 }

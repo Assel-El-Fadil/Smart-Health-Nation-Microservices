@@ -3,8 +3,7 @@ package ma.smarthealth.g5.portal.exchange;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +12,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -23,6 +24,7 @@ public class ExchangeRequestRepository {
             rs.getString("patient_ins"),
             rs.getString("patient_reference"),
             rs.getString("encounter_id"),
+            rs.getString("requesting_user_id"),
             rs.getString("requesting_doctor_inpe"),
             rs.getString("source_hospital_id"),
             rs.getString("target_hospital_id"),
@@ -40,27 +42,31 @@ public class ExchangeRequestRepository {
     }
 
     public ExchangeRequest insert(
-            CreateExchangeRequestRequest body, String doctorId, String targetHospitalId) {
+            CreateExchangeRequestRequest body, String userId, String doctorInpe,
+            String targetHospitalId, Duration expiry) {
         String reference = UUID.randomUUID().toString();
         KeyHolder keyHolder = new GeneratedKeyHolder();
+        Timestamp expiresAt = toTimestamp(Instant.now().plus(expiry));
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement("""
                     INSERT INTO exchange_requests
                     (request_reference, patient_ins, patient_reference, encounter_id,
-                     requesting_doctor_inpe, source_hospital_id, target_hospital_id,
-                     document_category, reason, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     requesting_user_id, requesting_doctor_inpe, source_hospital_id, target_hospital_id,
+                     document_category, reason, status, expires_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, new String[]{"id"});
             statement.setString(1, reference);
             statement.setString(2, body.patientIns());
             statement.setString(3, body.patientReference());
             statement.setString(4, body.encounterId());
-            statement.setString(5, doctorId);
-            statement.setString(6, body.sourceHospitalId());
-            statement.setString(7, targetHospitalId);
-            statement.setString(8, body.documentCategory());
-            statement.setString(9, body.reason().trim());
-            statement.setString(10, ExchangeRequestStatus.PENDING.name());
+            statement.setString(5, userId);
+            statement.setString(6, doctorInpe);
+            statement.setString(7, body.sourceHospitalId());
+            statement.setString(8, targetHospitalId);
+            statement.setString(9, body.documentCategory());
+            statement.setString(10, body.reason().trim());
+            statement.setString(11, ExchangeRequestStatus.PENDING.name());
+            statement.setTimestamp(12, expiresAt);
             return statement;
         }, keyHolder);
         Number key = keyHolder.getKey();
@@ -78,7 +84,8 @@ public class ExchangeRequestRepository {
     }
 
     public List<ExchangeRequest> findVisible(
-            String doctorId,
+            String userId,
+            String doctorInpe,
             String targetHospitalId,
             ExchangeRequestStatus status,
             String patientIns,
@@ -87,9 +94,11 @@ public class ExchangeRequestRepository {
             Instant createdTo) {
         StringBuilder sql = new StringBuilder("""
                 SELECT * FROM exchange_requests
-                WHERE requesting_doctor_inpe = ? AND target_hospital_id = ?
+                WHERE (requesting_user_id = ?
+                    OR (requesting_user_id = ? AND requesting_doctor_inpe = ?))
+                  AND target_hospital_id = ?
                 """);
-        List<Object> args = new ArrayList<>(List.of(doctorId, targetHospitalId));
+        List<Object> args = new ArrayList<>(List.of(userId, doctorInpe, doctorInpe, targetHospitalId));
         if (status != null) {
             sql.append(" AND status = ?");
             args.add(status.name());
@@ -114,16 +123,18 @@ public class ExchangeRequestRepository {
         return jdbc.query(sql.toString(), REQUEST_MAPPER, args.toArray());
     }
 
-    public boolean hasDuplicateActiveRequest(CreateExchangeRequestRequest body, String doctorId,
+    public boolean hasDuplicateActiveRequest(CreateExchangeRequestRequest body, String userId, String doctorInpe,
                                              String targetHospitalId) {
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM exchange_requests
                 WHERE patient_ins = ? AND ((encounter_id IS NULL AND ? IS NULL) OR encounter_id = ?)
-                  AND requesting_doctor_inpe = ?
+                  AND (requesting_user_id = ?
+                    OR (requesting_user_id = ? AND requesting_doctor_inpe = ?))
                   AND target_hospital_id = ? AND source_hospital_id = ? AND document_category = ?
                   AND status IN ('PENDING', 'AWAITING_AUTHORIZATION', 'AUTHORIZED')
                 """, Integer.class,
-                body.patientIns(), body.encounterId(), body.encounterId(), doctorId, targetHospitalId,
+                body.patientIns(), body.encounterId(), body.encounterId(),
+                userId, doctorInpe, doctorInpe, targetHospitalId,
                 body.sourceHospitalId(), body.documentCategory());
         return count != null && count > 0;
     }
@@ -157,6 +168,38 @@ public class ExchangeRequestRepository {
                 """, nextStatus.name(), documentReference, request.id(), request.status().name()) == 1;
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean recordG4AccessRejection(long requestId, String actorId, String details) {
+        int updated = jdbc.update("""
+                UPDATE exchange_requests
+                SET status = 'REJECTED', updated_at = CURRENT_TIMESTAMP(3)
+                WHERE id = ? AND status = 'AWAITING_AUTHORIZATION'
+                """, requestId);
+        if (updated == 1) {
+            addEvent(requestId, "G4_ACCESS_REJECTED", actorId, details);
+        }
+        return updated == 1;
+    }
+
+    public void expireAwaitingRequests(Instant now) {
+        List<Long> expired = jdbc.query("""
+                SELECT id FROM exchange_requests
+                WHERE status IN ('PENDING', 'AWAITING_AUTHORIZATION') AND expires_at <= ?
+                """, (rs, rowNum) -> rs.getLong(1), toTimestamp(now));
+        for (Long id : expired) {
+            int updated = jdbc.update("""
+                    UPDATE exchange_requests
+                    SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP(3)
+                    WHERE id = ? AND status IN ('PENDING', 'AWAITING_AUTHORIZATION')
+                      AND expires_at <= ?
+                    """, id, toTimestamp(now));
+            if (updated == 1) {
+                addEvent(id, "REQUEST_EXPIRED", "system",
+                        "Délai d'attente de l'autorisation dépassé");
+            }
+        }
+    }
+
     public Optional<String> findDocumentReference(long requestId) {
         return jdbc.query("""
                 SELECT document_reference FROM exchange_requests WHERE id = ? AND document_reference IS NOT NULL
@@ -172,10 +215,10 @@ public class ExchangeRequestRepository {
     }
 
     private static Instant toInstant(Timestamp timestamp) {
-        return timestamp == null ? null : timestamp.toLocalDateTime().toInstant(ZoneOffset.UTC);
+        return timestamp == null ? null : timestamp.toInstant();
     }
 
     private static Timestamp toTimestamp(Instant instant) {
-        return Timestamp.valueOf(LocalDateTime.ofInstant(instant, ZoneOffset.UTC));
+        return Timestamp.from(instant);
     }
 }

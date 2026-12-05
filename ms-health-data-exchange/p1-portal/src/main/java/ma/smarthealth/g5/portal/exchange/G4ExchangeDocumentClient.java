@@ -7,4 +7,8 @@ public interface G4ExchangeDocumentClient {
     List<SharedDocument> findDocument(ExchangeRequest request, UserContext user);
 
     SharedDocumentContent readDocument(ExchangeRequest request, String documentReference, UserContext user);
+
+    default boolean checksAuthorizationOnDocumentRead() {
+        return false;
+    }
 }

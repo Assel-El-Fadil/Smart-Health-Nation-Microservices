@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Timestamp;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,12 +18,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import ma.smarthealth.g5.portal.exchange.ExchangeRequestService;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 class ExchangeRequestTests {
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ExchangeRequestService exchangeRequestService;
 
     @BeforeEach
     void clearExchangeRows() {
@@ -41,6 +45,7 @@ class ExchangeRequestTests {
         MvcResult created = createRequest(token, "COMPTE_RENDU", "INS-DEMO-001")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("AWAITING_AUTHORIZATION"))
+                .andExpect(jsonPath("$.requestingUserId").value("doctor-100"))
                 .andExpect(jsonPath("$.requestingDoctorId").value("INPE-DEMO-001"))
                 .andExpect(jsonPath("$.targetHospitalId").value("HOSPITAL-RABAT"))
                 .andReturn();
@@ -129,6 +134,30 @@ class ExchangeRequestTests {
                         .header("Authorization", "Bearer " + owner)
                         .header("X-Active-Hospital-Id", "HOSPITAL-CASA"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void expiresPendingRequestsAndRecordsTheTransition() throws Exception {
+        String token = login("doctor-demo");
+        MvcResult created = createRequest(token, "COMPTE_RENDU", "INS-DEMO-001")
+                .andExpect(status().isOk())
+                .andReturn();
+        String requestId = JsonPath.read(created.getResponse().getContentAsString(), "$.requestId");
+        jdbc.update("UPDATE exchange_requests SET expires_at = ? WHERE request_reference = ?",
+                Timestamp.from(Instant.now().minusSeconds(1)), requestId);
+
+        exchangeRequestService.expirePendingRequests();
+
+        mockMvc.perform(get("/api/v1/exchange/requests/" + requestId)
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Active-Hospital-Id", "HOSPITAL-RABAT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EXPIRED"));
+        mockMvc.perform(get("/api/v1/exchange/requests/" + requestId + "/events")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Active-Hospital-Id", "HOSPITAL-RABAT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[2].eventType").value("REQUEST_EXPIRED"));
     }
 
     private ResultActions createRequest(String token, String category, String ins) throws Exception {

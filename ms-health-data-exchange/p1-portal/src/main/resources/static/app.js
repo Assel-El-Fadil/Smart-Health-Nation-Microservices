@@ -6,13 +6,17 @@ const state = {
   token: sessionStorage.getItem("g5.accessToken"),
   user: null,
   activeHospitalId: null,
+  authMode: "MOCK",
+  g4Mode: "MOCK",
+  oidcConfig: null,
   patient: null,
   summary: null,
   encounters: [],
   selectedEncounterId: null,
   activeTab: "overview",
   exchangeOptions: null,
-  exchangeMode: "list"
+  exchangeMode: "list",
+  currentExchangeRequestId: null
 };
 
 const elements = {
@@ -79,20 +83,42 @@ async function request(path, options = {}) {
 async function initialize() {
   try {
     const config = await fetch(`${API}/auth/config`).then(response => response.json());
+    state.authMode = config.mode;
+    state.g4Mode = config.g4Mode;
+    state.oidcConfig = config;
     if (config.mockLoginEnabled) {
+      document.querySelector("#g1-hospital-login").classList.add("hidden");
       elements.authModeBanner.textContent =
         "Mode local de démonstration : identités et dossiers fictifs, aucune connexion G1 réelle.";
     } else {
       elements.authModeBanner.textContent =
-        "Mode G1 actif : présentez un jeton d’accès émis par l’Identity Provider configuré.";
+        "Connexion sécurisée par G1 (CIN et code à usage unique).";
       elements.authModeBanner.classList.add("real");
       document.querySelector("#demo-account").disabled = true;
-      elements.loginButton.disabled = true;
-      elements.loginButton.textContent = "Connexion G1 à configurer";
+      if (config.oidcLoginEnabled) {
+        elements.loginButton.textContent = "Se connecter avec G1";
+      } else {
+        elements.loginButton.disabled = true;
+        elements.loginButton.textContent = "Connexion G1 à configurer";
+        elements.loginError.textContent =
+          "G1_CLIENT_ID, G1_CLIENT_SECRET et l’URI de retour autorisée doivent être configurés.";
+      }
     }
   } catch {
     elements.authModeBanner.textContent = "Le service d’authentification est indisponible.";
     elements.authModeBanner.classList.add("real");
+  }
+
+  const callback = new URLSearchParams(window.location.search);
+  if (callback.has("code") || callback.has("error")) {
+    try {
+      if (callback.has("error")) throw new Error("La connexion G1 a été annulée ou refusée.");
+      await completeOidcCallback(callback);
+      return;
+    } catch (error) {
+      elements.loginError.textContent = error.message;
+      history.replaceState(null, "", "/");
+    }
   }
 
   if (state.token) {
@@ -110,6 +136,10 @@ async function login() {
   elements.loginError.textContent = "";
   elements.loginButton.disabled = true;
   try {
+    if (state.authMode === "OIDC") {
+      await startOidcLogin();
+      return;
+    }
     const response = await fetch(`${API}/auth/mock-login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -131,6 +161,64 @@ async function login() {
   }
 }
 
+async function startOidcLogin() {
+  if (!state.oidcConfig?.oidcLoginEnabled) {
+    throw new Error("La configuration du client G1 est incomplète.");
+  }
+  const randomBytes = crypto.getRandomValues(new Uint8Array(32));
+  const verifier = base64Url(randomBytes);
+  const stateValue = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = base64Url(new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(verifier)
+  )));
+  sessionStorage.setItem("g5.oidc.state", stateValue);
+  sessionStorage.setItem("g5.oidc.verifier", verifier);
+  const authorize = new URL(state.oidcConfig.authorizationEndpoint);
+  authorize.search = new URLSearchParams({
+    response_type: "code",
+    client_id: state.oidcConfig.oidcClientId,
+    scope: "openid",
+    redirect_uri: state.oidcConfig.oidcRedirectUri,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: stateValue
+  });
+  const hospitalId = document.querySelector("#g1-active-hospital").value.trim();
+  if (hospitalId) authorize.searchParams.set("etablissement_id", hospitalId);
+  window.location.assign(authorize);
+}
+
+async function completeOidcCallback(params) {
+  const expectedState = sessionStorage.getItem("g5.oidc.state");
+  const verifier = sessionStorage.getItem("g5.oidc.verifier");
+  sessionStorage.removeItem("g5.oidc.state");
+  sessionStorage.removeItem("g5.oidc.verifier");
+  if (!expectedState || params.get("state") !== expectedState || !verifier) {
+    throw new Error("La vérification de sécurité de la connexion G1 a échoué. Recommencez.");
+  }
+  const response = await fetch(`${API}/auth/oidc/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: params.get("code"), codeVerifier: verifier })
+  });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    throw new Error(problem.detail || problem.title || "La connexion G1 a échoué.");
+  }
+  const token = await response.json();
+  state.token = token.accessToken;
+  sessionStorage.setItem("g5.accessToken", state.token);
+  history.replaceState(null, "", "/");
+  state.user = await request("/auth/me");
+  showWorkspace();
+}
+
+function base64Url(bytes) {
+  let binary = "";
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
 function showWorkspace() {
   if (!state.user) return;
   elements.loginView.classList.add("hidden");
@@ -144,12 +232,14 @@ function showWorkspace() {
     option.textContent = hospitalNames[hospitalId] || hospitalId;
     return option;
   }));
-  const preferredHospitalId = state.activeHospitalId || sessionStorage.getItem("g5.activeHospitalId");
+  const preferredHospitalId = state.user.activeHospitalId
+    || state.activeHospitalId || sessionStorage.getItem("g5.activeHospitalId");
   const selected = state.user.hospitalIds.includes(preferredHospitalId)
     ? preferredHospitalId : state.user.hospitalIds[0];
   state.activeHospitalId = selected;
   elements.hospitalSelect.value = selected;
-  elements.hospitalSelect.disabled = state.user.role === "RECEPTIONNISTE";
+  elements.hospitalSelect.disabled = state.user.role === "RECEPTIONNISTE"
+    || (state.authMode === "OIDC" && Boolean(state.user.activeHospitalId));
   elements.openExchangeList.classList.toggle("hidden", state.user.role !== "MEDECIN");
   sessionStorage.setItem("g5.activeHospitalId", selected);
   persistPatientContext();
@@ -602,6 +692,7 @@ async function submitExchangeRequest(event) {
 }
 
 async function openExchangeDetail(requestId) {
+  state.currentExchangeRequestId = requestId;
   elements.exchangeView.classList.remove("hidden");
   elements.patientView.classList.add("hidden");
   elements.exchangeView.innerHTML = `<div class="empty-state">Chargement de la demande…</div>`;
@@ -611,8 +702,14 @@ async function openExchangeDetail(requestId) {
       request(`/exchange/requests/${encodeURIComponent(requestId)}/events`)
     ]);
     let documents = [];
-    if (["AUTHORIZED", "COMPLETED"].includes(item.status)) {
-      documents = await request(`/exchange/requests/${encodeURIComponent(requestId)}/documents`);
+    let documentError = "";
+    if (["AUTHORIZED", "COMPLETED"].includes(item.status)
+        || (state.g4Mode === "FHIR" && item.status === "AWAITING_AUTHORIZATION")) {
+      try {
+        documents = await request(`/exchange/requests/${encodeURIComponent(requestId)}/documents`);
+      } catch (error) {
+        documentError = error.message;
+      }
     }
     elements.exchangeView.innerHTML = `
       <div class="exchange-toolbar"><h2>Détail de la demande</h2>
@@ -631,12 +728,12 @@ async function openExchangeDetail(requestId) {
       <h3 class="section-heading" style="margin-top:20px">Historique</h3>
       ${events.map(entry => `<div class="exchange-event"><strong>${escapeHtml(entry.eventType.replaceAll("_", " "))}</strong>
         <small>${escapeHtml(formatDate(entry.createdAt))} · ${escapeHtml(entry.details || "")}</small></div>`).join("")}
-      <h3 class="section-heading" style="margin-top:20px">Document autorisé</h3>
+      <h3 class="section-heading" style="margin-top:20px">${item.status === "AWAITING_AUTHORIZATION" ? "Documents disponibles (validation G4 à l’ouverture)" : "Document autorisé"}</h3>
       ${documents.length ? documents.map(doc => `<div class="exchange-document">
         <strong>${escapeHtml(doc.category)} · ${escapeHtml(doc.description)}</strong>
         <small>${escapeHtml(hospitalNames[doc.sourceHospitalId] || doc.sourceHospitalId)} · ${escapeHtml(formatDate(doc.issuedAt))}</small>
         <button class="button button-primary" type="button" data-open-document="${escapeHtml(doc.contentUrl)}">Consulter le document</button>
-      </div>`).join("") : `<div class="empty-state">Aucun document disponible pour cette demande ou l’autorisation n’est pas accordée.</div>`}
+      </div>`).join("") : `<div class="empty-state">${escapeHtml(documentError || "Aucun document disponible pour cette demande ou l’autorisation n’est pas accordée.")}</div>`}
       <div id="exchange-document-content" class="exchange-document-content hidden"></div>`;
     elements.exchangeView.querySelector("[data-exchange-back]").addEventListener("click", openExchangeList);
     elements.exchangeView.querySelectorAll("[data-open-document]").forEach(button =>
@@ -653,10 +750,17 @@ async function openExchangeDocument(contentUrl) {
     if (state.activeHospitalId) headers.set("X-Active-Hospital-Id", state.activeHospitalId);
     const response = await fetch(contentUrl, { headers });
     if (!response.ok) throw new Error(`Impossible d’ouvrir le document (${response.status}).`);
-    const content = await response.text();
-    const viewer = elements.exchangeView.querySelector("#exchange-document-content");
-    viewer.textContent = content;
-    viewer.classList.remove("hidden");
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    if (state.currentExchangeRequestId) {
+      await openExchangeDetail(state.currentExchangeRequestId);
+    }
   } catch (error) {
     showNotice(error.message, true);
   }

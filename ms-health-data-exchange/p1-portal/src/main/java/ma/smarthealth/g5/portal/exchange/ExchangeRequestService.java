@@ -1,6 +1,7 @@
 package ma.smarthealth.g5.portal.exchange;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -14,6 +15,7 @@ import ma.smarthealth.g5.portal.security.UserContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -31,6 +33,7 @@ public class ExchangeRequestService {
     private final G4ExchangeDocumentClient documentClient;
     private final List<String> hospitalIds;
     private final List<String> documentCategories;
+    private final Duration pendingExpiry;
 
     public ExchangeRequestService(
             ExchangeRequestRepository repository,
@@ -39,7 +42,9 @@ public class ExchangeRequestService {
             G4ExchangeDocumentClient documentClient,
             @Value("${app.exchange.hospital-ids}") String hospitalIds,
             @Value("${app.exchange.document-categories}") String documentCategories,
-            @Value("${app.auth.mode}") String authMode) {
+            @Value("${app.auth.mode}") String authMode,
+            @Value("${app.g4.mode}") String g4Mode,
+            @Value("${app.exchange.expiry-hours:72}") long expiryHours) {
         this.repository = repository;
         this.g4Client = g4Client;
         this.authorizationProvider = authorizationProvider;
@@ -50,7 +55,13 @@ public class ExchangeRequestService {
                 ? List.of("HOSPITAL-RABAT", "HOSPITAL-CASA") : configuredHospitalIds;
         this.documentCategories = "mock".equalsIgnoreCase(authMode) && configuredDocumentCategories.isEmpty()
                 ? List.of("COMPTE_RENDU", "RESULTAT_BIOLOGIE", "IMAGERIE")
-                : configuredDocumentCategories;
+                : "fhir".equalsIgnoreCase(g4Mode) && configuredDocumentCategories.isEmpty()
+                        ? List.of("lab_report", "imaging", "ordonnance_pdf", "compte_rendu_pdf", "other")
+                        : configuredDocumentCategories;
+        if (expiryHours < 1 || expiryHours > 87600) {
+            throw new IllegalArgumentException("Exchange authorization expiry must be between 1 and 87600 hours");
+        }
+        this.pendingExpiry = Duration.ofHours(expiryHours);
     }
 
     public ExchangeOptions getOptions(UserContext user) {
@@ -81,12 +92,14 @@ public class ExchangeRequestService {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Encounter not found for this patient");
             }
         }
-        if (repository.hasDuplicateActiveRequest(body, user.professionalId(), user.activeHospitalId())) {
+        if (repository.hasDuplicateActiveRequest(
+                body, user.userId(), user.professionalId(), user.activeHospitalId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "An active request already exists for this patient, source and document category");
         }
 
-        ExchangeRequest request = repository.insert(body, user.professionalId(), user.activeHospitalId());
+        ExchangeRequest request = repository.insert(
+                body, user.userId(), user.professionalId(), user.activeHospitalId(), pendingExpiry);
         repository.addEvent(request.id(), "REQUEST_CREATED", user.userId(),
                 "Partage demandé depuis " + request.targetHospitalId());
         AuthorizationProviderClient.AuthorizationDecision decision = authorizationProvider.evaluate(request);
@@ -109,11 +122,12 @@ public class ExchangeRequestService {
             Instant createdTo,
             UserContext user) {
         requireDoctor(user);
+        expirePendingRequests();
         if (createdFrom != null && createdTo != null && createdFrom.isAfter(createdTo)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "createdFrom must be earlier than or equal to createdTo");
         }
-        return repository.findVisible(user.professionalId(), user.activeHospitalId(), status,
+        return repository.findVisible(user.userId(), user.professionalId(), user.activeHospitalId(), status,
                         patientIns, sourceHospitalId, createdFrom, createdTo)
                 .stream().map(ExchangeRequestResponse::from).toList();
     }
@@ -130,7 +144,7 @@ public class ExchangeRequestService {
     @Transactional
     public List<ExchangeDocumentResponse> getDocuments(String requestId, UserContext user) {
         ExchangeRequest request = load(requestId, user);
-        requireAuthorized(request);
+        requireDocumentListingAllowed(request);
         List<SharedDocument> documents = documentClient.findDocument(request, user);
         if (documents.isEmpty()) {
             return List.of();
@@ -148,7 +162,7 @@ public class ExchangeRequestService {
     public SharedDocumentContent openDocument(
             String requestId, String documentId, UserContext user) {
         ExchangeRequest request = load(requestId, user);
-        requireAuthorized(request);
+        requireDocumentReadAllowed(request);
         SharedDocument document = documentClient.findDocument(request, user).stream()
                 .filter(item -> item.documentReference() != null)
                 .filter(item -> publicDocumentId(item.documentReference()).equals(documentId))
@@ -158,9 +172,26 @@ public class ExchangeRequestService {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "G4 document does not match the approved exchange request");
         }
+        SharedDocumentContent content;
+        try {
+            content = documentClient.readDocument(request,
+                    document.storageKey() == null ? document.documentReference() : document.storageKey(), user);
+        } catch (ResponseStatusException exception) {
+            if (request.status() == ExchangeRequestStatus.AWAITING_AUTHORIZATION
+                    && exception.getStatusCode() == HttpStatus.FORBIDDEN) {
+                repository.recordG4AccessRejection(request.id(), user.userId(),
+                        "G4 a refusé la lecture du document selon les droits du jeton");
+            }
+            throw exception;
+        }
         persistDocumentReference(request, document, user);
-        SharedDocumentContent content = documentClient.readDocument(
-                request, document.documentReference(), user);
+        if (request.status() == ExchangeRequestStatus.AWAITING_AUTHORIZATION
+                && documentClient.checksAuthorizationOnDocumentRead()) {
+            transition(request, ExchangeRequestStatus.AUTHORIZED, "G4_ACCESS_AUTHORIZED",
+                    "G4 a autorisé la lecture du document selon les droits du jeton", null, user.userId());
+            request = repository.findByReference(request.requestReference()).orElseThrow(
+                    () -> new IllegalStateException("Exchange request disappeared after authorization"));
+        }
         if (request.status() == ExchangeRequestStatus.AUTHORIZED) {
             transition(request, ExchangeRequestStatus.COMPLETED, "DOCUMENT_ACCESSED",
                     "Document consulté par le médecin demandeur", document.documentReference(), user.userId());
@@ -181,17 +212,18 @@ public class ExchangeRequestService {
 
     private void persistDocumentReference(
             ExchangeRequest request, SharedDocument document, UserContext user) {
+        String storedReference = document.documentReference();
         Optional<String> existing = repository.findDocumentReference(request.id());
         if (existing.isPresent()) {
-            if (!existing.orElseThrow().equals(document.documentReference())) {
+            if (!existing.orElseThrow().equals(storedReference)) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "G4 document reference changed after authorization");
             }
             return;
         }
-        if (!repository.recordDocumentReference(request.id(), document.documentReference())) {
+        if (!repository.recordDocumentReference(request.id(), storedReference)) {
             String savedReference = repository.findDocumentReference(request.id()).orElse(null);
-            if (!document.documentReference().equals(savedReference)) {
+            if (!storedReference.equals(savedReference)) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "G4 document reference changed after authorization");
             }
@@ -215,9 +247,13 @@ public class ExchangeRequestService {
 
     private ExchangeRequest load(String requestId, UserContext user) {
         requireDoctor(user);
+        expirePendingRequests();
         ExchangeRequest request = repository.findByReference(requestId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Exchange request not found"));
-        if (!request.requestingDoctorId().equals(user.professionalId())
+        boolean ownsRequest = request.requestingUserId().equals(user.userId())
+                || (request.requestingUserId().equals(user.professionalId())
+                    && request.requestingDoctorId().equals(user.professionalId()));
+        if (!ownsRequest
                 || !request.targetHospitalId().equals(user.activeHospitalId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Exchange request not found");
         }
@@ -242,7 +278,7 @@ public class ExchangeRequestService {
     }
 
     private void requireDoctor(UserContext user) {
-        if (!"MEDECIN".equals(user.role())) {
+        if (!user.roles().contains("MEDECIN")) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only an authorized physician can use inter-hospital exchange");
         }
@@ -257,6 +293,25 @@ public class ExchangeRequestService {
         if (user.activeHospitalId() == null || user.activeHospitalId().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an authorized active hospital");
         }
+        if (user.userId() == null || user.userId().isBlank() || user.userId().length() > 100) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "A verified G1 uid is required for exchange requests");
+        }
+    }
+
+    private void requireDocumentListingAllowed(ExchangeRequest request) {
+        if (AUTHORIZED_STATUSES.contains(request.status())) {
+            return;
+        }
+        if (request.status() == ExchangeRequestStatus.AWAITING_AUTHORIZATION
+                && documentClient.checksAuthorizationOnDocumentRead()) {
+            return;
+        }
+        requireAuthorized(request);
+    }
+
+    private void requireDocumentReadAllowed(ExchangeRequest request) {
+        requireDocumentListingAllowed(request);
     }
 
     private void transition(
@@ -299,9 +354,15 @@ public class ExchangeRequestService {
                 .toList();
     }
 
+    @Transactional
+    @Scheduled(fixedDelayString = "${app.exchange.expiry-check-ms:60000}")
+    public void expirePendingRequests() {
+        repository.expireAwaitingRequests(Instant.now());
+    }
+
     private String authorizationEventDetail(ExchangeRequestStatus status) {
         return switch (status) {
-            case AWAITING_AUTHORIZATION -> "Demande transmise au mécanisme d'autorisation";
+            case AWAITING_AUTHORIZATION -> "Accès au document vérifié par G4 lors de sa consultation";
             case AUTHORIZED -> "Demande autorisée par le mode de démonstration";
             case REJECTED -> "Demande refusée par le mode de démonstration";
             case EXPIRED -> "Demande expirée selon le mode de démonstration";
