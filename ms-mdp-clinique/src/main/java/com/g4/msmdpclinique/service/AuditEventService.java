@@ -12,6 +12,7 @@ public class AuditEventService {
 
     public static final String ACTION_CREATE = "C";
     public static final String ACTION_UPDATE = "U";
+    public static final String ACTION_READ = "R";
     public static final String OUTCOME_SUCCESS = "0";
     public static final String OUTCOME_REFUSED = "4";
 
@@ -24,7 +25,7 @@ public class AuditEventService {
     }
 
     public AuditEvent record(String action, String outcome, AuthenticatedUser caller, String role,
-                             AuditEvent.EntityRef entity, String scope, String reason) {
+            AuditEvent.EntityRef entity, String scope, String reason) {
         return events.insert(new AuditEvent(
                 sequences.nextId("audit_events", "aud"),
                 action,

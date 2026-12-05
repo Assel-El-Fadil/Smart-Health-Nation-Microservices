@@ -18,7 +18,7 @@ public class PatientMapper {
 
         List<FhirPatient.Identifier> identifiers = new ArrayList<>();
         if (hasText(patient.ins())) {
-            identifiers.add(new FhirPatient.Identifier("official", null, patient.ins()));
+            identifiers.add(new FhirPatient.Identifier("official", "urn:ma:ins", patient.ins()));
         }
         if (hasText(patient.cin())) {
             identifiers.add(new FhirPatient.Identifier("secondary", "urn:ma:cin", patient.cin()));

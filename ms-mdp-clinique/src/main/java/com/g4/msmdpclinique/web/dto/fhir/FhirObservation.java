@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
 
-/** The subset of a FHIR R4 Observation this service reads and returns on writes. */
+/**
+ * The subset of a FHIR R4 Observation this service reads and emits.
+ */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record FhirObservation(
         String resourceType,
@@ -30,7 +32,10 @@ public record FhirObservation(
     public record Reference(String reference) {
     }
 
-    /** {@code comparator} is only read to be refused: it is not stored, and dropping it would change the result. */
+    /**
+     * {@code comparator} is only read to be refused: it is not stored, and dropping
+     * it would change the result.
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Quantity(Number value, String comparator, String unit, String code) {
     }

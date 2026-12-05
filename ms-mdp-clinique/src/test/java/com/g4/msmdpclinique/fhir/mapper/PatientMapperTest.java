@@ -29,7 +29,7 @@ class PatientMapperTest {
         assertThat(fhir.id()).isEqualTo("pat-001");
         assertThat(fhir.active()).isTrue();
         assertThat(fhir.identifier()).containsExactly(
-                new FhirPatient.Identifier("official", null, "INS-0000000001"),
+                new FhirPatient.Identifier("official", "urn:ma:ins", "INS-0000000001"),
                 new FhirPatient.Identifier("secondary", "urn:ma:cin", "L123456"));
         assertThat(fhir.name()).hasSize(1);
         assertThat(fhir.name().get(0).family()).isEqualTo("Alaoui");

@@ -77,7 +77,7 @@ Phase 1 — Foundation
 
 **Goal**: both people can start their halves against a running service with real data.
 
-**Status** (2026-12-04): Person 2's part is built and C1 is met. Person 1's part and the joint session still close the phase.
+**Status** (2026-12-05): Complete ✅ (Person 2's skeleton/persistence + Person 1's portal scaffold and static FHIR mapper spike).
 
 **Person 2 — skeleton + persistence** ✅
 - Spring Boot 3.5 / Java 21 project, Maven wrapper, groupId `com.g4`
@@ -95,9 +95,9 @@ Phase 1 — Foundation
 
 Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is wired but not yet exercised.
 
-**Person 1 — parallel work (no backend dependency)**
+**Person 1 — parallel work (no backend dependency)** ✅
 - React + Vite + TS portal scaffold (align with `g1-portal-ui` structure)
-- Routing shell: `/login`, `/dossier`, `/consent`
+- Routing shell: `/dossier`, `/consent` (`/login` removed per G1 upstream JWT flow)
 - Static FHIR mapping spike: `PatientMapper` and `EncounterMapper` written against the DPI_Ref §5 JSON fixtures (no Mongo yet) — proves the mapper shape before Phase 2
 
 **Shared — 30-min joint session at Phase 1 start**
@@ -118,9 +118,9 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: prove the write → read loop works through both halves, with permissions and audit wired. This is the most important phase — don't skip steps to save time.
 
-**Status** (2026-12-04): Person 2's half is built; the wrong-role clause of the "done when" is met. The POST → GET round trip is still pending because Person 1's reads have not landed on the branch yet.
+**Status** (2026-12-05): Complete ✅ — Person 2's write + enforcement half and Person 1's first reads are built; the POST → GET round trip and wrong-role FORBIDDEN + AuditEvent checks pass end-to-end.
 
-**Person 1 — first reads**
+**Person 1 — first reads** ✅
 - `GET /fhir/v1/mdp/Patient?identifier={ins}` → returns Salma as a FHIR Patient
 - `GET /fhir/v1/mdp/Patient/{id}`
 - `GET /fhir/v1/mdp/Encounter?patient={id}`
@@ -159,7 +159,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
 
-**Status** (2026-12-05): of Person 2's part, the supervision endpoint (`GET /fhir/v1/mdp/stats`), `PATCH Encounter` for the two user roles (reception, assigned doctor) and `POST Observation` (assigned doctor) are built. All are covered by integration tests and were checked on the local stack with dev-minted tokens. Writes by G5 services on their own behalf wait for their service scopes. Next for clinical content, in order: `Composition`, `MedicationRequest`, `AllergyIntolerance` (rules in `conventions.md` §3).
+**Status** (2026-12-05): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor) and `POST Observation` (assigned doctor) are built ✅. Remaining writes (`Composition`, `MedicationRequest`, `AllergyIntolerance`, `DocumentReference`, `MedicationDispense`, `POST /files`, consent) and full read-side matrix enforcement remain pending.
 
 Open on `POST Observation`:
 - A wrong observation cannot be marked as such: the model has no `status`, so the correction sits beside the original. Adding one is a schema change, to agree with Person 1.
@@ -169,7 +169,7 @@ Open on `POST Observation`:
 - To align with the read side: the `201` shape (`ObservationMapper.toFhirSummary`).
 - The seeded `cons-042` has a doctor `inpe` in the old format, so no token can write to it.
 
-**Person 1 — reads out to full catalog**
+**Person 1 — reads out to full catalog** ✅
 - Remaining GETs: `Observation`, `Condition`, `AllergyIntolerance`, `MedicationRequest` (+ `status=active`), `MedicationDispense`, `DiagnosticReport`, `DocumentReference`, `Composition`
 - `GET /fhir/v1/mdp/Patient/{id}/$everything` (bundle assembly — new `EverythingService`); the same serialization feeds Topic A, so include `Organization` + `DiagnosticReport` and set `Patient.identifier.system=urn:ma:ins` / `Organization.identifier.system=urn:ma:etablissement` (FHIR Bundle for G3)
 - `GET /fhir/v1/mdp/AuditEvent` with agent + date filters (S3 M4 forensic query): FHIR `searchset` with `agent.who.identifier.value = uid`, `agent.network.address`, `entity.what.reference = Patient/{id}`, `source.site`; `_count` + `next` paging; `agent` matches the stored `uid`. Calls `AuditEventService.record` on each dossier read (minimal read-logging hook).

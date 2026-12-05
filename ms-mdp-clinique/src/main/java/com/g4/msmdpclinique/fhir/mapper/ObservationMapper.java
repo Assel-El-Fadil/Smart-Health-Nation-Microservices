@@ -15,7 +15,10 @@ import static com.g4.msmdpclinique.fhir.mapper.FhirValues.instant;
 import static com.g4.msmdpclinique.fhir.mapper.FhirValues.isBlank;
 import static com.g4.msmdpclinique.fhir.mapper.FhirValues.referencedId;
 
-/** FHIR Observation to an entry of {@code consultation.observations[]}. The read direction belongs here too. */
+/**
+ * FHIR Observation to an entry of {@code consultation.observations[]}. The read
+ * direction belongs here too.
+ */
 @Component
 public class ObservationMapper {
 
@@ -38,10 +41,14 @@ public class ObservationMapper {
                 PATIENT_REFERENCE, "subject.reference", "Patient/{id}");
     }
 
-    /** The result has no id yet: it depends on the entries already stored on the consultation. */
+    /**
+     * The result has no id yet: it depends on the entries already stored on the
+     * consultation.
+     */
     public Consultation.Observation fromFhir(FhirObservation observation) {
         requireObservation(observation);
-        // No status is stored, so anything but "final" (e.g. entered-in-error) would be silently lost.
+        // No status is stored, so anything but "final" (e.g. entered-in-error) would be
+        // silently lost.
         if (observation.status() != null && !"final".equals(observation.status())) {
             throw new BadRequestException("status doit être absent ou valoir final.");
         }
@@ -72,9 +79,12 @@ public class ObservationMapper {
         return new Consultation.Observation(null, code.code(), display, category.code(), value, unit, dateTime);
     }
 
-    /** The stored entry as returned after a create. A write-side projection: to be merged with the read side. */
+    /**
+     * The stored entry as returned after a create. A write-side projection: to be
+     * merged with the read side.
+     */
     public FhirObservation toFhirSummary(Consultation.Observation observation, String consultationId,
-                                         String patientId) {
+            String patientId) {
         Object value = observation.value();
         return new FhirObservation("Observation", observation.id(), "final",
                 List.of(new FhirObservation.CodeableConcept(
@@ -85,7 +95,8 @@ public class ObservationMapper {
                 new FhirObservation.Reference("Encounter/" + consultationId),
                 observation.dateTime().toString(),
                 value instanceof Number number
-                        ? new FhirObservation.Quantity(number, null, observation.unit(), null) : null,
+                        ? new FhirObservation.Quantity(number, null, observation.unit(), null)
+                        : null,
                 value instanceof String string ? string : null);
     }
 
@@ -96,7 +107,10 @@ public class ObservationMapper {
         return value;
     }
 
-    /** Only the numeric types MongoDB stores as numbers: a BigInteger or an infinite double is refused. */
+    /**
+     * Only the numeric types MongoDB stores as numbers: a BigInteger or an infinite
+     * double is refused.
+     */
     private static Number number(FhirObservation.Quantity quantity) {
         Number value = quantity.value();
         boolean storable = value instanceof Integer || value instanceof Long
@@ -113,6 +127,32 @@ public class ObservationMapper {
 
     private static FhirObservation.Coding firstCoding(FhirObservation.CodeableConcept concept) {
         return concept == null || concept.coding() == null || concept.coding().isEmpty()
-                ? null : concept.coding().get(0);
+                ? null
+                : concept.coding().get(0);
+    }
+
+    public FhirObservation toFhir(Consultation.Observation observation, String patientId, String encounterId) {
+        Object value = observation.value();
+        FhirObservation.Quantity quantity = value instanceof Number number
+                ? new FhirObservation.Quantity(number, null, observation.unit(), null)
+                : null;
+        String valueString = value instanceof Number ? null : (value == null ? null : value.toString());
+
+        return new FhirObservation(
+                "Observation",
+                observation.id(),
+                "final",
+                observation.category() == null ? null
+                        : List.of(new FhirObservation.CodeableConcept(
+                                List.of(new FhirObservation.Coding(null, observation.category(), null)), null)),
+                new FhirObservation.CodeableConcept(
+                        List.of(new FhirObservation.Coding("http://loinc.org", observation.code(),
+                                observation.display())),
+                        null),
+                patientId == null ? null : new FhirObservation.Reference("Patient/" + patientId),
+                encounterId == null ? null : new FhirObservation.Reference("Encounter/" + encounterId),
+                FhirMappingSupport.formatInstant(observation.dateTime()),
+                quantity,
+                valueString);
     }
 }

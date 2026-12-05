@@ -8,4 +8,6 @@ import java.util.List;
 public interface ConsultationRepository extends MongoRepository<Consultation, String> {
 
     List<Consultation> findByPatientId(String patientId);
+
+    List<Consultation> findByDoctorInpe(String inpe);
 }
