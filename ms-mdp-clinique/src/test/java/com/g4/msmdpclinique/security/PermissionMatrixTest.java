@@ -7,6 +7,7 @@ import java.util.List;
 import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_ASSIGN_DOCTOR;
 import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_CREATE;
 import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_UPDATE;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.OBSERVATION_CREATE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class PermissionMatrixTest {
@@ -19,6 +20,14 @@ class PermissionMatrixTest {
             assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of(role))).as(role).isEmpty();
         }
         assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of())).isEmpty();
+    }
+
+    @Test
+    void onlyADoctorWritesObservations() {
+        for (String role : List.of("RECEPTIONNISTE", "MEDECIN", "PHARMACIEN", "PATIENT", "ANALYSTE_CERT")) {
+            assertThat(PermissionMatrix.grantingRole(OBSERVATION_CREATE, List.of(role)).isPresent())
+                    .as(role).isEqualTo(role.equals("MEDECIN"));
+        }
     }
 
     @Test

@@ -52,6 +52,10 @@ public record Consultation(
             Object value,
             String unit,
             Instant dateTime) {
+
+        public Observation withId(String newId) {
+            return new Observation(newId, code, display, category, value, unit, dateTime);
+        }
     }
 
     public record Diagnosis(String code, String text, Integer rank) {

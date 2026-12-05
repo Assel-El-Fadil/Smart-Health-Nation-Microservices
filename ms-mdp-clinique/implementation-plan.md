@@ -156,7 +156,15 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
 
-**Status** (2026-12-05): of Person 2's part, the supervision endpoint (`GET /fhir/v1/mdp/stats`) and `PATCH Encounter` for the two user roles (reception, assigned doctor) are built. Both are covered by integration tests and were checked on the local stack with dev-minted tokens. `PATCH Encounter` by G5 services on their own behalf waits for their service scopes.
+**Status** (2026-12-05): of Person 2's part, the supervision endpoint (`GET /fhir/v1/mdp/stats`), `PATCH Encounter` for the two user roles (reception, assigned doctor) and `POST Observation` (assigned doctor) are built. All are covered by integration tests and were checked on the local stack with dev-minted tokens. Writes by G5 services on their own behalf wait for their service scopes. Next for clinical content, in order: `Composition`, `MedicationRequest`, `AllergyIntolerance` (rules in `conventions.md` §3).
+
+Open on `POST Observation`:
+- A wrong observation cannot be marked as such: the model has no `status`, so the correction sits beside the original. Adding one is a schema change, to agree with Person 1.
+- A `valueString` result has no unit (the seed's `"140/90"` has `mmHg`).
+- Fields we do not store (`note`, `interpretation`, `component`…) are ignored without an error.
+- No idempotency key: a request sent twice creates two observations.
+- To align with the read side: the `201` shape (`ObservationMapper.toFhirSummary`).
+- The seeded `cons-042` has a doctor `inpe` in the old format, so no token can write to it.
 
 **Person 1 — reads out to full catalog**
 - Remaining GETs: `Observation`, `Condition`, `AllergyIntolerance`, `MedicationRequest` (+ `status=active`), `MedicationDispense`, `DiagnosticReport`, `DocumentReference`, `Composition`
@@ -167,7 +175,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 - First smoke integration with G5 Exchange & G2 Pharmacy Sentinel teams — share endpoint URLs + sample responses
 
 **Person 2 — writes out to full catalog + matrix**
-- Remaining writes: `POST Composition`, `POST DocumentReference`, `POST MedicationRequest`, `POST MedicationDispense`, `POST Observation`, `POST AllergyIntolerance`, `PATCH Encounter`
+- Remaining writes: `POST Composition`, `POST DocumentReference`, `POST MedicationRequest`, `POST MedicationDispense`, `POST AllergyIntolerance` (✅ `PATCH Encounter` for user roles, ✅ `POST Observation` for the assigned doctor)
 - `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT subject = INS)
 - `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key`
 - Full matrix wired for every role in DPI_Ref §4.3 (Médecin, Réception, Patient, Pharmacien, Scribe, Discharge, Exchange, Analyste CERT)

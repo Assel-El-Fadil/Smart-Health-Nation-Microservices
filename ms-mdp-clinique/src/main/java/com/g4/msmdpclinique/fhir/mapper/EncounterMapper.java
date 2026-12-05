@@ -6,15 +6,17 @@ import com.g4.msmdpclinique.web.dto.fhir.FhirEncounter;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static com.g4.msmdpclinique.fhir.mapper.FhirValues.PATIENT_REFERENCE;
+import static com.g4.msmdpclinique.fhir.mapper.FhirValues.instant;
+import static com.g4.msmdpclinique.fhir.mapper.FhirValues.isBlank;
+import static com.g4.msmdpclinique.fhir.mapper.FhirValues.referencedId;
 
 /** FHIR Encounter to the internal Consultation. The read direction belongs here too. */
 @Component
@@ -24,7 +26,6 @@ public class EncounterMapper {
     private static final Set<String> STATUSES_ON_CREATE = Set.of("planned", "arrived", "in-progress");
     private static final Set<String> STATUSES = Set.of("planned", "arrived", "in-progress", "finished", "cancelled");
     private static final Set<String> CLASSES = Set.of("AMB", "IMP", "EMER");
-    private static final Pattern PATIENT = Pattern.compile("Patient/([A-Za-z0-9.-]{1,64})");
     private static final Pattern ORGANIZATION = Pattern.compile("Organization/([A-Za-z0-9.-]{1,64})");
     private static final Pattern PRACTITIONER = Pattern.compile("Practitioner/(INPE\\d{9})");
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9.-]{1,64}");
@@ -35,11 +36,12 @@ public class EncounterMapper {
     }
 
     public String patientId(FhirEncounter encounter) {
-        return referencedId(encounter.subject(), PATIENT, "subject.reference", "Patient/{id}");
+        return referencedId(referenceOf(encounter.subject()), PATIENT_REFERENCE, "subject.reference",
+                "Patient/{id}");
     }
 
     public String organizationId(FhirEncounter encounter) {
-        return referencedId(encounter.serviceProvider(), ORGANIZATION, "serviceProvider.reference",
+        return referencedId(referenceOf(encounter.serviceProvider()), ORGANIZATION, "serviceProvider.reference",
                 "Organization/{id}");
     }
 
@@ -173,27 +175,8 @@ public class EncounterMapper {
         return instant == null ? null : instant.toString();
     }
 
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
-    }
-
-    private static String referencedId(FhirEncounter.Reference reference, Pattern pattern, String field,
-                                       String expected) {
-        String value = reference == null ? null : reference.reference();
-        Matcher matcher = value == null ? null : pattern.matcher(value);
-        if (matcher == null || !matcher.matches()) {
-            throw new BadRequestException("%s est obligatoire, au format %s.".formatted(field, expected));
-        }
-        return matcher.group(1);
-    }
-
-    private static Instant instant(String value, String field) {
-        try {
-            // Millisecond precision, as MongoDB stores it.
-            return OffsetDateTime.parse(value).toInstant().truncatedTo(ChronoUnit.MILLIS);
-        } catch (DateTimeParseException e) {
-            throw new BadRequestException(field + " doit être une date-heure ISO-8601 avec fuseau.");
-        }
+    private static String referenceOf(FhirEncounter.Reference reference) {
+        return reference == null ? null : reference.reference();
     }
 
     private static String firstText(List<FhirEncounter.CodeableConcept> concepts) {

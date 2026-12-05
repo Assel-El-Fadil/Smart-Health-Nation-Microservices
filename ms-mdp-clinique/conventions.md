@@ -79,7 +79,13 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 
 **Who calls vs. who is authorized**: G5 forwards the requests. When it forwards a user's token (`RECEPTIONNISTE`, `MEDECIN`), the matrix applies to that user's claims. G5 acting as a system needs service scopes, which are not defined yet.
 
-**Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny.
+**Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny. It only checks the routes it lists: **every new write route must be added there**, or any authenticated caller can reach it.
+
+**Clinical content** (what happens inside a consultation): written by `MEDECIN` only, never by reception, and only by the consultation's assigned doctor (`inpe` = `doctor.inpe`). Allowed while the consultation is not `cancelled`, `finished` included (late results, amendments); `cancelled` → `409`. Writes are targeted atomic updates of the embedded entry, never a save of the whole document.
+
+**Changing what is already written** (decided, applies to the clinical writes still to build): the contract stays `POST` only, with no new `PATCH` / `PUT` routes for clinical content, and history is kept. A prescription is never edited: the old one is stopped and a new one issued. An allergy changes by its `status`. The visit report is amended (`status=amended`). Adding any such route later changes the shared API contract and is agreed with the other groups first.
+
+**Allergies** live on the patient, not on a consultation (not built yet): a `MEDECIN` may write one for a patient with whom they have at least one consultation, active or past.
 
 ---
 
@@ -103,6 +109,8 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 - Refused Encounter create: `action=C`, `outcome=4`, `entity.resource=Consultation`, `entity.id=null`, `entity.patient_id` from `subject.reference` when well-formed, `scope=encounter.write`, `reason=permission_denied` or `patient_not_found`. Success: same with `outcome=0`, the new id, `reason=encounter_created`.
 - `Consultation.doctor` is empty at create and set by a later PATCH (DPI_Reference §2.2 marks it mandatory: to be reworded together).
 - `PATCH Encounter`: `action=U`, `scope=encounter.write`. Success (`outcome=0`): `doctor_assigned` or `encounter_updated`. Refused (`outcome=4`): `permission_denied`, `encounter_not_found`, `forbidden_field`, `invalid_status_transition`. Badly formed bodies (`400`) are not audited, as for create.
+
+- `POST Observation`: `action=C`, `scope=observation.write`, `entity.resource=Observation`. Success (`outcome=0`): `observation_created`, with the new id. Refused (`outcome=4`, `entity.id=null`): `permission_denied`, `encounter_not_found`, `patient_mismatch`, `invalid_status_transition` (cancelled), `concurrent_update`. Badly formed bodies (`400`) are not audited.
 
 **Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the permission filter (refusals) and from write-path controllers (successes). AuditEvent **is its own collection** — never embedded.
 
@@ -143,6 +151,13 @@ Messages in French.
 - A `cancelled` consultation is closed to both (`409`).
 - A `finished` consultation only accepts a correction of `period.end` by its doctor (`status` may be repeated as `finished`). It is never reopened or reassigned (`409`).
 - Any other stored field may be repeated but not changed (`400`).
+
+**POST Observation** (`POST /fhir/v1/mdp/Observation`):
+- Required: `category[0].coding[0].code` (`vital-signs` | `laboratory` | `exam`), `code.coding[0].code` (LOINC), a label (`coding[0].display` or `code.text`), `subject` (must be the consultation's patient), `encounter`, `effectiveDateTime`, and exactly one of `valueQuantity` / `valueString`.
+- Stored `unit` is `valueQuantity.unit`, else `valueQuantity.code`. A `valueString` has no unit.
+- `status` is not stored: it must be absent or `final`. `valueQuantity.comparator` is refused (`400`). Other FHIR fields are ignored.
+- Append-only: no update or delete; a correction is a new observation.
+- `ObservationMapper.toFhirSummary` shapes the `201` response and is pending the same read-side merge as §2.
 
 **Supervision stats** (`GET /fhir/v1/mdp/stats`): non-FHIR, under our gateway route since that is the only one the gateway forwards (no path rewriting). Returns G3's fixed envelope — `source`, `genere_le`, `elements[]` (each `code`, `libelle`, `donnees`, optional `affichage`). Operational counts only, **never PII** (no name, INS, or dossier id): G3 computes clinical stats from the Topic A dossiers, not from here. Scope-gated (`stats.read`, see §3). Published in `/docs` OpenAPI with a payload sample.
 

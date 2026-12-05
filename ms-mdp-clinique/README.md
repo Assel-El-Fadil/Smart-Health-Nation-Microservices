@@ -16,7 +16,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | Disponible | Pas encore disponible |
 | :--- | :--- |
 | `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Lectures FHIR (`GET`) et `$everything` |
-| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin) | Autres écritures (`POST`) |
+| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Autres écritures (`POST`) |
 | Matrice de permissions pour ces écritures, refus journalisés | Écritures par les services G5 en leur nom propre |
 | `AuditEvent` en succès et en refus | Fichiers (MinIO) et consentement recherche |
 | Modèle MongoDB et données de démonstration | Kafka (Topics A et B) |
@@ -131,6 +131,34 @@ curl -i -X PATCH http://localhost:8012/fhir/v1/mdp/Encounter/cons-043 \
 | Corps invalide ou champ non modifiable | `400 MALFORMED_REQUEST` |
 
 `period.end` ne peut pas précéder le début de la consultation.
+
+### Ajouter une observation (`POST`)
+
+Réservé au médecin associé à la consultation. Avec `DOCTOR` et `cons-043` de l'exemple précédent (une consultation `finished` accepte encore un résultat tardif) :
+
+```bash
+curl -i -X POST http://localhost:8012/fhir/v1/mdp/Observation \
+  -H "authorization: Bearer $DOCTOR" -H 'content-type: application/fhir+json' \
+  -d '{
+        "resourceType": "Observation",
+        "category": [ { "coding": [ { "code": "vital-signs" } ] } ],
+        "code": { "coding": [ { "code": "8867-4", "display": "Heart rate" } ] },
+        "subject": { "reference": "Patient/pat-001" },
+        "encounter": { "reference": "Encounter/cons-043" },
+        "effectiveDateTime": "2026-12-05T10:05:00+01:00",
+        "valueQuantity": { "value": 72, "unit": "/min" }
+      }'
+```
+
+| Cas | Réponse |
+| :--- | :--- |
+| Médecin associé, consultation non annulée | `201`, en-tête `Location` (`obs-cons043-01`) |
+| Autre rôle, ou médecin non associé | `403 FORBIDDEN` |
+| Consultation inconnue | `404 RESOURCE_NOT_FOUND` |
+| Consultation `cancelled` | `409 DATA_CONFLICT` |
+| Corps invalide, ou `subject` d'un autre patient | `400 MALFORMED_REQUEST` |
+
+Une observation n'est ni modifiée ni supprimée : une correction est une nouvelle observation. La consultation de démonstration `cons-042` porte un `inpe` à l'ancien format (`INPE-000001`) : aucun jeton ne peut y écrire.
 
 ### Supervision (`GET /fhir/v1/mdp/stats`)
 

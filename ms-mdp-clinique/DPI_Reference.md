@@ -1,6 +1,6 @@
 # DPI — Référence du Dossier Patient Informatisé
 
-**Groupe Smart Health Nation · Service S4** · Version 2.3 · 3 décembre 2026
+**Groupe Smart Health Nation · Service S4** · Version 2.4 · 5 décembre 2026
 
 > Document de référence partagé entre tous les groupes. Décrit le **modèle de données interne** du DPI (comment S4 stocke les dossiers) et le **contrat d'API FHIR R4** que S4 expose aux autres services.
 
@@ -351,13 +351,15 @@ Toutes les routes HTTP exposées via la gateway sous le préfixe `/fhir/v1/mdp/*
 | Méthode + route | Description | Écrivain autorisé |
 |---|---|---|
 | `POST /fhir/Encounter` | Crée une consultation (prise en charge) | G5 Reception |
-| `PATCH /fhir/Encounter/{encounterId}` | Met à jour une consultation (association médecin, `status`, `period.end`) | G5 Reception (association), G5 Discharge (`status=finished` au départ réel), G5 Medical Scribe (clôture après CR) |
-| `POST /fhir/Composition` | Enregistre un compte rendu validé | G5 Medical Scribe, G5 Discharge |
-| `POST /fhir/DocumentReference` | Référence un document attaché (après upload du binaire via `POST /files`) | G5 Exchange, G5 Medical Scribe |
-| `POST /fhir/MedicationRequest` | Enregistre une prescription (consultation ou sortie) | G5 Discharge, G5 Reception (consultation ambulatoire) |
+| `PATCH /fhir/Encounter/{encounterId}` | Met à jour une consultation (association médecin, `status`, `period.end`) | G5 Reception (association), Médecin (`status`, `period.end`), G5 Discharge (`status=finished` au départ réel), G5 Medical Scribe (clôture après CR) |
+| `POST /fhir/Composition` | Enregistre un compte rendu validé | Médecin, G5 Medical Scribe, G5 Discharge |
+| `POST /fhir/DocumentReference` | Référence un document attaché (après upload du binaire via `POST /files`) | Médecin, G5 Exchange, G5 Medical Scribe |
+| `POST /fhir/MedicationRequest` | Enregistre une prescription (consultation ou sortie) | Médecin, G5 Discharge |
 | `POST /fhir/MedicationDispense` | Enregistre une dispensation en pharmacie | G2 Pharmacy Sentinel uniquement |
-| `POST /fhir/Observation` | Enregistre une observation clinique ou biologique | G5 Medical Scribe, G5 Exchange (résultats labo entrants) |
-| `POST /fhir/AllergyIntolerance` | Enregistre une allergie | G5 Medical Scribe, G5 Reception |
+| `POST /fhir/Observation` | Enregistre une observation clinique ou biologique | Médecin, G5 Medical Scribe, G5 Exchange (résultats labo entrants) |
+| `POST /fhir/AllergyIntolerance` | Enregistre une allergie | Médecin, G5 Medical Scribe |
+
+« Médecin » désigne un jeton utilisateur portant le rôle `MEDECIN`, transmis par G5 : les droits sont ceux de ce jeton (§4.3). La réception n'écrit aucun contenu clinique.
 
 #### Fichiers attachés
 
@@ -760,6 +762,10 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 | 5 | Format du contexte autorisé pour G5 Exchange sur les appels FHIR GET (patient + médecin + établissement + motif). Nécessaire pour appliquer la matrice §4.3. | À spécifier avec G5 |
 | 6 | Précédence multi-rôle dans `AuditEvent.agent.role` quand un utilisateur cumule plusieurs rôles : convention retenue = rôle lié à `etablissement_actif` du JWT | À formaliser dans l'implémentation |
 
+### Points résolus depuis la v2.3
+
+- **Écrivains de §4.2 alignés sur la matrice §4.3** : G5 Reception retiré de `POST MedicationRequest` et `POST AllergyIntolerance` ; le rôle Médecin apparaît sur les écritures que §4.3 lui accorde.
+
 ### Points résolus depuis la v2.2
 
 - **Identifiants des sous-ressources** : chaque allergie, condition, observation, acte, dispensation et document attaché porte désormais un `id` stable ; les identifiants de `Composition` et `DiagnosticReport` sont dérivés de la consultation (voir §4.1).
@@ -776,4 +782,4 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 
 ---
 
-*Fin du document — version 2.3, 3 décembre 2026.*
+*Fin du document — version 2.4, 5 décembre 2026.*
