@@ -12,10 +12,6 @@ Un sélecteur de langue se trouve dans la barre du haut, sur toutes les pages. I
 - L'arabe et la darija en écriture arabe s'affichent de droite à gauche ; l'amazigh (tifinagh) et la darija en lettres latines s'affichent de gauche à droite.
 - L'assistant répond dans la langue de la question qu'on lui pose, même si elle est différente de celle de l'interface.
 
-## Traductions des documents
-
-Les documents sur lesquels l'assistant s'appuie pour répondre existent en français et en traduction en arabe, en darija et en amazigh. Les traductions ont été produites par une machine : elles portent la mention « traduction IA — à relire par un natif » et attendent la relecture d'un locuteur natif avant validation. Une réponse dans ces langues peut donc contenir une tournure imparfaite ; le contenu, lui, reste tiré des documents français.
-
 ## Langues disponibles
 
 | Langue | Écriture |

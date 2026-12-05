@@ -2,11 +2,11 @@
 
 Brouillons du 3 décembre 2026.
 
-Sujets 1 à 7 : version française et traductions sont inscrites dans `knowledge-manifest.json` avec le statut `APPROVED_CANDIDATE`, donc indexées et utilisées par l'assistant. Les traductions portent la mention « traduction IA — à relire par un natif » : la relecture native et le statut VALIDE restent à faire.
+Sujets 1 à 7 : version française et traductions sont inscrites dans `knowledge-manifest.json` avec le statut `APPROVED_CANDIDATE`, donc indexées et utilisées par l'assistant. Les traductions portent en métadonnées internes `provenance: ai-assisted` : la relecture native et le statut VALIDE restent à faire.
 
 Sujet 8 : toutes les versions sont `INCOMPLETE` et non indexées, faute de numéros d'urgence vérifiés.
 
-Mise à jour du 4 décembre 2026 : les sujets 5 et 6, en français comme dans les traductions, intègrent le parcours d'abonnement vérifié dans le navigateur (formulaire, gestion, désabonnement, notifications simulées) et le jeton technique local qui rattache un abonnement à son navigateur. Le sujet 5 précise aussi la règle de statut : le canal web passe ACTIVE dès l'enregistrement, SMS, e-mail et push restent PENDING_VERIFICATION et sont exclus de la distribution tant que leur vérification n'est pas branchée. Les traductions restent des brouillons IA à relire par un natif ; l'amazigh (tifinagh) est à revoir en priorité.
+Mise à jour du 4 décembre 2026 : les sujets 5 et 6, en français comme dans les traductions, intègrent le parcours d'abonnement vérifié dans le navigateur (formulaire, gestion, désabonnement, notifications simulées) et le jeton technique local qui rattache un abonnement à son navigateur. Le sujet 5 précise aussi la règle de statut : le canal web passe ACTIVE dès l'enregistrement, SMS, e-mail et push restent PENDING_VERIFICATION et sont exclus de la distribution tant que leur vérification n'est pas branchée. Les traductions restent des brouillons IA (`provenance: ai-assisted`) à réviser pour la formulation ; l'amazigh (tifinagh) est à revoir en priorité.
 
 ## DOC-01-FR-v1 — Présentation du portail
 
@@ -140,7 +140,7 @@ Ces quatre fichiers reprennent le contenu des DOC-01 à DOC-07 français, sujet 
 | Sujets et langue | Sujets 1 à 7, arabe standard |
 | Version | 1 |
 | Auteur | Développeur 3 — nom à renseigner — 3 décembre 2026 |
-| Traducteur | IA — à relire par un natif |
+| Traducteur | IA (provenance : ai-assisted) |
 | Relecteur natif | à désigner |
 | Validateur | à désigner par le groupe |
 | Statut | à relire (indexé comme `APPROVED_CANDIDATE`) |
@@ -155,7 +155,7 @@ Ces quatre fichiers reprennent le contenu des DOC-01 à DOC-07 français, sujet 
 | Sujets et langue | Sujets 1 à 7, darija marocaine en lettres arabes |
 | Version | 1 |
 | Auteur | Développeur 3 — nom à renseigner — 3 décembre 2026 |
-| Traducteur | IA — à relire par un natif |
+| Traducteur | IA (provenance : ai-assisted) |
 | Relecteur natif | à désigner |
 | Validateur | à désigner par le groupe |
 | Statut | à relire (indexé comme `APPROVED_CANDIDATE`) |
@@ -170,7 +170,7 @@ Ces quatre fichiers reprennent le contenu des DOC-01 à DOC-07 français, sujet 
 | Sujets et langue | Sujets 1 à 7, darija marocaine en lettres latines |
 | Version | 1 |
 | Auteur | Développeur 3 — nom à renseigner — 3 décembre 2026 |
-| Traducteur | IA — à relire par un natif |
+| Traducteur | IA (provenance : ai-assisted) |
 | Relecteur natif | à désigner |
 | Validateur | à désigner par le groupe |
 | Statut | à relire (indexé comme `APPROVED_CANDIDATE`) |
@@ -185,7 +185,7 @@ Ces quatre fichiers reprennent le contenu des DOC-01 à DOC-07 français, sujet 
 | Sujets et langue | Sujets 1 à 7, amazigh en tifinagh |
 | Version | 1 |
 | Auteur | Développeur 3 — nom à renseigner — 3 décembre 2026 |
-| Traducteur | IA — à relire par un natif |
+| Traducteur | IA (provenance : ai-assisted) |
 | Relecteur natif | à désigner |
 | Validateur | à désigner par le groupe |
 | Statut | à relire (indexé comme `APPROVED_CANDIDATE`) |
@@ -199,7 +199,7 @@ Les quatre fichiers `DOC-08-AR-v1`, `DOC-08-DARIJA-AR-v1`, `DOC-08-DARIJA-LATIN-
 | Champ | Contenu |
 |---|---|
 | Auteur | Développeur 3 — nom à renseigner — 3 décembre 2026 |
-| Traducteur | IA — à relire par un natif |
+| Traducteur | IA (provenance : ai-assisted) |
 | Relecteur natif | à désigner |
 | Validateur | à désigner par le groupe |
 | Statut | brouillon — incomplet, ne pas indexer |

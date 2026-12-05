@@ -29,49 +29,56 @@
       "path": "ms-citizen-multilingual/docs/rag/documents/DOC-01-FR-v1.md",
       "language": "fr",
       "status": "APPROVED_CANDIDATE",
-      "ingest": true
+      "ingest": true,
+      "provenance": "native-validated"
     },
     {
       "id": "portal-02-langue",
       "path": "ms-citizen-multilingual/docs/rag/documents/DOC-02-FR-v1.md",
       "language": "fr",
       "status": "APPROVED_CANDIDATE",
-      "ingest": true
+      "ingest": true,
+      "provenance": "native-validated"
     },
     {
       "id": "portal-03-alertes",
       "path": "ms-citizen-multilingual/docs/rag/documents/DOC-03-FR-v1.md",
       "language": "fr",
       "status": "APPROVED_CANDIDATE",
-      "ingest": true
+      "ingest": true,
+      "provenance": "native-validated"
     },
     {
       "id": "portal-04-pharmacies",
       "path": "ms-citizen-multilingual/docs/rag/documents/DOC-04-FR-v1.md",
       "language": "fr",
       "status": "APPROVED_CANDIDATE",
-      "ingest": true
+      "ingest": true,
+      "provenance": "native-validated"
     },
     {
       "id": "portal-05-abonnements",
       "path": "ms-citizen-multilingual/docs/rag/documents/DOC-05-FR-v1.md",
       "language": "fr",
       "status": "APPROVED_CANDIDATE",
-      "ingest": true
+      "ingest": true,
+      "provenance": "native-validated"
     },
     {
       "id": "portal-06-donnees",
       "path": "ms-citizen-multilingual/docs/rag/documents/DOC-06-FR-v1.md",
       "language": "fr",
       "status": "APPROVED_CANDIDATE",
-      "ingest": true
+      "ingest": true,
+      "provenance": "native-validated"
     },
     {
       "id": "portal-07-limites",
       "path": "ms-citizen-multilingual/docs/rag/documents/DOC-07-FR-v1.md",
       "language": "fr",
       "status": "APPROVED_CANDIDATE",
-      "ingest": true
+      "ingest": true,
+      "provenance": "native-validated"
     },
     {
       "id": "portal-docs-ar",
@@ -79,7 +86,7 @@
       "language": "ar",
       "status": "APPROVED_CANDIDATE",
       "ingest": true,
-      "review": "traduction IA — à relire par un natif"
+      "provenance": "ai-assisted"
     },
     {
       "id": "portal-docs-darija-ar",
@@ -87,7 +94,7 @@
       "language": "darija",
       "status": "APPROVED_CANDIDATE",
       "ingest": true,
-      "review": "traduction IA — à relire par un natif"
+      "provenance": "ai-assisted"
     },
     {
       "id": "portal-docs-darija-latin",
@@ -95,7 +102,7 @@
       "language": "darija",
       "status": "APPROVED_CANDIDATE",
       "ingest": true,
-      "review": "traduction IA — à relire par un natif"
+      "provenance": "ai-assisted"
     },
     {
       "id": "portal-docs-zgh",
@@ -103,7 +110,7 @@
       "language": "zgh",
       "status": "APPROVED_CANDIDATE",
       "ingest": true,
-      "review": "traduction IA — à relire par un natif"
+      "provenance": "ai-assisted"
     },
     {
       "id": "portal-08-fr",
@@ -111,6 +118,7 @@
       "language": "fr",
       "status": "INCOMPLETE",
       "ingest": false,
+      "provenance": "native-validated",
       "reason": "Numéros d'urgence absents ; ne pas indexer avant vérification par le groupe."
     },
     {
@@ -119,6 +127,7 @@
       "language": "ar",
       "status": "INCOMPLETE",
       "ingest": false,
+      "provenance": "ai-assisted",
       "reason": "Numéros d'urgence absents ; ne pas indexer avant vérification par le groupe."
     },
     {
@@ -127,6 +136,7 @@
       "language": "darija",
       "status": "INCOMPLETE",
       "ingest": false,
+      "provenance": "ai-assisted",
       "reason": "Numéros d'urgence absents ; ne pas indexer avant vérification par le groupe."
     },
     {
@@ -135,6 +145,7 @@
       "language": "darija",
       "status": "INCOMPLETE",
       "ingest": false,
+      "provenance": "ai-assisted",
       "reason": "Numéros d'urgence absents ; ne pas indexer avant vérification par le groupe."
     },
     {
@@ -143,6 +154,7 @@
       "language": "zgh",
       "status": "INCOMPLETE",
       "ingest": false,
+      "provenance": "ai-assisted",
       "reason": "Numéros d'urgence absents ; ne pas indexer avant vérification par le groupe."
     },
     {
