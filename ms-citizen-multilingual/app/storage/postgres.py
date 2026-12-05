@@ -341,10 +341,10 @@ class PgSubscriptionStore:
             province_code=province_code,
             channel=channel,
             destination=destination,
-            # The web channel needs no contact to verify, so it is active as
-            # soon as the server records the consent. The other channels stay
-            # pending until their verification flow exists.
-            status=ACTIVE_STATUS if channel == "web" else SUBSCRIPTION_STATUS,
+            # The citizen consent is recorded at creation and every channel is
+            # simulated, so the subscription is active at once and eligible for
+            # the simulated events of its province.
+            status=ACTIVE_STATUS,
             consent_recorded_at=now,
             created_at=now,
             owner=owner,
@@ -448,15 +448,15 @@ class PgSubscriptionStore:
             return int(cursor.fetchone()[0])
 
     def migrate(self) -> None:
-        """Promote legacy web subscriptions that were recorded before web
-        became active immediately. Consent is traceable on every row
-        (``consent_recorded_at`` is NOT NULL), so only rows lacking it would be
-        left untouched; there are none by construction."""
+        """Promote subscriptions recorded before every channel became active
+        immediately. Consent is traceable on every row (``consent_recorded_at``
+        is NOT NULL), so only rows lacking it would be left untouched; there are
+        none by construction."""
         with _connection(self._settings) as connection:
             cursor = connection.cursor()
             cursor.execute(
-                "UPDATE subscriptions SET status = %s WHERE channel = 'web'"
-                " AND status = %s AND consent_recorded_at IS NOT NULL",
+                "UPDATE subscriptions SET status = %s WHERE status = %s"
+                " AND consent_recorded_at IS NOT NULL",
                 (ACTIVE_STATUS, SUBSCRIPTION_STATUS),
             )
             connection.commit()

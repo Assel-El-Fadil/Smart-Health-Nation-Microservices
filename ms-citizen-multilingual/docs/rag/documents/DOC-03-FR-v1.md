@@ -12,7 +12,7 @@ La page Alertes affiche uniquement les alertes validées et effectivement reçue
 
 ## Comment recevoir une alerte
 
-L'abonnement est disponible depuis la page Alertes avec le bouton « M'abonner aux alertes », sur quatre canaux : web, SMS, email et notification. Le canal web ne demande aucune coordonnée et affiche les notifications dans « Mes notifications ». Aucun message n'est réellement envoyé pour l'instant, les envois sont simulés.
+L'abonnement est disponible depuis la page Alertes avec le bouton « S'abonner aux alertes », sur deux canaux : SMS et e-mail. Chaque canal demande sa coordonnée (numéro ou adresse). Une fois la confirmation affichée, le parcours est terminé : il n'y a ni espace d'abonnement, ni boîte de notifications à consulter. Aucun message n'est réellement envoyé pour l'instant, les envois sont simulés.
 
 ## Ce qui n'est pas une alerte officielle
 

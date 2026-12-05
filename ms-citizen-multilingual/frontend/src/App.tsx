@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, FormEvent, useEffect, useRef, useState } from "react";
 import PharmacyMap, { type PharmacyMapItem } from "./components/PharmacyMap";
+import brandLogo from "./assets/smart-health-nation-logo.png";
 
 type Language = "fr" | "ar" | "darija" | "zgh";
 type View = "home" | "alerts" | "pharmacies";
@@ -9,9 +10,7 @@ type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sourc
 type TranslateTarget = "fr" | "ar" | "darija" | "zgh";
 type AlertItem = { alert_id: string; title: string; message: string; language: string; province_code: string; severity: string; published_at: string };
 type Zone = { code: string; names: Record<string, string> };
-type Channel = "web" | "sms" | "email" | "push";
-type SubscriptionDetail = { subscription_id: string; language: Language; province_code: string; channel: string; destination: string; status: string; consent_recorded_at: string; created_at: string };
-type NotificationItem = { event_id: string; subscription_id: string | null; alert_id: string | null; channel: string; status: string; message: string; created_at: string };
+type NewsletterChannel = "sms" | "email";
 
 const MAX_MESSAGE_LENGTH = 2000;
 const REQUEST_TIMEOUT_MS = 30000;
@@ -19,8 +18,8 @@ const SESSION_TIMEOUT_MS = 15 * 60 * 1000;
 const TOKEN_KEY = "citizen-token";
 
 // The portal has no account yet, so each browser keeps one opaque token that
-// scopes its own subscriptions and notifications. It never leaves the backend
-// except through the X-Citizen-Token header.
+// scopes the subscription it creates. It never leaves the backend except
+// through the X-Citizen-Token header.
 function getCitizenToken(): string {
   try {
     const existing = window.localStorage.getItem(TOKEN_KEY);
@@ -56,15 +55,14 @@ const languageNames: Record<Language, string> = { fr: "Français", ar: "العر
 type ExtraCopy = {
   subscribeCta: string; subscriptionTitle: string; subscriptionLead: string;
   zone: string; zonePlaceholder: string; languageField: string; channel: string;
-  channelWeb: string; channelSms: string; channelEmail: string; channelPush: string;
-  destination: string; destinationPlaceholder: string; destinationHint: string;
-  confirmSubscription: string; submitting: string; subscriptionCreated: string;
+  channelLead: string; channelSms: string; channelEmail: string; channelPush: string; channelWeb: string;
+  destinationEmailLabel: string; destinationPhoneLabel: string;
+  destinationEmailPlaceholder: string; destinationPhonePlaceholder: string;
+  contactNote: string; receiveAlerts: string;
+  submitting: string; subscriptionCreated: string;
   subscriptionPending: string; subscriptionActive: string; subscriptionError: string; zoneRequired: string;
-  emailInvalid: string; coordinatesInvalid: string; mySubscriptions: string;
-  noSubscription: string; status: string; unsubscribe: string; unsubscribeConfirm: string;
-  myNotifications: string; noNotifications: string; simulated: string; openAlert: string;
-  demoTitle: string; demoText: string; demoButton: string; demoDone: string; demoEmpty: string;
-  demoAlertTitle: string; demoAlertMessage: string; assistantThinking: string;
+  emailInvalid: string; coordinatesInvalid: string; newsletterHint: string;
+  assistantThinking: string;
   retry: string; openSubscriptions: string; openAlerts: string; openPharmacies: string;
   zoneDemoNote: string; choiceConsult: string; choiceSubscribe: string; choiceBoth: string;
   expandAssistant: string; restoreAssistant: string; closeAssistant: string;
@@ -75,25 +73,21 @@ type ExtraCopy = {
 const extraCopy: Record<Language, ExtraCopy> = {
   fr: {
     subscribeCta: "M'abonner aux alertes", subscriptionTitle: "S'abonner aux alertes",
-    subscriptionLead: "Choisissez votre zone, la langue et le canal. Le canal web est actif immédiatement ; les autres canaux restent en attente de vérification.",
+    subscriptionLead: "Choisissez votre province et laissez votre e-mail ou votre numéro : vous recevrez les alertes de votre province dès leur publication.",
     zone: "Zone", zonePlaceholder: "Choisir une zone", languageField: "Langue de réception", channel: "Canal",
-    channelWeb: "Web (dans le portail)", channelSms: "SMS", channelEmail: "E-mail", channelPush: "Notification push",
-    destination: "Coordonnées", destinationPlaceholder: "Téléphone, e-mail ou identifiant",
-    destinationHint: "Le canal web ne demande aucune coordonnée : tout se passe dans le portail.",
-    confirmSubscription: "Confirmer l'abonnement", submitting: "Envoi en cours…",
+    channelLead: "Comment souhaitez-vous recevoir les alertes ?",
+    channelSms: "SMS sur mon téléphone", channelEmail: "E-mail dans ma boîte", channelPush: "Notification sur l'appareil", channelWeb: "Dans le portail (sans coordonnées)",
+    destinationEmailLabel: "Adresse e-mail", destinationPhoneLabel: "Numéro de téléphone",
+    destinationEmailPlaceholder: "vous@exemple.ma", destinationPhonePlaceholder: "+212 6 00 00 00 00",
+    contactNote: "Ces coordonnées restent sur ce navigateur et servent uniquement aux alertes de démonstration.",
+    receiveAlerts: "Recevoir les alertes de ma province",
+    submitting: "Envoi en cours…",
     subscriptionCreated: "Abonnement enregistré.", subscriptionPending: "Abonnement en attente de vérification.",
     subscriptionActive: "Abonnement actif.",
     subscriptionError: "L'abonnement n'a pas pu être enregistré. Vos choix sont conservés ; réessayez.",
     zoneRequired: "Choisissez une zone.", emailInvalid: "Saisissez une adresse e-mail valide.",
-    coordinatesInvalid: "Saisissez des coordonnées valides (au moins 6 chiffres pour SMS / push).",
-    mySubscriptions: "Mon abonnement", noSubscription: "Aucun abonnement enregistré pour ce navigateur.",
-    status: "Statut", unsubscribe: "Se désabonner", unsubscribeConfirm: "Confirmer le désabonnement de cet abonnement ?",
-    myNotifications: "Mes notifications", noNotifications: "Aucune notification pour le moment.",
-    simulated: "Simulé", openAlert: "Voir l'alerte",
-    demoTitle: "Démo — alerte simulée", demoText: "Génère une alerte test pour votre zone. Aucun envoi réel : les événements sont marqués simulés.",
-    demoButton: "Générer une alerte test", demoDone: "Alerte test envoyée. Rejouer ne crée pas de doublon.",
-    demoEmpty: "Aucun abonnement actif pour cette zone : aucune notification n'a été créée. Abonnez-vous d'abord.",
-    demoAlertTitle: "Alerte test (démo)", demoAlertMessage: "Ceci est une alerte synthétique de démonstration. Rejouer ne crée pas de doublon.",
+    coordinatesInvalid: "Saisissez des coordonnées valides (au moins 6 chiffres pour SMS).",
+    newsletterHint: "Vous recevrez les alertes de votre province dès leur publication.",
     assistantThinking: "L'assistant prépare sa réponse…", retry: "Réessayer", openSubscriptions: "Ouvrir les abonnements",
     openAlerts: "Ouvrir les alertes", openPharmacies: "Ouvrir les pharmacies",
     zoneDemoNote: "Liste de démonstration : six provinces seulement, sans lien avec la liste officielle de Pharmacy Sentinel.",
@@ -105,25 +99,21 @@ const extraCopy: Record<Language, ExtraCopy> = {
   },
   ar: {
     subscribeCta: "الاشتراك في التنبيهات", subscriptionTitle: "الاشتراك في التنبيهات",
-    subscriptionLead: "اختر الإقليم واللغة والقناة. قناة الويب تصبح نشطة فوراً، أما القنوات الأخرى فتبقى في انتظار التحقق.",
+    subscriptionLead: "اختر إقليمك واترك بريدك الإلكتروني أو رقم هاتفك: ستستقبل تنبيهات إقليمك بمجرد نشرها.",
     zone: "الإقليم", zonePlaceholder: "اختر إقليماً", languageField: "لغة الاستلام", channel: "القناة",
-    channelWeb: "الويب (داخل البوابة)", channelSms: "رسالة قصيرة", channelEmail: "البريد الإلكتروني", channelPush: "إشعار فوري",
-    destination: "بيانات الاتصال", destinationPlaceholder: "هاتف أو بريد إلكتروني",
-    destinationHint: "قناة الويب لا تتطلب بيانات اتصال: كل شيء يتم داخل البوابة.",
-    confirmSubscription: "تأكيد الاشتراك", submitting: "جارٍ الإرسال…",
+    channelLead: "كيف ترغب في استقبال التنبيهات؟",
+    channelSms: "رسالة قصيرة على هاتفي", channelEmail: "بريد إلكتروني في صندوقي", channelPush: "إشعار على الجهاز", channelWeb: "داخل البوابة (دون بيانات اتصال)",
+    destinationEmailLabel: "البريد الإلكتروني", destinationPhoneLabel: "رقم الهاتف",
+    destinationEmailPlaceholder: "you@example.ma", destinationPhonePlaceholder: "+212 6 00 00 00 00",
+    contactNote: "تبقى هذه البيانات على هذا المتصفح وتُستخدم فقط لتنبيهات العرض.",
+    receiveAlerts: "استقبل تنبيهات إقليمي",
+    submitting: "جارٍ الإرسال…",
     subscriptionCreated: "تم تسجيل الاشتراك.", subscriptionPending: "الاشتراك في انتظار التحقق.",
     subscriptionActive: "الاشتراك نشط.",
     subscriptionError: "تعذر تسجيل الاشتراك. اختياراتك محفوظة، حاول مرة أخرى.",
     zoneRequired: "اختر إقليماً.", emailInvalid: "أدخل بريداً إلكترونياً صالحاً.",
-    coordinatesInvalid: "أدخل بيانات اتصال صالحة (6 أرقام على الأقل للرسائل القصيرة أو الإشعارات الفورية).",
-    mySubscriptions: "اشتراكي", noSubscription: "لا يوجد اشتراك مسجل على هذا المتصفح.",
-    status: "الحالة", unsubscribe: "إلغاء الاشتراك", unsubscribeConfirm: "تأكيد إلغاء هذا الاشتراك؟",
-    myNotifications: "إشعاراتي", noNotifications: "لا توجد إشعارات حالياً.",
-    simulated: "محاكاة", openAlert: "عرض التنبيه",
-    demoTitle: "عرض توضيحي — تنبيه محاكى", demoText: "يُنشئ تنبيهاً تجريبياً لإقليمك. لا يوجد إرسال حقيقي: الأحداث موسومة بالمحاكاة.",
-    demoButton: "إنشاء تنبيه تجريبي", demoDone: "تم إرسال التنبيه التجريبي. إعادة التشغيل لا تُنشئ تكراراً.",
-    demoEmpty: "لا يوجد اشتراك نشط لهذا الإقليم: لم يُنشأ أي إشعار. اشترك أولاً.",
-    demoAlertTitle: "تنبيه تجريبي (عرض)", demoAlertMessage: "هذا تنبيه اصطناعي للعرض. إعادة التشغيل لا تُنشئ تكراراً.",
+    coordinatesInvalid: "أدخل بيانات اتصال صالحة (6 أرقام على الأقل للرسائل القصيرة).",
+    newsletterHint: "ستستقبل تنبيهات إقليمك بمجرد نشرها.",
     assistantThinking: "المساعد يحضّر إجابته…", retry: "إعادة المحاولة", openSubscriptions: "فتح الاشتراكات",
     openAlerts: "فتح التنبيهات", openPharmacies: "فتح الصيدليات",
     zoneDemoNote: "قائمة تجريبية: ست مقاطعات فقط، وليست القائمة الرسمية لـ Pharmacy Sentinel.",
@@ -135,25 +125,21 @@ const extraCopy: Record<Language, ExtraCopy> = {
   },
   darija: {
     subscribeCta: "اشترك فالتنبيهات", subscriptionTitle: "الاشتراك فالتنبيهات",
-    subscriptionLead: "ختار الإقليم واللغة والقناة. قناة الويب كتولي نشيطة دغيا، والقنوات لخرين كيبقاو فانتظار التحقق.",
+    subscriptionLead: "ختار الإقليم ديالك و خلي الإيميل ولا التيليفون: غادي توصلك تنبيهات الإقليم ديالك دغيا من بعد ما يتنشرو.",
     zone: "الإقليم", zonePlaceholder: "ختار إقليم", languageField: "لغة الاستقبال", channel: "القناة",
-    channelWeb: "الويب (فالبوابة)", channelSms: "رسالة قصيرة", channelEmail: "إيميل", channelPush: "إشعار فوري",
-    destination: "بيانات الاتصال", destinationPlaceholder: "تيليفون ولا إيميل",
-    destinationHint: "قناة الويب ما كتطلبش بيانات: كلشي كيتم فالبوابة.",
-    confirmSubscription: "أكد الاشتراك", submitting: "جاري الإرسال…",
+    channelLead: "كيفاش بغيتي توصلك التنبيهات؟",
+    channelSms: "رسالة قصيرة فالتيليفون", channelEmail: "إيميل فالبويت", channelPush: "إشعار فالجهاز", channelWeb: "فالبوابة (بلا بيانات)",
+    destinationEmailLabel: "الإيميل", destinationPhoneLabel: "رقم التيليفون",
+    destinationEmailPlaceholder: "you@example.ma", destinationPhonePlaceholder: "+212 6 00 00 00 00",
+    contactNote: "هاد البيانات كتبقى فهاد المتصفح و كتخدم غير لتنبيهات العرض.",
+    receiveAlerts: "بغيت تنبيهات الإقليم ديالي",
+    submitting: "جاري الإرسال…",
     subscriptionCreated: "تسجل الاشتراك.", subscriptionPending: "الاشتراك فانتظار التحقق.",
     subscriptionActive: "الاشتراك نشيط.",
     subscriptionError: "ما قدرناش نسجلو الاشتراك. الاختيارات ديالك محفوظة، عاود جرب.",
     zoneRequired: "ختار إقليم.", emailInvalid: "دخل إيميل صحيح.",
-    coordinatesInvalid: "دخل بيانات صحيحة (6 أرقام على الأقل للرسائل ولا الإشعارات).",
-    mySubscriptions: "الاشتراك ديالي", noSubscription: "ما كاين حتى اشتراك مسجل فهاد المتصفح.",
-    status: "الحالة", unsubscribe: "ألغي الاشتراك", unsubscribeConfirm: "تأكيد إلغاء هاد الاشتراك؟",
-    myNotifications: "الإشعارات ديالي", noNotifications: "ما كاين حتى إشعار دابا.",
-    simulated: "محاكاة", openAlert: "شوف التنبيه",
-    demoTitle: "عرض — تنبيه محاكى", demoText: "كيصنع تنبيه تجريبي للإقليم ديالك. ما كاين حتى إرسال حقيقي: الأحداث موسومة بالمحاكاة.",
-    demoButton: "صنع تنبيه تجريبي", demoDone: "تصيفط التنبيه التجريبي. عاود ما كيديرش تكرار.",
-    demoEmpty: "ما كاين حتى اشتراك نشط فهاد الإقليم: ما تصاوب حتى إشعار. اشترك أولاً.",
-    demoAlertTitle: "تنبيه تجريبي (عرض)", demoAlertMessage: "هاد تنبيه اصطناعي للعرض. عاود ما كيديرش تكرار.",
+    coordinatesInvalid: "دخل بيانات صحيحة (6 أرقام على الأقل للرسائل).",
+    newsletterHint: "غادي توصلك تنبيهات الإقليم ديالك دغيا من بعد ما يتنشرو.",
     assistantThinking: "المساعد كيحضر الجواب…", retry: "عاود المحاولة", openSubscriptions: "حل الاشتراكات",
     openAlerts: "حل التنبيهات", openPharmacies: "حل الصيدليات",
     zoneDemoNote: "لائحة تجريبية: ستة أقاليم فقط، ماشي اللائحة الرسمية ديال Pharmacy Sentinel.",
@@ -165,25 +151,21 @@ const extraCopy: Record<Language, ExtraCopy> = {
   },
   zgh: {
     subscribeCta: "ⵙⵙⵓⵜⵜⴳ ⵉⵙⵍⴰⵏ", subscriptionTitle: "ⴰⵙⵙⵓⵜⵜⴳ ⵏ ⵉⵙⵍⴰⵏ",
-    subscriptionLead: "ⴼⵔⵏ ⵉⵎⵏⵣⵡⵉ، ⵜⵓⵜⵍⴰⵢⵜ ⴷ ⵓⴳⴰⵍⵉ. ⴰⴳⴰⵍⵉ ⵏ ⵡⵉⴱ ⵉⵎⵙⵙⵉⵏ ⴷⵉⵖⵢⴰ؛ ⵉⴳⴰⵍⵉⵏ ⵢⴰⴹⵏⵉⵏ ⴳ ⵓⵙⵙⵓⵍⴼ ⵏ ⵓⵙⵙⵏⵜⵎ.",
+    subscriptionLead: "ⴼⵔⵏ ⴰⵎⵏⵣⵡⵉ ⵏⵏⴽ ⴷ ⵙⵙⵓⴳⵍ ⵉⵎⴰⵢⵍ ⵏⵉⵖ ⵓⵟⵟⵓⵏ: ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵙⵍⴰⵏ ⵏ ⵓⵎⵏⵣⵡⵉ ⵏⵏⴽ ⵙ ⵓⵣⵎⵣ ⵏ ⵓⵙⵓⴼⵖ.",
     zone: "ⴰⵎⵏⵣⵡⵉ", zonePlaceholder: "ⴼⵔⵏ ⴰⵎⵏⵣⵡⵉ", languageField: "ⵜⵓⵜⵍⴰⵢⵜ ⵏ ⵓⵎⵙⴰⵡⴰⵍ", channel: "ⴰⴳⴰⵍⵉ",
-    channelWeb: "ⵡⵉⴱ (ⴳ ⵓⵙⵏⵓⴱⴳ)", channelSms: "SMS", channelEmail: "ⵉⵎⴰⵢⵍ", channelPush: "ⵉⵙⵙⵓⵜⵜⴳ",
-    destination: "ⵜⵉⵏⵏⵉ ⵏ ⵓⵎⵙⴰⵡⴰⵍ", destinationPlaceholder: "ⵜⵉⵍⵉⴼⵓⵏ ⵏⵉⵖ ⵉⵎⴰⵢⵍ",
-    destinationHint: "ⴰⴳⴰⵍⵉ ⵏ ⵡⵉⴱ ⵓⵔ ⵉⵜⵜⴰⵍⴰⴱ ⵜⵉⵏⵏⵉ.",
-    confirmSubscription: "ⵙⵙⵏⵜⵎ ⴰⵙⵙⵓⵜⵜⴳ", submitting: "ⴰⵣⵏ…",
+    channelLead: "ⵎⴰⵎⴽ ⵜⵔⵉⵜ ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵙⵍⴰⵏ?",
+    channelSms: "SMS ⴳ ⵜⵉⵍⵉⴼⵓⵏ", channelEmail: "ⵉⵎⴰⵢⵍ ⴳ ⵜⵙⴰⵏⵜ", channelPush: "ⵉⵙⵙⵓⵜⵜⴳ ⴳ ⵓⵎⵙⵉⵔⵉ", channelWeb: "ⴳ ⵓⵙⵏⵓⴱⴳ (ⴱⵍⴰ ⵜⵉⵏⵏⵉ)",
+    destinationEmailLabel: "ⵉⵎⴰⵢⵍ", destinationPhoneLabel: "ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ",
+    destinationEmailPlaceholder: "you@example.ma", destinationPhonePlaceholder: "+212 6 00 00 00 00",
+    contactNote: "ⵜⵉⵏⵏⵉ ⴰⴷ ⵜⵜⵓⵙⵓⴳⵍⵏⵜ ⴳ ⵓⵎⵙⵉⵔⵉ ⴰⴷ.",
+    receiveAlerts: "ⵜⴰⵎⵥⴷ ⵉⵙⵍⴰⵏ ⵏ ⵓⵎⵏⵣⵡⵉ ⵉⵏⵓ",
+    submitting: "ⴰⵣⵏ…",
     subscriptionCreated: "ⵉⵜⵜⵡⴰⵙⵙⵓⵜⵜⴳ.", subscriptionPending: "ⴰⵙⵙⵓⵜⵜⴳ ⴳ ⵓⵙⵙⵓⵍⴼ.",
     subscriptionActive: "ⴰⵙⵙⵓⵜⵜⴳ ⵉⵎⵙⵙⵉⵏ.",
     subscriptionError: "ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵜⵜⵡⴰⵙⵙⵓⵜⵜⴳ. ⴰⵍⵙ.",
     zoneRequired: "ⴼⵔⵏ ⴰⵎⵏⵣⵡⵉ.", emailInvalid: "ⵙⵙⴽⵜⵉ ⵉⵎⴰⵢⵍ ⵉⵎⵙⵙⵉ.",
     coordinatesInvalid: "ⵙⵙⴽⵜⵉ ⵜⵉⵏⵏⵉ ⵉⵎⵙⵙⵉⵏ.",
-    mySubscriptions: "ⴰⵙⵙⵓⵜⵜⴳ ⵉⵏⵓ", noSubscription: "ⵓⵔ ⵉⵍⵍⴰ ⵓⵙⵙⵓⵜⵜⴳ.",
-    status: "ⴰⴷⴷⴰⴷ", unsubscribe: "ⵙⵔ ⴰⵙⵙⵓⵜⵜⴳ", unsubscribeConfirm: "ⵜⵙⵙⵏⵜⵎⴷ ⴰⴷ ⵜⵙⵔⴷ ⴰⵙⵙⵓⵜⵜⴳ ⴰ?",
-    myNotifications: "ⵉⵙⵙⵓⵜⵜⴳⵏ ⵉⵏⵓ", noNotifications: "ⵓⵔ ⵉⵍⵍⴰ ⵓⵙⵙⵓⵜⵜⴳ.",
-    simulated: "ⴰⵎⵓⴷⵓ", openAlert: "ⵙⵙⵏ ⴰⵙⵍⴰⵏ",
-    demoTitle: "ⴰⵎⵓⴷⵓ — ⴰⵙⵍⴰⵏ ⴰⵎⵓⴷⵓ", demoText: "ⵉⵙⴽⵔ ⴰⵙⵍⴰⵏ ⵏ ⵓⵔⵎ ⵉ ⵓⵎⵏⵣⵡⵉ ⵏⵏⴽ.",
-    demoButton: "ⵙⴽⵔ ⴰⵙⵍⴰⵏ ⵏ ⵓⵔⵎ", demoDone: "ⵉⵜⵜⵡⴰⵣⵏ.",
-    demoEmpty: "ⵓⵔ ⵉⵍⵍⴰ ⵓⵙⵙⵓⵜⵜⴳ ⵉⵎⵙⵙⵉⵏ: ⵓⵔ ⵉⵜⵜⵡⴰⵙⴽⵔ ⵓⵙⵙⵓⵜⵜⴳ.",
-    demoAlertTitle: "ⴰⵙⵍⴰⵏ ⵏ ⵓⵔⵎ", demoAlertMessage: "ⴰⵙⵍⴰⵏ ⴰⵎⵓⴷⵓ ⵏ ⵓⵙⵙⵏ.",
+    newsletterHint: "ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵙⵍⴰⵏ ⵏ ⵓⵎⵏⵣⵡⵉ ⵏⵏⴽ ⵙ ⵓⵣⵎⵣ ⵏ ⵓⵙⵓⴼⵖ.",
     assistantThinking: "ⴰⵎⵙⵙⵏ ⴰⵔ ⵉⵙⵙⵓⵍⴼ ⵜⴰⵡⴰⵔⵉⵜ…", retry: "ⴰⵍⵙ ⵜⵉⴼⵉⵏ", openSubscriptions: "ⵔⵎⵓ ⵉⵙⵙⵓⵜⵜⴳⵏ",
     openAlerts: "ⵔⵎⵓ ⵉⵙⵍⴰⵏ", openPharmacies: "ⵔⵎⵓ ⵜⵉⵎⵙⵙⵉⵔⵉⵏ",
     zoneDemoNote: "ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⵙⵏⵉⵎⵍ: 6 ⵜⵎⵏⵣⵡⵉⵏ ⵖⴰⵙ، ⵎⴰⵛⵉ ⵜⴰⵍⴳⴰⵎⵜ ⵜⵓⵏⵚⵉⴱⵜ ⵏ Pharmacy Sentinel.",
@@ -196,7 +178,9 @@ const extraCopy: Record<Language, ExtraCopy> = {
 };
 
 type Copy = {
-  home: string; alerts: string; pharmacies: string; heroEyebrow: string; heroTitle: string; heroSubtitle: string;
+  home: string; alerts: string; pharmacies: string; heroEyebrow: string; brandTagline: string;
+  heroTitle: string; heroTitleAccent: string; heroSubtitle: string;
+  heroAlertsDesc: string; heroPharmaciesDesc: string; heroAssistantDesc: string;
   viewAlerts: string; talkAssistant: string; featuredEyebrow: string; featuredTitle: string; allAlerts: string;
   featureNearTitle: string; featureNearText: string; featureLanguageTitle: string; featureLanguageText: string;
   featureAssistantTitle: string; featureAssistantText: string; publicInfo: string; alertsTitle: string; alertsLead: string;
@@ -215,8 +199,9 @@ type Copy = {
 
 const translations: Record<Language, Copy> = {
   fr: {
-    home: "Accueil", alerts: "Alertes", pharmacies: "Pharmacies", heroEyebrow: "MULTILINGUAL CITIZEN LAYER",
-    heroTitle: "Votre santé, simplement.", heroSubtitle: "Les informations de santé publique utiles, dans votre langue.",
+    home: "Accueil", alerts: "Alertes", pharmacies: "Pharmacies", heroEyebrow: "MULTILINGUAL CITIZEN LAYER", brandTagline: "Portail citoyen · Maroc 2030",
+    heroTitle: "Les services de santé", heroTitleAccent: "dans votre langue.", heroSubtitle: "Consultez les alertes de votre province, trouvez une pharmacie ou posez une question.",
+    heroAlertsDesc: "Consulter les alertes de ma province", heroPharmaciesDesc: "Rechercher par ville", heroAssistantDesc: "Poser une question sur le portail",
     viewAlerts: "Voir les alertes", talkAssistant: "Parler à l'assistant", featuredEyebrow: "À LA UNE",
     featuredTitle: "Ce qui se passe près de vous", allAlerts: "Toutes les alertes", featureNearTitle: "Une information proche",
     featureNearText: "Choisissez une province pour voir les informations qui vous concernent.", featureLanguageTitle: "Dans votre langue",
@@ -247,8 +232,9 @@ const translations: Record<Language, Copy> = {
     footerSources: "Information publique · Sources validées"
   },
   ar: {
-    home: "الرئيسية", alerts: "التنبيهات", pharmacies: "الصيدليات", heroEyebrow: "بوابة المواطن متعددة اللغات",
-    heroTitle: "صحتك بسهولة.", heroSubtitle: "معلومات صحية عمومية مفيدة بلغتك.",
+    home: "الرئيسية", alerts: "التنبيهات", pharmacies: "الصيدليات", heroEyebrow: "بوابة المواطن متعددة اللغات", brandTagline: "بوابة المواطن · المغرب 2030",
+    heroTitle: "الخدمات الصحية", heroTitleAccent: "بلغتك.", heroSubtitle: "اطّلع على تنبيهات إقليمك، وابحث عن صيدلية أو اطرح سؤالاً.",
+    heroAlertsDesc: "الاطلاع على تنبيهات إقليمي", heroPharmaciesDesc: "البحث حسب المدينة", heroAssistantDesc: "طرح سؤال حول البوابة",
     viewAlerts: "عرض التنبيهات", talkAssistant: "تحدث مع المساعد", featuredEyebrow: "أهم المعلومات",
     featuredTitle: "ما يحدث بالقرب منك", allAlerts: "جميع التنبيهات", featureNearTitle: "معلومة قريبة منك",
     featureNearText: "اختر إقليماً للاطلاع على المعلومات التي تهمك.", featureLanguageTitle: "بلغتك",
@@ -279,8 +265,9 @@ const translations: Record<Language, Copy> = {
     footerSources: "معلومات عمومية · مصادر موثوقة"
   },
   darija: {
-    home: "الرئيسية", alerts: "التنبيهات", pharmacies: "الصيدليات", heroEyebrow: "بوابة المواطن بلغات مختلفة",
-    heroTitle: "صحّتك بسهولة.", heroSubtitle: "معلومات صحية عمومية مفيدة وباللغة اللي كتفهم.",
+    home: "الرئيسية", alerts: "التنبيهات", pharmacies: "الصيدليات", heroEyebrow: "بوابة المواطن بلغات مختلفة", brandTagline: "بوابة المواطن · المغرب 2030",
+    heroTitle: "الخدمات الصحية", heroTitleAccent: "باللغة اللي كتفهم.", heroSubtitle: "شوف تنبيهات الإقليم ديالك، قلب على صيدلية ولا سول سؤال.",
+    heroAlertsDesc: "شوف تنبيهات الإقليم ديالك", heroPharmaciesDesc: "قلب حسب المدينة", heroAssistantDesc: "سول سؤال على البوابة",
     viewAlerts: "شوف التنبيهات", talkAssistant: "هضر مع المساعد", featuredEyebrow: "المهم دابا",
     featuredTitle: "شنو كاين قريب ليك", allAlerts: "شوف التنبيهات كاملين", featureNearTitle: "معلومة قريبة ليك",
     featureNearText: "ختار الإقليم باش تشوف المعلومات اللي كتهمك.", featureLanguageTitle: "باللغة اللي كتفضل",
@@ -311,8 +298,9 @@ const translations: Record<Language, Copy> = {
     footerSources: "معلومات عمومية · مصادر موثوقة"
   },
   zgh: {
-    home: "ⴰⵙⵏⵓⴱⴳ", alerts: "ⵉⵙⵍⴰⵏ", pharmacies: "ⵜⵉⵎⵙⵙⵉⵔⵉⵏ", heroEyebrow: "ⴰⵙⵏⵓⴱⴳ ⵏ ⵓⵎⵙⵙⵏ ⵙ ⵜⵏⵉⵍⴰ",
-    heroTitle: "ⵜⴰⵏⵎⵎⵉⵔⵜ ⵏ ⵜⵏⵎⵎⵉⵔⵜ.", heroSubtitle: "ⵉⵙⵍⴰⵏ ⵏ ⵜⵏⵎⵎⵉⵔⵜ ⵙ ⵜⵙⵏⵉⵔⵜ ⵏⵏⴽ.",
+    home: "ⴰⵙⵏⵓⴱⴳ", alerts: "ⵉⵙⵍⴰⵏ", pharmacies: "ⵜⵉⵎⵙⵙⵉⵔⵉⵏ", heroEyebrow: "ⴰⵙⵏⵓⴱⴳ ⵏ ⵓⵎⵙⵙⵏ ⵙ ⵜⵏⵉⵍⴰ", brandTagline: "Portail citoyen · Maroc 2030",
+    heroTitle: "ⵉⵙⵍⴰⵏ ⵏ ⵜⵏⵎⵎⵉⵔⵜ", heroTitleAccent: "ⵙ ⵜⵙⵏⵉⵔⵜ ⵏⵏⴽ.", heroSubtitle: "ⵙⵙⵏ ⵉⵙⵍⴰⵏ ⵏ ⵉⵎⵏⵣⵡⵉ ⵏⵏⴽ، ⵔⵣⵓ ⵅⴼ ⵜⵎⵙⵙⵉⵔⵜ ⵏⵉⵖ ⵙⵇⵙⴰ.",
+    heroAlertsDesc: "ⵙⵙⵏ ⵉⵙⵍⴰⵏ ⵏ ⵉⵎⵏⵣⵡⵉ ⵏⵏⴽ", heroPharmaciesDesc: "ⵔⵣⵓ ⵙ ⵜⵎⴷⵉⵏⵜ", heroAssistantDesc: "ⵙⵇⵙⴰ ⵅⴼ ⵓⵙⵏⵓⴱⴳ",
     viewAlerts: "ⵙⵙⵏ ⵉⵙⵍⴰⵏ", talkAssistant: "ⵎⵙⴰⵡⴰⴹ ⴷ ⵓⵎⵙⵙⵏ", featuredEyebrow: "ⵉⵙⵍⴰⵏ ⵉⵎⵇⵔⴰⵏ",
     featuredTitle: "ⵎⴰ ⵉⵍⵍⴰⵏ ⵙ ⵙⵙⵡⵉⵔ", allAlerts: "ⵉⵙⵍⴰⵏ ⴽⵓⵍⵍⵓ",
     featureNearTitle: "ⵉⵙⵍ ⵉⵇⵔⵉⴱ", featureNearText: "ⴼⵔⵏ ⵉⵎⵏⵣⵡⵉ ⴰⴷ ⵜⵙⵙⵏⴷ ⵉⵙⵍⴰⵏ ⵉⵏⵏⴰ ⴽ ⵉⵜⵜⵉⵏ.",
@@ -369,12 +357,10 @@ export default function App() {
   const [alerts, setAlerts] = useState<AlertItem[] | null>(null);
   const [token] = useState(getCitizenToken);
   const [zones, setZones] = useState<Zone[]>([]);
-  const [subscriptions, setSubscriptions] = useState<SubscriptionDetail[]>([]);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [accountVersion, setAccountVersion] = useState(0);
   const [subscriptionFocus, setSubscriptionFocus] = useState(0);
   const [failedTurn, setFailedTurn] = useState<{ question: string; history: ChatMessage[]; pending: string | null } | null>(null);
   const sendingRef = useRef(false);
+  const topbarRef = useRef<HTMLElement | null>(null);
   const t = translations[language];
   const extras = extraCopy[language];
   // Arabic-script languages read right-to-left; Latin and Tifinagh read left-to-right.
@@ -384,6 +370,17 @@ export default function App() {
     document.documentElement.lang = language === "darija" ? "ar-MA" : language;
     document.documentElement.dir = rtl ? "rtl" : "ltr";
   }, [language, rtl]);
+
+  useEffect(() => {
+    const el = topbarRef.current;
+    if (!el) return;
+    const sync = () => document.documentElement.style.setProperty("--topbar-h", `${el.offsetHeight}px`);
+    sync();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -404,29 +401,12 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
-  // Subscriptions and notifications are scoped to this browser's token: the
-  // backend refuses the read without it, so no header means an empty list here.
-  useEffect(() => {
-    let cancelled = false;
-    const headers = { "X-Citizen-Token": token };
-    Promise.all([
-      fetch("/api/v1/citizen/subscriptions", { headers }).then((response) => (response.ok ? response.json() : [])).catch(() => []),
-      fetch("/api/v1/citizen/notifications", { headers }).then((response) => (response.ok ? response.json() : [])).catch(() => []),
-    ]).then(([subs, notes]) => {
-      if (cancelled) return;
-      setSubscriptions(Array.isArray(subs) ? subs : []);
-      setNotifications(Array.isArray(notes) ? notes : []);
-    });
-    return () => { cancelled = true; };
-  }, [token, accountVersion]);
-
   useEffect(() => {
     if (messages.length === 0) return;
     const timer = window.setTimeout(() => { setMessages([]); setError(t.sessionExpired); }, SESSION_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
   }, [messages, loading, t.sessionExpired]);
 
-  function reloadAccount() { setAccountVersion((value) => value + 1); }
   function clearConversation() { setMessages([]); setError(null); setFailedTurn(null); }
 
   function describeFailure(cause: unknown) {
@@ -575,9 +555,9 @@ export default function App() {
   }
 
   return <main className="app" dir={rtl ? "rtl" : "ltr"}>
-    <header className="topbar"><button className="brand" onClick={() => navigate("home")} aria-label="Maroc Smart Health Nation accueil"><span className="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 34S7 26 7 16a7 7 0 0 1 13-4 7 7 0 0 1 13 4c0 10-13 18-13 18Z" fill="none" stroke="currentColor" strokeWidth="2.4"/><path d="M20 11v12M14 17h12" stroke="#efb957" strokeWidth="2.4" strokeLinecap="round"/></svg></span><span>MAROC SMART<br /><b>HEALTH NATION</b></span></button><nav className="desktop-nav" aria-label="Navigation principale"><button className={view === "home" ? "active" : ""} aria-current={view === "home" ? "page" : undefined} onClick={() => navigate("home")}>{t.home}</button><button className={view === "alerts" ? "active" : ""} aria-current={view === "alerts" ? "page" : undefined} onClick={() => navigate("alerts")}>{t.alerts}</button><button className={view === "pharmacies" ? "active" : ""} aria-current={view === "pharmacies" ? "page" : undefined} onClick={() => navigate("pharmacies")}>{t.pharmacies}</button></nav><select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label="Choisir la langue"><option value="fr">Français</option><option value="ar">العربية</option><option value="darija">Darija</option><option value="zgh">ⵜⴰⵎⴰⵣⵉⵖⵜ</option></select></header>
+    <header className="topbar" ref={topbarRef}><button className="brand" onClick={() => navigate("home")} aria-label="Maroc Smart Health Nation accueil"><img className="brand-logo" src={brandLogo} alt="Maroc Smart Health Nation" /><span className="brand-divider" aria-hidden="true" /><span className="brand-copy">{t.brandTagline}</span></button><nav className="desktop-nav" aria-label="Navigation principale"><button className={view === "home" ? "active" : ""} aria-current={view === "home" ? "page" : undefined} onClick={() => navigate("home")}>{t.home}</button><button className={view === "alerts" ? "active" : ""} aria-current={view === "alerts" ? "page" : undefined} onClick={() => navigate("alerts")}>{t.alerts}</button><button className={view === "pharmacies" ? "active" : ""} aria-current={view === "pharmacies" ? "page" : undefined} onClick={() => navigate("pharmacies")}>{t.pharmacies}</button></nav><select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label="Choisir la langue"><option value="fr">Français</option><option value="ar">العربية</option><option value="darija">Darija</option><option value="zgh">ⵜⴰⵎⴰⵣⵉⵖⵜ</option></select></header>
     {view === "home" && <Home t={t} navigate={navigate} alerts={alerts} onOpenAssistant={() => setAssistantOpen(true)} />}
-    {view === "alerts" && <Alerts t={t} language={language} alerts={alerts} token={token} zones={zones} subscriptions={subscriptions} notifications={notifications} reloadAccount={reloadAccount} focusSignal={subscriptionFocus} />}
+    {view === "alerts" && <Alerts t={t} language={language} alerts={alerts} token={token} zones={zones} focusSignal={subscriptionFocus} />}
     {view === "pharmacies" && <Pharmacies t={t} />}
     <AssistantWidget open={assistantOpen} setOpen={setAssistantOpen} t={t} extras={extras} message={message} setMessage={setMessage} messages={messages} loading={loading} error={error} clear={clearConversation} submit={submit} onEdit={resendEdited} onRetry={retry} canRetry={failedTurn !== null && !loading} onAction={openAction} onQuickReply={(text) => void sendQuestion(text)} onTranslate={translateReply} translatingId={translatingId} />
     <footer><span>MAROC SMART HEALTH NATION</span><span>{t.footerSources}</span></footer>
@@ -585,7 +565,37 @@ export default function App() {
 }
 
 function Home({ t, navigate, alerts, onOpenAssistant }: { t: Copy; navigate: (view: View) => void; alerts: AlertItem[] | null; onOpenAssistant: () => void }) {
-  return <><section className="hero"><div className="hero-copy"><p className="eyebrow">{t.heroEyebrow}</p><h1>{t.heroTitle}</h1><p className="hero-subtitle">{t.heroSubtitle}</p><div className="hero-actions"><button className="primary" onClick={() => navigate("alerts")}>{t.viewAlerts} <span>→</span></button><button className="text-button" onClick={onOpenAssistant}>{t.talkAssistant} <span>↗</span></button></div></div><div className="hero-art" aria-label={t.heroTitle}><img src="/hero-citizen.png" alt="Citoyenne devant une pharmacie au Maroc" /><div className="hero-image-overlay" /><div className="hero-image-badge"><span>✦</span><div><b>Smart Health</b><small>À votre écoute</small></div></div></div></section><section className="section intro"><div><p className="eyebrow">{t.featuredEyebrow}</p><h2>{t.featuredTitle}</h2></div><button className="outline" onClick={() => navigate("alerts")}>{t.allAlerts} →</button></section><AlertCards t={t} alerts={alerts} /><section className="section feature-strip"><div><span className="feature-icon">⌖</span><h3>{t.featureNearTitle}</h3><p>{t.featureNearText}</p></div><div><span className="feature-icon">✦</span><h3>{t.featureLanguageTitle}</h3><p>{t.featureLanguageText}</p></div><div><span className="feature-icon">◌</span><h3>{t.featureAssistantTitle}</h3><p>{t.featureAssistantText}</p></div></section></>;
+  return <><section className="hero">
+    <div className="hero-copy">
+      <h1><span>{t.heroTitle}</span><span className="hero-title-accent">{t.heroTitleAccent}</span></h1>
+      <p className="hero-subtitle">{t.heroSubtitle}</p>
+      <div className="hero-action-card">
+        <button className="hero-action" onClick={() => navigate("alerts")}>
+          <span className="hero-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" /><path d="M13.7 20a2 2 0 0 1-3.4 0" /></svg></span>
+          <span className="hero-action-text"><b>{t.viewAlerts}</b><small>{t.heroAlertsDesc}</small></span>
+          <span className="hero-action-arrow" aria-hidden="true">→</span>
+        </button>
+        <button className="hero-action" onClick={() => navigate("pharmacies")}>
+          <span className="hero-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z" /></svg></span>
+          <span className="hero-action-text"><b>{t.pharmaciesTitle}</b><small>{t.heroPharmaciesDesc}</small></span>
+          <span className="hero-action-arrow" aria-hidden="true">→</span>
+        </button>
+        <button className="hero-action" onClick={onOpenAssistant}>
+          <span className="hero-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8 8 0 0 1-8 8H7l-4 3v-6.2A8 8 0 0 1 8 3.5h5a8 8 0 0 1 8 8Z" /><circle cx="9" cy="11.5" r="1" fill="currentColor" stroke="none" /><circle cx="13" cy="11.5" r="1" fill="currentColor" stroke="none" /><circle cx="17" cy="11.5" r="1" fill="currentColor" stroke="none" /></svg></span>
+          <span className="hero-action-text"><b>{t.talkAssistant}</b><small>{t.heroAssistantDesc}</small></span>
+          <span className="hero-action-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </div>
+    <div className="hero-visual">
+      <div className="hero-art"><img src="/hero-citizen.png" alt="" /></div>
+      <div className="hero-chat-mock" aria-hidden="true">
+        <div className="hero-chat-head"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8 8 0 0 1-8 8H7l-4 3v-6.2A8 8 0 0 1 8 3.5h5a8 8 0 0 1 8 8Z" /></svg></span><b>{t.assistantTitle}</b></div>
+        <p className="hero-chat-bubble">{t.suggestions[0]}</p>
+      </div>
+      <div className="hero-dots" aria-hidden="true" />
+    </div>
+  </section><section className="section intro"><div><p className="eyebrow">{t.featuredEyebrow}</p><h2>{t.featuredTitle}</h2></div><button className="outline" onClick={() => navigate("alerts")}>{t.allAlerts} →</button></section><AlertCards t={t} alerts={alerts} /><section className="section feature-strip"><div><span className="feature-icon">⌖</span><h3>{t.featureNearTitle}</h3><p>{t.featureNearText}</p></div><div><span className="feature-icon">✦</span><h3>{t.featureLanguageTitle}</h3><p>{t.featureLanguageText}</p></div><div><span className="feature-icon">◌</span><h3>{t.featureAssistantTitle}</h3><p>{t.featureAssistantText}</p></div></section></>;
 }
 
 function severityTone(severity: string) { return /crit|high|urgent|important/i.test(severity) ? "amber" : "blue"; }
@@ -597,7 +607,7 @@ function AlertCards({ t, alerts }: { t: Copy; alerts: AlertItem[] | null }) {
   return <section className="alert-grid">{alerts.map((alert) => <article className={`alert-card ${severityTone(alert.severity)}`} key={alert.alert_id}><span className="pill">{alert.severity}</span><p className="location">{alert.province_code}</p><h3>{alert.title}</h3><p>{alert.message}</p></article>)}</section>;
 }
 
-function Alerts({ t, language, alerts, token, zones, subscriptions, notifications, reloadAccount, focusSignal }: { t: Copy; language: Language; alerts: AlertItem[] | null; token: string; zones: Zone[]; subscriptions: SubscriptionDetail[]; notifications: NotificationItem[]; reloadAccount: () => void; focusSignal: number }) {
+function Alerts({ t, language, alerts, token, zones, focusSignal }: { t: Copy; language: Language; alerts: AlertItem[] | null; token: string; zones: Zone[]; focusSignal: number }) {
   const extras = extraCopy[language];
   function scrollToForm() { document.getElementById("subscription-form")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
   return (
@@ -609,39 +619,64 @@ function Alerts({ t, language, alerts, token, zones, subscriptions, notification
       {!alerts || alerts.length === 0
         ? <div className="no-results"><span>⌖</span><b>{t.alertsEmpty}</b><p>{t.alertsEmptyText}</p></div>
         : <div className="alert-list">{alerts.map((alert) => <article className={`list-card ${severityTone(alert.severity)}`} key={alert.alert_id}><div className="list-icon">!</div><div><span className="pill">{alert.severity}</span><p className="location">{alert.province_code}</p><h2>{alert.title}</h2><p>{alert.message}</p></div></article>)}</div>}
-      <SubscriptionPanel language={language} token={token} zones={zones} subscriptions={subscriptions} notifications={notifications} reloadAccount={reloadAccount} focusSignal={focusSignal} />
+      <SubscriptionPanel language={language} token={token} zones={zones} focusSignal={focusSignal} />
     </section>
   );
 }
 
-function SubscriptionPanel({ language, token, zones, subscriptions, notifications, reloadAccount, focusSignal }: { language: Language; token: string; zones: Zone[]; subscriptions: SubscriptionDetail[]; notifications: NotificationItem[]; reloadAccount: () => void; focusSignal: number }) {
+let chimeContext: AudioContext | null = null;
+
+// Short two-note chime played once the server confirms the subscription. The
+// sound is decorative: if the browser blocks audio, the confirmation still shows.
+function playConfirmationChime() {
+  const Context = window.AudioContext;
+  if (!Context) return;
+  try {
+    chimeContext ??= new Context();
+    if (chimeContext.state === "suspended") void chimeContext.resume();
+    const start = chimeContext.currentTime;
+    [659.25, 880].forEach((frequency, index) => {
+      const oscillator = chimeContext!.createOscillator();
+      const gain = chimeContext!.createGain();
+      const at = start + index * 0.13;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency, at);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(0.09, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+      oscillator.connect(gain).connect(chimeContext!.destination);
+      oscillator.start(at);
+      oscillator.stop(at + 0.65);
+    });
+  } catch {
+    /* sound is optional */
+  }
+}
+
+function SubscriptionPanel({ language, token, zones, focusSignal }: { language: Language; token: string; zones: Zone[]; focusSignal: number }) {
   const extras = extraCopy[language];
   const [zone, setZone] = useState("");
   const [lang, setLang] = useState<Language>(language);
-  const [channel, setChannel] = useState<Channel>("web");
+  const [channel, setChannel] = useState<NewsletterChannel>("email");
   const [destination, setDestination] = useState("");
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ status: string; zone: string; language: Language; channel: Channel } | null>(null);
-  const [demoOutcome, setDemoOutcome] = useState<"sent" | "empty" | null>(null);
+  const [created, setCreated] = useState<{ status: string; zone: string; language: Language; channel: NewsletterChannel } | null>(null);
   const busyRef = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
   const zoneRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => { setLang(language); }, [language]);
-  useEffect(() => { setDemoOutcome(null); }, [subscriptions.length]);
   useEffect(() => {
     if (focusSignal <= 0) return;
     sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     zoneRef.current?.focus();
   }, [focusSignal]);
 
-  const channelOptions: { value: Channel; label: string }[] = [
-    { value: "web", label: extras.channelWeb },
-    { value: "sms", label: extras.channelSms },
+  // Only the two newsletter channels: e-mail and SMS.
+  const channelOptions: { value: NewsletterChannel; label: string }[] = [
     { value: "email", label: extras.channelEmail },
-    { value: "push", label: extras.channelPush },
+    { value: "sms", label: extras.channelSms },
   ];
 
   // The status shown to the citizen always comes from the server response.
@@ -653,12 +688,11 @@ function SubscriptionPanel({ language, token, zones, subscriptions, notification
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (busyRef.current) return;
-    setFeedback(null); setErrorText(null);
+    setErrorText(null);
     if (!zone) { setErrorText(extras.zoneRequired); return; }
-    let dest = destination.trim();
-    if (channel === "web") dest = zoneName(zones, zone, lang);
+    const dest = destination.trim();
     if (channel === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(dest)) { setErrorText(extras.emailInvalid); return; }
-    if ((channel === "sms" || channel === "push") && dest.replace(/\D/g, "").length < 6) { setErrorText(extras.coordinatesInvalid); return; }
+    if (channel === "sms" && dest.replace(/\D/g, "").length < 6) { setErrorText(extras.coordinatesInvalid); return; }
     if (dest.length < 3 || dest.length > 255) { setErrorText(extras.coordinatesInvalid); return; }
     busyRef.current = true; setBusy(true);
     try {
@@ -670,9 +704,8 @@ function SubscriptionPanel({ language, token, zones, subscriptions, notification
       if (!response.ok) throw new Error("http");
       const data = await response.json();
       setCreated({ status: typeof data.status === "string" ? data.status : "", zone, language: lang, channel });
-      setFeedback(extras.subscriptionCreated);
       setDestination("");
-      reloadAccount();
+      playConfirmationChime();
     } catch {
       // The zone/language/channel choices stay in place so the citizen can retry.
       setErrorText(extras.subscriptionError);
@@ -681,40 +714,24 @@ function SubscriptionPanel({ language, token, zones, subscriptions, notification
     }
   }
 
-  async function unsubscribe(id: string) {
-    if (!window.confirm(extras.unsubscribeConfirm)) return;
-    try {
-      const response = await fetch(`/api/v1/citizen/subscriptions/${id}`, { method: "DELETE", headers: { "X-Citizen-Token": token } });
-      if (response.ok || response.status === 404) reloadAccount();
-    } catch { /* keep the current view */ }
-  }
-
-  async function runDemo() {
-    const targetZone = subscriptions[0]?.province_code ?? (zone || "TET");
-    setDemoOutcome(null);
-    try {
-      // A stable alert_id per zone turns a replay into a no-op thanks to the
-      // backend dedup, which is exactly what the demo is meant to show.
-      const response = await fetch("/api/v1/citizen/channels/notifications", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ alert_id: `demo-${targetZone.toLowerCase()}-heat`, province_code: targetZone, title: extras.demoAlertTitle, message: extras.demoAlertMessage }),
-      });
-      if (!response.ok) return;
-      const events = await response.json().catch(() => []);
-      // An empty dispatch means no active subscription matched the zone: say so
-      // instead of claiming a test alert was sent.
-      setDemoOutcome(Array.isArray(events) && events.length > 0 ? "sent" : "empty");
-      reloadAccount();
-    } catch { /* no-op */ }
-  }
-
   return (
     <div className="subscription-stack">
       <section className="sub-card" id="subscription-form" ref={sectionRef} aria-labelledby="sub-title">
         <h2 id="sub-title">{extras.subscriptionTitle}</h2>
         <p className="sub-lead">{extras.subscriptionLead}</p>
         <form className="sub-form" onSubmit={onSubmit}>
+          <fieldset className="sub-wide channel-fieldset">
+            <legend>{extras.channelLead}</legend>
+            <div className="channel-grid">
+              {channelOptions.map((option) => (
+                <label className={`channel-card${channel === option.value ? " selected" : ""}`} key={option.value}>
+                  <input type="radio" name="channel" value={option.value} checked={channel === option.value} onChange={() => setChannel(option.value)} />
+                  <span className="channel-dot" aria-hidden="true" />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <label>{extras.zone}
             <select ref={zoneRef} value={zone} onChange={(event) => setZone(event.target.value)}>
               <option value="">{extras.zonePlaceholder}</option>
@@ -727,69 +744,32 @@ function SubscriptionPanel({ language, token, zones, subscriptions, notification
               {(Object.keys(languageNames) as Language[]).map((code) => <option value={code} key={code}>{languageNames[code]}</option>)}
             </select>
           </label>
-          <label>{extras.channel}
-            <select value={channel} onChange={(event) => setChannel(event.target.value as Channel)}>
-              {channelOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-            </select>
+          <label>{channel === "email" ? extras.destinationEmailLabel : extras.destinationPhoneLabel}
+            <input
+              type={channel === "email" ? "email" : "tel"}
+              inputMode={channel === "email" ? "email" : "tel"}
+              autoComplete={channel === "email" ? "email" : "tel"}
+              value={destination}
+              onChange={(event) => setDestination(event.target.value)}
+              placeholder={channel === "email" ? extras.destinationEmailPlaceholder : extras.destinationPhonePlaceholder}
+            />
           </label>
-          {channel !== "web" && (
-            <label className="sub-wide">{extras.destination}
-              <input type={channel === "email" ? "email" : "tel"} value={destination} onChange={(event) => setDestination(event.target.value)} placeholder={extras.destinationPlaceholder} />
-            </label>
-          )}
-          {channel === "web" && <p className="sub-hint sub-wide">{extras.destinationHint}</p>}
+          <p className="sub-hint sub-wide">{extras.contactNote}</p>
           <div className="sub-actions sub-wide">
-            <button className="primary" type="submit" disabled={busy}>{busy ? extras.submitting : extras.confirmSubscription}</button>
+            <button className="primary" type="submit" disabled={busy}>{busy ? extras.submitting : extras.receiveAlerts}</button>
           </div>
           {errorText && <p className="sub-error sub-wide" role="alert">{errorText}</p>}
-          {feedback && created && (
+          {created && (
             <div className="sub-confirm sub-wide" role="status">
-              <b>{feedback}</b>
+              <b>{extras.subscriptionCreated}</b>
               <span>{statusLabel(created.status)}</span>
               <span>{zoneName(zones, created.zone, created.language)} · {languageNames[created.language]} · {channelLabel(created.channel, extras)}</span>
+              <span>{extras.newsletterHint}</span>
             </div>
           )}
         </form>
       </section>
 
-      <section className="sub-card" aria-labelledby="sub-my-title">
-        <h2 id="sub-my-title">{extras.mySubscriptions}</h2>
-        {subscriptions.length === 0
-          ? <p className="sub-empty">{extras.noSubscription}</p>
-          : <ul className="sub-list">{subscriptions.map((item) => (
-              <li key={item.subscription_id}>
-                <div>
-                  <b>{zoneName(zones, item.province_code, language)}</b>
-                  <span>{languageNames[item.language as Language] ?? item.language} · {channelLabel(item.channel, extras)}</span>
-                  <span className="sub-status">{statusLabel(item.status)}</span>
-                </div>
-                <button type="button" className="sub-unsubscribe" onClick={() => void unsubscribe(item.subscription_id)}>{extras.unsubscribe}</button>
-              </li>
-            ))}</ul>}
-      </section>
-
-      <section className="sub-card" aria-labelledby="sub-notif-title">
-        <h2 id="sub-notif-title">{extras.myNotifications}</h2>
-        {notifications.length === 0
-          ? <p className="sub-empty">{extras.noNotifications}</p>
-          : <ul className="notif-list">{notifications.map((item) => (
-              <li key={item.event_id}>
-                <div className="notif-body">
-                  <p>{item.message}</p>
-                  <span className="notif-meta">{channelLabel(item.channel, extras)}{item.alert_id ? ` · ${item.alert_id}` : ""}</span>
-                </div>
-                {item.status === "SIMULATED" && <span className="sim-badge">{extras.simulated}</span>}
-              </li>
-            ))}</ul>}
-      </section>
-
-      <section className="sub-card demo-card" aria-labelledby="demo-title">
-        <h2 id="demo-title">{extras.demoTitle}</h2>
-        <p className="sub-lead">{extras.demoText}</p>
-        <button type="button" className="outline" onClick={() => void runDemo()}>{extras.demoButton}</button>
-        {demoOutcome === "sent" && <p className="sub-hint" role="status">{extras.demoDone}</p>}
-        {demoOutcome === "empty" && <p className="sub-hint" role="status">{extras.demoEmpty}</p>}
-      </section>
     </div>
   );
 }

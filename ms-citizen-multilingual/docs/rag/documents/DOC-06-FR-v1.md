@@ -18,4 +18,4 @@ Aucun dossier médical n'est accessible depuis le portail.
 
 ## Supprimer un abonnement
 
-Un abonnement peut être supprimé par l'interface de programmation du portail, ou depuis la page « Alertes » avec le bouton « Se désabonner » de la rubrique « Mon abonnement ». La suppression est confirmée par le serveur avant que l'affichage ne soit mis à jour.
+Un abonnement peut être supprimé par l'interface de programmation du portail. La page Alertes ne propose pas de bouton de désabonnement : une fois la confirmation affichée, le parcours est terminé.

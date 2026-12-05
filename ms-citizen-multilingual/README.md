@@ -73,7 +73,7 @@ retombe sur la mémoire avec un avertissement dans les logs.
 | GET | `/api/v1/citizen/pharmacies` | Contrat Pharmacy Sentinel (liste vide tant que l'adaptateur n'est pas branché) |
 | GET | `/api/v1/citizen/medications?query=...` | Catalogue public (idem) |
 | GET | `/api/v1/citizen/alerts` | Alertes validées et publiées uniquement |
-| POST | `/api/v1/citizen/subscriptions` | Abonnement consenti : web `ACTIVE` immédiat, SMS/e-mail/push `PENDING_VERIFICATION` |
+| POST | `/api/v1/citizen/subscriptions` | Abonnement consenti : `ACTIVE` immédiat sur SMS et e-mail (canaux web et push hérités encore acceptés côté serveur) |
 | DELETE | `/api/v1/citizen/subscriptions/{id}` | Retrait du consentement (`204` / `404`) |
 | POST | `/api/v1/citizen/channels/sms` | Envoi SMS **simulé**, numéro validé mais jamais conservé |
 | POST | `/api/v1/citizen/channels/notifications` | Notifications **simulées** vers les abonnements de la province |

@@ -1,5 +1,4 @@
 from collections.abc import Iterator
-from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -10,7 +9,6 @@ from app.ai.understanding import looks_like_darija_latin
 from app.config import get_settings
 from app.container import get_container, reset_container
 from app.main import app
-from app.storage.memory import MemorySubscriptionStore
 
 
 @pytest.fixture()
@@ -49,19 +47,6 @@ def create_subscription(
     )
     assert response.status_code == 201
     return response.json()["subscription_id"]
-
-
-def seed_active(subscription_id: str) -> None:
-    """Fictive activation of a simulated channel, seeded only in tests.
-
-    The citizen flow cannot activate SMS/email yet (no verification exists), so
-    the demo of their event path rewrites the stored record directly.
-    """
-    store = get_container().subscriptions
-    assert isinstance(store, MemorySubscriptionStore)
-    store._items[subscription_id] = replace(
-        store._items[subscription_id], status="ACTIVE"
-    )
 
 
 def test_health_ready_info(client: TestClient) -> None:
@@ -331,7 +316,7 @@ def test_notifications_dispatch_to_matching_subscriptions(client: TestClient) ->
     assert len(all_languages) == 2
 
 
-def test_web_is_active_immediately_and_sms_stays_pending(client: TestClient) -> None:
+def test_every_channel_is_active_at_creation(client: TestClient) -> None:
     web = client.post(
         "/api/v1/citizen/subscriptions",
         json={
@@ -352,10 +337,10 @@ def test_web_is_active_immediately_and_sms_stays_pending(client: TestClient) -> 
             "destination": "+212600000000",
         },
     ).json()
-    assert sms["status"] == "PENDING_VERIFICATION"
+    assert sms["status"] == "ACTIVE"
 
 
-def test_pending_subscription_is_excluded_from_dispatch(client: TestClient) -> None:
+def test_dispatch_serves_every_channel_of_the_zone(client: TestClient) -> None:
     web_id = create_subscription(
         client,
         token="citizen-a",
@@ -363,7 +348,7 @@ def test_pending_subscription_is_excluded_from_dispatch(client: TestClient) -> N
         channel="web",
         destination="Tétouan",
     )
-    create_subscription(
+    sms_id = create_subscription(
         client,
         token="citizen-b",
         province_code="TET",
@@ -373,24 +358,27 @@ def test_pending_subscription_is_excluded_from_dispatch(client: TestClient) -> N
 
     events = client.post(
         "/api/v1/citizen/channels/notifications",
-        json={"alert_id": "alert-pending-check", "province_code": "TET", "title": "Test"},
+        json={"alert_id": "alert-all-channels", "province_code": "TET", "title": "Test"},
     ).json()
 
-    # Only the active web subscription is served; the pending SMS one is not.
-    assert len(events) == 1
-    assert events[0]["subscription_id"] == web_id
-    assert events[0]["channel"] == "web"
-    assert events[0]["status"] == "SIMULATED"
+    # Both channels are active at creation and served for their province.
+    assert {event["subscription_id"] for event in events} == {web_id, sms_id}
+    assert {event["channel"] for event in events} == {"web", "sms"}
+    assert {event["status"] for event in events} == {"SIMULATED"}
 
-    assert (
-        client.get(
-            "/api/v1/citizen/notifications", headers={"X-Citizen-Token": "citizen-b"}
-        ).json()
-        == []
-    )
+    for token in ("citizen-a", "citizen-b"):
+        assert (
+            len(
+                client.get(
+                    "/api/v1/citizen/notifications",
+                    headers={"X-Citizen-Token": token},
+                ).json()
+            )
+            == 1
+        )
 
 
-def test_sms_and_email_stay_pending_and_receive_no_events(client: TestClient) -> None:
+def test_sms_and_email_are_active_and_receive_events(client: TestClient) -> None:
     sms = create_subscription(
         client, token="citizen-sms", channel="sms", destination="+212600000001"
     )
@@ -402,34 +390,34 @@ def test_sms_and_email_stay_pending_and_receive_no_events(client: TestClient) ->
             "/api/v1/citizen/subscriptions", headers={"X-Citizen-Token": token}
         ).json()
         assert [item["subscription_id"] for item in listed] == [subscription_id]
-        assert listed[0]["status"] == "PENDING_VERIFICATION"
+        assert listed[0]["status"] == "ACTIVE"
 
     events = client.post(
         "/api/v1/citizen/channels/notifications",
-        json={"alert_id": "alert-pending-sms-email", "province_code": "TET", "title": "Test"},
+        json={"alert_id": "alert-sms-email-flow", "province_code": "TET", "title": "Test"},
     ).json()
-    assert events == []
+    assert {event["subscription_id"] for event in events} == {sms, email}
+    assert {event["channel"] for event in events} == {"sms", "email"}
     for token in ("citizen-sms", "citizen-email"):
         assert (
-            client.get(
-                "/api/v1/citizen/notifications", headers={"X-Citizen-Token": token}
-            ).json()
-            == []
+            len(
+                client.get(
+                    "/api/v1/citizen/notifications", headers={"X-Citizen-Token": token}
+                ).json()
+            )
+            == 1
         )
 
 
 def test_active_sms_and_email_receive_simulated_events_without_duplicates(
     client: TestClient,
 ) -> None:
-    # Fictive active subscriptions: seeded here, never through the citizen flow.
     sms = create_subscription(
         client, token="citizen-sms", channel="sms", destination="+212600000001"
     )
     email = create_subscription(
         client, token="citizen-email", channel="email", destination="synthetic@example.test"
     )
-    seed_active(sms)
-    seed_active(email)
 
     alert = {
         "alert_id": "alert-sms-email-active",
@@ -800,9 +788,9 @@ def test_subscriptions_are_scoped_to_the_calling_citizen(client: TestClient) -> 
     ).json()
     assert {item["subscription_id"] for item in a_list} == {a1, a2}
     statuses = {item["subscription_id"]: item["status"] for item in a_list}
-    # Web needs no contact to verify: active immediately. SMS stays pending
-    # until its verification flow exists.
-    assert statuses == {a1: "PENDING_VERIFICATION", a2: "ACTIVE"}
+    # Every channel is active immediately: consent is recorded at creation and
+    # the sends are simulated.
+    assert statuses == {a1: "ACTIVE", a2: "ACTIVE"}
 
     b_list = client.get(
         "/api/v1/citizen/subscriptions", headers={"X-Citizen-Token": "citizen-b"}

@@ -7,9 +7,8 @@
 - Page d'alertes par province alimentée par l'API publique : le portail ne reçoit pas encore de flux direct, et une page vide ne prouve pas qu'aucune alerte n'existe.
 - Maquette de recherche de pharmacies avec filtres ville, médicament et ouverture.
 - Assistant flottant accessible depuis toutes les pages.
-- Formulaire d'abonnement aux alertes sur la page Alertes : zone de démonstration, langue de réception, canal, confirmation et statut renvoyé par le serveur (web actif immédiatement, autres canaux en attente de vérification).
-- Gestion de l'abonnement en cours (statut, désabonnement) et affichage des notifications web simulées dans « Mes notifications ».
-- Carte de démonstration pour générer une alerte test clairement identifiée comme synthétique et simulée.
+- Formulaire d'abonnement aux alertes sur la page Alertes : zone de démonstration, langue de réception, canal SMS ou e-mail avec sa coordonnée, puis confirmation affichée avec le statut renvoyé par le serveur (abonnement actif dès l'enregistrement).
+- Parcours bulletin sans espace citoyen : une fois la confirmation affichée, il n'y a ni liste d'abonnements, ni boîte de notifications, ni bouton de désabonnement. La confirmation s'accompagne d'une animation et d'un signal sonore discret.
 - Interface RTL pour l'arabe et la Darija en écriture arabe ; l'amazigh (tifinagh) reste en lecture gauche-droite.
 - Affichage des sources citées sous les réponses de l'assistant.
 
@@ -21,9 +20,9 @@
 - Embeddings hors ligne déterministes (384 dimensions), avec option fastembed multilingue.
 - Génération Groq optionnelle ; repli extractif local sans clé.
 - Persistance PostgreSQL 16 + pgvector, avec repli en mémoire si la base est absente.
-- Abonnements aux alertes avec consentement : le canal web est ACTIVE dès l'enregistrement, SMS, email et push restent PENDING_VERIFICATION ; lecture limitée au navigateur propriétaire via un jeton citoyen.
-- Canaux web, SMS, email et push simulés via les abonnements ; aucun envoi réel, numéro non conservé.
-- Traitement d'une alerte validée : notification unique pour chaque abonnement ACTIVE de la même zone (rejeu sans doublon) ; aucun envoi pour un abonnement en attente, une autre zone ou un abonnement supprimé.
+- Abonnements aux alertes avec consentement : les abonnements SMS et e-mail créés par le portail sont ACTIVE dès l'enregistrement ; lecture limitée au navigateur propriétaire via un jeton citoyen. Les canaux web et push restent acceptés et lus côté serveur pour compatibilité, mais le portail ne les propose plus.
+- Envois SMS et e-mail simulés via les abonnements ; aucun envoi réel, numéro non conservé.
+- Traitement d'une alerte validée : notification unique pour chaque abonnement ACTIVE de la même zone (rejeu sans doublon) ; aucun envoi pour une autre zone ou un abonnement supprimé.
 - Garde-fous de sécurité de l'assistant.
 
 ## Prévu, pas encore disponible

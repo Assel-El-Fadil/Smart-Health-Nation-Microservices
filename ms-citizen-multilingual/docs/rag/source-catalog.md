@@ -13,7 +13,7 @@ Cette page inventorie les services du portail et indique, pour chacun, s'il est 
 | /api/v1/citizen/pharmacies | GET | SQUELETTE | Recherche publique ; retourne actuellement une liste vide en attendant Sentinel |
 | /api/v1/citizen/medications | GET | SQUELETTE | Recherche publique ; catalogue à brancher |
 | /api/v1/citizen/alerts | GET | SQUELETTE | Alertes publiques ; source validée à brancher |
-| /api/v1/citizen/subscriptions | POST | IMPLEMENTÉ | Abonnement avec consentement (statut PENDING_VERIFICATION), stocké en mémoire ou PostgreSQL |
+| /api/v1/citizen/subscriptions | POST | IMPLEMENTÉ | Abonnement avec consentement (statut ACTIVE dès l'enregistrement, tous canaux), stocké en mémoire ou PostgreSQL |
 | /api/v1/citizen/subscriptions/{id} | DELETE | IMPLEMENTÉ | Retrait du consentement ; 404 si l'abonnement est inconnu |
 | /api/v1/citizen/channels/sms | POST | IMPLEMENTÉ | Envoi SMS simulé ; destination validée mais non conservée |
 | /api/v1/citizen/channels/notifications | POST | IMPLEMENTÉ | Notifications simulées vers les abonnements d'une province, filtrables par langue |

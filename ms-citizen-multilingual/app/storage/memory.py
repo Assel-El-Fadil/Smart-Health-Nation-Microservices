@@ -6,7 +6,6 @@ from uuid import uuid4
 
 from .records import NotificationEventRecord, SubscriptionRecord
 
-SUBSCRIPTION_STATUS = "PENDING_VERIFICATION"
 ACTIVE_STATUS = "ACTIVE"
 SIMULATED_STATUS = "SIMULATED"
 
@@ -31,10 +30,10 @@ class MemorySubscriptionStore:
             province_code=province_code,
             channel=channel,
             destination=destination,
-            # The web channel needs no contact to verify, so it is active as
-            # soon as the server records the consent. The other channels stay
-            # pending until their verification flow exists.
-            status=ACTIVE_STATUS if channel == "web" else SUBSCRIPTION_STATUS,
+            # The citizen consent is recorded at creation and every channel is
+            # simulated, so the subscription is active at once and eligible for
+            # the simulated events of its province.
+            status=ACTIVE_STATUS,
             consent_recorded_at=now,
             created_at=now,
             owner=owner,

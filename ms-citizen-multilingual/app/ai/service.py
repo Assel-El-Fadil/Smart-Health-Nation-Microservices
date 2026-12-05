@@ -294,28 +294,28 @@ _LANGUAGE_SWITCH = {
 }
 
 # The confirmation of a subscription must state the two facts a citizen needs:
-# the Web channel is active at once, and a matching validated alert creates a
+# every channel is active at once, and a matching validated alert creates a
 # notification afterwards (still simulated today).
 _SUBSCRIBE_NOTE = {
     "fr": (
-        "À retenir : un abonnement Web est actif immédiatement. Lorsqu'une alerte "
-        "validée correspond à votre province, une notification est créée ; les envois "
-        "restent simulés aujourd'hui."
+        "À retenir : un abonnement est actif immédiatement, quel que soit le canal. "
+        "Lorsqu'une alerte validée correspond à votre province, une notification est "
+        "créée ; les envois restent simulés aujourd'hui."
     ),
     "ar": (
-        "للتذكير: اشتراك الويب يصبح نشطا فورا. وعندما يصدر تنبيه مصادق عليه يطابق "
+        "للتذكير: الاشتراك يصبح نشطا فورا، أيا كانت القناة. وعندما يصدر تنبيه مصادق عليه يطابق "
         "إقليمك، ينشأ إشعار؛ والإرسال يبقى محاكى حاليا."
     ),
     "darija": (
-        "خلّي فبالك: الاشتراك ديال الويب كيولي نشط دغيا. وملي كيتنشر تنبيه مصادق عليه "
+        "خلّي فبالك: الاشتراك كيولي نشط دغيا، أيا كانت القناة. وملي كيتنشر تنبيه مصادق عليه "
         "كيطابق إقليمك، كيتصاوب إشعار؛ والإرسال مازال محاكى دابا."
     ),
     "darija-latin": (
-        "Khelli f balek: l abonnement Web kaywli actif dghya. Mli kaytnachar tanbih "
+        "Khelli f balek: l abonnement kaywli actif dghya, aya qana kant. Mli kaytnachar tanbih "
         "valide kaytabe9 iqlimk, kaytsayeb ishar; l irsal mazal simule daba."
     ),
     "zgh": (
-        "ⵃⴰⵟⵉ ⴳ ⵓⴱⴰⵍⵉⴽ: ⵓⵙⵙⵓⵜⵜⴳ ⵏ ⵡⵉⴱ ⵉⴳⴰ ⴰⵎⵙⵙⵓⴷⵙ ⵖⵉⵍⴰ. ⵎⵉ ⵉⴷⴷⵔ "
+        "ⵃⴰⵟⵉ ⴳ ⵓⴱⴰⵍⵉⴽ: ⵓⵙⵙⵓⵜⵜⴳ ⵉⴳⴰ ⴰⵎⵙⵙⵓⴷⵙ ⵖⵉⵍⴰ. ⵎⵉ ⵉⴷⴷⵔ "
         "ⵓⵙⵍⴰⵏ ⵉⵜⵜⵡⴰⵙⵙⵏⵔⴰⵏ ⵉⵎⵙⴰⵙⴰ ⴷ ⵓⵎⵏⵣⵡⵉ ⵏⵏⴽ، ⵜⵜⵜⵡⴰⵙⵙⵏⴰ "
         "ⵜⵎⵙⵙⵉⵔⵜ; ⴰⵣⵏ ⵉⵇⵇⵉⵎ ⴷ ⴰⵎⵙⴽⴰⵏ ⵖⵉⵍⴰ."
     ),
@@ -324,7 +324,7 @@ _SUBSCRIBE_NOTE = {
 # "How do I read the alerts?" and "how do I subscribe?" have a fixed, verifiable
 # answer in the portal documents. Composing it here keeps one consultation
 # explanation and one subscription explanation from leaking into each other, and
-# lets a "both" reply state the Web-ACTIVE rule without quoting an unrelated
+# lets a "both" reply state the active-at-once rule without quoting an unrelated
 # passage. The live-feed caveat prevents an empty page from being read as a
 # verified "no alert".
 _ALERTS_CONSULT = {
@@ -364,32 +364,32 @@ _ALERTS_SUBSCRIBE = {
     "fr": (
         "Pour recevoir les alertes, ouvrez la page Alertes et cliquez sur « M'abonner "
         "aux alertes » : choisissez votre province, la langue de réception et le canal. "
-        "Un abonnement Web est actif immédiatement. Lorsqu'une alerte validée "
-        "correspond à votre province, une notification est créée ; les envois SMS et "
-        "e-mail restent simulés aujourd'hui."
+        "L'abonnement est actif immédiatement, quel que soit le canal choisi. "
+        "Lorsqu'une alerte validée correspond à votre province, une notification est "
+        "créée ; les envois SMS et e-mail restent simulés aujourd'hui."
     ),
     "ar": (
         "لتلقي التنبيهات، افتح صفحة التنبيهات واضغط على «الاشتراك في التنبيهات»: "
-        "اختر إقليمك ولغة الاستلام والقناة. اشتراك الويب يصبح نشطا فورا. وعندما "
-        "يصدر تنبيه مصادق عليه يطابق إقليمك، ينشأ إشعار؛ والإرسال بالرسائل القصيرة "
-        "والبريد الإلكتروني يبقى محاكى حاليا."
+        "اختر إقليمك ولغة الاستلام والقناة. الاشتراك يصبح نشطا فورا، أيا كانت القناة. "
+        "وعندما يصدر تنبيه مصادق عليه يطابق إقليمك، ينشأ إشعار؛ والإرسال بالرسائل "
+        "القصيرة والبريد الإلكتروني يبقى محاكى حاليا."
     ),
     "darija": (
         "باش توصلك التنبيهات، حل صفحة التنبيهات وكليكي على «الاشتراك في التنبيهات»: "
-        "ختار إقليمك، لغة الاستقبال والقناة. الاشتراك ديال الويب كيولي نشط دغيا. وملي "
+        "ختار إقليمك، لغة الاستقبال والقناة. الاشتراك كيولي نشط دغيا، أيا كانت القناة. وملي "
         "كيتنشر تنبيه مصادق عليه كيطابق إقليمك، كيتصاوب إشعار؛ والإرسال بالرسائل "
         "القصيرة والإيميل مازال محاكى دابا."
     ),
     "darija-latin": (
         "Bach toslek les tanbihat, 7el safha «les alertes» w klik 3la «M'abonner aux "
-        "alertes»: khtar iqlimk, lougha dyal l istiqbal w l qana. L abonnement Web "
-        "kaywli actif dghya. Mli kaytnachar tanbih valide kaytabe9 iqlimk, kaytsayeb "
-        "ishar; l irsal b SMS w email mazal simule daba."
+        "alertes»: khtar iqlimk, lougha dyal l istiqbal w l qana. L abonnement kaywli "
+        "actif dghya, aya qana kant. Mli kaytnachar tanbih valide kaytabe9 iqlimk, "
+        "kaytsayeb ishar; l irsal b SMS w email mazal simule daba."
     ),
     "zgh": (
         "ⴰⴷ ⵜⴰⵡⴹⵏ ⵉⵙⵍⴰⵏ، ⵕⵥⵎ ⵜⴰⵙⵏⴰ «ⵉⵙⵍⴰⵏ» ⴷ ⵙⵙⵎⵔⵙ ⵜⵉⵔⵎⵜ «ⵙⵙⵓⵜⵜⴳ "
         "ⵉⵙⵍⴰⵏ»: ⴼⵔⵏ ⵓⵎⵏⵣⵡ ⵏⵏⴽ، ⵜⵙⵏⵉⵔⵜ ⵏ ⵓⵎⵙⴰⵡⴰⵍ ⴷ ⵜⵙⴳⵓⵔⵜ. ⴰⵙⵙⵓⵜⵜⴳ "
-        "ⵏ web ⵉⴳⴰ ⵉⵎⵙⵙⵓⴷⵙ ⵖⵉⵍⴰ. ⵎⵉ ⵉⴷⴷⵔ ⵓⵙⵍⴰⵏ ⵉⵜⵜⵡⴰⵙⵙⵏⵔⴰⵏ ⵉⵎⵙⴰⵙⴰ ⴷ "
+        "ⵉⴳⴰ ⵉⵎⵙⵙⵓⴷⵙ ⵖⵉⵍⴰ. ⵎⵉ ⵉⴷⴷⵔ ⵓⵙⵍⴰⵏ ⵉⵜⵜⵡⴰⵙⵙⵏⵔⴰⵏ ⵉⵎⵙⴰⵙⴰ ⴷ "
         "ⵓⵎⵏⵣⵡ ⵏⵏⴽ، ⵜⵜⵜⵡⴰⵙⵙⵏⴰ ⵜⵎⵙⵙⵉⵔⵜ; ⴰⵣⵏ ⵏ SMS ⴷ email ⵉⵇⵇⵉⵎ ⴷ "
         "ⴰⵎⵙⴽⴰⵏ ⵖⵉⵍⴰ."
     ),
@@ -1471,7 +1471,7 @@ class CitizenAssistant:
                 hits = kept or hits
         # A consult or "both" answer is fixed by the documents. Compose it
         # directly so the reply always carries the consultation explanation and,
-        # for "both", the subscription explanation with the Web-ACTIVE rule.
+        # for "both", the subscription explanation with the active-at-once rule.
         if analysis.intent in {"alerts_consult", "alerts_both"}:
             metrics.record_answer(variant, "alerts-facts")
             return AssistantReply(
@@ -1539,8 +1539,8 @@ class CitizenAssistant:
                 grounded=True,
             )
 
-        # A subscription answer must state the two facts the citizen needs: the
-        # Web channel is active at once, and a matching validated alert creates a
+        # A subscription answer must state the two facts the citizen needs: every
+        # channel is active at once, and a matching validated alert creates a
         # notification later (simulated today).
         if analysis.intent in {"alerts_subscribe", "alerts_both"}:
             note = _SUBSCRIBE_NOTE.get(variant, _SUBSCRIBE_NOTE["fr"])

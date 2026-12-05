@@ -77,10 +77,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS notification_events_dedup_idx
     ON notification_events (subscription_id, alert_id)
     WHERE subscription_id IS NOT NULL AND alert_id IS NOT NULL;
 
--- Web subscriptions are ACTIVE as soon as consent is recorded (the web channel
--- has no contact to verify). Promote rows created before this rule; consent is
--- traceable on every row. The store also replays this update at startup for
--- databases created earlier.
+-- Every subscription is ACTIVE as soon as consent is recorded: every channel is
+-- simulated, so there is no contact verification to wait for. Promote rows
+-- created before this rule; consent is traceable on every row. The store also
+-- replays this update at startup for databases created earlier.
 UPDATE subscriptions SET status = 'ACTIVE'
-WHERE channel = 'web' AND status = 'PENDING_VERIFICATION'
+WHERE status = 'PENDING_VERIFICATION'
   AND consent_recorded_at IS NOT NULL;
