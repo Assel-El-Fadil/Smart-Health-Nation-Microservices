@@ -1,0 +1,8 @@
+# Développement local uniquement (SPRING_PROFILES_ACTIVE=dev).
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+
+logging:
+  level:
+    com.g3.msrecherche: DEBUG
