@@ -1,4 +1,6 @@
-package ma.healthnation.pharmacy.dispensation;
+package ma.healthnation.pharmacy.controller;
+
+import ma.healthnation.pharmacy.service.DispensationService;
 
 import java.util.Map;
 import java.util.UUID;
@@ -15,8 +17,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import static ma.healthnation.pharmacy.dispensation.DispensationClients.FHIR_PATH;
-import static ma.healthnation.pharmacy.dispensation.DispensationClients.IDENTIFIER_SYSTEM;
+import static ma.healthnation.pharmacy.integration.DispensationClients.FHIR_PATH;
+import static ma.healthnation.pharmacy.integration.DispensationClients.IDENTIFIER_SYSTEM;
 
 @Profile("dpi-demo")
 @RestController

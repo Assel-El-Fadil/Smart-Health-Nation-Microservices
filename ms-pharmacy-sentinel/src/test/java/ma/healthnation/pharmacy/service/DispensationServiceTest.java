@@ -1,4 +1,8 @@
-package ma.healthnation.pharmacy.dispensation;
+package ma.healthnation.pharmacy.service;
+
+import ma.healthnation.pharmacy.config.DispensationSettings;
+import ma.healthnation.pharmacy.integration.DispensationClients;
+import ma.healthnation.pharmacy.repository.DispensationRepository;
 
 import java.sql.ResultSet;
 import java.time.Instant;
@@ -16,7 +20,7 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-import static ma.healthnation.pharmacy.dispensation.DispensationContracts.*;
+import static ma.healthnation.pharmacy.dto.DispensationContracts.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -26,7 +30,7 @@ class DispensationServiceTest {
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
     private final ObjectMapper json = new ObjectMapper();
     private final DispensationService service = new DispensationService(clients,
-            new DispensationSettings(null, null, null, Map.of("42", "office-1"), Map.of(), Map.of()), db, tx, json);
+            new DispensationSettings(null, null, null, Map.of("42", "office-1"), Map.of(), Map.of()), new DispensationRepository(db), tx, json);
     private final Jwt jwt = Jwt.withTokenValue("test")
             .header("alg", "RS256").issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60))
             .claim("uid", "42").claim("roles", List.of("ADMIN_PHARMACIE", "PHARMACIEN"))

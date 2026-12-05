@@ -1,4 +1,6 @@
-package ma.healthnation.pharmacy.dispensation;
+package ma.healthnation.pharmacy.integration;
+
+import ma.healthnation.pharmacy.config.DispensationSettings;
 
 import java.util.Map;
 
@@ -13,19 +15,19 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
-import static ma.healthnation.pharmacy.dispensation.DispensationContracts.*;
+import static ma.healthnation.pharmacy.dto.DispensationContracts.*;
 
 @Component
-class DispensationClients {
+public class DispensationClients {
     private final RestClient http;
     private final DispensationSettings settings;
 
-    DispensationClients(RestClient http, DispensationSettings settings) {
+    public DispensationClients(RestClient http, DispensationSettings settings) {
         this.http = http;
         this.settings = settings;
     }
 
-    Identity identify(Jwt jwt, Map<String, String> criteria) {
+    public Identity identify(Jwt jwt, Map<String, String> criteria) {
         try {
             Identity result = http.post().uri(settings.identityUrl() + "/api/v1/ins/match")
                     .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
@@ -46,11 +48,11 @@ class DispensationClients {
         }
     }
 
-    static final String FHIR_PATH = "/fhir/v1/mdp/fhir";
-    static final String IDENTIFIER_SYSTEM = "urn:healthnation:pharmacy:dispensation";
+    public static final String FHIR_PATH = "/fhir/v1/mdp/fhir";
+    public static final String IDENTIFIER_SYSTEM = "urn:healthnation:pharmacy:dispensation";
     private static final MediaType FHIR_JSON = MediaType.valueOf("application/fhir+json");
 
-    DpiPrescription read(Jwt jwt, String ins, String reference) {
+    public DpiPrescription read(Jwt jwt, String ins, String reference) {
         try {
             JsonNode bundle = http.get()
                     .uri(settings.dpiUrl() + FHIR_PATH + "/MedicationRequest?patient={ins}&status=active", ins)
@@ -104,7 +106,7 @@ class DispensationClients {
         return new DpiPrescription(new Prescription(reference, java.util.List.of(line)), subject, medication, ucumCode);
     }
 
-    String dispense(Jwt jwt, String lineId, JsonNode resource) {
+    public String dispense(Jwt jwt, String lineId, JsonNode resource) {
         try {
             int status = http.post().uri(settings.dpiUrl() + FHIR_PATH + "/MedicationDispense")
                     .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
@@ -122,7 +124,7 @@ class DispensationClients {
         }
     }
 
-    String bill(Jwt jwt, String id, Map<String, Object> payload) {
+    public String bill(Jwt jwt, String id, Map<String, Object> payload) {
         try {
             BillingResult result = http.post().uri(settings.billingUrl() + "/api/v1/fse/pharmacy")
                     .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
@@ -149,7 +151,7 @@ class DispensationClients {
         return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Service partenaire indisponible");
     }
 
-    record Identity(String ins, @JsonProperty("organisme_amo") String organisme,
+    public record Identity(String ins, @JsonProperty("organisme_amo") String organisme,
                     @JsonProperty("droits_ouverts") Boolean open) {}
     record BillingResult(@JsonProperty("dispensation_id") String dispensationId,
                          @JsonProperty("statut_liquidation") String liquidation) {}

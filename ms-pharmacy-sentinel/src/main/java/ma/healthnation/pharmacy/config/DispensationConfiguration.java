@@ -1,10 +1,8 @@
-package ma.healthnation.pharmacy.dispensation;
+package ma.healthnation.pharmacy.config;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.util.Optional;
 
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,21 +33,5 @@ class DispensationConfiguration {
         var factory = new JdkClientHttpRequestFactory(client);
         factory.setReadTimeout(Duration.ofSeconds(4));
         return builder.requestFactory(factory).build();
-    }
-}
-
-@ConfigurationProperties("pharmacy.dispensation")
-record DispensationSettings(String identityUrl, String dpiUrl, String billingUrl,
-                            java.util.Map<String, String> offices, java.util.Map<String, java.math.BigDecimal> prices, java.util.Map<String, String> productCodes) {
-    Optional<String> office(String uid) {
-        return Optional.ofNullable(offices).map(mapping -> mapping.get(uid));
-    }
-
-    String productCode(String label) {
-        return productCodes == null ? null : productCodes.get(label);
-    }
-
-    java.math.BigDecimal price(String medicationCode) {
-        return prices == null ? null : prices.get(medicationCode);
     }
 }

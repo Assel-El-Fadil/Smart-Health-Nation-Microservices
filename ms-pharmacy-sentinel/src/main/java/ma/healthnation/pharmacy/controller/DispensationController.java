@@ -1,4 +1,6 @@
-package ma.healthnation.pharmacy.dispensation;
+package ma.healthnation.pharmacy.controller;
+
+import ma.healthnation.pharmacy.service.DispensationService;
 
 import java.util.UUID;
 
@@ -11,7 +13,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import static ma.healthnation.pharmacy.dispensation.DispensationContracts.*;
+import static ma.healthnation.pharmacy.dto.DispensationContracts.*;
 
 @RestController
 @RequestMapping("/api/v1/sentinel/dispensation")

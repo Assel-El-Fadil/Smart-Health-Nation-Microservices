@@ -1,4 +1,6 @@
-package ma.healthnation.pharmacy.dispensation;
+package ma.healthnation.pharmacy.integration;
+
+import ma.healthnation.pharmacy.config.DispensationSettings;
 
 import java.math.BigDecimal;
 import java.util.Map;

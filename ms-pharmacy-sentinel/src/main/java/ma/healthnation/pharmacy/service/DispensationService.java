@@ -1,4 +1,9 @@
-package ma.healthnation.pharmacy.dispensation;
+package ma.healthnation.pharmacy.service;
+
+import ma.healthnation.pharmacy.config.DispensationSettings;
+import ma.healthnation.pharmacy.integration.DispensationClients;
+import ma.healthnation.pharmacy.repository.DispensationRepository;
+import ma.healthnation.pharmacy.entity.DispensationTransaction;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -6,36 +11,34 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.*;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-import static ma.healthnation.pharmacy.dispensation.DispensationContracts.*;
+import static ma.healthnation.pharmacy.dto.DispensationContracts.*;
 
 @Service
-class DispensationService {
+public class DispensationService {
     private static final Duration CONTEXT_TTL = Duration.ofMinutes(10);
     private final Map<UUID, Context> contexts = new java.util.concurrent.ConcurrentHashMap<>();
     private final DispensationClients clients;
     private final DispensationSettings settings;
-    private final JdbcTemplate db;
+    private final DispensationRepository repository;
     private final TransactionTemplate transaction;
     private final ObjectMapper json;
 
-    DispensationService(DispensationClients clients, DispensationSettings settings, JdbcTemplate db,
+    public DispensationService(DispensationClients clients, DispensationSettings settings, DispensationRepository repository,
                         TransactionTemplate transaction, ObjectMapper json) {
         this.clients = clients;
         this.settings = settings;
-        this.db = db;
+        this.repository = repository;
         this.transaction = transaction;
         this.json = json;
     }
@@ -46,7 +49,7 @@ class DispensationService {
         contexts.values().removeIf(context -> !context.expiresAt().isAfter(now));
     }
 
-    Eligibility identify(Jwt jwt, Identify request) {
+    public Eligibility identify(Jwt jwt, Identify request) {
         Actor actor = actor(jwt);
         var identity = clients.identify(jwt, Map.of("cnie", request.cnie()));
         UUID id = UUID.randomUUID();
@@ -54,11 +57,11 @@ class DispensationService {
         return new Eligibility(id, identity.organisme(), identity.open());
     }
 
-    Prescription prescription(Jwt jwt, UUID id, String reference) {
+    public Prescription prescription(Jwt jwt, UUID id, String reference) {
         return clients.read(jwt, context(jwt, id).ins(), reference).view();
     }
 
-    Status confirm(Jwt jwt, Confirm request) {
+    public Status confirm(Jwt jwt, Confirm request) {
         Context context = context(jwt, request.contextId());
         var identity = clients.identify(jwt, Map.of("ins", context.ins()));
         if (!context.ins().equals(identity.ins())) {
@@ -78,22 +81,16 @@ class DispensationService {
         String hash = clinicalHash(prescription, line);
         Actor actor = context.actor();
 
-        db.update("""
-                insert into dispensation_transaction (id, actor_uid, office_code, request_hash, expected_lines)
-                values (?, ?, ?, ?, ?) on conflict (id) do nothing
-                """, id, actor.uid(), actor.office(), hash, 1);
+        repository.create(id, actor.uid(), actor.office(), hash);
 
         boolean recorded = Boolean.TRUE.equals(transaction.execute(ignored -> {
-            TransactionRow row = load(id, actor, true);
+            DispensationTransaction row = load(id, actor, true);
             if ("LEGACY_A_VERIFIER".equals(row.dpi())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Ancienne transaction Kafka à vérifier");
             }
             checkRequest(row, hash, confirmedPrescription, line);
             if (!identity.open()) {
-                db.update("""
-                        insert into dispensation_billing_line (transaction_id, line_number, status)
-                        values (?, 1, 'HORS_AMO') on conflict (transaction_id, line_number) do nothing
-                        """, id);
+                repository.markOutsideAmo(id);
             }
             context.confirmations().putIfAbsent(id, confirmedPrescription);
             if ("ENREGISTREE".equals(row.dpi())) {
@@ -105,24 +102,22 @@ class DispensationService {
             String lineId = id + "-1";
             String state = clients.dispense(jwt, lineId,
                     medicationDispense(lineId, confirmedPrescription, row, actor, line));
-            db.update("update dispensation_transaction set dpi_status = ? where id = ?", state, id);
+            repository.updateDpiStatus(id, state);
             return "ENREGISTREE".equals(state);
         }));
 
         if (recorded && identity.open()) {
             transaction.executeWithoutResult(ignored -> {
-                TransactionRow row = load(id, actor, true);
+                DispensationTransaction row = load(id, actor, true);
                 billLine(jwt, identity, request, row, actor, 1, line);
             });
         }
         return status(jwt, id);
     }
 
-    Status status(Jwt jwt, UUID id) {
-        TransactionRow row = load(id, actor(jwt), false);
-        List<String> billing = db.queryForList("""
-                select status from dispensation_billing_line where transaction_id = ?
-                """, String.class, id);
+    public Status status(Jwt jwt, UUID id) {
+        DispensationTransaction row = load(id, actor(jwt), false);
+        List<String> billing = repository.billingStatuses(id);
         String state = "A_ENVOYER";
         if (billing.contains("HORS_AMO")) {
             state = "HORS_AMO";
@@ -156,25 +151,20 @@ class DispensationService {
                 : price.stripTrailingZeros().multiply(BigDecimal.valueOf(line.quantityDispensed()));
     }
 
-    private void billLine(Jwt jwt, DispensationClients.Identity identity, Confirm request, TransactionRow row,
+    private void billLine(Jwt jwt, DispensationClients.Identity identity, Confirm request, DispensationTransaction row,
                           Actor actor, int index, DispensedLine line) {
         UUID id = request.dispensationId();
-        List<String> previous = db.queryForList("""
-                select status from dispensation_billing_line where transaction_id = ? and line_number = ?
-                """, String.class, id, index);
+        List<String> previous = repository.billingStatus(id, index);
         if (!previous.isEmpty() && !"A_REPRENDRE".equals(previous.getFirst())) {
             return;
         }
         String lineId = id + "-" + index;
         BigDecimal amount = amount(line);
         String status = amount == null ? "A_REPRENDRE" : sendBill(jwt, identity, request, row, actor, line, lineId, amount);
-        db.update("""
-                insert into dispensation_billing_line (transaction_id, line_number, status)
-                values (?, ?, ?) on conflict (transaction_id, line_number) do update set status = excluded.status
-                """, id, index, status);
+        repository.saveBillingStatus(id, index, status);
     }
 
-    private String sendBill(Jwt jwt, DispensationClients.Identity identity, Confirm request, TransactionRow row,
+    private String sendBill(Jwt jwt, DispensationClients.Identity identity, Confirm request, DispensationTransaction row,
                             Actor actor, DispensedLine line, String lineId, BigDecimal amount) {
         Map<String, Object> payload = Map.ofEntries(
                 Map.entry("dispensation_id", lineId),
@@ -192,7 +182,7 @@ class DispensationService {
     }
 
     private com.fasterxml.jackson.databind.JsonNode medicationDispense(
-            String lineId, DpiPrescription prescription, TransactionRow row, Actor actor, DispensedLine line) {
+            String lineId, DpiPrescription prescription, DispensationTransaction row, Actor actor, DispensedLine line) {
         var resource = json.createObjectNode();
         resource.put("resourceType", "MedicationDispense");
         resource.putArray("identifier").addObject()
@@ -216,15 +206,8 @@ class DispensationService {
         return resource;
     }
 
-    private TransactionRow load(UUID id, Actor actor, boolean lock) {
-        String sql = """
-                select request_hash, confirmed_at, dpi_status, expected_lines
-                from dispensation_transaction where id = ? and actor_uid = ? and office_code = ?
-                """;
-        List<TransactionRow> rows = db.query(lock ? sql + " for update" : sql,
-                (rs, row) -> new TransactionRow(rs.getString(1), rs.getObject(2, OffsetDateTime.class).toInstant(),
-                        rs.getString(3), rs.getInt(4)), id, actor.uid(), actor.office());
-        return rows.stream().findFirst().orElseThrow(() ->
+    private DispensationTransaction load(UUID id, Actor actor, boolean lock) {
+        return repository.find(id, actor.uid(), actor.office(), lock).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Délivrance introuvable"));
     }
 
@@ -234,7 +217,7 @@ class DispensationService {
                 line.quantityDispensed(), line.unit())));
     }
 
-    private void checkRequest(TransactionRow row, String hash, DpiPrescription prescription, DispensedLine line) {
+    private void checkRequest(DispensationTransaction row, String hash, DpiPrescription prescription, DispensedLine line) {
         if (row.hash().equals(hash)) {
             return;
         }
@@ -257,7 +240,7 @@ class DispensationService {
         return context;
     }
 
-    Actor actor(Jwt jwt) {
+    public Actor actor(Jwt jwt) {
         List<String> roles = jwt.getClaimAsStringList("roles");
         String uid = jwt.getClaimAsString("uid");
         String inpe = jwt.getClaimAsString("inpe");
@@ -286,9 +269,7 @@ class DispensationService {
         }
     }
 
-    record Actor(String uid, String office, String inpe) {}
+    public record Actor(String uid, String office, String inpe) {}
     private record Context(Actor actor, String ins, Instant expiresAt, Map<UUID, DpiPrescription> confirmations) {}
     private record PricedLine(DispensedLine line, BigDecimal amount) {}
-    private record TransactionRow(String hash, Instant confirmedAt, String dpi, int expectedLines) {}
 }
-
