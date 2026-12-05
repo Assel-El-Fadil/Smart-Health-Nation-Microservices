@@ -1,0 +1,11 @@
+pharmacy:
+  demo:
+    ins: ${PHARMACY_DEMO_INS:INS-MA-2026-77120345}
+  dispensation:
+    dpi-url: ${PHARMACY_DPI_URL:http://localhost:8004}
+    offices:
+      "[${PHARMACY_DEMO_PHARMACIST_UID:demo}]": ${PHARMACY_DEMO_OFFICE:PHARMACIE_RABAT_014}
+    prices:
+      "[CIP-3400930123456]": 12.25
+    product-codes:
+      "[Produit de demonstration]": CIP-3400930123456
