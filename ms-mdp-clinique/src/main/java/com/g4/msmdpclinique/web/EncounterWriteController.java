@@ -70,6 +70,6 @@ public class EncounterWriteController {
                             @ExampleObject(name = "cloture", value = FINISH_EXAMPLE)})))
     public FhirEncounter update(@PathVariable String id, @RequestBody FhirEncounter patch,
                                 @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
-        return mapper.toFhirSummary(updates.update(id, patch, AuthenticatedUser.from(jwt, request.getRemoteAddr())));
+        return mapper.toFhir(updates.update(id, patch, AuthenticatedUser.from(jwt, request.getRemoteAddr())));
     }
 }

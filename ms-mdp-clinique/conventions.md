@@ -61,7 +61,7 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 
 **Dates**: ISO-8601 with timezone offset. Mongo stores as `Date`; mappers emit ISO strings.
 
-**Pending merge with the read side**: `EncounterMapper.toFhirSummary` is a minimal write-side projection, used only for the `PATCH Encounter` response. It must be replaced by, or aligned with, the read-side `toFhir`.
+**Encounter read/write share one mapper**: `EncounterMapper.toFhir` is the read projection and also the `PATCH Encounter` response. Its `participant.individual` carries the stored doctor's `nom`/`prenom`/`specialite` (our additions to the FHIR Reference, §5) when present, so the read and the PATCH response are the same shape. `ObservationMapper.toFhirSummary` is still a write-only projection, pending the read side.
 
 ---
 
