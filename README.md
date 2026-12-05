@@ -19,7 +19,7 @@ Afin de garantir la cohérence entre l'arborescence Git, le DNS interne Docker/P
 
 | Service / Dossier | Groupe | Rôle & Domaine Fonctionnel | IP Proxmox | Port | Route API Gateway |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`api-gateway`** | G1 (transversal) | Point d’entrée central, routage, IAM Keycloak, validation JWT et équilibrage de charge | `192.168.1.10` | `8080` | `/*` |
+| **`api-gateway`** | G1 (transversal) | Point d’entrée central, routage, validation des JWT émis par `ms-identite-ins` (Spring Authorization Server), CORS, limitation de débit et équilibrage de charge | `192.168.1.10` | `8080` | `/*` |
 | **`ms-identite-ins`** | **G1** | Résolution de l'Identité Nationale de Santé (INS via CNIE/DGSN), droits AMO/ALD (CNSS/CNOPS) et JWT | `192.168.1.11` | `8001` | `/api/v1/ins/**` |
 | **`ms-facturation-amo`** | **G1** | Génération et liquidation de la Feuille de Soins Électronique (FSE), codage NGAP, INPE et calcul TNR | `192.168.1.11` | `8002` | `/api/v1/fse/**` |
 | **`ms-ia-fraude`** | **G1** | Audit médico-financier temps réel des FSE avant paiement et détection d'anomalies (Isolation Forest + GNN) | `192.168.1.11` | `8003` | `/api/v1/fraude/**` |
@@ -60,9 +60,13 @@ Afin de garantir la cohérence entre l'arborescence Git, le DNS interne Docker/P
 
 3. **Démarrer les services en utilisant Docker Compose :**
    ```bash
-   docker-compose up -d --build
+   docker compose up -d --build
    ```
-   Les blocs de services sont actuellement commentés en attendant les implémentations et Dockerfiles. La commande ne démarrera donc aucun microservice ; décommentez chaque bloc après l'ajout de son implémentation.
+   Compose démarre le prototype fraude G1, son consommateur Kafka,
+   un broker et PostgreSQL. Il initialise `db_ia_fraude` et le topic
+   `fse.validee`. La démo est accessible sur [localhost:8003/demo](http://127.0.0.1:8003/demo).
+   Les blocs commentés concernent les autres implémentations à intégrer.
+   Voir les [commandes de vérification du lot 5](ms-ia-fraude/README.md#démo-avec-docker-compose).
 
 ## Développement
 

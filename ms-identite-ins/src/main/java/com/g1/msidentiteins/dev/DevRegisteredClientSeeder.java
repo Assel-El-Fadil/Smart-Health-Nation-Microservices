@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -22,18 +22,23 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * DEV PROFILE ONLY: inserts the dev clients if they do not exist yet. Never active outside the
- * {@code dev} profile.
+ * Inserts the platform's OAuth2 clients if they do not exist yet. Active when
+ * {@code identity.seed-clients=true}: always in the {@code dev} profile (with local defaults), and on
+ * a deployed instance when {@code SEED_CLIENTS=true}, where every secret and the redirect URI must
+ * come from environment variables (no defaults: startup fails if one is missing). An existing client
+ * is never modified (changing a secret later means deleting the client row first).
  * <ul>
  *     <li>the platform dev client: frontend login (authorization_code + PKCE, refresh_token) and
  *     client_credentials;</li>
  *     <li>the back-office client: client_credentials with the {@code comptes.gestion} scope, to call
- *     the account-management API.</li>
+ *     the account-management API;</li>
+ *     <li>the other groups' machine clients ({@link ServiceClientsProperties}): client_credentials with
+ *     their scopes, each created only if its secret is set.</li>
  * </ul>
  */
 @Component
-@Profile("dev")
-@EnableConfigurationProperties({DevClientProperties.class, DevBackofficeClientProperties.class})
+@ConditionalOnProperty(name = "identity.seed-clients", havingValue = "true")
+@EnableConfigurationProperties({DevClientProperties.class, DevBackofficeClientProperties.class, ServiceClientsProperties.class})
 class DevRegisteredClientSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevRegisteredClientSeeder.class);
@@ -42,13 +47,16 @@ class DevRegisteredClientSeeder implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final DevClientProperties properties;
     private final DevBackofficeClientProperties backoffice;
+    private final ServiceClientsProperties serviceClients;
 
     DevRegisteredClientSeeder(RegisteredClientRepository clients, PasswordEncoder passwordEncoder,
-                              DevClientProperties properties, DevBackofficeClientProperties backoffice) {
+                              DevClientProperties properties, DevBackofficeClientProperties backoffice,
+                              ServiceClientsProperties serviceClients) {
         this.clients = clients;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.backoffice = backoffice;
+        this.serviceClients = serviceClients;
     }
 
     @Override
@@ -86,19 +94,38 @@ class DevRegisteredClientSeeder implements ApplicationRunner {
                         .accessTokenTimeToLive(backoffice.accessTokenTtl())
                         .build())
                 .build());
+
+        serviceClients.serviceClients().forEach((name, client) -> {
+            if (!client.configured()) {
+                log.info("OAuth2 service client '{}' not configured (no secret): not created", name);
+                return;
+            }
+            seed(RegisteredClient.withId(UUID.randomUUID().toString())
+                    .clientId(client.clientId())
+                    .clientIdIssuedAt(Instant.now())
+                    .clientSecret(passwordEncoder.encode(client.clientSecret()))
+                    .clientName("Service client " + name)
+                    .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                    .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                    .scopes(scopes -> scopes.addAll(client.scopes()))
+                    .tokenSettings(TokenSettings.builder()
+                            .accessTokenTimeToLive(client.accessTokenTtl())
+                            .build())
+                    .build());
+        });
     }
 
     private void seed(RegisteredClient client) {
         if (clients.findByClientId(client.getClientId()) != null) {
-            log.info("Dev OAuth2 client '{}' already registered", client.getClientId());
+            log.info("OAuth2 client '{}' already registered", client.getClientId());
             return;
         }
         try {
             clients.save(client);
-            log.info("Seeded dev OAuth2 client '{}' (dev profile only)", client.getClientId());
+            log.info("Seeded OAuth2 client '{}' (identity.seed-clients=true)", client.getClientId());
         } catch (DuplicateKeyException e) {
             // Another instance seeded it concurrently (unique index on client_id).
-            log.info("Dev OAuth2 client '{}' already registered", client.getClientId());
+            log.info("OAuth2 client '{}' already registered", client.getClientId());
         }
     }
 }

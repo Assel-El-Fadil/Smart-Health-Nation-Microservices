@@ -7,6 +7,10 @@ import com.g1.msidentiteins.entity.IdentityStatus;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Patient card ({@code GET /api/v1/ins/{ins}}, {@code /by-cnie/{cnie}}, and the match answer): identity,
+ * trust status, insurance rights (AMO, ALD), hospital IPPs, and the match status / score when relevant.
+ */
 public record PatientCardResponse(
                 String ins,
                 String cnie,

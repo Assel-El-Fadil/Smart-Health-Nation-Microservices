@@ -22,6 +22,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+/**
+ * Identity matching for hospitals (LOT 2, {@code POST /api/v1/ins/match}): finds the national identity of a
+ * patient, attaching the hospital's IPP to it when needed.
+ * <ol>
+ *     <li>Deterministic: by INS (following merges, at most 3 hops), CNIE or {@code etablissement + IPP};</li>
+ *     <li>otherwise probabilistic: candidates with the same sex and a close birth date are scored on name
+ *     (35 %), first name (25 %), birth date (30 %) and sex (10 %); a unique score above
+ *     {@code identity.match.certain} is a match, scores above {@code identity.match.possible} are proposed, and
+ *     candidates closer than {@code identity.match.ambiguity-gap} make the answer ambiguous.</li>
+ * </ol>
+ * Stronger identities (QUALIFIEE, then VALIDEE, then PROVISOIRE) win ties; merged identities are never
+ * returned. Thresholds: {@link com.g1.msidentiteins.config.IdentityMatchProperties}.
+ */
 @Service
 public class IdentityMatchService {
 

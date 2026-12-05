@@ -68,6 +68,8 @@ Actuator exposes only `health` and `info`. Health details are shown only to auth
 
 ## 5. Running locally
 
+**Deploying on Proxmox (Docker):** see [DEPLOYMENT.md](DEPLOYMENT.md). The [Dockerfile](Dockerfile) builds the image, [docker-compose.yml](docker-compose.yml) runs it, and [.env.example](.env.example) lists the deployment settings.
+
 Prerequisite: JDK 21. Start order for the platform: **service-registry → ms-identite-ins → api-gateway**.
 
 ```bash

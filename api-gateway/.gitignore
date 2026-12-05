@@ -31,3 +31,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Deployment secrets (never commit) ###
+.env
+secrets/
+*.p12
+!src/test/resources/*.p12

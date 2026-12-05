@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 
+/** Hospital IPPs: by patient, or by {@code etablissement + IPP} (unique). */
 public interface LocalIdentifierRepository extends JpaRepository<LocalIdentifier, Long> {
 
     List<LocalIdentifier> findByPatient(Patient patient);

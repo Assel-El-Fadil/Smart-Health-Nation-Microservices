@@ -7,6 +7,10 @@ import com.g1.msidentiteins.entity.MergeAction;
 import java.time.Instant;
 import java.util.List;
 
+/**
+ * Result of a merge or split: the source's new status, where requests for it are redirected, the IPPs
+ * moved, and whether the call was a repeat of an operation already done ({@code idempotent}).
+ */
 public record MergeResponse(
         MergeAction action,
         @JsonProperty("source_ins") String sourceIns,

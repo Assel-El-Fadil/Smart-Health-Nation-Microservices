@@ -1,6 +1,8 @@
 package com.g1.msfacturationamo.payment;
 
 import com.g1.msfacturationamo.entity.FsePharmacy;
+import com.g1.msfacturationamo.entity.FseConsultation;
+import com.g1.msfacturationamo.repository.FseConsultationRepository;
 import com.g1.msfacturationamo.repository.FsePharmacyRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,10 +16,10 @@ import java.time.Instant;
  * <p>In ONE transaction:
  * <ol>
  *   <li>Insert {@code event_id} into {@code processed_event} ({@code ON CONFLICT DO NOTHING}).</li>
- *   <li>Load target {@link FsePharmacy}; if unknown, throw {@link UnknownFseException} (rolls back {@code processed_event} -> retry -> DLT).</li>
+ *   <li>Load the target pharmacy or consultation FSE; if unknown, throw {@link UnknownFseException} (rolls back {@code processed_event} -> retry -> DLT).</li>
  *   <li>Ignore duplicate {@code payment_reference} without touching FSE status.</li>
  *   <li>Ignore illegal status transitions with a {@code WARN} log (keeping {@code processed_event}).</li>
- *   <li>Insert {@code payment_trace} and update {@code fse_pharmacy.statut_fse} to {@code PAID} or {@code REJECTED}.</li>
+ *   <li>Insert {@code payment_trace} and update the FSE status to {@code PAID} or {@code REJECTED}.</li>
  * </ol>
  */
 public class PaymentProcessingService {
@@ -26,14 +28,17 @@ public class PaymentProcessingService {
     private static final String DEFAULT_EVENT_TYPE = "paiement.ordonne";
 
     private final FsePharmacyRepository fseRepository;
+    private final FseConsultationRepository consultationRepository;
     private final ProcessedEventRepository processedEventRepository;
     private final PaymentTraceRepository paymentTraceRepository;
 
     public PaymentProcessingService(
             FsePharmacyRepository fseRepository,
+            FseConsultationRepository consultationRepository,
             ProcessedEventRepository processedEventRepository,
             PaymentTraceRepository paymentTraceRepository) {
         this.fseRepository = fseRepository;
+        this.consultationRepository = consultationRepository;
         this.processedEventRepository = processedEventRepository;
         this.paymentTraceRepository = paymentTraceRepository;
     }
@@ -53,8 +58,12 @@ public class PaymentProcessingService {
             return;
         }
 
-        FsePharmacy fse = fseRepository.findByFseId(event.fseId())
-                .orElseThrow(() -> new UnknownFseException(event.fseId()));
+        FsePharmacy fse = fseRepository.findByFseId(event.fseId()).orElse(null);
+        FseConsultation consultation = fse == null
+                ? consultationRepository.findByFseId(event.fseId())
+                        .orElseThrow(() -> new UnknownFseException(event.fseId()))
+                : null;
+        String currentStatus = fse != null ? fse.getStatutFse() : consultation.getStatutFse();
 
         if (paymentTraceRepository.existsByPaymentReference(event.paymentReference())) {
             log.info("event_id={} fse_id={} payment_reference={} duplicate_payment_reference=IGNORED",
@@ -62,9 +71,9 @@ public class PaymentProcessingService {
             return;
         }
 
-        if (!FseStatusTransition.canTransition(fse.getStatutFse(), event.status())) {
+        if (!FseStatusTransition.canTransition(currentStatus, event.status())) {
             log.warn("event_id={} fse_id={} current_status={} target_status={} illegal_transition=IGNORED",
-                    event.eventId(), event.fseId(), fse.getStatutFse(), event.status());
+                    event.eventId(), event.fseId(), currentStatus, event.status());
             return;
         }
 
@@ -82,9 +91,14 @@ public class PaymentProcessingService {
             return;
         }
 
-        fse.setStatutFse(event.status());
-        fse.setUpdatedAt(now);
-        fseRepository.save(fse);
+        if (fse != null) {
+            fse.setStatutFse(event.status());
+            fse.setUpdatedAt(now);
+            fseRepository.save(fse);
+        } else {
+            consultation.setStatutFse(event.status());
+            consultationRepository.save(consultation);
+        }
 
         log.info("event_id={} fse_id={} payment_reference={} status={} payment_processed=OK",
                 event.eventId(), event.fseId(), event.paymentReference(), event.status());

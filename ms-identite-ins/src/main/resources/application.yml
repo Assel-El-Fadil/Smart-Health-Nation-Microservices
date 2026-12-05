@@ -42,6 +42,37 @@ spring:
       cleanup-cron: "0 * * * * *"
 
 identity:
+  # OAuth2 clients created at startup (frontend client + back-office client). Always on in the dev
+  # profile (application-dev.yml, local defaults). On a deployed instance set SEED_CLIENTS=true AND the
+  # secrets / redirect URI below: they have no default here, so startup fails if one is missing.
+  seed-clients: ${SEED_CLIENTS:false}
+  dev-client:
+    client-id: ${DEV_CLIENT_ID:platform-dev-client}
+    client-secret: ${DEV_CLIENT_SECRET:}
+    redirect-uri: ${DEV_CLIENT_REDIRECT_URI:}
+    access-token-ttl: ${DEV_CLIENT_ACCESS_TOKEN_TTL:15m}
+  dev-backoffice-client:
+    client-id: ${DEV_BACKOFFICE_CLIENT_ID:platform-backoffice}
+    client-secret: ${DEV_BACKOFFICE_CLIENT_SECRET:}
+    access-token-ttl: ${DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL:15m}
+  # Machine clients of the other groups (client_credentials only). Each one is created only if its
+  # secret is set; the client_id + secret are then given privately to the group.
+  service-clients:
+    entrepot-omop:                    # G3 data warehouse: reads the groups' statistics (gateway: stats.read)
+      client-id: ${ENTREPOT_CLIENT_ID:entrepot-omop}
+      client-secret: ${ENTREPOT_CLIENT_SECRET:}
+      scopes: stats.read
+      access-token-ttl: ${ENTREPOT_CLIENT_ACCESS_TOKEN_TTL:15m}
+    dpi-ingest:                       # G4 DPI: pushes FHIR bundles to ms-entrepot-omop /ingest/fhir
+      client-id: ${DPI_INGEST_CLIENT_ID:dpi-ingest}
+      client-secret: ${DPI_INGEST_CLIENT_SECRET:}
+      scopes: entrepot.ingest
+      access-token-ttl: ${DPI_INGEST_CLIENT_ACCESS_TOKEN_TTL:15m}
+    ms-mdp-clinique:                  # G4 DPI as an alert source: S3 (ms-macert-soc) checks sub = ms-mdp-clinique; no scope
+      client-id: ${MDP_CLINIQUE_CLIENT_ID:ms-mdp-clinique}
+      client-secret: ${MDP_CLINIQUE_CLIENT_SECRET:}
+      access-token-ttl: ${MDP_CLINIQUE_CLIENT_ACCESS_TOKEN_TTL:15m}
+
   # CIN + one-time-password login (every role except SUPER_ADMIN). The code is e-mailed through
   # SMTP_HOST; without it no code can be delivered (dev: logged instead, see application-dev.yml).
   otp:
@@ -87,7 +118,8 @@ eureka:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: true          # recommended in containers
-    instance-id: ${spring.application.name}:${spring.cloud.client.ip-address}:${server.port}
+    # Shown in the Eureka dashboard: the advertised IP (EUREKA_INSTANCE_IP_ADDRESS, set in Docker) or the detected one.
+    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP_ADDRESS:${spring.cloud.client.ip-address}}:${server.port}
     metadata-map:
       version: 1.0.0
 

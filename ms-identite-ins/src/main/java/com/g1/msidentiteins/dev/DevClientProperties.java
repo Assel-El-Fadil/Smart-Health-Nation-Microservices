@@ -8,7 +8,9 @@ import org.springframework.validation.annotation.Validated;
 import java.time.Duration;
 
 /**
- * Dev-only registered client ({@code identity.dev-client.*}, defined in application-dev.yml).
+ * Frontend OAuth2 client seeded by {@link DevRegisteredClientSeeder} ({@code identity.dev-client.*}):
+ * local defaults in application-dev.yml, required {@code DEV_CLIENT_*} variables when a deployed
+ * instance runs with {@code SEED_CLIENTS=true}.
  */
 @Validated
 @ConfigurationProperties("identity.dev-client")
