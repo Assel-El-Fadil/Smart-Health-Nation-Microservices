@@ -14,7 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.client.RestClient;
 
 @Configuration
-@EnableConfigurationProperties(DispensationSettings.class)
+@EnableConfigurationProperties({DispensationSettings.class, TerritorySettings.class})
 class DispensationConfiguration {
 
     @Bean
@@ -22,6 +22,7 @@ class DispensationConfiguration {
         return http.csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/sentinel/public/pharmacies").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.jwt(jwt -> {}))
                 .build();

@@ -1,7 +1,10 @@
 package ma.healthnation.pharmacy.entity;
 
-/** Candidate catalogue entry; system/code is the stable reference pair until the M1 contract is agreed. */
+import java.util.UUID;
+
+/** Catalogue entry with a stable external system/code reference. */
 public record MedicationEntity(
+        UUID id,
         String system,
         String code,
         String internationalNonproprietaryName,
@@ -9,5 +12,8 @@ public record MedicationEntity(
         String strength,
         String pharmaceuticalForm,
         String atcCode,
-        String dispensingUnit) {
+        String dispensingUnit,
+        String productClass,
+        boolean ordonnanceRequise,
+        boolean active) {
 }

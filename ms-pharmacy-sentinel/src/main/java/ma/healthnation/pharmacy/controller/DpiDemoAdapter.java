@@ -40,8 +40,9 @@ class DpiDemoAdapter {
     }
 
     @GetMapping(value = "/MedicationRequest", produces = "application/fhir+json")
-    JsonNode read(@AuthenticationPrincipal Jwt jwt, @RequestParam String patient, @RequestParam String status) {
-        service.actor(jwt);
+    JsonNode read(@AuthenticationPrincipal Jwt jwt,
+                  @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office, @RequestParam String patient, @RequestParam String status) {
+        service.actor(jwt, office);
         var bundle = json.createObjectNode().put("resourceType", "Bundle").put("type", "searchset");
         var entries = bundle.putArray("entry");
         if (demoIns.equals(patient) && "active".equals(status)) {
@@ -56,9 +57,10 @@ class DpiDemoAdapter {
     }
 
     @PostMapping(value = "/MedicationDispense", consumes = "application/fhir+json")
-    ResponseEntity<Void> dispense(@AuthenticationPrincipal Jwt jwt, @RequestHeader("If-None-Exist") String condition,
+    ResponseEntity<Void> dispense(@AuthenticationPrincipal Jwt jwt,
+                  @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office, @RequestHeader("If-None-Exist") String condition,
                                   @RequestBody JsonNode resource) {
-        var actor = service.actor(jwt);
+        var actor = service.actor(jwt, office);
         JsonNode identifier = resource.path("identifier").path(0);
         String key = identifier.path("value").asText();
         int quantity = resource.path("quantity").path("value").asInt();
