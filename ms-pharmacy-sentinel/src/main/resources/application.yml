@@ -19,6 +19,10 @@ spring:
 pharmacy:
   territories:
     provider: ${PHARMACY_TERRITORY_PROVIDER:demo}
+  pharmacovigilance:
+    simulation:
+      ammps-outcome: ${PHARMACOVIGILANCE_AMMPS_SIMULATION_OUTCOME:ACCEPTED}
+      capm-outcome: ${PHARMACOVIGILANCE_CAPM_SIMULATION_OUTCOME:ACCEPTED}
   dispensation:
     identity-url: ${PHARMACY_IDENTITY_URL:http://localhost:8001}
     dpi-url: ${PHARMACY_DPI_URL:http://localhost:8012}

@@ -26,5 +26,8 @@ premier module de rupture, son API et les contrats restant à valider.
 Consultez [Consolidation territoriale des ruptures](SHORTAGE-CONSOLIDATION.md)
 pour l'API, le mode de démonstration et le raccordement futur au référentiel M1.
 
+Consultez [Pharmacovigilance](PHARMACOVIGILANCE.md) pour les déclarations locales,
+les règles de confidentialité et la frontière avec la notification officielle.
+
 Consultez [Base commune des entités](ENTITY-BASELINE.md) pour les modèles proposés
 aux équipes et les frontières de données à respecter avant d'ajouter des migrations.
