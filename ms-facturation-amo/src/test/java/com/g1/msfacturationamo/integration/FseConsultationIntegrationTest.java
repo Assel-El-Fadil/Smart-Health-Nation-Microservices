@@ -119,6 +119,7 @@ class FseConsultationIntegrationTest {
                 where aggregate_id = ? and aggregate_type = 'FseConsultation'
                   and event_type = 'fse.validee' and payload ->> 'type_fse' = 'CONSULTATION'
                   and (payload ->> 'base_tnr')::numeric = 150
+                  and (payload ->> 'part_amo_remboursee')::numeric = 105
                   and payload ->> 'code_ngap' = 'CS-150' and payload -> 'actes_ngap' ->> 0 = 'CS-150'
                   and payload ->> 'dispensation_id' = ? and payload ->> 'inpe' = '045123789'
                 """, Integer.class, FSE, CONSULTATION)).isEqualTo(1);

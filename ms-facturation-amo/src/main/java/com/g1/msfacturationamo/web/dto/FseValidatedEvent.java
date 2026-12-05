@@ -29,10 +29,18 @@ public record FseValidatedEvent(
         @JsonProperty("type_fse") String typeFse,
         @JsonProperty("base_tnr") BigDecimal baseTnr,
         @JsonProperty("code_ngap") String codeNgap,
-        @JsonProperty("actes_ngap") List<String> actesNgap
+        @JsonProperty("actes_ngap") List<String> actesNgap,
+        @JsonProperty("part_amo_remboursee") BigDecimal partAmoRemboursee
 ) {
     public FseValidatedEvent {
         actesNgap = actesNgap == null ? List.of() : List.copyOf(actesNgap);
+    }
+
+    public FseValidatedEvent(String fseId, String ins, String dispensationId, String correlationId,
+                             String inpe, LocalDate dateSoins, BigDecimal montantTotal, String typeFse,
+                             BigDecimal baseTnr, String codeNgap, List<String> actesNgap) {
+        this(fseId, ins, dispensationId, correlationId, inpe, dateSoins, montantTotal,
+                typeFse, baseTnr, codeNgap, actesNgap, null);
     }
 
     public FseValidatedEvent(String fseId, String ins, String dispensationId, String correlationId,
