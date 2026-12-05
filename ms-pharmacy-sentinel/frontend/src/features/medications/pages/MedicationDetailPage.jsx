@@ -13,7 +13,8 @@ export default function MedicationDetailPage({ token, id }) {
   return <RecordDetailDrawer title="Fiche médicament" state={state} record={updated} setRecord={setUpdated}
     icon="pill" name={item?.brandName} reference={item?.code} statusLabel={['Actif', 'Désactivé']}
     token={token} closeHref={catalog + search} editHref={detailPath(id) + '/modifier' + search}
-    deactivatePath={itemApi(id) + '/deactivation'}
+    resourcePath={itemApi(id)}
+    reactivateDescription="La référence sera de nouveau active avec le même système et le même code."
     deactivateDescription="La référence restera consultable dans le catalogue et dans l’historique.">
     {item && <>
       <DetailSection title="Référence" fields={[

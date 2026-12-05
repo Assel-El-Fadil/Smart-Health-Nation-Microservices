@@ -44,3 +44,6 @@ legend { padding: 0; font-size: 1.1rem; font-weight: 700; }
 .assignment-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .assignment-form label { flex: 0 1 350px; }
 .assignment-form .actions { width: 100%; align-items: center; }
+
+.office-registry-table th:first-child { width: 34px; }
+.office-registry-table th:nth-last-child(2) { width: 100px; }

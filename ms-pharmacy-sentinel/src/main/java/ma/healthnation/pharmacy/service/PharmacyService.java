@@ -35,7 +35,15 @@ public class PharmacyService {
     }
 
     public PharmacyEntity deactivate(String code) {
-        return repository.deactivate(normalize(code)).orElseThrow(PharmacyService::notFound);
+        return repository.setActive(normalize(code), false).orElseThrow(PharmacyService::notFound);
+    }
+
+    public PharmacyEntity reactivate(String code) {
+        return repository.setActive(normalize(code), true).orElseThrow(PharmacyService::notFound);
+    }
+
+    public List<ma.healthnation.pharmacy.repository.PharmacyRepository.Territory> territories() {
+        return repository.territories();
     }
 
     public PharmacyEntity create(PharmacyDto request) {

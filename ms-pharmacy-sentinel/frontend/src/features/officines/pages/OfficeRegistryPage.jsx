@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import OfficinesLayout from '../components/OfficinesLayout';
+import TerritorySelects from '../components/TerritorySelects';
 import useData from '../../../shared/hooks/useData';
 import { request } from '../../../shared/api/request';
 import Button from '../../../shared/ui/Button';
 import Icon from '../../../shared/ui/Icon';
 import KpiStrip from '../../../shared/ui/KpiStrip';
 import StatusBadge from '../../../shared/ui/StatusBadge';
-import DataTableCard, { FilterSelect, optionsFrom, RowActions, SearchField, SortHeader, useRegistryTable } from '../../../shared/ui/DataTableCard';
+import DataTableCard, { FilterSelect, RowActions, SearchField, SortHeader, useRegistryTable } from '../../../shared/ui/DataTableCard';
 import { directory, endpoint, officeApi, officeLink } from '../paths';
 
 const date = new Intl.DateTimeFormat('fr-MA', { dateStyle: 'long', timeZone: 'Africa/Casablanca' });
@@ -58,7 +59,7 @@ function exportCsv(rows) {
 }
 
 export default function OfficeRegistryPage({ token, children }) {
-  const params = new URLSearchParams(window.location.search);
+  const [params, setParams] = useState(() => new URLSearchParams(window.location.search));
   const filters = new URLSearchParams();
   for (const field of ['q', 'provinceCode', 'regionCode', 'active']) {
     if (params.get(field)) filters.set(field, params.get(field));
@@ -66,11 +67,22 @@ export default function OfficeRegistryPage({ token, children }) {
   const all = useData(endpoint, token);
   const filtered = useData(filters.size ? endpoint + '?' + filters : null, token);
   const state = filters.size ? filtered : all;
-  const offices = all.data || state.data || [];
   const table = useRegistryTable(state.data || [], 'code');
   const [selected, setSelected] = useState(new Set());
   const counts = useAssignmentCounts(table.rows, token);
   const pageSelected = table.rows.length > 0 && table.rows.every(row => selected.has(row.code));
+
+  function applyFilters(form, overrides = {}) {
+    const values = { ...Object.fromEntries(new FormData(form)), ...overrides };
+    const next = new URLSearchParams();
+    for (const [field, value] of Object.entries(values)) {
+      if (value.trim()) next.set(field, value.trim());
+    }
+    window.history.replaceState(null, "", next.size ? directory + "?" + next : directory);
+    setParams(next);
+    setSelected(new Set());
+    table.pagination.setPage(1);
+  }
 
   function select(codes, checked) {
     setSelected(previous => {
@@ -80,12 +92,15 @@ export default function OfficeRegistryPage({ token, children }) {
     });
   }
 
-  const toolbar = <form className="registry-toolbar" action={directory}>
+  const toolbar = <form className="registry-toolbar" action={directory} onSubmit={event => {
+    event.preventDefault();
+    applyFilters(event.currentTarget);
+  }}>
     <SearchField placeholder="Rechercher par nom ou code…" value={params.get('q')} />
     <div className="registry-toolbar-actions">
-      <FilterSelect name="provinceCode" label="Province" value={params.get('provinceCode')} options={optionsFrom(offices, 'provinceCode')} />
-      <FilterSelect name="regionCode" label="Région" value={params.get('regionCode')} options={optionsFrom(offices, 'regionCode')} />
-      <FilterSelect name="active" label="Statut" value={params.get('active')} options={statuses} />
+      <TerritorySelects token={token} filter initialRegion={params.get("regionCode") || ""} initialProvince={params.get("provinceCode") || ""} onFilterChange={applyFilters} />
+      <FilterSelect name="active" label="Statut" value={params.get('active')} options={statuses}
+        onChange={event => applyFilters(event.currentTarget.form, { active: event.currentTarget.value })} />
       <Button type="submit" aria-label="Appliquer la recherche et les filtres" title="Appliquer les filtres"><Icon name="filter" /></Button>
       <Button href={directory}>Réinitialiser</Button>
       <Button disabled={!table.sorted.length} onClick={() => exportCsv(selected.size ? table.sorted.filter(row => selected.has(row.code)) : table.sorted)}><Icon name="download" /> Exporter CSV</Button>
@@ -94,15 +109,20 @@ export default function OfficeRegistryPage({ token, children }) {
   </form>;
 
   const active = all.data?.filter(office => office.active).length;
-  return <OfficinesLayout title="Gestion des officines" subtitle="Registre national des autorisations d’ouverture et des pharmaciens titulaires.">
+  const applied = [params.get("regionCode"), params.get("provinceCode"),
+    statuses.find(([value]) => value === params.get("active"))?.[1], params.get("q")].filter(Boolean);
+  const note = applied.length ? <span role="status">Filtres appliqués : {applied.join(" · ")}
+    {state.data && <>{" · "}{state.data.length} résultat(s)</>}
+  </span> : "Situation du référentiel au " + date.format(new Date());
+  return <OfficinesLayout compact title="Gestion des officines" subtitle="Registre national des autorisations d’ouverture et des pharmaciens titulaires.">
     {all.data && <KpiStrip items={[
       ['Officines référencées', all.data.length], ['Officines actives', active],
       ['Officines désactivées', all.data.length - active],
     ]} />}
-    <DataTableCard title="Registre des officines" note={'Situation du référentiel au ' + date.format(new Date())}
+    <DataTableCard title="Registre des officines" note={note}
       toolbar={toolbar} loading={state.loading} error={state.error}
       empty={!table.rows.length && 'Aucune officine ne correspond à cette recherche.'} pagination={table.pagination}>
-      <table className="registry-table office-registry-table">
+      <table className="registry-table registry-table-compact office-registry-table">
         <thead><tr>
           <th scope="col"><input type="checkbox" aria-label="Sélectionner toutes les officines de la page" checked={pageSelected}
             onChange={event => select(table.rows.map(row => row.code), event.target.checked)} /></th>
@@ -120,7 +140,7 @@ export default function OfficeRegistryPage({ token, children }) {
           <td>{office.communeCode || '—'}</td><td>{office.provinceCode}</td><td>{office.regionCode}</td>
           <td><StatusBadge enabled={office.active} positive="Active" negative="Désactivée" /></td>
           <td><span className="registry-assignment-count"><Icon name="users" />{counts[office.code] ?? '—'}</span></td>
-          <td><RowActions detail={officeLink(office.code)} active={office.active} token={token} deactivatePath={officeApi(office.code) + '/deactivation'} /></td>
+          <td><RowActions detail={officeLink(office.code)} active={office.active} token={token} resourcePath={officeApi(office.code)} /></td>
         </tr>)}</tbody>
       </table>
     </DataTableCard>

@@ -44,12 +44,12 @@ export default function CatalogPage({ token, children }) {
       <FilterSelect name="active" label="Statut" value={query.get('active')} options={statusOptions} />
       <Button type="submit" aria-label="Rechercher et appliquer les filtres" title="Appliquer les filtres"><Icon name="filter" /></Button>
       <Button href={catalog}>Réinitialiser</Button>
-      <Button disabled title="Import en attente d’une API"><Icon name="upload" /> Importer</Button>
+      <Button href={catalog + '/importer' + window.location.search}><Icon name="upload" /> Importer</Button>
       <Button variant="primary" href={catalog + '/nouveau' + window.location.search}>Nouveau médicament</Button>
     </div>
   </form>;
 
-  return <AdminLayout title="Catalogue des médicaments" subtitle="Référentiel national des spécialités pharmaceutiques autorisées à la dispensation.">
+  return <AdminLayout compact title="Catalogue des médicaments" subtitle="Référentiel national des spécialités pharmaceutiques autorisées à la dispensation.">
     {active && <KpiStrip items={[
       ['Références actives', active.length], ['Sur ordonnance', requiresPrescription],
       ['Sans ordonnance', active.length - requiresPrescription], ['Références désactivées', all.data.length - active.length],
@@ -58,7 +58,7 @@ export default function CatalogPage({ token, children }) {
       note={all.data && `${number.format(all.data.length)} références enregistrées`}
       toolbar={toolbar} loading={states.some(state => state.loading)} error={states.find(state => state.error)?.error}
       empty={!table.rows.length && 'Aucun médicament ne correspond à cette recherche.'} pagination={table.pagination}>
-      <table className="registry-table medication-registry-table">
+      <table className="registry-table registry-table-compact medication-registry-table">
         <thead><tr>
           <SortHeader field="system" label="Système / Code" table={table} />
           <SortHeader field="brandName" label="Nom" table={table} />
@@ -73,7 +73,7 @@ export default function CatalogPage({ token, children }) {
           <td className="registry-muted">{item.dispensingUnit}</td><td>{item.productClass}</td>
           <td><PrescriptionBadge required={item.ordonnanceRequise} /></td>
           <td><StatusBadge enabled={item.active} positive="Actif" negative="Désactivé" /></td>
-          <td><RowActions detail={detailPath(item.id)} active={item.active} token={token} deactivatePath={itemApi(item.id) + '/deactivation'} /></td>
+          <td><RowActions detail={detailPath(item.id)} active={item.active} token={token} resourcePath={itemApi(item.id)} /></td>
         </tr>)}</tbody>
       </table>
     </DataTableCard>

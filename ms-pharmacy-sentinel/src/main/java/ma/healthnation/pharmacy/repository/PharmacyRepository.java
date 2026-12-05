@@ -55,10 +55,17 @@ public class PharmacyRepository {
                 office.latitude(), office.longitude(), office.code()).stream().findFirst();
     }
 
-    public Optional<PharmacyEntity> deactivate(String code) {
+    public Optional<PharmacyEntity> setActive(String code, boolean active) {
         return jdbc.query("""
-                UPDATE pharmacy_office SET active = FALSE WHERE code = ? RETURNING *
-                """, new DataClassRowMapper<>(PharmacyEntity.class), code).stream().findFirst();
+                UPDATE pharmacy_office SET active = ? WHERE code = ? RETURNING *
+                """, new DataClassRowMapper<>(PharmacyEntity.class), active, code).stream().findFirst();
+    }
+
+    public record Territory(String provinceCode, String regionCode) {}
+
+    public List<Territory> territories() {
+        return jdbc.query("SELECT province_code, region_code FROM pharmacy_territory ORDER BY region_code, province_code",
+                new DataClassRowMapper<>(Territory.class));
     }
 
     public boolean insert(PharmacyEntity office) {

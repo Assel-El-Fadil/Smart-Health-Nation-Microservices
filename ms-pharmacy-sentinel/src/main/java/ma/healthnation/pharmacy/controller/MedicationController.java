@@ -9,6 +9,8 @@ import jakarta.validation.constraints.Size;
 import ma.healthnation.pharmacy.dto.MedicationRequest;
 import ma.healthnation.pharmacy.entity.MedicationEntity;
 import ma.healthnation.pharmacy.service.MedicationService;
+import ma.healthnation.pharmacy.service.MedicationImportService;
+import ma.healthnation.pharmacy.service.RegistryHistory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,8 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/sentinel/medications")
 class MedicationController {
     private final MedicationService service;
+    private final RegistryHistory history;
+    private final MedicationImportService imports;
 
-    MedicationController(MedicationService service) {
+    MedicationController(MedicationService service, RegistryHistory history, MedicationImportService imports) {
+        this.history = history;
+        this.imports = imports;
         this.service = service;
     }
 
@@ -57,20 +63,45 @@ class MedicationController {
     @ResponseStatus(HttpStatus.CREATED)
     MedicationEntity create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody MedicationRequest request) {
         PharmacyController.requireAdmin(jwt);
-        return service.create(request);
+        return history.writeAs(jwt, () -> service.create(request));
     }
 
     @PutMapping("/{id}")
     MedicationEntity update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                             @Valid @RequestBody MedicationRequest request) {
         PharmacyController.requireAdmin(jwt);
-        return service.update(id, request);
+        return history.writeAs(jwt, () -> service.update(id, request));
     }
 
     @PutMapping("/{id}/deactivation")
     MedicationEntity deactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         PharmacyController.requireAdmin(jwt);
-        return service.deactivate(id);
+        return history.writeAs(jwt, () -> service.deactivate(id));
+    }
+
+    @PutMapping("/{id}/reactivation")
+    MedicationEntity reactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        PharmacyController.requireAdmin(jwt);
+        return history.writeAs(jwt, () -> service.reactivate(id));
+    }
+
+    @GetMapping("/{id}/history")
+    List<RegistryHistory.Entry> history(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        PharmacyController.requireAdmin(jwt);
+        return history.list("medication", service.find(id).id().toString());
+    }
+
+    @PostMapping("/imports/preview")
+    List<MedicationImportService.Row> preview(@AuthenticationPrincipal Jwt jwt, @RequestBody List<MedicationRequest> rows) {
+        PharmacyController.requireAdmin(jwt);
+        return imports.preview(rows);
+    }
+
+    @PostMapping("/imports")
+    @ResponseStatus(HttpStatus.CREATED)
+    MedicationImportService.Result importRows(@AuthenticationPrincipal Jwt jwt, @RequestBody List<MedicationRequest> rows) {
+        PharmacyController.requireAdmin(jwt);
+        return new MedicationImportService.Result(history.writeAs(jwt, () -> imports.commit(rows)));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

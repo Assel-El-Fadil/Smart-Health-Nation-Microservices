@@ -16,7 +16,8 @@ export default function DetailPage({ code, token }) {
   return <RecordDetailDrawer title="Fiche officine" state={state} record={updated} setRecord={setUpdated}
     icon="shop" name={office?.name} reference={office?.code} statusLabel={['Active', 'Désactivée']}
     token={token} closeHref={directory + search} editHref={officeLink(code) + '/modifier' + search}
-    deactivatePath={officeApi(code) + '/deactivation'}
+    resourcePath={officeApi(code)}
+    reactivateDescription="L’officine réapparaîtra dans l’annuaire. Ses affectations encore en cours redeviendront utilisables."
     deactivateDescription="L’officine restera consultable dans le registre et disparaîtra de l’annuaire public.">
     {office && <>
       <DetailSection title="Adresse et contact" fields={[

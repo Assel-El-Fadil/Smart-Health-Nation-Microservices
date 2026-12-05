@@ -32,3 +32,8 @@
   .record-fields { grid-template-columns: 1fr; }
   .record-summary { align-items: start; }
 }
+
+.record-history { margin: 0; padding-left: 20px; }
+.record-history > li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.record-history > li:last-child { border-bottom: 0; }
+.record-history ul { padding-left: 18px; overflow-wrap: anywhere; }
