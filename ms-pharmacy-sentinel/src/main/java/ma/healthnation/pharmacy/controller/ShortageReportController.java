@@ -9,7 +9,10 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import ma.healthnation.pharmacy.dto.ShortageReportRequest;
 import ma.healthnation.pharmacy.dto.ShortageReportResponse;
+import ma.healthnation.pharmacy.dto.ShortageConsolidationResponse;
 import ma.healthnation.pharmacy.entity.ShortageStatus;
+import ma.healthnation.pharmacy.entity.TerritoryLevel;
+import ma.healthnation.pharmacy.service.ShortageConsolidationService;
 import ma.healthnation.pharmacy.service.ShortageReportService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,9 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/sentinel/shortages")
 public class ShortageReportController {
     private final ShortageReportService service;
+    private final ShortageConsolidationService consolidationService;
 
-    public ShortageReportController(ShortageReportService service) {
+    public ShortageReportController(ShortageReportService service, ShortageConsolidationService consolidationService) {
         this.service = service;
+        this.consolidationService = consolidationService;
     }
 
     @PostMapping
@@ -47,6 +52,15 @@ public class ShortageReportController {
             @RequestParam(required = false) ShortageStatus status,
             @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit) {
         return service.list(jwt, status, limit);
+    }
+
+    @GetMapping("/consolidations")
+    public ShortageConsolidationResponse consolidations(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam TerritoryLevel level,
+            @RequestParam(required = false) String medicationSystem,
+            @RequestParam(required = false) String medicationCode) {
+        return consolidationService.consolidate(jwt, level, medicationSystem, medicationCode);
     }
 
     @GetMapping("/{id}")

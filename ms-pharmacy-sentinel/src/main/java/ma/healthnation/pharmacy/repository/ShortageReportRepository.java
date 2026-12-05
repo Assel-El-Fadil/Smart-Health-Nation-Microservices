@@ -70,6 +70,26 @@ public class ShortageReportRepository {
         return jdbc.query(sql.toString(), ROW_MAPPER, arguments.toArray());
     }
 
+    public List<ActiveShortage> findActiveForConsolidation(String medicationSystem, String medicationCode) {
+        StringBuilder sql = new StringBuilder("""
+                select pharmacy_code, medication_system, medication_code, availability
+                from shortage_report
+                where status = 'REPORTED'
+                """);
+        List<Object> arguments = new ArrayList<>();
+        if (medicationSystem != null) {
+            sql.append(" and medication_system = ? and medication_code = ?");
+            arguments.add(medicationSystem);
+            arguments.add(medicationCode);
+        }
+        sql.append(" order by medication_system, medication_code, pharmacy_code");
+        return jdbc.query(sql.toString(), (rs, rowNumber) -> new ActiveShortage(
+                rs.getString("pharmacy_code"),
+                rs.getString("medication_system"),
+                rs.getString("medication_code"),
+                ShortageAvailability.valueOf(rs.getString("availability"))), arguments.toArray());
+    }
+
     public boolean resolve(UUID id, String pharmacyCode, String actorUid, Instant resolvedAt) {
         return jdbc.update("""
                 update shortage_report
@@ -92,5 +112,12 @@ public class ShortageReportRepository {
                 reportedAt.toInstant(),
                 rs.getString("resolved_by_uid"),
                 resolvedAt == null ? null : resolvedAt.toInstant());
+    }
+
+    public record ActiveShortage(
+            String pharmacyCode,
+            String medicationSystem,
+            String medicationCode,
+            ShortageAvailability availability) {
     }
 }

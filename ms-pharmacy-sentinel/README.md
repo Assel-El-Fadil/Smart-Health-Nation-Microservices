@@ -23,5 +23,8 @@ le profil de démonstration, les dépendances et les étapes d’intégration.
 Consultez [Gestion des signalements de rupture](SHORTAGE-MANAGEMENT.md) pour le
 premier module de rupture, son API et les contrats restant à valider.
 
+Consultez [Consolidation territoriale des ruptures](SHORTAGE-CONSOLIDATION.md)
+pour l'API, le mode de démonstration et le raccordement futur au référentiel M1.
+
 Consultez [Base commune des entités](ENTITY-BASELINE.md) pour les modèles proposés
 aux équipes et les frontières de données à respecter avant d'ajouter des migrations.

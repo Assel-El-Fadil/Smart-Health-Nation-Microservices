@@ -14,7 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.client.RestClient;
 
 @Configuration
-@EnableConfigurationProperties(DispensationSettings.class)
+@EnableConfigurationProperties({DispensationSettings.class, TerritorySettings.class})
 class DispensationConfiguration {
 
     @Bean
