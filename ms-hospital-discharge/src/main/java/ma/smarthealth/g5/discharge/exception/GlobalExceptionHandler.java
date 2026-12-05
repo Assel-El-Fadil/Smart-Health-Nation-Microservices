@@ -1,6 +1,8 @@
 package ma.smarthealth.g5.discharge.exception;
 
 import jakarta.validation.ConstraintViolationException;
+import ma.smarthealth.g5.discharge.client.g4.G4ResourceNotFoundException;
+import ma.smarthealth.g5.discharge.client.g4.G4InvalidResponseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -31,6 +33,15 @@ public class GlobalExceptionHandler {
     public ProblemDetail validationFailed() { return problem(HttpStatus.UNPROCESSABLE_ENTITY, "DISCHARGE_VALIDATION_FAILED", "The discharge conditions are not met."); }
     @ExceptionHandler(DpiServiceUnavailableException.class)
     public ProblemDetail dpiUnavailable() { return problem(HttpStatus.SERVICE_UNAVAILABLE, "DPI_SERVICE_UNAVAILABLE", "The DPI service is temporarily unavailable."); }
+
+    @ExceptionHandler(G4ResourceNotFoundException.class)
+    public ProblemDetail g4NotFound(G4ResourceNotFoundException exception) {
+        if (exception.getResource() == G4ResourceNotFoundException.Resource.ENCOUNTER)
+            return problem(HttpStatus.NOT_FOUND, "G4_ENCOUNTER_NOT_FOUND", "Encounter not found.");
+        return problem(HttpStatus.BAD_GATEWAY, "G4_INVALID_RESPONSE", "The DPI service returned an unexpected result.");
+    }
+    @ExceptionHandler(G4InvalidResponseException.class)
+    public ProblemDetail g4Invalid() { return problem(HttpStatus.BAD_GATEWAY, "G4_INVALID_RESPONSE", "The DPI service returned an unexpected result."); }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail bodyValidation(MethodArgumentNotValidException exception) {

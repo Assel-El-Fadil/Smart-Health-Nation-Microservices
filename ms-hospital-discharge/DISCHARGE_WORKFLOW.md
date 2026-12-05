@@ -47,7 +47,7 @@ Toutes les autres transitions sont interdites, y compris vers le même statut : 
 
 ## Règles à implémenter
 
-**Création.** Un seul workflow par `encounter_id`, conformément à l'unicité SQL ; initialiser le workflow à `PREPARING`, les quatre étapes à `PENDING` et la facturation à `NOT_CREATED`.
+**Création.** Un seul workflow par `encounter_id`, conformément à l'unicité SQL ; le service initialise le workflow à `PREPARING`, les quatre étapes à `PENDING` et la facturation à `NOT_CREATED`. Le compte, l'INPE et l'établissement proviennent du JWT G1 ; l'INS et le séjour proviennent de G4. L'accès est provisoirement limité au médecin référencé pour le séjour et à son établissement. Le workflow, les étapes et l'événement `WORKFLOW_CREATED` sont enregistrés dans une transaction d'écriture ; la validation réelle du rollback sur MySQL reste à effectuer.
 
 **Préparation médicale — P3.** Le médecin prépare et vérifie les documents nécessaires, dont les versions officielles sont gérées par G4. Une prescription peut être non nécessaire. La préparation peut être corrigée avant validation.
 

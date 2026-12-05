@@ -1,6 +1,22 @@
 # Contrats applicatifs provisoires
 
-Ces DTO ne créent aucun endpoint. Les contrats médicaux ne sont pas des profils FHIR définitifs et doivent être confirmés avec G4. Aucun mécanisme de persistance des brouillons médicaux n'a été décidé. Le contenu médical officiel appartient à G4 ; `discharge_db` contient uniquement les workflows, étapes et événements prévus par le schéma. `details` ne doit contenir aucune donnée clinique, et l'accès aux événements devra être autorisé.
+Les contrats médicaux ne sont pas des profils FHIR définitifs et doivent être confirmés avec G4. Aucun mécanisme de persistance des brouillons médicaux n'a été décidé. Le contenu médical officiel appartient à G4 ; `discharge_db` contient uniquement les workflows, étapes et événements prévus par le schéma. `details` ne doit contenir aucune donnée clinique, et l'accès aux événements devra être autorisé.
+
+## Création de sortie
+
+`POST /api/v1/discharge` utilise la route existante de la passerelle. Requête : `{"encounterId":"ENC-001"}`. Le serveur exige un JWT G1 valide avec `uid`, `inpe`, le rôle `MEDECIN`, `etablissement_actif` inclus dans `etablissements`. Les données ne proviennent pas de headers personnalisés ou du body. Le séjour G4 doit appartenir au même établissement et porter le même INPE que le médecin connecté : c'est une règle restrictive provisoire à confirmer avec G1 et G4, notamment pour les délégations. Seuls les exemples `IMP` et `in-progress`, sans date de fin, sont acceptés jusqu'à confirmation des contrats G4.
+
+Après ces vérifications, une sortie existante entraîne un conflit, quel que soit son statut, y compris `CANCELLED` ou `COMPLETED`. Une écriture transactionnelle crée un workflow `PREPARING`, `invoiceStatus=NOT_CREATED`, quatre étapes `PENDING` et l'événement `WORKFLOW_CREATED` avec `actorId=uid`. Les dates automatiques viennent de MySQL. Les contrôles G4 sont faits avant la transaction d'écriture. La contrainte unique MySQL reste la garantie finale contre les créations concurrentes. Aucun contenu clinique n'est enregistré par cette opération.
+
+Exemple indicatif de réponse 201 :
+
+```json
+{"workflow":{"id":1,"patientIns":"TEST-INS-001","encounterId":"ENC-001","doctorInpe":"TEST-INPE-001","hospitalId":"HOSP-001","status":"PREPARING","medicalValidatedAt":null,"createdAt":"2026-12-05T12:00:00Z","updatedAt":"2026-12-05T12:00:00Z"},"steps":[{"id":1,"stepType":"REPORT","status":"PENDING","completedAt":null,"completedBy":null,"updatedAt":"2026-12-05T12:00:00Z"},{"id":2,"stepType":"PRESCRIPTION","status":"PENDING","completedAt":null,"completedBy":null,"updatedAt":"2026-12-05T12:00:00Z"},{"id":3,"stepType":"MEDICAL_DECISION","status":"PENDING","completedAt":null,"completedBy":null,"updatedAt":"2026-12-05T12:00:00Z"},{"id":4,"stepType":"INSTRUCTIONS","status":"PENDING","completedAt":null,"completedBy":null,"updatedAt":"2026-12-05T12:00:00Z"}]}
+```
+
+Erreurs : 400 requête invalide ; 401 sans authentification ; 403 permissions insuffisantes ; 404 `G4_ENCOUNTER_NOT_FOUND` ; 409 doublon ; 422 séjour inéligible ; 502 `G4_INVALID_RESPONSE` ; 503 G4 indisponible ou client non configuré. La documentation OpenAPI locale décrit cette opération. Aucune API G4 réelle n'est intégrée à ce stade.
+
+Les tests MySQL réels restent reportés : insertion et identifiants, quatre étapes et événement, dates et clés étrangères, contraintes d'unicité, concurrence sur un même séjour, rollback en cas d'échec des étapes ou de l'événement ; l'appel Postman et les autorisations G1 réelles restent également à tester. Les tests Mockito ne prouvent pas un rollback effectif.
 
 ## Requêtes
 
