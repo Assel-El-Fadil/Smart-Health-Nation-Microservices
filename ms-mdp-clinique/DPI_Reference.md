@@ -154,6 +154,7 @@ Tout ce qui se passe pendant une visite patient : identité du soignant, observa
 
 | Sous-champ | Type | Obligatoire | Description |
 |---|---|---|---|
+| `id` | string | ✅ | Identifiant stable attribué par S4 (ex. `dx-cons042-01`) |
 | `code` | string | ✅ | Code CIM-10 |
 | `text` | string | ✅ | Libellé |
 | `rank` | integer | ❌ | `1` principal, `2` secondaire, etc. |
@@ -182,6 +183,7 @@ L'exécutant est par défaut `consultation.doctor`.
 | `posologie` | string | ✅ | Instructions au patient (ex. "1 comprimé par jour le matin") |
 | `quantite` | number | ❌ | Quantité à délivrer |
 | `unite` | string | ❌ | Unité (ex. "comprimé") |
+| `dureeTraitement` | integer | ❌ | Durée du traitement prescrit, en jours (ex. `30`) — renseignée par le médecin → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration` |
 | `repeats` | integer | ❌ | Nombre de renouvellements autorisés |
 | `validityStart` | date | ✅ | Début de validité |
 | `validityEnd` | date | ❌ | Fin de validité |
@@ -194,11 +196,13 @@ L'exécutant est par défaut `consultation.doctor`.
 |---|---|---|---|
 | `id` | string | ✅ | Identifiant stable attribué par S4 (ex. `disp-pres108-01`) |
 | `pharmacien.inpe` | string | ✅ | INPE du pharmacien |
-| `pharmacien.nom` | string | ✅ | Nom du pharmacien |
+| `pharmacien.nom` | string | ❌ | Nom du pharmacien (optionnel — G2 n'envoie que les références) |
 | `pharmacie.id` | string | ✅ | Identifiant du référentiel partagé (ex. `PHARM-TET-012`) |
-| `pharmacie.nom` | string | ✅ | Nom de la pharmacie |
+| `pharmacie.nom` | string | ❌ | Nom de la pharmacie (optionnel — G2 n'envoie que les références) |
 | `whenHandedOver` | dateTime | ✅ | Date/heure de la remise au patient |
 | `quantity` | number | ✅ | Quantité effectivement remise |
+| `medicament` | string | ❌ | Médicament effectivement délivré (DCI + dosage) — **peut différer du prescrit** ; rempli depuis G2, à défaut repris de la prescription liée. Exposé en `MedicationDispense.medicationCodeableConcept` (obligatoire FHIR R4) |
+| `atc_code` | string | ❌ | Code ATC du médicament délivré, si disponible |
 | `daysSupply` | integer | ❌ | Nombre de jours de traitement couverts |
 | `status` | code | ✅ | `preparation` \| `in-progress` \| `completed` \| `declined` |
 
@@ -308,7 +312,7 @@ Toutes les routes HTTP exposées via la gateway sous le préfixe `/fhir/v1/mdp/*
 | `Organization` | Dérivé de `consultation.organization` et `dispensation.pharmacie` (dédoublonné par id) |
 | `Encounter` | Document Consultation (métadonnées : statut, class, période, motif, serviceProvider, participant) |
 | `Observation` | Chaque entrée de `consultation.observations[]` |
-| `Condition` | Chaque entrée de `patient.conditions[]` |
+| `Condition` | Chaque entrée de `patient.conditions[]` (antécédents / chroniques, `problem-list-item`) **et** chaque entrée de `consultation.diagnoses[]` (diagnostic de visite, `encounter-diagnosis`, lié à l'`Encounter`) |
 | `Procedure` | Chaque entrée de `consultation.procedures[]` |
 | `MedicationRequest` | Chaque entrée de `consultation.prescriptions[]` |
 | `MedicationDispense` | Chaque entrée de `consultation.prescriptions[].dispensations[]` |
@@ -320,7 +324,7 @@ Toutes les routes HTTP exposées via la gateway sous le préfixe `/fhir/v1/mdp/*
 
 **Identifiants des ressources** — ils sont attribués par S4 et ne changent jamais après création :
 
-- Entrées embarquées : `{préfixe}-{id parent sans tiret}-{NN}`, avec les préfixes `all-`, `cond-`, `obs-`, `proc-`, `disp-`, `doc-` (ex. `DocumentReference/doc-cons042-01`). Les prescriptions gardent la forme `pres-108`.
+- Entrées embarquées : `{préfixe}-{id parent sans tiret}-{NN}`, avec les préfixes `all-`, `cond-`, `obs-`, `proc-`, `disp-`, `doc-`, `dx-` (ex. `DocumentReference/doc-cons042-01`, `Condition/dx-cons042-01` pour un diagnostic de visite). Les prescriptions gardent la forme `pres-108`.
 - `Composition` : dérivé de la consultation (`comp-cons042`).
 - `DiagnosticReport` : dérivé de la consultation, un par consultation (`diag-cons042`).
 

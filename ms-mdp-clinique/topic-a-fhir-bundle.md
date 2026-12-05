@@ -30,13 +30,13 @@ Each `entry[].resource` is one FHIR resource below. A dossier has one `Patient` 
 |---|---|---|
 | **Patient** | The patient | `id`, `identifier` (`system = urn:ma:ins`, `value` = INS), `name` (family/given), `gender`, `birthDate` |
 | **Organization** | A hospital/lab/pharmacy | `id`, `identifier` (`system = urn:ma:etablissement`), `name`, `type` |
-| **Condition** | A chronic condition / history item | `id`, `subject`, `clinicalStatus`, `code` (coding `system` = ICD-10 or SNOMED + `text`), `onsetDateTime` |
+| **Condition** | A chronic condition/history item **and** each visit diagnosis | `id`, `subject`, `clinicalStatus`, `code` (coding `system` = ICD-10 or SNOMED + `text`), `onsetDateTime`. Chronic: from `patient.conditions[]`, `category = problem-list-item`. Visit diagnosis: from `consultation.diagnoses[]`, `category = encounter-diagnosis`, with `encounter` ref, id `dx-{cons}-NN` |
 | **AllergyIntolerance** | An allergy | `id`, `patient`, `clinicalStatus`, `type`, `criticality`, `code` (`text`/coding) |
 | **Encounter** | A consultation/visit | `id`, `status`, `class`, `subject`, `period` (start/end), `reasonCode`, `serviceProvider` (→ Organization), `participant.individual` (the doctor) |
 | **Observation** | A measurement (vital/lab/exam) | `id`, `status`, `category`, `code` (coding `system` = LOINC), `subject`, `encounter`, `effectiveDateTime`, `valueQuantity` **or** `valueString` |
 | **Procedure** | An act performed | `id`, `status`, `code` (coding `system` = SNOMED + `text`), `subject`, `encounter`, `performedDateTime` |
-| **MedicationRequest** | A prescription | `id`, `status`, `intent`, `medicationCodeableConcept` (`text` = DCI + dose, ATC coding if available), `subject`, `encounter`, `authoredOn`, `requester` |
-| **MedicationDispense** | A dispensation at a pharmacy | `id`, `status`, `subject`, `authorizingPrescription` (→ MedicationRequest), `performer` (→ Organization), `whenHandedOver`, `quantity` |
+| **MedicationRequest** | A prescription | `id`, `status`, `intent`, `medicationCodeableConcept` (`text` = DCI + dose, ATC coding if available), `subject`, `encounter`, `authoredOn`, `requester`, `dispenseRequest.expectedSupplyDuration` (days, from `dureeTraitement`) |
+| **MedicationDispense** | A dispensation at a pharmacy | `id`, `status`, `medicationCodeableConcept` (dispensed med — **may differ from prescribed**; ATC if available), `subject`, `authorizingPrescription` (→ MedicationRequest), `performer` (→ Organization), `whenHandedOver`, `quantity`, `daysSupply` (`{value, unit:"jours"}`) |
 | **Composition** | The structured visit report | `id`, `status`, `type` (LOINC), `subject`, `encounter`, `date`, `author`, `section[]` (`title` + `text`) |
 | **DocumentReference** | A reference to an attached file | `id`, `type`, `status`, `subject`, `content.attachment` (`contentType`, `url` → `GET /files/{storage_key}`) — **reference only, no bytes** |
 | **DiagnosticReport** | Lab/imaging report (aggregate) | `id`, `status`, `code`, `subject`, `encounter`, `result` (→ Observations) |
@@ -90,6 +90,7 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
       "resource": {
         "resourceType": "Condition",
         "id": "cond-pat001-01",
+        "category": [{ "coding": [{ "code": "problem-list-item" }] }],
         "subject": { "reference": "Patient/pat-001" },
         "clinicalStatus": { "coding": [{ "code": "active" }] },
         "code": {
@@ -123,6 +124,20 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
         "participant": [
           { "individual": { "reference": "Practitioner/INPE000000001", "nom": "Bennani", "prenom": "Youssef", "specialite": "Médecine générale" } }
         ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "dx-cons042-01",
+        "category": [{ "coding": [{ "code": "encounter-diagnosis" }] }],
+        "subject": { "reference": "Patient/pat-001" },
+        "encounter": { "reference": "Encounter/cons-042" },
+        "clinicalStatus": { "coding": [{ "code": "active" }] },
+        "code": {
+          "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10", "code": "I10" }],
+          "text": "Hypertension artérielle"
+        }
       }
     },
     {
@@ -178,7 +193,8 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
         "subject": { "reference": "Patient/pat-001" },
         "encounter": { "reference": "Encounter/cons-042" },
         "authoredOn": "2026-11-20T09:20:00+01:00",
-        "requester": { "reference": "Practitioner/INPE000000001" }
+        "requester": { "reference": "Practitioner/INPE000000001" },
+        "dispenseRequest": { "expectedSupplyDuration": { "value": 30, "unit": "jours" } }
       }
     },
     {
@@ -187,10 +203,15 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
         "id": "disp-pres108-01",
         "status": "completed",
         "subject": { "reference": "Patient/pat-001" },
+        "medicationCodeableConcept": {
+          "coding": [{ "system": "http://www.whocc.no/atc", "code": "C08CA01" }],
+          "text": "Amlodipine 5 mg, comprimé"
+        },
         "authorizingPrescription": [{ "reference": "MedicationRequest/pres-108" }],
         "performer": [{ "actor": { "reference": "Organization/PHARM-TET-012" } }],
         "whenHandedOver": "2026-11-21T11:30:00+01:00",
-        "quantity": { "value": 30, "unit": "comprimé" }
+        "quantity": { "value": 30, "unit": "comprimé" },
+        "daysSupply": { "value": 30, "unit": "jours" }
       }
     },
     {
