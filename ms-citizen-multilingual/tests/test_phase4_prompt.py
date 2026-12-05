@@ -1,7 +1,11 @@
+import re
+
 from app.ai.groq import SYSTEM_PROMPT
 from app.ai.service import CitizenAssistant, LocalFallbackProvider
 from app.ai.rag import RetrievedChunk
 from app.config import Settings
+
+ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
 
 
 class EmptyStore:
@@ -85,10 +89,7 @@ def test_extractive_fallback_does_not_quote_numbered_headings() -> None:
         "fr",
     )
 
-    assert text == (
-        "D'après les sources publiques :\n"
-        "La page Pharmacies affiche une recherche de démonstration."
-    )
+    assert text == "La page Pharmacies affiche une recherche de démonstration."
 
 
 def test_extractive_fallback_does_not_quote_section_headings() -> None:
@@ -98,7 +99,75 @@ def test_extractive_fallback_does_not_quote_section_headings() -> None:
         "fr",
     )
 
-    assert text == (
-        "D'après les sources publiques :\n"
-        "La page Pharmacies affiche une recherche de démonstration."
+    assert text == "La page Pharmacies affiche une recherche de démonstration."
+
+
+class TwoScriptStore:
+    """Darija indexed twice; the Arabic document fills every free top-k slot."""
+
+    def __init__(self) -> None:
+        self.languages: list[str | None] = []
+
+    def _chunks(self) -> list[RetrievedChunk]:
+        arabic = [
+            RetrievedChunk(
+                document_id="portal-docs-darija-ar",
+                title="وثائق البوابة",
+                chunk_index=index,
+                content="## التنبيهات\n\nالبوابة كتشرح التنبيهات واللغات والاشتراك.",
+                score=0.99 - index * 0.005,
+            )
+            for index in range(12)
+        ]
+        latin = [
+            RetrievedChunk(
+                document_id="portal-docs-darija-latin",
+                title="Wathaeq l portail",
+                chunk_index=0,
+                content="# Wathaeq l portail — darija b l hrouf latiniya",
+                score=0.86,
+            ),
+            RetrievedChunk(
+                document_id="portal-docs-darija-latin",
+                title="Wathaeq l portail",
+                chunk_index=1,
+                content=(
+                    "## 1. Ta3rif l portail\n\n"
+                    "L portail kay3ti ma3lomat 3omomiya 3la s7a w kaykhelli "
+                    "l citoyen ychof les tanbihat."
+                ),
+                score=0.85,
+            ),
+        ]
+        return arabic + latin
+
+    def search(self, query_embedding, k, min_score, language=None):
+        self.languages.append(language)
+        return self._chunks()[:k]
+
+    def lexical_search(self, queries, language, k):
+        self.languages.append(language)
+        return self._chunks()[:k]
+
+    def documents(self):
+        return []
+
+    def count(self) -> int:
+        return len(self._chunks())
+
+
+def test_latin_darija_question_is_grounded_in_the_latin_document() -> None:
+    # The Arabic-letter document outranks the Latin one and used to take all
+    # ten top-k slots: a Latin question then received only the Latin title
+    # chunk, and the answer said the portal was not documented in that script.
+    assistant = _assistant(TwoScriptStore())
+
+    reply = assistant.answer("brit nfhm l e portail", "fr")
+
+    assert reply.provider == "local-fallback"
+    assert reply.language == "darija-latin"
+    assert reply.message == (
+        "L portail kay3ti ma3lomat 3omomiya 3la s7a w kaykhelli l citoyen "
+        "ychof les tanbihat."
     )
+    assert not ARABIC_RE.search(reply.message)

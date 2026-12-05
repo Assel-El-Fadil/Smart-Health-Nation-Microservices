@@ -342,6 +342,27 @@ _CONCEPT_SURFACES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+# "brit nfhm l portail" / "بغيت نفهم البوابة": asking to understand the portal
+# itself is a presentation question. Without this rule, an alerts clarification
+# left pending swallowed the new question and asked "read or subscribe?" again.
+_PORTAL_UNDERSTAND_MARKERS = (
+    "nfhm",
+    "nfehm",
+    "fhm",
+    "fehm",
+    "comprendre",
+    "comprends",
+    "explique",
+    "expliquer",
+    "نفهم",
+    "تفهم",
+    "فهم",
+    "شرح",
+    "اشرح",
+    "ⴼⵀⵎ",
+)
+_PORTAL_WORDS = ("portail", "portal", "البوابة", "البوابه", "ⵓⵙⵏⵓⴱⴳ")
+
 _SUBSCRIBE_MARKERS = (
     "abonn",
     "nchtrk",
@@ -928,6 +949,10 @@ def analyze(
         for concept, surfaces in _CONCEPT_SURFACES.items()
         if _has_any(topic_combined, surfaces)
     }
+    if "presentation" not in concepts and _has_any(
+        topic_combined, _PORTAL_UNDERSTAND_MARKERS
+    ) and _has_any(topic_combined, _PORTAL_WORDS):
+        concepts.add("presentation")
     channels = {
         channel
         for channel, surfaces in _CHANNEL_SURFACES.items()

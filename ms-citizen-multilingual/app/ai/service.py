@@ -139,14 +139,6 @@ _PARALLEL_SUBJECT_INTENTS = frozenset(
     }
 )
 
-_EXTRACTIVE_PREFIX = {
-    "fr": "D'après les sources publiques :",
-    "ar": "استنادا إلى المصادر العمومية:",
-    "darija": "حسب المصادر العمومية:",
-    "darija-latin": "3la 7sab les sources publiques :",
-    "zgh": "ⵙⴳ ⵉⵙⵍⴰⵏ ⵉⵎⴰⵜⴰⵢⵏ:",
-}
-
 _CLARIFY = {
     "fr": (
         "Je n'ai pas compris votre question. Pouvez-vous la reformuler en une phrase "
@@ -782,7 +774,6 @@ class LocalFallbackProvider:
         language: str,
         history: list[tuple[str, str]] | None = None,
     ) -> str:
-        prefix = _EXTRACTIVE_PREFIX.get(language, _EXTRACTIVE_PREFIX["fr"])
         selected = _relevant_sentences(_search_query(question, history or []), passages)
         if not selected:
             # No sentence in the retrieved passages answers the question. Dumping
@@ -794,7 +785,7 @@ class LocalFallbackProvider:
             if len(selected) > 1
             else selected[0]
         )
-        return f"{prefix}\n{body}"
+        return body
 
 
 _SENTENCE_RE = re.compile(r"\n+|(?<=[.!?])\s+")
@@ -848,6 +839,14 @@ def _clean_passage(passage: str) -> str:
     # duplicate bullet ("- Ce que montre la page…") ahead of the real answer.
     text = re.sub(r"^#{1,6}\s+.*$", "", passage, flags=re.MULTILINE)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _has_body(chunk: RetrievedChunk) -> bool:
+    """False for a chunk that only repeats a heading: it cannot answer anything."""
+    return any(
+        line.strip() and not line.lstrip().startswith(("#", ">", "|"))
+        for line in chunk.content.splitlines()
+    )
 
 
 def _relevant_sentences(question: str, passages: list[str], limit: int = 3) -> list[str]:
@@ -992,18 +991,27 @@ class CitizenAssistant:
         language: str,
         min_score: float | None = None,
         limit: int | None = None,
+        document_id: str | None = None,
     ) -> list[RetrievedChunk]:
         floor = self._min_score if min_score is None else min_score
         top = self._settings.rag_top_k if limit is None else limit
+        # Restricting to one document means the top-k cut must not be spent on
+        # the other document: darija has two full documents (Arabic and Latin
+        # letters) and the Arabic one otherwise fills every slot.
+        k = 100 if document_id else max(top, self._settings.rag_top_k)
         merged: dict[tuple[str, int], RetrievedChunk] = {}
         for variant in variants:
             embedding = self._embedder.embed_query(variant)
             for hit in self._knowledge.search(
                 embedding,
-                k=max(top, self._settings.rag_top_k),
+                k=k,
                 min_score=floor,
                 language=language,
             ):
+                if document_id is not None and hit.document_id != document_id:
+                    continue
+                if not _has_body(hit):
+                    continue
                 if not has_lexical_support(f"{hit.title} {hit.content}", set(tokens)):
                     continue
                 key = (hit.document_id, hit.chunk_index)
@@ -1016,18 +1024,27 @@ class CitizenAssistant:
         analysis: Analysis,
         language: str,
         limit: int | None = None,
+        document_id: str | None = None,
     ) -> list[RetrievedChunk]:
         top = self._settings.rag_top_k if limit is None else limit
         tokens = set(analysis.tokens)
         vector_hits = self._search_variants(
-            analysis.variants, analysis.tokens, language, limit=top
+            analysis.variants,
+            analysis.tokens,
+            language,
+            limit=top,
+            document_id=document_id,
         )
         lexical_hits = [
             hit
             for hit in self._knowledge.lexical_search(
-                analysis.variants, language, k=max(top * 3, 20)
+                analysis.variants,
+                language,
+                k=100 if document_id else max(top * 3, 20),
             )
-            if has_lexical_support(f"{hit.title} {hit.content}", tokens)
+            if (document_id is None or hit.document_id == document_id)
+            and _has_body(hit)
+            and has_lexical_support(f"{hit.title} {hit.content}", tokens)
         ]
         return reciprocal_rank_fusion(
             vector_hits,
@@ -1041,11 +1058,18 @@ class CitizenAssistant:
         analysis: Analysis,
         language: str,
         limit: int | None = None,
+        document_id: str | None = None,
     ) -> list[RetrievedChunk]:
         if self._settings.rag_hybrid_enabled:
-            return self._hybrid_search(analysis, language, limit)
+            return self._hybrid_search(
+                analysis, language, limit, document_id=document_id
+            )
         return self._search_variants(
-            analysis.variants, analysis.tokens, language, limit=limit
+            analysis.variants,
+            analysis.tokens,
+            language,
+            limit=limit,
+            document_id=document_id,
         )
 
     def _lexical_rescue(
@@ -1084,8 +1108,22 @@ class CitizenAssistant:
         best = scored[0][0]
         return [hit for matched, hit in scored if matched == best][:2]
 
-    def _retrieve(self, analysis: Analysis, language: str) -> list[RetrievedChunk]:
-        hits = self._primary_search(analysis, language)
+    def _retrieve(
+        self, analysis: Analysis, language: str, variant: str | None = None
+    ) -> list[RetrievedChunk]:
+        # Darija is indexed twice. Searching both scripts at once lets the
+        # Arabic-letter document fill the top-k, so a Latin-letter question can
+        # end up with only a title chunk of the Latin document and no body.
+        document_id = (
+            _DARIJA_SCRIPT_DOCUMENT.get(variant) if language == "darija" else None
+        )
+        hits = self._primary_search(analysis, language, document_id=document_id)
+        if not hits and document_id:
+            # A short follow-up ("n3am") carries no topic of its own: its words
+            # live in the previous turn, which may be written in the other
+            # script's document. Restrict only when the restricted search can
+            # actually answer.
+            hits = self._primary_search(analysis, language)
         if hits:
             return hits
         # Never fall back to another language's sheets: restituting them would
@@ -1106,7 +1144,15 @@ class CitizenAssistant:
                 analysis.tokens,
                 language,
                 min_score=max(0.05, self._min_score / 3),
+                document_id=document_id,
             )
+            if not relaxed and document_id:
+                relaxed = self._search_variants(
+                    analysis.variants,
+                    analysis.tokens,
+                    language,
+                    min_score=max(0.05, self._min_score / 3),
+                )
             matched = [
                 hit
                 for hit in relaxed
@@ -1152,8 +1198,7 @@ class CitizenAssistant:
             if len(selected) > 1
             else selected[0]
         )
-        prefix = _EXTRACTIVE_PREFIX.get(copy_language, _EXTRACTIVE_PREFIX["fr"])
-        return f"{prefix}\n{body}"
+        return body
 
     def _generate(
         self,
@@ -1445,7 +1490,9 @@ class CitizenAssistant:
         message = redact(message)
         history = [(role, redact(text)) for role, text in history]
 
-        hits = self._prefer_script(self._retrieve(analysis, language), variant)
+        hits = self._prefer_script(
+            self._retrieve(analysis, language, variant), variant
+        )
         # Alert answers come only from the alert and subscription sheets. Keeping
         # a pharmacy or presentation passage would quote the wrong subject and
         # show an off-topic citation next to the reply.
@@ -1469,6 +1516,10 @@ class CitizenAssistant:
             if allowed:
                 kept = [hit for hit in hits if hit.document_id in allowed]
                 hits = kept or hits
+            # The first section answers the presentation question. In darija
+            # the whole language is one document, so quoting further chunks
+            # adds privacy and limits sentences that are not a presentation.
+            hits = hits[:1]
         # A consult or "both" answer is fixed by the documents. Compose it
         # directly so the reply always carries the consultation explanation and,
         # for "both", the subscription explanation with the active-at-once rule.

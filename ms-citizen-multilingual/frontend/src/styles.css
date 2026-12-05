@@ -764,13 +764,6 @@ summary:focus-visible {
 .message-edit-actions .message-action { font-size: 0.78rem; font-weight: 700; }
 .chat-message.user .message-edit-actions .resend { padding: 0.32rem 0.75rem; border-radius: var(--radius-pill); background: #ffffff; color: var(--color-blue-strong); }
 .chat-message.user .message-edit-actions .resend:hover { color: var(--color-blue); }
-.assistant-sources { margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 0.78rem; }
-.assistant-sources summary { display: block; color: var(--color-turquoise-strong); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; list-style: none; }
-.assistant-sources summary::-webkit-details-marker { display: none; }
-.assistant-sources summary::after { content: " ▾"; }
-.assistant-sources[open] summary::after { content: " ▴"; }
-.assistant-sources ul { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.45rem 0 0; padding: 0; list-style: none; }
-.assistant-sources li { padding: 0.18rem 0.5rem; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface); }
 .chat-analysis { margin-top: 0.75rem; padding: 0.75rem 0.9rem; border: 1px solid var(--color-border); border-radius: 1rem; background: var(--color-surface-muted); }
 .chat-analysis ol { display: flex; flex-wrap: wrap; gap: 1.1rem; margin: 0 0 0.6rem; padding: 0; list-style: none; }
 .chat-analysis li { color: var(--color-text-muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em; }

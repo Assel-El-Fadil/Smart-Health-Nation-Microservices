@@ -5,7 +5,7 @@ L'assistant du portail donne une information générale sur le portail lui-même
 ## Ce que l'assistant peut faire
 
 - Expliquer comment fonctionne le portail, quelles langues il propose et comment s'abonner aux alertes.
-- Répondre à partir des documents validés du portail, en indiquant la source de sa réponse.
+- Répondre à partir des documents validés du portail ; la liste des documents utilisés n'est pas affichée sous la réponse.
 - Dire qu'il ne trouve pas la fonctionnalité demandée quand la question sort du portail.
 
 ## Ce que l'assistant ne fait jamais

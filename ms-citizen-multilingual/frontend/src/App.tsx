@@ -189,7 +189,7 @@ type Copy = {
   openNow: string; results: string; sortDistance: string; open: string; closed: string; noResultsTitle: string;
   noResultsText: string; assistantOnline: string; assistantTitle: string; assistantGreeting: string;
   assistantHelp: string; assistantPlaceholder: string; assistantDisclaimer: string; send: string; help: string;
-  sourcesLabel: string; sourcesHint: string; stepQuestion: string; stepSearch: string; stepAnswer: string;
+  stepQuestion: string; stepSearch: string; stepAnswer: string;
   editLabel: string; copyMessage: string; cancelEdit: string; resendEdit: string;
   errorEmpty: string; errorTooLong: string; errorUnavailable: string; errorTimeout: string;
   clearConversation: string; sessionExpired: string; alertsEmpty: string; alertsEmptyText: string;
@@ -218,8 +218,7 @@ const translations: Record<Language, Copy> = {
     assistantOnline: "En ligne", assistantTitle: "Assistant citoyen", assistantGreeting: "Bonjour 👋",
     assistantHelp: "Je peux vous aider avec les alertes, les pharmacies et l'orientation générale.",
     assistantPlaceholder: "Posez votre question", assistantDisclaimer: "L'assistant informe, il ne diagnostique pas et ne prescrit pas. Pour un problème de santé, consultez un professionnel.",
-    send: "Envoyer →", help: "Besoin d'aide ?", sourcesLabel: "D'après ces documents",
-    sourcesHint: "Documents officiels sur lesquels s'appuie cette réponse",
+    send: "Envoyer →", help: "Besoin d'aide ?",
     editLabel: "Modifier le message", copyMessage: "Copier le message", cancelEdit: "Annuler", resendEdit: "Renvoyer",
     stepQuestion: "Question", stepSearch: "Recherche", stepAnswer: "Réponse",
     errorEmpty: "Écrivez une question avant de l'envoyer.",
@@ -251,8 +250,7 @@ const translations: Record<Language, Copy> = {
     assistantOnline: "متصل", assistantTitle: "المساعد المواطن", assistantGreeting: "مرحباً 👋",
     assistantHelp: "يمكنني مساعدتك في التنبيهات والصيدليات والتوجيه العام.",
     assistantPlaceholder: "اكتب سؤالك", assistantDisclaimer: "المساعد يقدّم معلومات فقط، ولا يشخّص ولا يصف علاجًا. لأي مشكلة صحية، استشر مختصًا.",
-    send: "إرسال ←", help: "هل تحتاج إلى مساعدة؟", sourcesLabel: "بناءً على هذه الوثائق",
-    sourcesHint: "وثائق رسمية تعتمد عليها هذه الإجابة",
+    send: "إرسال ←", help: "هل تحتاج إلى مساعدة؟",
     editLabel: "تعديل الرسالة", copyMessage: "نسخ الرسالة", cancelEdit: "إلغاء", resendEdit: "إعادة الإرسال",
     stepQuestion: "السؤال", stepSearch: "البحث", stepAnswer: "الإجابة",
     errorEmpty: "اكتب سؤالك قبل الإرسال.",
@@ -284,8 +282,7 @@ const translations: Record<Language, Copy> = {
     assistantOnline: "خدام", assistantTitle: "المساعد المواطن", assistantGreeting: "سلام 👋",
     assistantHelp: "نقدر نعاونك فالتنبيهات والصيدليات والتوجيه العام.",
     assistantPlaceholder: "كتب سؤالك", assistantDisclaimer: "المساعد كيعطي غير معلومات، ما كيشخّصش وما كيكتبش الدوا. إلا عندك مشكل صحي، سير عند الطبيب.",
-    send: "صيفط ←", help: "محتاج المساعدة؟", sourcesLabel: "حسب هاد الوثائق",
-    sourcesHint: "وثائق رسمية هاد الجواب مبني عليها",
+    send: "صيفط ←", help: "محتاج المساعدة؟",
     editLabel: "بدّل الرسالة", copyMessage: "نسخ الرسالة", cancelEdit: "إلغاء", resendEdit: "عاود صيفط",
     stepQuestion: "السؤال", stepSearch: "البحث", stepAnswer: "الجواب",
     errorEmpty: "كتب سؤالك قبل ما تصيفطو.",
@@ -317,8 +314,7 @@ const translations: Record<Language, Copy> = {
     assistantOnline: "ⵉⵏⵏⴰ", assistantTitle: "ⴰⵎⵙⵙⵏ ⵏ ⵓⵎⴰⵔⴰ", assistantGreeting: "ⴰⵣⵓⵍ 👋",
     assistantHelp: "ⵣⵎⵔⵖ ⴰⴷ ⴽ ⵙⵙⵏⵖ ⵉⵙⵍⴰⵏ، ⵜⵉⵎⵙⵙⵉⵔⵉⵏ ⴷ ⵓⵙⵏⴰⵡ ⴰⵎⴰⵜⴰ.",
     assistantPlaceholder: "ⴰⵔ ⵙⵙⵏⵇ ⵙⵇⵙⴰ", assistantDisclaimer: "ⴰⵎⵙⵙⵏ ⴰⴷ ⵉⵙⵙⵏ ⵖⴰⵙ ⵉⵙⵍⴰⵏ، ⵓⵔ ⵉⵙⵙⵏⴼ ⵓⵔ ⵉⵙⵙⵔⵙ. ⵎⴽ ⵜⵍⵍⴰ ⵜⵎⴽⴽⵉⵜ ⵏ ⵜⵏⵎⵎⵉⵔⵜ، ⵎⵙⴰⵡⴰⵍ ⴷ ⵓⵎⵙⵙⵏⴰⵏ.",
-    send: "ⴰⵣⵏ →", help: "ⵜⵃⵡⴰⵊⴷ ⴰⵙⵏⴰⵡ?", sourcesLabel: "ⵙ ⵉⵙⵏⴰⵙⵏ ⴰⴷ",
-    sourcesHint: "ⵉⵙⵏⴰⵙⵏ ⵉⵙⵙⵏⵔⴰⵏ ⵉⵙⵙⵏⵜⴰⵢⵏ ⵜⴰⵡⴰⵔⵉⵜ ⴰⴷ",
+    send: "ⴰⵣⵏ →", help: "ⵜⵃⵡⴰⵊⴷ ⴰⵙⵏⴰⵡ?",
     editLabel: "ⵙⵏⴼⵍ ⵜⴰⴱⵔⴰⵜ", copyMessage: "ⵙⵙⵉⵏⵖ ⵜⴰⴱⵔⴰⵜ", cancelEdit: "ⵙⵔ", resendEdit: "ⴰⵣⵏ ⴰⵍⵙ",
     stepQuestion: "ⴰⵙⵇⵙⴰ", stepSearch: "ⴰⴱⵔⵛⵛ", stepAnswer: "ⵜⴰⵡⴰⵔⵉⵜ",
     errorEmpty: "ⴰⵔ ⵙⵙⵏⵇ ⵙⵇⵙⴰ ⵉⵏⵏⴽ ⵙⵡⴰⵢⴰⴷ.",
@@ -331,12 +327,6 @@ const translations: Record<Language, Copy> = {
     footerSources: "ⵉⵙⵍⴰⵏ ⵉⵎⴰⵣⵉⵖⵏ · ⵉⵙⵏⴰⵙⵏ ⵉⵙⵙⵏⵔⴰⵏ"
   }
 };
-
-// The backend already drops internal catalogue entries and untitled chunks, so
-// the surviving title is the citizen-facing heading of the document itself.
-function sourceLabel(source: AssistantSource): string {
-  return source.title;
-}
 
 const pharmacyData: PharmacyMapItem[] = [
   { id: "PH-DEMO-01", name: "Pharmacie Al Amal", city: "Tétouan", area: "Centre-ville", distance: "0,8 km", open: true, medicines: ["Paracétamol", "Amoxicilline"], latitude: 35.5713, longitude: -5.3724 },
@@ -963,7 +953,6 @@ function AssistantWidget({ open, setOpen, t, extras, message, setMessage, messag
               </div>
             )}
             {messages.map((entry) => {
-              const cited = Array.from(new Map(entry.sources.map((source) => [source.document_id, source])).values());
               const editing = editingId === entry.id;
               const speech = entry.role === "assistant" ? speechLocale(entry.language) : null;
               const voice = speech ? pickVoice(voices, speech) : null;
@@ -992,12 +981,6 @@ function AssistantWidget({ open, setOpen, t, extras, message, setMessage, messag
                     </div>
                   ) : (
                     <div className="message-body">{renderMessage(entry.text)}</div>
-                  )}
-                  {entry.role === "assistant" && cited.length > 0 && (
-                    <details className="assistant-sources">
-                      <summary title={t.sourcesHint}>{t.sourcesLabel} ({cited.length})</summary>
-                      <ul>{cited.map((source) => <li key={source.document_id}>{sourceLabel(source)}</li>)}</ul>
-                    </details>
                   )}
                   {entry.role === "assistant" && entry.action && entry.pending !== "alerts_choice" && (
                     <button type="button" className="chat-subscriptions" onClick={() => onAction(entry.action!)}>{actionLabel(entry.action, extras)}</button>

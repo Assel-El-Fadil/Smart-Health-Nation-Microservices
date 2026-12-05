@@ -248,6 +248,30 @@ def test_language_count_is_not_blocked_as_medical(client: TestClient) -> None:
     assert payload["sources"]
 
 
+def test_portal_question_is_not_swallowed_by_alerts_clarification(
+    client: TestClient,
+) -> None:
+    # "brit nfhm l portail" arrives while the read-or-subscribe clarification is
+    # pending: it is a new presentation question, not another answer to it.
+    payload = chat(
+        client,
+        "brit nfhm l e portail",
+        "fr",
+        history=[
+            {"role": "user", "text": "brit n3raf tanbihat"},
+            {
+                "role": "assistant",
+                "text": "واش بغيت تشوف التنبيهات ديال إقليمك ولا تشترك باش توصلك؟",
+            },
+        ],
+        pending="alerts_choice",
+    )
+    assert payload["pending"] is None
+    assert payload["provider"] in ANSWER_PROVIDERS
+    assert "portail" in payload["message"].casefold()
+
+
+
 def test_limits_question_is_answered_from_the_limits_document(
     client: TestClient,
 ) -> None:

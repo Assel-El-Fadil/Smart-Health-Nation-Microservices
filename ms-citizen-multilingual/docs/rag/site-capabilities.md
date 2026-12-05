@@ -10,7 +10,7 @@
 - Formulaire d'abonnement aux alertes sur la page Alertes : zone de démonstration, langue de réception, canal SMS ou e-mail avec sa coordonnée, puis confirmation affichée avec le statut renvoyé par le serveur (abonnement actif dès l'enregistrement).
 - Parcours bulletin sans espace citoyen : une fois la confirmation affichée, il n'y a ni liste d'abonnements, ni boîte de notifications, ni bouton de désabonnement. La confirmation s'accompagne d'une animation et d'un signal sonore discret.
 - Interface RTL pour l'arabe et la Darija en écriture arabe ; l'amazigh (tifinagh) reste en lecture gauche-droite.
-- Affichage des sources citées sous les réponses de l'assistant.
+- Réponses appuyées sur les documents validés ; la liste des documents utilisés n'apparaît pas dans l'interface.
 
 ## Disponible dans le backend
 

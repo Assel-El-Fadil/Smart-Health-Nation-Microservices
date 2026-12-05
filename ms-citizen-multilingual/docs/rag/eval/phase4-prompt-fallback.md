@@ -29,7 +29,8 @@ langue signifie reposer la question dans ce corpus.
 2. **Langue** : répondre dans la « Langue de réponse », jamais dans une autre.
 3. **Réponse absente** : le dire clairement ; si la fiche n'existe que dans une
    autre langue, ne pas la traduire et proposer de reposer la question.
-4. **Traçabilité** : nommer le document utilisé, ne jamais inventer titre,
+4. **Traçabilité** : appuyer chaque affirmation sur le contexte fourni, sans
+   citer de document, de titre ni de source ; ne jamais inventer titre,
    source ni endpoint.
 5. **Démonstration** : ne jamais présenter une fonctionnalité de démo ou non
    implémentée comme réelle.

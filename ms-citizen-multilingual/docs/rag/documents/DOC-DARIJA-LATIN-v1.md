@@ -113,7 +113,7 @@ Kifach khaddam l assistant f l portail? Kaychra7 l portail, kayjaweb mn l wathae
 Chno y9der ydir l assistant:
 
 - Ychra7 kifach katkhdem l portail, chno homa les langues li kat3red w kifach ttsajel f les alertes.
-- Yjaweb mn l wathaeq l msadeq 3lihom, w kaydsher les sources dyal l jawab. Wach l assistant kay3ti les sources? Iye, kaydsher les sources li 3tamed 3lihom f kol jawab.
+- Yjaweb mn l wathaeq l msadeq 3lihom, bla ma ybayen lista dyal l wathaeq li 3tamed 3lihom ta7t l jawab.
 - Ygoul ma l9ach l wadifa li tlbti mnin so2al kaykhroj 3la l portail.
 
 Chno ma kaydirch l assistant abadan:
