@@ -24,7 +24,8 @@ ms-recherche/src/main/java/com/g3/msrecherche
 ├── service/      ProjetService (P1) · ComiteService (P2) · Cohorte/Extraction/Registre/AuditService (P3)
 ├── repository/   ProjetRepository, DecisionComiteRepository, JournalAuditRepository
 ├── entity/       Projet, StatutProjet, DecisionComite, TypeDecision, JournalAudit
-├── dto/          ErrorResponse (+ DTO requête/réponse de chaque fonctionnalité)
+├── dto/          ErrorResponse · comite/ (P2) · un sous-package par fonctionnalité
+├── mapper/       ComiteMapper (P2) : entités → DTO
 ├── exception/    GlobalExceptionHandler, ResourceNotFoundException, BusinessException
 └── client/       EntrepotOmopClient (ms-entrepot-omop, 8006)
 resources/db/migration   Flyway, schéma PostgreSQL "recherche"
