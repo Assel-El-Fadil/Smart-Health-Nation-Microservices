@@ -246,3 +246,24 @@ ORDER BY fse_id;
 Les tests d’intégration PostgreSQL utilisent une base de test séparée
 initialisée avec le même schéma. Définir `FRAUDE_TEST_DATABASE_URL` avec
 son URL, puis lancer les tests habituels.
+
+## Revue AMO et retour de paiement
+
+En mode réel (`USE_MOCK_EXTERNAL=false`), le worker oriente les événements
+plats `fse.validee`. Un score inférieur à 0,40 avec une part AMO liquidée
+alimente `paiement.ordonne`. À partir de 0,40, le worker crée un dossier
+`PENDING_REVIEW` et publie `fraude.alerte`. Un score ou un montant
+manquant envoie également la FSE en revue. Une approbation exige que
+`part_amo_remboursee` soit disponible dans le dossier. La relivraison
+d'une même FSE réutilise son orientation.
+
+- `GET /api/v1/fraud/cases` liste les dossiers en attente. Les paramètres
+  `statut`, `limit` et `offset` permettent de consulter les autres états.
+- `POST /api/v1/fraud/cases/{id}/decision` accepte
+  `{"decision":"APPROVED","justification":"Motif de la décision"}` ou
+  `REJECTED`. La justification est obligatoire. Le JWT signé doit porter
+  le rôle `AGENT_AMO` et le claim `uid`, enregistré avec la décision.
+- Le worker relaie les événements après leur enregistrement dans
+  l'outbox. En cas d'échec Kafka, il réessaie avec le même identifiant
+  d'événement et la même référence de paiement. Garder le worker démarré
+  pour publier les décisions prises via l'API.

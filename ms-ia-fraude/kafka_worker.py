@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, TypeAdapter, ValidationError
 
+from decisions import orienter_fse, publier_evenement_suivant
 from external_clients import utiliser_adaptateurs_simules
 from historique import IdentifiantEvenementReutilise, ReferenceFSEReutilisee
 from main import FSE, ReponseAnalyse, executer_controle_fse
@@ -50,6 +51,11 @@ def traiter_evenement(
 def consommer_message(consumer, message, historique: DestinationHistorique) -> None:
     evenement = FORMAT_EVENEMENT.validate_json(message.value() or b"")
     resultat = traiter_evenement(evenement, historique)
+    if isinstance(evenement, EvenementFacturation) and not utiliser_adaptateurs_simules():
+        orienter_fse(
+            historique, evenement.fse_id, resultat.model_dump(mode="json"),
+            evenement.part_amo_remboursee,
+        )
     partitions = consumer.commit(message=message, asynchronous=False)
     if any(partition.error is not None for partition in partitions):
         raise RuntimeError("Échec de la confirmation de l’offset Kafka.")
@@ -62,7 +68,7 @@ def consommer_message(consumer, message, historique: DestinationHistorique) -> N
 
 
 def main() -> int:
-    from confluent_kafka import Consumer, KafkaException
+    from confluent_kafka import Consumer, KafkaException, Producer
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     mode_simule = utiliser_adaptateurs_simules()
@@ -75,10 +81,20 @@ def main() -> int:
         "enable.auto.offset.store": False,
         "auto.offset.reset": "earliest",
     })
+    producer = Producer({
+        "bootstrap.servers": os.getenv("KAFKA_BOOTSTRAP_SERVERS", BROKERS_DEFAUT),
+        "enable.idempotence": True,
+        "message.timeout.ms": 5000,
+    })
     try:
         consumer.subscribe([TOPIC_FSE])
         logger.info("Écoute de %s. Adaptateurs externes simulés : %s.", TOPIC_FSE, mode_simule)
         while True:
+            if not mode_simule:
+                try:
+                    publier_evenement_suivant(historique, producer)
+                except (RuntimeError, KafkaException, BufferError):
+                    logger.warning("Publication Kafka différée. L’événement reste dans l’outbox.")
             message = consumer.poll(1)
             if message is None:
                 continue

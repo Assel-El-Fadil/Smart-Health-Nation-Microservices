@@ -148,6 +148,7 @@ Produit par `ms-facturation-amo`, clé Kafka = `fse_id`.
   "date_soins":  "2026-11-28",
   "montant_total": 150.00,
   "base_tnr":    150.00,
+  "part_amo_remboursee": 105.00,
   "code_ngap":   "CS-150",
   "actes_ngap":  ["CS-150"],
   "type_fse":    "CONSULTATION",
@@ -155,7 +156,7 @@ Produit par `ms-facturation-amo`, clé Kafka = `fse_id`.
 }
 ```
 
-Les champs `base_tnr`, `code_ngap` et `actes_ngap` sont des ajouts au contrat v1.
+Les champs `base_tnr`, `code_ngap`, `actes_ngap` et `part_amo_remboursee` sont des ajouts au contrat v1. Le lot 7 utilise la part AMO liquidée comme montant de paiement.
 Sur les événements historiques, ils peuvent être absents. Si un port pharmacie externe
 fournit un tarif sans code NGAP, `code_ngap` est nul et `actes_ngap` est vide.
 Pour une consultation, `dispensation_id` contient l'identifiant de consultation.
