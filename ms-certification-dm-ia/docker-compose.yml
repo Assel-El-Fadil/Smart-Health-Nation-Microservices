@@ -1,0 +1,48 @@
+services:
+  certification-dm-ia-postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: certification_dm_ia
+      POSTGRES_USER: certification_dm_ia_app
+      POSTGRES_PASSWORD: change-me
+    volumes: [ certification-dm-ia-pgdata:/var/lib/postgresql/data ]
+    ports: [ "5432:5432" ]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U certification_dm_ia_app -d certification_dm_ia"]
+      interval: 5s
+      retries: 10
+
+  certification-dm-ia-minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: change-me-too
+    volumes: [ certification-dm-ia-miniodata:/data ]
+    ports: [ "9000:9000", "9001:9001" ]
+
+  certification-dm-ia-service:
+    build: .
+    depends_on:
+      certification-dm-ia-postgres: { condition: service_healthy }
+      certification-dm-ia-minio: { condition: service_started }
+    environment:
+      DB_URL: jdbc:postgresql://certification-dm-ia-postgres:5432/certification_dm_ia
+      DB_USER: certification_dm_ia_app
+      DB_PASSWORD: change-me
+      MINIO_ENDPOINT: http://certification-dm-ia-minio:9000
+      MINIO_ACCESS_KEY: minio
+      MINIO_SECRET_KEY: change-me-too
+      S1_BASE_URL: http://ai-grc-stub:8080                    # stub arrives in 1.6
+      JSPRING_PROFILES_ACTIVE: dev
+      WKS_URI: http://localhost:8080/dev/jwks.json     # S2 serves its own dev JWKS
+    ports: [ "8080:8080" ]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health/readiness"]
+      interval: 10s
+      retries: 10
+      start_period: 40s
+
+volumes:
+  certification-dm-ia-pgdata: {}
+  certification-dm-ia-miniodata: {}
