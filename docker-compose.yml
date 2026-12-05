@@ -190,22 +190,49 @@ services:
     networks:
       - smart-health-net
 
-  # À décommenter quand ms-recherche et ms-ia-complications auront leur Dockerfile.
-  # ms-recherche:
-  #   build: ./ms-recherche
-  #   container_name: ms-recherche
-  #   ports:
-  #     - "8007:8007"
-  #   env_file:
-  #     - .env
-  #   environment:
-  #     DATABASE_URL: ${DATA_HUB_DATABASE_URL}
-  #   depends_on:
-  #     data-hub-postgres:
-  #       condition: service_healthy
-  #   networks:
-  #     - smart-health-net
-  #
+  # Base dédiée à ms-recherche (projets, décisions du comité, audit), séparée de
+  # data-hub-postgres. Variables RECHERCHE_* du .env racine. Port hôte 5433
+  # (5432 est pris par data-hub-postgres). Tables créées par Flyway au démarrage.
+  recherche-postgres:
+    image: postgres:16
+    container_name: recherche-postgres
+    environment:
+      POSTGRES_DB: ${RECHERCHE_POSTGRES_DB:-recherche_db}
+      POSTGRES_USER: ${RECHERCHE_POSTGRES_USER:-recherche}
+      POSTGRES_PASSWORD: ${RECHERCHE_POSTGRES_PASSWORD:-recherche-dev}
+    ports:
+      - "${RECHERCHE_POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - recherche-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smart-health-net
+
+  ms-recherche:
+    build: ./ms-recherche
+    container_name: ms-recherche
+    ports:
+      - "${MS_RECHERCHE_PORT:-8007}:8007"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Dans le réseau Docker, la base est joignable par son nom de service.
+      RECHERCHE_DB_URL: "jdbc:postgresql://recherche-postgres:5432/${RECHERCHE_POSTGRES_DB:-recherche_db}"
+      RECHERCHE_POSTGRES_USER: ${RECHERCHE_POSTGRES_USER:-recherche}
+      RECHERCHE_POSTGRES_PASSWORD: ${RECHERCHE_POSTGRES_PASSWORD:-recherche-dev}
+      ENTREPOT_OMOP_URL: http://ms-entrepot-omop:8006
+    depends_on:
+      recherche-postgres:
+        condition: service_healthy
+    networks:
+      - smart-health-net
+
+  # À décommenter quand ms-ia-complications aura son Dockerfile.
   # ms-ia-complications:
   #   build: ./ms-ia-complications
   #   container_name: ms-ia-complications
@@ -285,5 +312,6 @@ networks:
 
 volumes:
   data-hub-pgdata:
+  recherche-pgdata:
   fraude-postgres-data:
   kafka-broker-data:
