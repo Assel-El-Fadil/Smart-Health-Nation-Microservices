@@ -28,8 +28,8 @@ public class ShortageReportService {
     }
 
     @Transactional
-    public ShortageReportResponse report(Jwt jwt, ShortageReportRequest request) {
-        var actor = actorResolver.resolve(jwt);
+    public ShortageReportResponse report(Jwt jwt, String office, ShortageReportRequest request) {
+        var actor = actorResolver.resolve(jwt, office);
         Instant now = Instant.now();
         var report = new ShortageReportEntity(UUID.randomUUID(), actor.officeCode(), request.medicationSystem(),
                 request.medicationCode(), request.availability(), ShortageStatus.REPORTED, actor.uid(), now, null, null);
@@ -44,21 +44,21 @@ public class ShortageReportService {
     }
 
     @Transactional(readOnly = true)
-    public List<ShortageReportResponse> list(Jwt jwt, ShortageStatus status, int limit) {
-        var actor = actorResolver.resolve(jwt);
+    public List<ShortageReportResponse> list(Jwt jwt, String office, ShortageStatus status, int limit) {
+        var actor = actorResolver.resolve(jwt, office);
         return reports.findByPharmacy(actor.officeCode(), status, limit).stream().map(this::response).toList();
     }
 
     @Transactional(readOnly = true)
-    public ShortageReportResponse get(Jwt jwt, UUID id) {
-        var actor = actorResolver.resolve(jwt);
+    public ShortageReportResponse get(Jwt jwt, String office, UUID id) {
+        var actor = actorResolver.resolve(jwt, office);
         return reports.findByIdAndPharmacy(id, actor.officeCode()).map(this::response)
                 .orElseThrow(() -> notFound());
     }
 
     @Transactional
-    public ShortageReportResponse resolve(Jwt jwt, UUID id) {
-        var actor = actorResolver.resolve(jwt);
+    public ShortageReportResponse resolve(Jwt jwt, String office, UUID id) {
+        var actor = actorResolver.resolve(jwt, office);
         var existing = reports.findByIdAndPharmacy(id, actor.officeCode()).orElseThrow(() -> notFound());
         if (existing.status() == ShortageStatus.RESOLVED) {
             return response(existing);

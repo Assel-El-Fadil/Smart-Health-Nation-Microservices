@@ -25,24 +25,28 @@ class DispensationController {
     }
 
     @PostMapping("/identification")
-    Eligibility identify(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Identify request) {
-        return service.identify(jwt, request);
+    Eligibility identify(@AuthenticationPrincipal Jwt jwt,
+                      @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office, @Valid @RequestBody Identify request) {
+        return service.identify(jwt, office, request);
     }
 
     @GetMapping("/{contextId}/prescription")
-    Prescription read(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contextId,
+    Prescription read(@AuthenticationPrincipal Jwt jwt,
+                      @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office, @PathVariable UUID contextId,
                       @RequestParam @NotBlank @Size(max = 128) String reference) {
-        return service.prescription(jwt, contextId, reference);
+        return service.prescription(jwt, office, contextId, reference);
     }
 
     @PostMapping("/confirm")
-    Status confirm(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Confirm request) {
-        return service.confirm(jwt, request);
+    Status confirm(@AuthenticationPrincipal Jwt jwt,
+                      @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office, @Valid @RequestBody Confirm request) {
+        return service.confirm(jwt, office, request);
     }
 
     @GetMapping("/{id}")
-    Status status(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return service.status(jwt, id);
+    Status status(@AuthenticationPrincipal Jwt jwt,
+                      @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office, @PathVariable UUID id) {
+        return service.status(jwt, office, id);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

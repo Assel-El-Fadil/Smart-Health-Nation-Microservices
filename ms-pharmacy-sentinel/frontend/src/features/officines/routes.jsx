@@ -3,6 +3,7 @@ import { getAccessToken } from '../../shared/auth/session';
 import SessionRequired from '../../shared/auth/SessionRequired';
 import OfficinesLayout from './components/OfficinesLayout';
 import ListPage from './pages/ListPage';
+import OfficeRegistryPage from './pages/OfficeRegistryPage';
 import DetailPage from './pages/DetailPage';
 import FormPage, { EditPage } from './pages/FormPage';
 import { directory, publicDirectory } from './paths';
@@ -17,7 +18,7 @@ export default function renderOfficinesRoute(path) {
     return null;
   }
   if (!token) return <OfficinesLayout title="Gestion des officines" subtitle="Espace Administration pharmacie"><SessionRequired roleLabel="Administrateur pharmacie" /></OfficinesLayout>;
-  if (path === directory + '/nouvelle') return <FormPage token={token} />;
-  if (office) return office[2] ? <EditPage token={token} code={office[1]} /> : <DetailPage token={token} code={office[1]} />;
-  return <ListPage token={token} />;
+  if (path === directory + '/nouvelle') return <OfficeRegistryPage token={token}><FormPage token={token} /></OfficeRegistryPage>;
+  if (office) return office[2] ? <OfficeRegistryPage token={token}><EditPage token={token} code={office[1]} /></OfficeRegistryPage> : <OfficeRegistryPage token={token}><DetailPage token={token} code={office[1]} /></OfficeRegistryPage>;
+  return <OfficeRegistryPage token={token} />;
 }

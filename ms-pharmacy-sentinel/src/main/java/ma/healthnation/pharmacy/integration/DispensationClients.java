@@ -1,6 +1,7 @@
 package ma.healthnation.pharmacy.integration;
 
 import ma.healthnation.pharmacy.config.DispensationSettings;
+import ma.healthnation.pharmacy.controller.PharmacyActorContextResolver;
 
 import java.util.Map;
 
@@ -52,11 +53,11 @@ public class DispensationClients {
     public static final String IDENTIFIER_SYSTEM = "urn:healthnation:pharmacy:dispensation";
     private static final MediaType FHIR_JSON = MediaType.valueOf("application/fhir+json");
 
-    public DpiPrescription read(Jwt jwt, String ins, String reference) {
+    public DpiPrescription read(Jwt jwt, String office, String ins, String reference) {
         try {
             JsonNode bundle = http.get()
                     .uri(settings.dpiUrl() + FHIR_PATH + "/MedicationRequest?patient={ins}&status=active", ins)
-                    .headers(headers -> headers.setBearerAuth(jwt.getTokenValue())).accept(FHIR_JSON)
+                    .headers(headers -> dpiHeaders(headers, jwt, office)).accept(FHIR_JSON)
                     .retrieve().body(JsonNode.class);
             if (bundle == null || !"Bundle".equals(bundle.path("resourceType").asText())) {
                 throw unavailable();
@@ -86,6 +87,13 @@ public class DispensationClients {
         }
     }
 
+    private void dpiHeaders(org.springframework.http.HttpHeaders headers, Jwt jwt, String office) {
+        headers.setBearerAuth(jwt.getTokenValue());
+        if (office != null) {
+            headers.set(PharmacyActorContextResolver.OFFICE_HEADER, office);
+        }
+    }
+
     private DpiPrescription project(JsonNode resource, String reference) {
         JsonNode medication = resource.path("medicationCodeableConcept");
         String label = medication.path("text").asText("");
@@ -106,10 +114,10 @@ public class DispensationClients {
         return new DpiPrescription(new Prescription(reference, java.util.List.of(line)), subject, medication, ucumCode);
     }
 
-    public String dispense(Jwt jwt, String lineId, JsonNode resource) {
+    public String dispense(Jwt jwt, String office, String lineId, JsonNode resource) {
         try {
             int status = http.post().uri(settings.dpiUrl() + FHIR_PATH + "/MedicationDispense")
-                    .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
+                    .headers(headers -> dpiHeaders(headers, jwt, office))
                     .header("If-None-Exist", "identifier=" + IDENTIFIER_SYSTEM + "%7C" + lineId)
                     .contentType(FHIR_JSON).accept(FHIR_JSON).body(resource)
                     .retrieve().toBodilessEntity().getStatusCode().value();

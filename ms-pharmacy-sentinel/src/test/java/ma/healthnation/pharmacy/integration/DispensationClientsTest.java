@@ -42,7 +42,7 @@ class DispensationClientsTest {
                         }}]}
                         """, FHIR));
 
-        var result = clients.read(jwt, "INS-TEST", "pres-108");
+        var result = clients.read(jwt, null, "INS-TEST", "pres-108");
 
         assertEquals("Patient/pat-001", result.subject());
         assertEquals("CIP-TEST", result.view().lines().getFirst().medicationCode());
@@ -58,7 +58,7 @@ class DispensationClientsTest {
                 .andExpect(content().contentType(FHIR))
                 .andRespond(withStatus(HttpStatus.CREATED));
 
-        String state = clients.dispense(jwt, "fixture-1",
+        String state = clients.dispense(jwt, null, "fixture-1",
                 new ObjectMapper().createObjectNode().put("resourceType", "MedicationDispense"));
 
         assertEquals("ENREGISTREE", state);
@@ -69,7 +69,7 @@ class DispensationClientsTest {
     void treatsAcceptedButUnconfirmedAsUncertain() {
         server.expect(requestTo(PATH + "/MedicationDispense")).andRespond(withStatus(HttpStatus.ACCEPTED));
 
-        assertEquals("INCERTAINE", clients.dispense(jwt, "fixture-1", new ObjectMapper().createObjectNode()));
+        assertEquals("INCERTAINE", clients.dispense(jwt, null, "fixture-1", new ObjectMapper().createObjectNode()));
         server.verify();
     }
 }

@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -36,26 +37,30 @@ public class ShortageReportController {
     @PostMapping
     public ResponseEntity<ShortageReportResponse> report(
             @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office,
             @Valid @RequestBody ShortageReportRequest request) {
-        ShortageReportResponse response = service.report(jwt, request);
+        ShortageReportResponse response = service.report(jwt, office, request);
         return ResponseEntity.created(URI.create("/api/v1/sentinel/shortages/" + response.id())).body(response);
     }
 
     @GetMapping
     public List<ShortageReportResponse> list(
             @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office,
             @RequestParam(required = false) ShortageStatus status,
             @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit) {
-        return service.list(jwt, status, limit);
+        return service.list(jwt, office, status, limit);
     }
 
     @GetMapping("/{id}")
-    public ShortageReportResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return service.get(jwt, id);
+    public ShortageReportResponse get(@AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office, @PathVariable UUID id) {
+        return service.get(jwt, office, id);
     }
 
     @PostMapping("/{id}/resolve")
-    public ShortageReportResponse resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return service.resolve(jwt, id);
+    public ShortageReportResponse resolve(@AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = PharmacyActorContextResolver.OFFICE_HEADER, required = false) String office, @PathVariable UUID id) {
+        return service.resolve(jwt, office, id);
     }
 }

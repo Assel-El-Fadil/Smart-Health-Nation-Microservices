@@ -2,7 +2,9 @@ import React from 'react';
 import SiteLayout from '../shared/layout/SiteLayout';
 import renderOfficinesRoute from '../features/officines/routes';
 
-const renderRoutes = [renderOfficinesRoute];
+import renderMedicationsRoute from '../features/medications/routes';
+
+const renderRoutes = [renderOfficinesRoute, renderMedicationsRoute];
 
 export default function App() {
   const pathname = window.location.pathname.replace(/\/$/, '');

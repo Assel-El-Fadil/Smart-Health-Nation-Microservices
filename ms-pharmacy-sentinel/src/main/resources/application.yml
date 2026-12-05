@@ -17,6 +17,9 @@ spring:
           jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
           audiences: ${JWT_AUDIENCE:platform-api}
 pharmacy:
+  assignment:
+    g1-client-id: ${PHARMACY_ASSIGNMENT_G1_CLIENT_ID:}
+    g1-client-secret: ${PHARMACY_ASSIGNMENT_G1_CLIENT_SECRET:}
   dispensation:
     identity-url: ${PHARMACY_IDENTITY_URL:http://localhost:8001}
     dpi-url: ${PHARMACY_DPI_URL:http://localhost:8012}

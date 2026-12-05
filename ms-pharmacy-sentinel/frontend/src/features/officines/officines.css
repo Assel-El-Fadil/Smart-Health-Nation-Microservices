@@ -38,3 +38,9 @@ legend { padding: 0; font-size: 1.1rem; font-weight: 700; }
   .filters, .filters:has([name="province_code"]), .details, .form-grid, .territory { grid-template-columns: 1fr; }
   .panel-footer { flex-wrap: wrap; }
 }
+
+.assignment-panel { margin-top: 18px; }
+.assignment-content { padding: 0 24px 16px; }
+.assignment-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.assignment-form label { flex: 0 1 350px; }
+.assignment-form .actions { width: 100%; align-items: center; }

@@ -17,7 +17,7 @@ export default function SessionRequired({ roleLabel }) {
     <p>Ouvrez cet espace avec un compte {roleLabel}.</p>
     {portalUrl && <a className="button primary" href={portalUrl}>Ouvrir le portail global</a>}
     {import.meta.env.DEV && <form className="session-form" onSubmit={connect}>
-      <label>Jeton G1 de développement<input name="token" type="password" autoComplete="off" required /></label>
+      <label>Jeton de développement<input name="token" type="password" autoComplete="off" required /></label>
       <button className="button primary">Ouvrir l’espace</button>
     </form>}
   </section>;

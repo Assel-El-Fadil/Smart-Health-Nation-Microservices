@@ -20,7 +20,9 @@ export async function request(path, { token, method = 'GET', data, signal } = {}
       502: 'Le service Pharmacy Sentinel est indisponible.',
       503: 'Le service Pharmacy Sentinel est indisponible.',
     };
-    throw new Error(messages[response.status] || `La requête a échoué (HTTP ${response.status}).`);
+    const problem = (response.headers.get('content-type') || '').includes('application/problem+json')
+      ? await response.json().catch(() => null) : null;
+    throw new Error(problem?.detail || messages[response.status] || `La requête a échoué (HTTP ${response.status}).`);
   }
   return response.json();
 }

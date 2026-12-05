@@ -1,6 +1,7 @@
 package ma.healthnation.pharmacy.service;
 
 import ma.healthnation.pharmacy.config.DispensationSettings;
+import ma.healthnation.pharmacy.controller.PharmacyActorContextResolver;
 import ma.healthnation.pharmacy.integration.DispensationClients;
 import ma.healthnation.pharmacy.repository.DispensationRepository;
 import ma.healthnation.pharmacy.repository.DispensationBillingRepository;
@@ -36,15 +37,17 @@ public class DispensationService {
     private final DispensationBillingRepository billing;
     private final TransactionTemplate transaction;
     private final ObjectMapper json;
+    private final PharmacyActorContextResolver actorResolver;
 
     public DispensationService(DispensationClients clients, DispensationSettings settings, DispensationRepository repository,
-                        DispensationBillingRepository billing, TransactionTemplate transaction, ObjectMapper json) {
+                        DispensationBillingRepository billing, TransactionTemplate transaction, ObjectMapper json, PharmacyActorContextResolver actorResolver) {
         this.clients = clients;
         this.settings = settings;
         this.repository = repository;
         this.billing = billing;
         this.transaction = transaction;
         this.json = json;
+        this.actorResolver = actorResolver;
     }
 
     @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 30000)
@@ -53,20 +56,21 @@ public class DispensationService {
         contexts.values().removeIf(context -> !context.expiresAt().isAfter(now));
     }
 
-    public Eligibility identify(Jwt jwt, Identify request) {
-        Actor actor = actor(jwt);
+    public Eligibility identify(Jwt jwt, String office, Identify request) {
+        Actor actor = actor(jwt, office);
         var identity = clients.identify(jwt, Map.of("cnie", request.cnie()));
         UUID id = UUID.randomUUID();
         contexts.put(id, new Context(actor, identity.ins(), Instant.now().plus(CONTEXT_TTL), new java.util.concurrent.ConcurrentHashMap<>()));
         return new Eligibility(id, identity.organisme(), identity.open());
     }
 
-    public Prescription prescription(Jwt jwt, UUID id, String reference) {
-        return clients.read(jwt, context(jwt, id).ins(), reference).view();
+    public Prescription prescription(Jwt jwt, String office, UUID id, String reference) {
+        Context context = context(jwt, office, id);
+        return clients.read(jwt, context.actor().office(), context.ins(), reference).view();
     }
 
-    public Status confirm(Jwt jwt, Confirm request) {
-        Context context = context(jwt, request.contextId());
+    public Status confirm(Jwt jwt, String office, Confirm request) {
+        Context context = context(jwt, office, request.contextId());
         var identity = clients.identify(jwt, Map.of("ins", context.ins()));
         if (!context.ins().equals(identity.ins())) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Identité modifiée");
@@ -75,7 +79,7 @@ public class DispensationService {
         UUID id = request.dispensationId();
         DpiPrescription prescription = context.confirmations().get(id);
         if (prescription == null) {
-            prescription = clients.read(jwt, context.ins(), request.prescriptionRef());
+            prescription = clients.read(jwt, context.actor().office(), context.ins(), request.prescriptionRef());
         }
         if (!request.prescriptionRef().equals(prescription.view().prescriptionRef()) || request.lines().size() != 1) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Une MedicationRequest par confirmation");
@@ -104,7 +108,7 @@ public class DispensationService {
                 return false;
             }
             String lineId = id + "-1";
-            String state = clients.dispense(jwt, lineId,
+            String state = clients.dispense(jwt, actor.office(), lineId,
                     medicationDispense(lineId, confirmedPrescription, row, actor, line));
             row.updateDpiStatus(state);
             return "ENREGISTREE".equals(state);
@@ -116,11 +120,11 @@ public class DispensationService {
                 billLine(jwt, identity, request, row, actor, 1, line);
             });
         }
-        return status(jwt, id);
+        return status(jwt, actor.office(), id);
     }
 
-    public Status status(Jwt jwt, UUID id) {
-        DispensationTransaction row = load(id, actor(jwt), false);
+    public Status status(Jwt jwt, String office, UUID id) {
+        DispensationTransaction row = load(id, actor(jwt, office), false);
         List<String> billing = this.billing.billingStatuses(id);
         String state = "A_ENVOYER";
         if (billing.contains("HORS_AMO")) {
@@ -237,25 +241,21 @@ public class DispensationService {
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Identifiant déjà utilisé pour une autre délivrance");
     }
 
-    private Context context(Jwt jwt, UUID id) {
-        Actor actor = actor(jwt);
+    private Context context(Jwt jwt, String selectedOffice, UUID id) {
         Context context = contexts.get(id);
-        if (context == null || !context.actor().equals(actor) || !context.expiresAt().isAfter(Instant.now())) {
+        if (context == null || !context.expiresAt().isAfter(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Contexte absent ou expiré");
+        }
+        String office = selectedOffice == null ? context.actor().office() : selectedOffice;
+        if (!context.actor().equals(actor(jwt, office))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Contexte absent ou expiré");
         }
         return context;
     }
 
-    public Actor actor(Jwt jwt) {
-        List<String> roles = jwt.getClaimAsStringList("roles");
-        String uid = jwt.getClaimAsString("uid");
-        String inpe = jwt.getClaimAsString("inpe");
-        if (roles == null || !roles.contains("PHARMACIEN") || uid == null || inpe == null || inpe.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Compte pharmacien requis");
-        }
-        String office = settings.office(uid).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "Pharmacien sans officine configurée"));
-        return new Actor(uid, office, inpe);
+    public Actor actor(Jwt jwt, String office) {
+        var actor = actorResolver.resolve(jwt, office);
+        return new Actor(actor.uid(), actor.officeCode(), actor.inpe());
     }
 
     private String encode(Object value) {

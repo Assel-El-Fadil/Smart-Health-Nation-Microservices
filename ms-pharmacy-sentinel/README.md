@@ -25,3 +25,12 @@ premier module de rupture, son API et les contrats restant à valider.
 
 Consultez [Base commune des entités](ENTITY-BASELINE.md) pour les modèles proposés
 aux équipes et les frontières de données à respecter avant d'ajouter des migrations.
+
+## Catalogue des médicaments
+
+L’espace `/admin/medicaments` permet au rôle `ADMIN_PHARMACIE` de gérer les fiches.
+L’API `/api/v1/sentinel/medications` propose la recherche par code exact (`code`), nom commercial ou principe actif (`q`), classe (`productClass`), ordonnance requise (`ordonnanceRequise`) et activité (`active`).
+
+La dispensation peut lire `GET /api/v1/sentinel/medications/reference?system=...&code=...`
+avec un JWT `PHARMACIEN` ou `ADMIN_PHARMACIE`. La réponse indique `ordonnanceRequise` et `active`.
+Le système et le code sont immuables, sensibles à la casse et doivent être transmis ensemble. Une référence désactivée reste consultable pour l’historique. Le parcours de dispensation applique ses propres règles d’éligibilité à la délivrance.

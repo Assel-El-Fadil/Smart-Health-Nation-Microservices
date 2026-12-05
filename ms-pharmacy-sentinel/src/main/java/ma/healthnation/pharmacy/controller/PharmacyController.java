@@ -65,7 +65,7 @@ public class PharmacyController {
         return service.create(request);
     }
 
-    private static void requireAdmin(Jwt jwt) {
+    static void requireAdmin(Jwt jwt) {
         List<String> roles = jwt == null ? null : jwt.getClaimAsStringList("roles");
         if (roles == null || !roles.contains("ADMIN_PHARMACIE")) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Compte administrateur pharmacie requis.");
