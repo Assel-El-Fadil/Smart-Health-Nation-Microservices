@@ -59,6 +59,9 @@ public class CertificationDossier {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    @Column(name = "assigned_evaluator_uid")
+    private String assignedEvaluatorUid;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -120,6 +123,7 @@ public class CertificationDossier {
     public Instant getOpenedAt() { return openedAt; }
     public Instant getSubmittedAt() { return submittedAt; }
     public Instant getClosedAt() { return closedAt; }
+    public String getAssignedEvaluatorUid() { return assignedEvaluatorUid; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version; }
 }

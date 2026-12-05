@@ -8,7 +8,9 @@ public class DossierStateException extends ApiException {
 
     public DossierStateException(DossierStatus from, DossierStatus to) {
         super(HttpStatus.CONFLICT, "DOSSIER_STATE_INVALID",
-                "A dossier in state " + from + " cannot move to " + to + ".");
+                from == to
+                        ? "The dossier is already in state " + from + "."
+                        : "A dossier in state " + from + " cannot move to " + to + ".");
     }
 
     public DossierStateException(String message) {

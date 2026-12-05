@@ -38,4 +38,11 @@ public record CurrentUser(String uid, Set<String> roles) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Resource not found.");
         }
     }
+
+    /** Only the owner may proceed (submit, withdraw). Anyone else gets 404, like in requireOwnerOrStaff. */
+    public void requireOwner(String ownerUid) {
+        if (!uid.equals(ownerUid)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Resource not found.");
+        }
+    }
 }

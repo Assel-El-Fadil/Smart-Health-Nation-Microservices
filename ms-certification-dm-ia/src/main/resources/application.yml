@@ -24,7 +24,7 @@ spring:
   servlet:
     multipart:
       max-file-size: ${MAX_UPLOAD_MB:50}MB
-      max-request-size: ${MAX_UPLOAD_MB:50}MB
+      max-request-size: 55MB
   security:
     oauth2:
       resourceserver:
@@ -66,6 +66,8 @@ s2:
     secret-key: ${MINIO_SECRET_KEY}
     documents-bucket: s2-dossier-documents
     test-sets-bucket: s2-sealed-test-sets
+  documents:
+    max-upload-mb: ${MAX_UPLOAD_MB:50}
   s1:
     base-url: ${S1_BASE_URL}         # for example http://ai-grc-stub:8080
     timeout-ms: 3000
