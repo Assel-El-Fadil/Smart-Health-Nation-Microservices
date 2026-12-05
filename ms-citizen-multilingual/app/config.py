@@ -23,7 +23,20 @@ class Settings(BaseSettings):
     embedding_model: str = "intfloat/multilingual-e5-small"
     knowledge_manifest: str = "docs/rag/knowledge-manifest.json"
     rag_top_k: int = 10
+    # Hashing scores run much lower than a trained model on the same pairs;
+    # the service picks the threshold that matches the embedder actually used.
     rag_min_score: float = 0.15
+    rag_min_score_fastembed: float = 0.7
+    # Hybrid retrieval fuses the vector ranking and the lexical one (PostgreSQL
+    # tsvector, BM25 in memory) with reciprocal rank fusion. Ranking is
+    # scale-free, so the same k works for hashing and E5.
+    rag_hybrid_enabled: bool = True
+    rag_rrf_k: int = 60
+    # Equal weight: with section-sized chunks the lexical ranking no longer
+    # benefits from a handicap. At 0.5 the subscription questions lost a
+    # near-tie to an alerts chunk that also mentions subscribing; at 1.0 both
+    # rank first, and measured hit@1 rises from 28 to 30 of 31.
+    rag_lexical_weight: float = 1.0
 
     database_url: str | None = None
 

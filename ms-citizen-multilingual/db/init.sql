@@ -26,6 +26,17 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
 CREATE INDEX IF NOT EXISTS knowledge_chunks_embedding_idx
     ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);
 
+-- One row describing which embedder produced the stored vectors. Two models do
+-- not share a vector space, so a provider change must rebuild the whole index
+-- (the service does it at startup and logs the switch).
+CREATE TABLE IF NOT EXISTS knowledge_index_meta (
+    id         boolean PRIMARY KEY DEFAULT true CHECK (id),
+    provider   text NOT NULL,
+    model      text NOT NULL,
+    dimension  integer NOT NULL,
+    built_at   timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS subscriptions (
     id                   uuid PRIMARY KEY,
     language             varchar(16) NOT NULL,

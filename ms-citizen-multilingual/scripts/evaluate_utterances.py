@@ -109,6 +109,8 @@ CONSULT_SURFACES = (
     "consulter",
     "voir",
     "afficher",
+    "tchof",
+    "chof",
     "شوف",
     "تشوف",
     "طلع",
@@ -117,7 +119,16 @@ CONSULT_SURFACES = (
     "الاطلاع",
     "ⵙⵙⵏ",
 )
-SUBSCRIBE_SURFACES = ("abonn", "اشترك", "اشتراك", "تشترك", "نشترك", "ⵙⵙⵓⵜⵜⴳ")
+SUBSCRIBE_SURFACES = (
+    "abonn",
+    "tchtrek",
+    "chtrek",
+    "اشترك",
+    "اشتراك",
+    "تشترك",
+    "نشترك",
+    "ⵙⵙⵓⵜⵜⴳ",
+)
 DENIAL_MARKERS = (
     "تم إلغاء اشتراكك",
     "تم حذف اشتراكك",

@@ -12,6 +12,13 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from .text import WORD_RE, normalize
+from .vocabulary import (
+    INSTRUCTION_FILLERS,
+    LANGUAGE_ALIASES,
+    PORTAL_PURPOSE_SURFACES,
+    is_not_understood,
+    language_code,
+)
 
 SUPPORTED_LANGUAGES = frozenset({"fr", "ar", "darija", "zgh"})
 
@@ -20,6 +27,9 @@ _TIFINAGH_RE = re.compile(r"[\u2d30-\u2d7f]")
 
 # Darija written in Latin letters: words that never appear in French, plus the
 # digits 3, 7 and 9 used as letters. French has no digit inside a word.
+# "shkon" and "kaynshar" are the spellings the approved Darija sheet uses
+# ("Shkon kaynshar l alerte"); without them a real question was read as French
+# and searched the French documents.
 _DARIJA_LATIN_MARKERS = frozenset(
     """
     dyal chhal ch7al 3ilaj bghit bghitch brit britch wach ach kayn mazal 3la daba
@@ -27,10 +37,63 @@ _DARIJA_LATIN_MARKERS = frozenset(
     sa7bi l3ba lyoum salam salem salamo sbah lkhir msa chokran choukran bezaf bzaf
     chkoun 3afak n3raf n3rf tanbihat tanbih notif ntchtrk nchtrk chtrk n7bes 7bes
     ilgha ntsajel ntwasel mdinti mdina logha lougha 7odod chof chouf nchof ntsjjl
-    chnowa kaydirch kaydira kaydir
+    chnowa kaydirch kaydira kaydir kolchi kolshi koulchi bjuj bjouj bjoj juj jouj
+    chnu chni had hadi hadak hadik dyal dyalo dyali dyalk dyalha dyalhom dawr
+    hadaf hadef hna 7na baqi ba9i m3a bla walakin wella bach bnti
+    shkon kaynshar kaynsher
     """.split()
 )
 _DARIJA_DIGIT_RE = re.compile(r"[a-z][379]|[379][a-z]")
+# French function words: a message carrying them is French even when the portal
+# itself is in Darija. They never appear in a Darija or Arabic sentence.
+_FRENCH_MARKERS = frozenset(
+    """
+    je j ai tu il elle nous vous ils elles le la les un une des du de et ou est
+    sont ce cette ces mon ma mes ton ta tes son sa ses notre votre nos vos leur
+    leurs pour par avec sans dans sur sous chez que qui quoi comment pourquoi
+    quand combien quel quelle quels quelles veux veut voudrais peux peut
+    comprendre comprends explique expliquer savoir page pages section fonctionne
+    fonctionnent disponible disponibles information informations
+    """.split()
+)
+# Moroccan words that never appear in standard Arabic: they tell an
+# Arabic-script Darija question apart from an MSA one, independently of the UI.
+_DARIJA_ARABIC_MARKERS = frozenset(
+    """
+    بغيت بغيتي نعرف شنو اشني واش ديال ديالي كاين كاينة دابا دروك باش غادي
+    بزاف خويا اخويا كيفاش كيداير داير علاش فين شحال صافي ماشي واخا نتا نتي
+    نتينا حيت عطيني شكون كيتصيفط كيوقع كتحتفظ
+    """.split()
+)
+
+
+def _looks_like_darija_arabic(message: str) -> bool:
+    tokens = normalize(message).split()
+    if set(tokens) & _DARIJA_ARABIC_MARKERS:
+        return True
+    return any(
+        marker in token
+        for token in tokens
+        for marker in _DARIJA_ARABIC_MARKERS
+        if len(marker) >= 4
+    )
+
+
+def _message_language(message: str) -> str | None:
+    """Language the message itself is written in, or None when ambiguous."""
+    if _ARABIC_RE.search(message):
+        if looks_like_darija_latin(message) or _looks_like_darija_arabic(message):
+            return "darija"
+        # Standard Arabic and Arabic-script Darija share the script: the UI
+        # still decides between them when no Darija word marks the message.
+        return "ar"
+    if _TIFINAGH_RE.search(message):
+        return "zgh"
+    if looks_like_darija_latin(message):
+        return "darija"
+    if set(normalize(message).split()) & _FRENCH_MARKERS:
+        return "fr"
+    return None
 
 
 def looks_like_darija_latin(message: str) -> bool:
@@ -51,48 +114,47 @@ def looks_like_darija_latin(message: str) -> bool:
     return bool(_DARIJA_DIGIT_RE.search(normalized))
 
 
-def detect_language(message: str, fallback: str) -> str:
+def detect_language(
+    message: str,
+    fallback: str,
+    history: list[tuple[str, str]] | None = None,
+) -> str:
     """Return the language the answer must be written in.
 
-    An explicit request (`requested_language`) is applied before this function.
-    A message mixing one Arabic word with Latin darija markers stays darija;
-    a fully Arabic message follows the interface, except under a darija
-    interface where it is already darija.
+    The message comes first, then the language of the exchange for a short or
+    ambiguous turn, and only then the interface language. A pending explicit
+    request is applied by the caller before this function.
     """
-    if _ARABIC_RE.search(message):
-        if looks_like_darija_latin(message):
-            return "darija"
-        return "darija" if fallback == "darija" else "ar"
-    if _TIFINAGH_RE.search(message):
-        return "zgh"
-    if looks_like_darija_latin(message):
-        return "darija"
+    detected = _message_language(message)
+    if detected:
+        return "darija" if detected == "ar" and fallback == "darija" else detected
+    for role, text in reversed(history or []):
+        if role != "user" or _language_instruction_only(text):
+            continue
+        previous = _message_language(text)
+        if previous:
+            return "darija" if previous == "ar" and fallback == "darija" else previous
     return fallback if fallback in SUPPORTED_LANGUAGES else "fr"
 
 
-_LANGUAGE_NAMES = {
-    "francais": "fr",
-    "french": "fr",
-    "arabe": "ar",
-    "arabiya": "ar",
-    "3arabiya": "ar",
-    "العربية": "ar",
-    "darija": "darija",
-    "darja": "darija",
-    "الدارجة": "darija",
-    "amazigh": "zgh",
-    "tamazight": "zgh",
-    "tifinagh": "zgh",
-    "الامازيغية": "zgh",
-    "ⵜⴰⵎⴰⵣⵉⵖⵜ": "zgh",
-}
-_LANGUAGE_REQUEST_MARKERS = (
+_LANGUAGE_REQUEST_PHRASES = (
     "reponds en",
     "reponds moi en",
     "repondez en",
     "reponds moi",
     "answer in",
     "parle en",
+    "parlez en",
+    "write in",
+    "jawebni b",
+    "jawbni b",
+    "jawebni f",
+    "jawbni f",
+    "jawbni en",
+    "tjawbni b",
+    "tjawbni f",
+    "tjwebni b",
+    "njawebk b",
     "جاوبني ب",
     "جاوب ب",
     "اجب ب",
@@ -100,17 +162,102 @@ _LANGUAGE_REQUEST_MARKERS = (
     "جاوبني بالعربية",
     "ⵙⵙⵓⵍ ⵙ",
 )
+# "hdar bdarija", "jawbni b darija": the instruction verb is what makes the
+# language name a request. Without it "darija" is just a topic word.
+_LANGUAGE_REQUEST_TOKENS = frozenset(
+    """
+    reponds repondez answer parle parlez write jawebni jawbni jwebni tjawbni
+    tjwebni tjawb tjawbo njawebk
+    hader hdar hder tkellem tkelm kteb ktb
+    t9der t9dar t9dro wach 3awd a3wd awd 3awdli t3awd encore again
+    جاوبني جاوب اجب هضر تكلم كتب اكتب رد
+    """.split()
+)
+# "b l7ourouf l3arabiya" asks for Arabic letters, not for the Arabic language:
+# a Darija question stays Darija, only its script changes.
+_SCRIPT_PHRASE_RE = re.compile(
+    r"(?:(?:b\s*)?(?:l7ourouf|lhourouf|l7orof|lhorof|7ourouf|7orouf|7rouf"
+    r"|hourouf|hourof|horouf|horof|hrouf)"
+    r"\s*(?:l3arabiya|l3arbiya|3arabiya|arabiya)?"
+    r"|(?:en\s+|avec\s+)?(?:lettres?|alphabet|ecriture)\s+(?:arabes?|arabiya|arabe))"
+)
+_ARABIC_SCRIPT_PHRASE_RE = re.compile(r"(?:بالحروف|بحروف|حروف)\s*(?:العربية|عربية)?")
+_LATIN_SCRIPT_PHRASES = (
+    "bilatin",
+    "b latin",
+    "lhourouf latin",
+    "l7ourouf latin",
+    "b arabizi",
+    "arabizi",
+)
+_LANGUAGE_INSTRUCTION_WORDS = frozenset(
+    """
+    jawbni jawebni jwebni tjawbni tjwebni tjawb tjawbo njawebk reponds
+    repondez answer parle parlez write
+    hader hdar hder tkellem tkelm kteb ktb
+    t9der t9dar t9dro wach 3awd a3wd awd 3awdli t3awd encore again
+    b f d l en les la le de du des moi me my in please svp
+    arabe arabiya 3arabiya l3arabiya l3arbiya arabic
+    darija darja ddarija bdarija bddarija
+    amazigh tamazight tifinagh zgh francais french latin arabizi
+    hourouf hourof horouf horof hrouf bhourouf l7ourouf lhourouf l7orof
+    lhorof 7ourouf 7orouf 7rouf lettres lettre arabes alphabet ecriture
+    جاوبني جاوب اجب رد علي ب هضر تكلم كتب اكتب
+    العربية عربية بالعربية الدارجة بالدارجة الامازيغية بالامازيغية حروف بالحروف
+    ⵜⴰⵎⴰⵣⵉⵖⵜ ⵜⵉⴼⵉⵏⴰⵖ ⵙⵙⵓⵍ
+    """.split()
+)
+# Every spelling of a language name is also a fine instruction word; adding a
+# new alias to the lexicon must not require a second list edit.
+_LANGUAGE_INSTRUCTION_WORDS |= frozenset(
+    token
+    for aliases in LANGUAGE_ALIASES.values()
+    for alias in aliases
+    for token in normalize(alias).split()
+)
+
+
+def requested_script(message: str) -> str | None:
+    """Script an explicit instruction asks for ("en lettres arabes")."""
+    normalized = normalize(message)
+    if _SCRIPT_PHRASE_RE.search(normalized) or _ARABIC_SCRIPT_PHRASE_RE.search(normalized):
+        return "arabic"
+    if "tifinagh" in normalized or "ⵜⵉⴼⵉⵏⴰⵖ" in normalized:
+        return "tifinagh"
+    if any(phrase in normalized for phrase in _LATIN_SCRIPT_PHRASES):
+        return "latin"
+    return None
+
+
+def _has_language_request(normalized: str) -> bool:
+    if any(phrase in normalized for phrase in _LANGUAGE_REQUEST_PHRASES):
+        return True
+    return bool(set(normalized.split()) & _LANGUAGE_REQUEST_TOKENS)
 
 
 def requested_language(message: str) -> str | None:
-    """Detect an explicit request such as "réponds en arabe"."""
+    """Detect an explicit request such as "réponds en arabe".
+
+    A script request ("en lettres arabes") is not a language request: it is
+    handled by ``requested_script`` so the answer keeps the question's language.
+    """
     normalized = normalize(message)
-    if not any(marker in normalized for marker in _LANGUAGE_REQUEST_MARKERS):
+    if not _has_language_request(normalized):
         return None
-    for name, code in _LANGUAGE_NAMES.items():
-        if normalize(name) in normalized:
-            return code
-    return None
+    scan = _SCRIPT_PHRASE_RE.sub(" ", normalized)
+    scan = _ARABIC_SCRIPT_PHRASE_RE.sub(" ", scan)
+    return language_code(scan)
+
+
+def _language_instruction_only(message: str) -> bool:
+    """True when the message only asks for a language or a script.
+
+    Such a message carries no question: with a pending clarification it must
+    restate that question, alone it must not reach retrieval and be refused.
+    A greeting in front ("salam, jawbni b ...") is filler, not a second topic.
+    """
+    tokens = set(normalize(message).split()) - INSTRUCTION_FILLERS
+    return bool(tokens) and tokens <= _LANGUAGE_INSTRUCTION_WORDS
 
 
 # Concept surfaces are matched as substrings of the normalised message, so a
@@ -135,7 +282,7 @@ _CONCEPT_SURFACES: dict[str, tuple[str, ...]] = {
         "chno kayn f",
         "chno had l portail",
         "ⵎⴰⵎⴽ ⵉⵙⵙⵏ ⵓⵙⵏⵓⴱⴳ",
-    ),
+    ) + PORTAL_PURPOSE_SURFACES,
     "languages": (
         "langue",
         "logha",
@@ -159,7 +306,12 @@ _CONCEPT_SURFACES: dict[str, tuple[str, ...]] = {
         "ⵉⵙⵍⴰⵏ",
     ),
     "pharmacies": (
-        "pharmacie",
+        "pharmaci",
+        # Real spellings: "sharmacies" is what a citizen types when they hear
+        # the word; "farmacie"/"farmasi" are common transliterations.
+        "sharmaci",
+        "farmaci",
+        "farmasi",
         "medikaman",
         "medicament",
         "صيدلية",
@@ -199,6 +351,7 @@ _SUBSCRIBE_MARKERS = (
     "ntsjjl",
     "inscri",
     "اشترك",
+    "اشتراك",
     "تشترك",
     "نشترك",
     "نتسجل",
@@ -206,6 +359,30 @@ _SUBSCRIBE_MARKERS = (
     "نسجل",
     "تسجيل",
     "ⵙⵙⵓⵜⵜⴳ",
+)
+# Answers to "read or subscribe?" that choose both, so the citizen gets the two
+# explanations in one reply instead of the same question again.
+_BOTH_MARKERS = (
+    "kolchi",
+    "kolshi",
+    "koulchi",
+    "kolchiya",
+    "bjuj",
+    "bjouj",
+    "bjoj",
+    "juj",
+    "jouj",
+    "les deux",
+    "tous les deux",
+    "both",
+    "كلشي",
+    "بجوج",
+    "الجوج",
+    "الاثنين",
+    "الاثنتين",
+    "بزوج",
+    "ⵙⵏⴰⵜ",
+    "ⵙⵉⵏ",
 )
 _UNSUBSCRIBE_MARKERS = (
     "n7bes",
@@ -236,6 +413,13 @@ _CONSULT_MARKERS = (
     "afficher",
     "publie",
     "envoy",
+    # "how do the alerts work" asks for the same explanation as "how to read
+    # them": without these stems the starter question would ask a clarification.
+    "fonctionn",
+    "تعمل",
+    "يعمل",
+    "خدام",
+    "ⴷⴷⵔⵏ",
     "اجد",
     "اطلع",
     "الاطلاع",
@@ -246,6 +430,90 @@ _CONSULT_MARKERS = (
     "ⵙⵙⵏⵖ",
 )
 _EXISTENCE_MARKERS = ("wach kayn", "kayn chi", "هل هناك", "هل توجد", "ⵉⵍⵍⴰ")
+# A question about notifications or simulated sending is about the delivery
+# side of an alert subscription, not about reading the alert list. Without this
+# split, "Les notifications sont-elles réellement envoyées ?" would fall into
+# the consultation branch because "envoy" is a consult marker.
+_DELIVERY_MARKERS = (
+    "notification",
+    "notifications",
+    "simule",
+    "simulee",
+    "simulees",
+    "envoye",
+    "envoyee",
+    "envoyees",
+    "envoyes",
+    "إشعار",
+    "إشعارات",
+    "إرسال",
+    "محاكى",
+)
+# A question about what is true *now* cannot be answered from the portal docs:
+# the live link is absent, so an empty list is not a verified empty result.
+_CURRENT_ALERT_MARKERS = (
+    "en ce moment",
+    "actuellement",
+    "aujourd hui",
+    "maintenant",
+    "y a t il",
+    "est ce qu il y a",
+    "existe t il",
+    "il y a des alertes",
+    "sont publiees",
+    "est publiee",
+    "alertes publiees",
+    "wach kayn",
+    "kayn chi",
+    "daba",
+    "lyoum",
+    "هل هناك",
+    "هل توجد",
+    "الان",
+    "حاليا",
+    "اليوم",
+    "كاين شي",
+    "كاينة شي",
+)
+_CURRENT_PHARMACY_MARKERS = (
+    "en ce moment",
+    "actuellement",
+    "maintenant",
+    "aujourd hui",
+    "ouverte",
+    "ouvertes",
+    "ouvert",
+    "ouverts",
+    "de garde",
+    "garde",
+    # "li f permanence" / "en permanence" is the same on-duty question as
+    # "de garde"; "parmanence" is the usual spelling in Darija-Latin.
+    "permanen",
+    "parmanen",
+    "horaire",
+    "horaires",
+    "penurie",
+    "rupture",
+    "disponible",
+    "disponibles",
+    "wach kayn",
+    "kayn chi",
+    "daba",
+    "lyoum",
+    "هل هناك",
+    "هل توجد",
+    "الان",
+    "حاليا",
+    "اليوم",
+    "مفتوح",
+    "مفتوحة",
+    "حراسة",
+    "مداومة",
+    "نقص",
+    "انقطاع",
+    "متوفر",
+    "متوفرة",
+)
 _NEGATION_MARKERS = (
     "bghitch",
     "britch",
@@ -497,6 +765,9 @@ class Analysis:
     query: str
     variants: tuple[str, ...]
     tokens: frozenset[str] = field(default=())
+    # "darija"/"darija-latin" differ only by script; an explicit instruction
+    # overrides the script the message itself would have implied.
+    variant: str | None = None
 
 
 _CONFIRM_WORDS = frozenset(
@@ -528,6 +799,13 @@ def _normalized_marker(marker: str) -> str:
     return normalize(marker)
 
 
+@lru_cache(maxsize=512)
+def _short_marker_pattern(marker: str) -> re.Pattern[str]:
+    # A short Latin surface must be a whole word: "but" is a portal question,
+    # "distribution" is not, and "role" must not read "contrôle".
+    return re.compile(rf"(?<![a-z0-9]){re.escape(marker)}(?![a-z0-9])")
+
+
 def _has_any(text: str, markers: tuple[str, ...]) -> bool:
     """True when a marker occurs in an already-normalized text.
 
@@ -535,7 +813,17 @@ def _has_any(text: str, markers: tuple[str, ...]) -> bool:
     matched against is normalized (ة/ه, hamza, case, punctuation). Normalizing
     the marker too is what lets «صيدلية», «لغة» or «إشعار» ever match.
     """
-    return any(_normalized_marker(marker) in text for marker in markers if marker)
+    for marker in markers:
+        if not marker:
+            continue
+        normalized = _normalized_marker(marker)
+        if normalized.isascii() and " " not in normalized and len(normalized) < 5:
+            if _short_marker_pattern(normalized).search(text):
+                return True
+            continue
+        if normalized in text:
+            return True
+    return False
 
 
 _CLAUSE_RE = re.compile(r"[,،;؛]\s*|\n+")
@@ -575,10 +863,26 @@ def analyze(
     pending: str | None = None,
 ) -> Analysis:
     history = history or []
-    language = detect_language(message, ui_language)
+    language = detect_language(message, ui_language, history)
     requested = requested_language(message)
+    script = requested_script(message)
     if requested:
         language = requested
+
+    variant: str | None = None
+    if requested == "darija":
+        # The instruction's own script decides, unless the citizen asked for
+        # Arabic letters explicitly.
+        if script == "arabic" or _ARABIC_RE.search(message):
+            variant = "darija"
+        else:
+            variant = "darija-latin"
+    elif requested in {"ar", "zgh", "fr"}:
+        variant = requested
+    elif script == "arabic" and language == "darija":
+        variant = "darija"
+    elif script == "latin" and language == "darija":
+        variant = "darija-latin"
 
     segmented = segment_message(message)
     normalized = normalize(segmented)
@@ -596,30 +900,57 @@ def analyze(
         ):
             pending = "alerts_choice"
 
+    # "jawbni b darija" alone carries no topic. With a previous question it
+    # asks for that same question in the requested language and script; with a
+    # pending clarification it only changes the language of the question.
+    instruction_only = bool(requested or script) and _language_instruction_only(message)
+    previous_question = next(
+        (
+            text
+            for role, text in reversed(history)
+            if role == "user" and not _language_instruction_only(text)
+        ),
+        "",
+    )
+    topic_text = (
+        previous_question
+        if instruction_only and pending is None and previous_question
+        else message
+    )
+    if topic_text is message:
+        topic_combined = combined
+    else:
+        segmented_topic = segment_message(topic_text)
+        topic_combined = f"{normalize(topic_text)} {normalize(segmented_topic)}"
+
     concepts = {
         concept
         for concept, surfaces in _CONCEPT_SURFACES.items()
-        if _has_any(combined, surfaces)
+        if _has_any(topic_combined, surfaces)
     }
     channels = {
         channel
         for channel, surfaces in _CHANNEL_SURFACES.items()
-        if _has_any(combined, surfaces)
+        if _has_any(topic_combined, surfaces)
     }
     confirm = _confirmation(normalized)
     negated: set[str] = set()
 
-    subscribe_marker = _has_any(combined, _SUBSCRIBE_MARKERS)
-    consult_marker = _has_any(combined, _CONSULT_MARKERS) or _has_any(
-        combined, _EXISTENCE_MARKERS
+    subscribe_marker = _has_any(topic_combined, _SUBSCRIBE_MARKERS)
+    consult_marker = _has_any(topic_combined, _CONSULT_MARKERS) or _has_any(
+        topic_combined, _EXISTENCE_MARKERS
     )
-    negate_marker = _has_any(combined, _NEGATION_MARKERS)
-    unsubscribe_marker = _has_any(combined, _UNSUBSCRIBE_MARKERS)
+    negate_marker = _has_any(topic_combined, _NEGATION_MARKERS)
+    unsubscribe_marker = _has_any(topic_combined, _UNSUBSCRIBE_MARKERS)
+    both_marker = _has_any(topic_combined, _BOTH_MARKERS)
+    delivery_marker = _has_any(topic_combined, _DELIVERY_MARKERS)
+    current_alert = _has_any(topic_combined, _CURRENT_ALERT_MARKERS)
+    current_pharmacy = _has_any(topic_combined, _CURRENT_PHARMACY_MARKERS)
 
     # "ma britch tanbihat, brit les pharmacies" / "Je ne veux pas les alertes,
     # je veux les pharmacies": the alerts topic is refused while another topic
     # is wanted — answer the wanted topic instead of asking to choose again.
-    focus_message = message
+    focus_message = topic_text
     if (
         "alerts" in concepts
         and len(concepts) > 1
@@ -629,37 +960,33 @@ def analyze(
         and not unsubscribe_marker
     ):
         concepts.discard("alerts")
-        focus_message = _without_negated_clause(message, _CONCEPT_SURFACES["alerts"])
-
-    # "ah" / "n3am" carry no script: keep the language of the exchange, not the
-    # interface default. The previous turns are the only signal available.
-    if (
-        pending == "alerts_choice"
-        and confirm is not None
-        and not _ARABIC_RE.search(message)
-        and not _TIFINAGH_RE.search(message)
-        and not looks_like_darija_latin(message)
-    ):
-        context_text = " ".join(text for _, text in history[-4:])
-        if context_text:
-            language = detect_language(context_text, ui_language)
+        focus_message = _without_negated_clause(topic_text, _CONCEPT_SURFACES["alerts"])
 
     if negate_marker:
         for channel in channels:
             negated.add(channel)
 
     if "alerts" in concepts:
-        if unsubscribe_marker:
+        if current_alert and not subscribe_marker and not unsubscribe_marker and not channels:
+            # "y a-t-il des alertes en ce moment ?" asks about live data, not
+            # about reading or subscribing: the answer must be honest about the
+            # missing feed instead of asking the read/subscribe question again.
+            # A channel word ("recevoir un SMS quand une alerte est publiée")
+            # makes it a how-to-subscribe question, not a live-data one.
+            intent = "alerts_current"
+        elif unsubscribe_marker:
             intent = "unsubscribe_denied" if _has_any(
-                combined, ("bghitch", "britch", "mabghitch", "ma bghitch", "ma brit")
+                topic_combined,
+                ("bghitch", "britch", "mabghitch", "ma bghitch", "ma brit"),
             ) else "unsubscribe"
             concepts.add("unsubscribe")
         elif subscribe_marker:
             intent = "alerts_subscribe"
             concepts.add("subscribe")
-        elif channels:
-            # "recevoir les alertes par e-mail" is a subscription question with
-            # a channel detail: the subscription document is the source.
+        elif channels or delivery_marker:
+            # "recevoir les alertes par e-mail" or "les notifications sont-elles
+            # envoyées ?" is a subscription question with a delivery detail: the
+            # subscription document is the source.
             intent = "alerts_channel"
             concepts.add("subscribe")
         elif consult_marker:
@@ -673,7 +1000,7 @@ def analyze(
         intent = "alerts_subscribe"
         concepts |= {"alerts", "subscribe"}
     elif "pharmacies" in concepts:
-        intent = "pharmacies"
+        intent = "pharmacies_current" if current_pharmacy else "pharmacies"
     elif "privacy" in concepts:
         intent = "privacy"
     elif "limits" in concepts:
@@ -685,7 +1012,11 @@ def analyze(
     else:
         intent = "out_of_scope"
 
-    if pending == "alerts_choice" and intent in {"out_of_scope", "alerts_choice"}:
+    if pending == "alerts_choice" and both_marker:
+        # "kolchi", "bjuj", "bjuj brit nfhmum": both explanations, one reply.
+        intent = "alerts_both"
+        concepts |= {"alerts", "consult", "subscribe"}
+    elif pending == "alerts_choice" and intent in {"out_of_scope", "alerts_choice"}:
         if confirm == "yes":
             intent = "alerts_both"
             concepts |= {"alerts", "consult", "subscribe"}
@@ -706,7 +1037,28 @@ def analyze(
     elif intent == "out_of_scope" and confirm is not None:
         intent = "clarify"
 
-    has_topic = intent not in {"out_of_scope", "clarify"}
+    # "réponds en arabe", "hdar bdarija", "ktb b l7ourouf l3arabiya" alone carry
+    # no question: acknowledge the instruction in the requested language instead
+    # of sending it to retrieval, which would refuse it.
+    if (
+        intent == "out_of_scope"
+        and pending is None
+        and (requested or script)
+        and _language_instruction_only(message)
+    ):
+        intent = "language_switch"
+
+    # "mafhamtch" has no topic of its own: it asks for the previous answer
+    # again, in simpler words, even when it answers a clarification.
+    if is_not_understood(message):
+        intent = "not_understood"
+
+    has_topic = intent not in {
+        "out_of_scope",
+        "clarify",
+        "language_switch",
+        "not_understood",
+    }
     if intent == "alerts_both":
         base = _canonical({"alerts", "consult", "subscribe"}, language) or message
     elif has_topic:
@@ -733,8 +1085,8 @@ def analyze(
         variants.append(expansion)
 
     tokens: set[str] = set()
-    for variant in variants:
-        tokens |= content_tokens(variant)
+    for text_variant in variants:
+        tokens |= content_tokens(text_variant)
 
     return Analysis(
         language=language,
@@ -748,4 +1100,5 @@ def analyze(
         query=base,
         variants=tuple(dict.fromkeys(variants)),
         tokens=frozenset(tokens),
+        variant=variant,
     )

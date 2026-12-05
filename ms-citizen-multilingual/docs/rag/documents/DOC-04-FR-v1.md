@@ -13,6 +13,8 @@ On peut y essayer les filtres par ville, par médicament et par ouverture, uniqu
 - Aucune pharmacie réelle n'est affichée : ni nom, ni adresse, ni horaire.
 - Aucune disponibilité réelle de médicament n'est indiquée.
 - La recherche de médicaments n'est pas accessible depuis l'interface.
+- Une liste vide ne prouve pas qu'aucune pharmacie n'est ouverte à une heure donnée : sans données réelles, le portail ne peut pas le vérifier.
+- Le portail ne peut pas confirmer qu'un médicament est en pénurie ou en rupture.
 
 ## Pourquoi
 

@@ -4,10 +4,10 @@
 
 - Accueil public centralisé.
 - Changement entre français, arabe, Darija et Amazigh.
-- Page d'alertes par province alimentée par l'API publique (vide tant qu'aucune alerte validée n'est publiée).
+- Page d'alertes par province alimentée par l'API publique : le portail ne reçoit pas encore de flux direct, et une page vide ne prouve pas qu'aucune alerte n'existe.
 - Maquette de recherche de pharmacies avec filtres ville, médicament et ouverture.
 - Assistant flottant accessible depuis toutes les pages.
-- Formulaire d'abonnement aux alertes sur la page Alertes : zone officielle, langue de réception, canal, confirmation et statut renvoyé par le serveur (web actif immédiatement, autres canaux en attente de vérification).
+- Formulaire d'abonnement aux alertes sur la page Alertes : zone de démonstration, langue de réception, canal, confirmation et statut renvoyé par le serveur (web actif immédiatement, autres canaux en attente de vérification).
 - Gestion de l'abonnement en cours (statut, désabonnement) et affichage des notifications web simulées dans « Mes notifications ».
 - Carte de démonstration pour générer une alerte test clairement identifiée comme synthétique et simulée.
 - Interface RTL pour l'arabe et la Darija en écriture arabe ; l'amazigh (tifinagh) reste en lecture gauche-droite.

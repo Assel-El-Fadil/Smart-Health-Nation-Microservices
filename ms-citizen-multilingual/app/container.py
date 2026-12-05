@@ -40,7 +40,12 @@ def _build_stores(settings: Settings, embedder: Embedder):
     if settings.database_url:
         try:
             knowledge = PgKnowledgeStore(settings)
-            knowledge.ensure_seeded(documents)
+            knowledge.ensure_seeded(
+                documents,
+                embedder.provider,
+                embedder.model_name,
+                embedder.dimension,
+            )
             subscriptions = PgSubscriptionStore(settings)
             subscriptions.migrate()
             logger.info(

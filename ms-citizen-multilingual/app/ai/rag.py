@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,8 +10,9 @@ from typing import Protocol
 
 from ..config import Settings
 from .embedder import Embedder, cosine
+from .text import WORD_RE, normalize
 
-MAX_CHUNK_CHARS = 700
+MAX_CHUNK_CHARS = 1200
 DEFAULT_REQUIRED_STATUSES = ("APPROVED_CANDIDATE", "VALIDATED_PUBLIC")
 
 
@@ -62,6 +64,13 @@ class KnowledgeStore(Protocol):
         language: str | None = None,
     ) -> list[RetrievedChunk]: ...
 
+    def lexical_search(
+        self,
+        queries: tuple[str, ...],
+        language: str | None,
+        k: int,
+    ) -> list[RetrievedChunk]: ...
+
     def documents(self) -> list[DocumentInfo]: ...
 
     def count(self) -> int: ...
@@ -100,23 +109,74 @@ def load_manifest(settings: Settings) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _split_chunks(text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+
+
+@dataclass(frozen=True)
+class _SectionChunk:
+    path: tuple[str, ...]
+    text: str
+
+
+def _split_chunks(text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[_SectionChunk]:
+    """Pack paragraphs by Markdown section, never across a heading.
+
+    A section is the unit of meaning: merging two sections produced chunks
+    whose embedding averaged two topics, and the merged text was quoted as if
+    it belonged to a single section. A section longer than ``max_chars`` is
+    split on paragraph boundaries; every part keeps its heading line so the
+    title signal survives in the passage and in the lexical index.
+    """
     blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
-    chunks: list[str] = []
+    chunks: list[_SectionChunk] = []
+    path: list[str] = []
+    heading = ""
     buffer = ""
+    buffer_path: tuple[str, ...] = ()
+
+    def flush() -> None:
+        nonlocal buffer
+        if buffer:
+            chunks.append(_SectionChunk(path=buffer_path, text=buffer))
+            buffer = ""
+
     for block in blocks:
-        # A heading introduces the paragraphs below it: packing it at the end of
-        # the previous chunk detaches "## 7. Limites" from the limits text, so
-        # the retrieval of a limits question misses the section it names.
-        starts_section = block.startswith("#")
-        if buffer and (starts_section or len(buffer) + len(block) + 2 > max_chars):
-            chunks.append(buffer)
+        lines = block.splitlines()
+        match = _HEADING_RE.match(lines[0])
+        if match:
+            level = len(match.group(1))
+            path = path[: level - 1]
+            path.append(match.group(2))
+            heading = lines[0]
+            flush()
+            buffer_path = tuple(path)
+            rest = "\n".join(lines[1:]).strip()
+            buffer = f"{heading}\n\n{rest}" if rest else heading
+            continue
+
+        if not buffer:
+            buffer_path = tuple(path)
             buffer = block
+        elif len(buffer) + len(block) + 2 > max_chars:
+            flush()
+            buffer_path = tuple(path)
+            buffer = f"{heading}\n\n{block}" if heading else block
         else:
-            buffer = f"{buffer}\n\n{block}" if buffer else block
-    if buffer:
-        chunks.append(buffer)
+            buffer = f"{buffer}\n\n{block}"
+    flush()
     return chunks
+
+
+def _embedding_text(document_id: str, title: str, chunk: _SectionChunk) -> str:
+    """Prefix the passage with its path so E5 sees DOC · section · titre.
+
+    The heading lines also stay in the chunk text; the prefix makes the path
+    explicit for chunks whose body is split away from its heading.
+    """
+    header = f"{document_id} · {title}"
+    if len(chunk.path) > 1:
+        header = f"{header} · {' · '.join(chunk.path[1:])}"
+    return f"{header}\n{chunk.text}"
 
 
 def _title_of(text: str, fallback: str) -> str:
@@ -153,10 +213,12 @@ def build_index(settings: Settings, embedder: Embedder) -> list[IndexedDocument]
             IndexedChunk(
                 document_id=document_id,
                 chunk_index=index,
-                content=content,
-                embedding=embedder.embed(f"{title} {content}"),
+                content=chunk.text,
+                embedding=embedder.embed_document(
+                    _embedding_text(document_id, title, chunk)
+                ),
             )
-            for index, content in enumerate(_split_chunks(text))
+            for index, chunk in enumerate(_split_chunks(text))
         )
         documents.append(
             IndexedDocument(
@@ -181,6 +243,12 @@ class MemoryKnowledgeStore:
         self._entries = [
             (document, chunk) for document in self._documents for chunk in document.chunks
         ]
+        # BM25 needs the normalized text and its length; computing them once
+        # keeps the per-query cost to a few hundred substring counts.
+        self._lexical_entries = [
+            (document, chunk, normalize(f"{document.title} {chunk.content}"))
+            for document, chunk in self._entries
+        ]
 
     def search(
         self,
@@ -202,6 +270,65 @@ class MemoryKnowledgeStore:
         ]
         scored.sort(key=lambda item: item.score, reverse=True)
         return [item for item in scored[:k] if item.score >= min_score]
+
+    def lexical_search(
+        self,
+        queries: tuple[str, ...],
+        language: str | None,
+        k: int,
+    ) -> list[RetrievedChunk]:
+        tokens = {
+            word
+            for query in queries
+            for word in WORD_RE.findall(normalize(query))
+            if len(word) >= 4
+        }
+        if not tokens:
+            return []
+        entries = [
+            (document, chunk, text)
+            for document, chunk, text in self._lexical_entries
+            if language is None or document.language == language
+        ]
+        if not entries:
+            return []
+        # The passage check matches a 5-character prefix, so BM25 counts the
+        # same prefix: an inflected form still scores, as the support gate does.
+        probes = {token: (token[:5] if len(token) >= 5 else token) for token in tokens}
+        lengths = [len(text.split()) for *_, text in entries]
+        average = sum(lengths) / len(lengths) or 1.0
+        document_frequency = {
+            token: sum(1 for *_, text in entries if probe in text)
+            for token, probe in probes.items()
+        }
+        total = len(entries)
+        scored: list[tuple[float, IndexedDocument, IndexedChunk]] = []
+        for position, (document, chunk, text) in enumerate(entries):
+            score = 0.0
+            for token, probe in probes.items():
+                frequency = text.count(probe)
+                if not frequency:
+                    continue
+                frequency_in_documents = document_frequency[token]
+                inverse = math.log(
+                    1 + (total - frequency_in_documents + 0.5)
+                    / (frequency_in_documents + 0.5)
+                )
+                normalization = 1 - 0.75 + 0.75 * lengths[position] / average
+                score += inverse * frequency * 2.2 / (frequency + 1.2 * normalization)
+            if score > 0:
+                scored.append((score, document, chunk))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [
+            RetrievedChunk(
+                document_id=document.document_id,
+                title=document.title,
+                chunk_index=chunk.chunk_index,
+                content=chunk.content,
+                score=score,
+            )
+            for score, document, chunk in scored[:k]
+        ]
 
     def documents(self) -> list[DocumentInfo]:
         return [

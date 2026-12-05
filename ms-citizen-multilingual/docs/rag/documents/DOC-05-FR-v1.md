@@ -12,7 +12,7 @@ Le canal web ne demande aucune coordonnée : la notification s'affiche dans le p
 
 Dans le formulaire, le citoyen choisit :
 
-- sa zone, dans la liste officielle des provinces fournie par le portail (Tétouan, Rabat, Casablanca, Fès, Marrakech, Tanger) ;
+- sa zone, dans la liste de démonstration de six provinces proposée par le portail (Tétouan, Rabat, Casablanca, Fès, Marrakech, Tanger) ; cette liste est un catalogue de démonstration, pas la liste officielle de Pharmacy Sentinel ;
 - la langue de réception, qui reprend par défaut la langue du portail ;
 - le canal, puis la coordonnée correspondante pour SMS, e-mail ou push.
 

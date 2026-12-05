@@ -212,6 +212,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("AI_PROVIDER", "local-fallback")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "hashing")
     get_settings.cache_clear()
     reset_container()
     with TestClient(app) as test_client:

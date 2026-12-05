@@ -8,29 +8,44 @@ Replace this module with a Sentinel lookup once the province endpoint exists.
 
 from typing import Any
 
+# The alert payloads and the subscription form both match on ``province_code``:
+# the territory level of the contract is the province. The six codes below are
+# a demo catalogue, not the official Sentinel list.
 ZONES: tuple[dict[str, Any], ...] = (
     {
         "code": "TET",
+        "level": "province",
+        "catalog": "demo",
         "names": {"fr": "Tétouan", "ar": "تطوان", "darija": "تطوان", "zgh": "ⵜⵉⵟⵟⴰⵡⴰⵏ"},
     },
     {
         "code": "RAB",
+        "level": "province",
+        "catalog": "demo",
         "names": {"fr": "Rabat", "ar": "الرباط", "darija": "الرباط", "zgh": "ⵕⵕⴱⴰⵟ"},
     },
     {
         "code": "CAS",
+        "level": "province",
+        "catalog": "demo",
         "names": {"fr": "Casablanca", "ar": "الدار البيضاء", "darija": "الدار البيضاء", "zgh": "ⴰⵏⴼⴰ"},
     },
     {
         "code": "FES",
+        "level": "province",
+        "catalog": "demo",
         "names": {"fr": "Fès", "ar": "فاس", "darija": "فاس", "zgh": "ⴼⴰⵙ"},
     },
     {
         "code": "MAR",
+        "level": "province",
+        "catalog": "demo",
         "names": {"fr": "Marrakech", "ar": "مراكش", "darija": "مراكش", "zgh": "ⵎⵕⵕⴰⴽⵛ"},
     },
     {
         "code": "TNG",
+        "level": "province",
+        "catalog": "demo",
         "names": {"fr": "Tanger", "ar": "طنجة", "darija": "طنجة", "zgh": "ⵟⴰⵏⵊⴰ"},
     },
 )

@@ -6,12 +6,15 @@ in-memory stores. The schema lives in ``db/init.sql``.
 
 from contextlib import contextmanager
 from datetime import UTC, datetime
+import logging
 from urllib.parse import unquote, urlparse
 from uuid import uuid4
 
 from ..ai.rag import DocumentInfo, IndexedDocument, RetrievedChunk
 from ..config import Settings
 from .records import NotificationEventRecord, SubscriptionRecord
+
+logger = logging.getLogger(__name__)
 
 try:
     import pg8000.dbapi as pg
@@ -20,6 +23,10 @@ except ImportError:  # pragma: no cover - dependency is declared
 
 SUBSCRIPTION_STATUS = "PENDING_VERIFICATION"
 ACTIVE_STATUS = "ACTIVE"
+
+# Only reviewed languages have a stemming dictionary; darija and tamazight are
+# written in several spellings, so the simple parser is safer than stemming.
+_TEXT_SEARCH_CONFIG = {"fr": "french", "ar": "arabic"}
 
 
 def _connect(settings: Settings):
@@ -101,6 +108,64 @@ class PgKnowledgeStore:
             )
         return results
 
+    def lexical_search(
+        self,
+        queries: tuple[str, ...],
+        language: str | None,
+        k: int,
+    ) -> list[RetrievedChunk]:
+        queries = tuple(query for query in queries if query.strip())
+        if not queries:
+            return []
+        config = _TEXT_SEARCH_CONFIG.get(language or "", "simple")
+        # plainto_tsquery joins the terms with AND, so a natural question with
+        # one word absent from a passage matches nothing ("à quoi sert la page
+        # pharmacies ?" found zero chunks). Convert the lexemes to an OR query:
+        # a passage matching more question terms still ranks higher, but one
+        # missing filler word no longer hides the whole ranking.
+        params: list[str] = [config, config, " ".join(queries), config]
+        sql = """
+            WITH parsed AS (
+                SELECT to_tsquery(
+                           %s::regconfig,
+                           array_to_string(
+                               tsvector_to_array(to_tsvector(%s::regconfig, %s)),
+                               ' | '
+                           )
+                       ) AS question,
+                       %s::regconfig AS config
+            )
+            SELECT c.document_id, d.title, c.chunk_index, c.content,
+                   ts_rank_cd(
+                       to_tsvector(parsed.config, d.title || ' ' || c.content),
+                       parsed.question
+                   ) AS rank
+            FROM knowledge_chunks c
+            JOIN knowledge_documents d ON d.id = c.document_id
+            CROSS JOIN parsed
+            WHERE to_tsvector(parsed.config, d.title || ' ' || c.content)
+                  @@ parsed.question
+        """
+        if language is not None:
+            sql += " AND d.language = %s"
+            params.append(language)
+        sql += " ORDER BY rank DESC LIMIT %s"
+        params.append(str(k))
+        with _connection(self._settings) as connection:
+            cursor = connection.cursor()
+            cursor.execute(sql, params)
+            rows = cursor.fetchall()
+        return [
+            RetrievedChunk(
+                document_id=str(document_id),
+                title=str(title),
+                chunk_index=int(chunk_index),
+                content=str(content),
+                score=float(rank),
+            )
+            for document_id, title, chunk_index, content, rank in rows
+        ]
+
     def documents(self) -> list[DocumentInfo]:
         sql = """
             SELECT d.id, d.title, d.language, d.version, d.status,
@@ -124,11 +189,33 @@ class PgKnowledgeStore:
             for row in rows
         ]
 
-    def ensure_seeded(self, documents: list[IndexedDocument]) -> None:
+    def ensure_seeded(
+        self,
+        documents: list[IndexedDocument],
+        provider: str,
+        model: str,
+        dimension: int,
+    ) -> None:
         if not documents:
             return
         with _connection(self._settings) as connection:
-            self._replace_all(connection, documents)
+            previous = self._ensure_meta_table(connection)
+            current = (provider, model, dimension)
+            if previous and previous != current:
+                logger.warning(
+                    "knowledge index rebuilt: %s/%s (%d dims) replaced by %s/%s (%d dims)",
+                    *previous,
+                    *current,
+                )
+            else:
+                logger.info(
+                    "knowledge index: %s/%s (%d dims), %d documents",
+                    provider,
+                    model,
+                    dimension,
+                    len(documents),
+                )
+            self._replace_all(connection, documents, provider, model, dimension)
             # A document removed from the manifest must stop answering, so drop
             # rows the current manifest no longer lists (chunks cascade).
             cursor = connection.cursor()
@@ -138,7 +225,40 @@ class PgKnowledgeStore:
             )
             connection.commit()
 
-    def _replace_all(self, connection, documents: list[IndexedDocument]) -> None:
+    @staticmethod
+    def _ensure_meta_table(connection) -> tuple[str, str, int] | None:
+        """Create the single-row index descriptor and return the previous one.
+
+        Vectors from two different models are not comparable. The descriptor
+        records which model produced the stored rows so a provider switch is
+        logged as a rebuild instead of being invisible.
+        """
+        cursor = connection.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge_index_meta (
+                id         boolean PRIMARY KEY DEFAULT true CHECK (id),
+                provider   text NOT NULL,
+                model      text NOT NULL,
+                dimension  integer NOT NULL,
+                built_at   timestamptz NOT NULL DEFAULT now()
+            )
+            """
+        )
+        cursor.execute(
+            "SELECT provider, model, dimension FROM knowledge_index_meta WHERE id"
+        )
+        row = cursor.fetchone()
+        return (str(row[0]), str(row[1]), int(row[2])) if row else None
+
+    def _replace_all(
+        self,
+        connection,
+        documents: list[IndexedDocument],
+        provider: str,
+        model: str,
+        dimension: int,
+    ) -> None:
         cursor = connection.cursor()
         document_sql = """
             INSERT INTO knowledge_documents
@@ -187,6 +307,18 @@ class PgKnowledgeStore:
                         _vector_literal(chunk.embedding),
                     ),
                 )
+        cursor.execute(
+            """
+            INSERT INTO knowledge_index_meta (id, provider, model, dimension, built_at)
+            VALUES (true, %s, %s, %s, now())
+            ON CONFLICT (id) DO UPDATE SET
+                provider = EXCLUDED.provider,
+                model = EXCLUDED.model,
+                dimension = EXCLUDED.dimension,
+                built_at = now()
+            """,
+            (provider, model, dimension),
+        )
         connection.commit()
 
 

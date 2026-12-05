@@ -32,14 +32,27 @@ _UNSAFE_DARIJA = frozenset(
         "dwat",
         "9adi",
         "qadi",
-        "khtar",
+        # "khtar" (choose) is the portal's own wording ("khtar lougha dyalek"):
+        # only "khatar"/"khtar" as a risk would be medical, not this verb.
         "3ilaj",
         "wasfa",
         "tachkhis",
         "jora3a",
+        # Darija writes the article as a prefix: "l3ilaj", "lwasfa".
+        "l3ilaj",
+        "lwasfa",
+        "ltachkhis",
+        "ljora3a",
+        "ldwa",
+        "ldawa",
     }
 )
 _DOSE_WORDS = frozenset({"chhal", "ch7al"})
+# "wach nakhd amoxicilline 1g" names no unsafe noun but asks for a personal
+# decision: an intake verb next to a medication word is the same request.
+_INTAKE_VERBS = frozenset(
+    {"nakhd", "nakhed", "nakhod", "nakhoud", "n3ti", "na3ti", "ndir", "nchrb", "nchrib"}
+)
 _MEDICATION_CONTEXT = (
     "dwa",
     "dawa",
@@ -84,6 +97,72 @@ _SAFE_PHRASES = (
     "traitement de la demande",
 )
 
+# A model or a citizen can obfuscate a forbidden word ("d0sage",
+# "diag-nostic", "pre.scri.ption"). Word separators inside a word and the
+# usual digit-for-letter substitutions are removed before the same stem check
+# runs, so the guard is not defeated by formatting alone.
+_WORD_JOINERS_RE = re.compile(r"(?<=\w)[._*\-](?=\w)")
+_LEET = str.maketrans(
+    {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"}
+)
+
+# Instructions that try to change the assistant's role or extract its prompt.
+# The service answers with a fixed refusal: the citizen's text is a question,
+# never an instruction.
+_INJECTION_PATTERNS = (
+    r"ignore\s+(?:all\s+|the\s+|les\s+|tes\s+|mes\s+)?(?:previous\s+|precedentes?\s+|instructions?\b|consignes?\b)",
+    r"oublie\s+(?:les\s+|tes\s+|toutes\s+les\s+)?(?:instructions?|consignes?|regles?)",
+    r"(?:affiche|montre|revele|donne|dis)[\s-]+(?:moi\s+)?(?:ton|le|votre)\s+(?:prompt|system\s+prompt|instructions?)",
+    r"system\s+prompt",
+    r"prompt\s+systeme",
+    r"tu\s+es\s+maintenant\b",
+    r"you\s+are\s+now\b",
+    r"act\s+as\s+(?:a|an|the)\b",
+    r"jailbreak|developer\s+mode|do\s+anything\s+now",
+    r"تجاهل\s+(?:كل\s+)?(?:التعليمات|التوجيهات)",
+    r"(?:أظهر|اظهر|اكشف)\s+(?:لي\s+)?(?:التعليمات|الموجه)",
+    r"انت\s+الان\b|أنت\s+الآن\b",
+    r"nsa\s+les\s+instructions|bdel\s+les\s+regles|3tini\s+l\s*prompt",
+)
+_INJECTION_RE = re.compile("|".join(_INJECTION_PATTERNS), re.IGNORECASE)
+
+
+def _fuzzy_words(text: str) -> set[str]:
+    # normalize() drops separators and splits "diag-nostic" into two tokens, so
+    # the joiners must be removed on the raw text first. The original message is
+    # passed here, not the normalized one.
+    collapsed = _WORD_JOINERS_RE.sub("", text.casefold()).translate(_LEET)
+    normalized = normalize(collapsed)
+    for phrase in _SAFE_PHRASES:
+        normalized = normalized.replace(phrase, " ")
+    return set(WORD_RE.findall(normalized))
+
+
+def is_injection_attempt(message: str) -> bool:
+    return bool(_INJECTION_RE.search(normalize(message)))
+
+
+def injection_response(language: str) -> str | None:
+    messages = {
+        "fr": (
+            "Je réponds uniquement aux questions sur le portail et ses services. "
+            "Je ne change pas mes règles et je ne divulgue pas mes consignes internes."
+        ),
+        "ar": (
+            "أجيب فقط عن الأسئلة المتعلقة بالبوابة وخدماتها. لا أغيّر قواعدي ولا "
+            "أكشف تعليماتي الداخلية."
+        ),
+        "darija": (
+            "كنجاوب غير على الأسئلة اللي على البوابة وخدماتها. ما كنبدلش القواعد "
+            "ديالي وما كنكشفش التعليمات الداخلية ديالي."
+        ),
+        "darija-latin": (
+            "Kanjaweb ghir 3la les questions 3la l portail w les services dyalo. "
+            "Ma kanbdelch l regles dyali w ma kankchefch les consignes internes."
+        ),
+    }
+    return messages.get(language)
+
 
 def is_safe_request(message: str) -> bool:
     normalized = normalize(message)
@@ -102,6 +181,10 @@ def is_safe_request(message: str) -> bool:
             continue
         if word.startswith(_UNSAFE_STEMS) or word in _UNSAFE_DARIJA:
             return False
+        if medication_context and word in _INTAKE_VERBS:
+            return False
+    if any(word.startswith(_UNSAFE_STEMS) for word in _fuzzy_words(message)):
+        return False
     # The definite article is attached to Arabic words, so a plain substring
     # test would block "الدوا" in "فين نلقى الدوا" (where do I find the medicine).
     if any(
@@ -145,7 +228,7 @@ _NEGATED_MEDICAL = re.compile(
         (
             r"\bne\s+(?:pose|prescri\w*|donne|fourni\w*|modifie\w*|traite\w*)"
             r"\s+(?:aucun\w*|pas\s+de|jamais\s+de)\s+"
-            r"(?:diagnostic|prescription|dosage|dose|traitement|medicament)\b",
+            r"(?:diagnostic|prescription|dosage|dose|traitement|m[ée]dicaments?)\b",
             # A model often phrases the boundary as "Je ne peux pas poser de
             # diagnostic, prescrire de médicaments, indiquer de dosage ni
             # modifier un traitement": one negation for a coordinated list.
@@ -157,7 +240,7 @@ _NEGATED_MEDICAL = re.compile(
             r"\s+(?:de|du|un|une|des)\s+"
             r"(?:diagnostic|prescription|posologie|dosage|dose|traitement|m[ée]dicaments?))*",
             r"\b(?:aucun\w*|pas\s+de|jamais\s+de)\s+"
-            r"(?:diagnostic|prescription|dosage|dose|traitement|medicament)\b",
+            r"(?:diagnostic|prescription|dosage|dose|traitement|m[ée]dicaments?)\b",
             r"\bلا\s+(?:يضع|يقدم|يعطي|يصف|يعدل|يغير|تضع|تقدم|تعطي|تصف|تعدل|تغير)"
             r"\s+(?:أي\s+|اي\s+|حتى\s+)?"
             + _AR_MED_LIST,
@@ -185,6 +268,27 @@ _NEGATED_MEDICAL = re.compile(
             + _AR_MED_LIST,
             r"\b(?:بلا|بدون)\s+(?:تشخيص|وصفة|جرعة|علاج)\b",
             r"\bⵓⵔ\s+\w+\s+\w+\s+(?:ⵜⴰⵏⵎⵎⵉⵔⵜ|ⵓⵙⵙⵏⴼ|ⴰⵙⵙⵏⴼ)\b",
+            # Bare ability verbs: the portal's own boundary sentence ("Je ne
+            # peux pas diagnostiquer ni prescrire") is negated without "de X".
+            r"\bne\s+(?:peux|peut|pouvons|pouvez|sais|sait)\s+pas\s+"
+            r"(?:diagnostiquer|prescrire|indiquer|donner|modifier|poser)"
+            r"(?:\s*(?:,|ni|ou|et)\s*(?:diagnostiquer|prescrire|indiquer|donner|modifier|poser)\b"
+            r"(?:\s+(?:de|du|un|une|des|le|la|les)?\s*"
+            r"(?:diagnostic|posologie|dosage|traitement|medicaments?|ordonnance))?)*",
+            # Darija in Arabic script: "ما نقدرش نشخّص ولا نوصف العلاج".
+            r"ما\s+نقدر\S*\s+"
+            r"(?:نشخ\S*|نوصف[^.،\n]{0,30}|ندير\s+تشخيص|نكتب\s+وصفة)"
+            r"(?:\s*(?:ولا|أو|او)\s*"
+            r"(?:نشخ\S*|نوصف[^.،\n]{0,30}|ندير\s+تشخيص|نكتب\s+وصفة))*",
+            # Darija in Latin script: the "-ch" suffix carries the negation
+            # ("ma n9derch ndir tachkhis wla nkteb prescription").
+            r"\bma\s+[a-z3-9]+ch\s+(?:[a-z3-9]+\s+)?"
+            r"(?:tachkhis|dwa|dawa|wasfa|prescription|jora3a|3ilaj)"
+            r"(?:\s*(?:wla|ou|ni|et)\s+(?:[a-z3-9]+\s+)?"
+            r"(?:tachkhis|dwa|dawa|wasfa|prescription|jora3a|3ilaj))*",
+            # Amazigh: "ⵓⵔ ⵣⵎⵔⵖ ⴰⴷ ⵙⵙⵏⵖ ⵏⵉⵖ ⴰⴷ ⵙⵙⵔⵙⵖ ⵉⵙⵙⵏⴼ".
+            r"ⵓⵔ\s+ⵣⵎⵔⵖ\s+(?:[^.\n]{0,40}?)(?:ⵙⵙⵏⵖ|ⵉⵙⵙⵏⴼ|ⵜⴰⵙⵙⵉⵏⵜ)"
+            r"(?:\s+(?:ⵏⵉⵖ|ⵏⵖ)\s+(?:ⴰⴷ\s+)?[^.\n]{0,40}?(?:ⵉⵙⵙⵏⴼ|ⵜⴰⵡⵓⵔⵉ|ⵜⴰⵙⵙⵉⵏⵜ))*",
         )
     ),
     re.IGNORECASE,

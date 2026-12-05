@@ -29,6 +29,8 @@ def chat(payload: AssistantRequest) -> AssistantResponse:
         ],
         pending=reply.pending,
         action=reply.action,
+        suggestions=list(reply.suggestions),
+        language=reply.language,
     )
 
 

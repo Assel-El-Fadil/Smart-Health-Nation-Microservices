@@ -42,7 +42,7 @@ L alerte 3omomiya hiya risala ma3lomat 3la s7a 3omomiya mwajha l skan iqlim. Fih
 
 Shkon kaynshar l alerte: les alertes kayntjhom w kaymsadeq 3lihom service Pharmacy Sentinel. L portail ma katnsharch hiya b nafsha: ghir kat3red les alertes li sbeq w tmsadeq 3lihom w tnachro. Alerte ma msadeqch 3liha ma kaybanch abadan.
 
-Chno kat3red l portail daba: ma kayn ta alerte mnashra daba, 7it rabt m3a Pharmacy Sentinel mazal ma tf3elch. Safha les alertes kaybayn «ma kayn ta alerte motawafra». Awal ma kaynshar alerte msadeq 3liha, kayban f safha ra2isiya w f safha les alertes m3a l iqlim w darajat khtoura dyalha.
+Chno kat3red l portail daba: safha les alertes kat3red ghir les alertes validees w li ktosloh b s7i7 l l portail. Ma dam rabt m3a Pharmacy Sentinel mazal ma tf3elch, l portail ma kaytwaslohch ta flux direct dyal les alertes: dakhchi 3lach safha khawya ma katbeyyench belli ma kayn ta alerte, 7it l portail ma kay9derch yt7a99a9 mn daba. Risala «ma kayn ta alerte motawafra» kat3ni ghir belli ma 3andha ma t3red f had l 7ala.
 
 Kifach ttwassel b alerte: l abonnement f les alertes kayn f safha «les alertes» b btton «M'abonner aux alertes», b 4 qanawat: web, SMS, email w ishar. L qana web ma katlobch ittisal, w l isharat kaybano f «Mes notifications». Ma kayn ta risala katsift b s7i7 daba, l irsal m7aka.
 
@@ -65,6 +65,8 @@ Chno ma kaynch:
 - Ma kayna ta pharmacie 7a9i9iya: la ism, la 3onwan, la twa9it.
 - Ma kayna ta tawafur 7a9i9i dyal l medikaman.
 - L b7t 3la l medikaman ma kaynch f l wajihat.
+- Lista khawya ma katbeyyench belli ma kayna ta pharmacie mhloula f chi wa9t: bla ma3lomat 7a9i9iya l portail ma kay9derch yt7a99a9 mn dakhchi.
+- L portail ma kay9derch y2akked belli chi dwa fih penurie wla rupture.
 
 3lach: l portail khassha twsylha l ma3lomat mn service Pharmacy Sentinel. Rabt bin l jouj services mazal ma tf3elch 7it l 3a9d dyal tabadol ma tmsadeqch 3lih. 7ta ma kaynch had rabt, l portail ma katwselha ta ma3lomat w ma katbaynch walou 7a9i9i.
 
@@ -76,7 +78,7 @@ L abonnement f les alertes kayn f safha «les alertes», w btton «M'abonner aux
 
 L qanawat l motawafra: 4 qanawat: web, SMS, email w ishar.
 
-Kifach ntsajel f les alertes: mn safha «les alertes» klik 3la «M'abonner aux alertes», w mn b3d khtar l iqlim mn l lista rasmia (Tétouan, Rabat, Casablanca, Fès, Marrakech, Tanger), lougha l istiqbal li katakhod lougha dyal l portail b dakhel, w l qana. L qana web ma katlobch ittisal w isharat dyalha kaybano f «Mes notifications»; SMS, email w ishar fawri kaytlbo l ittisal l monasib. Akked b «Confirmer l'abonnement»; ma ymkench tsift ktar mn talab wa7ed 7ta kaykml l 3amaliya, w l ikhtiyarat kaybqaw m7fudin ila wqe3 khta2.
+Kifach ntsajel f les alertes: mn safha «les alertes» klik 3la «M'abonner aux alertes», w mn b3d khtar l iqlim mn lista tajribiya fiha 6 provinces (Tétouan, Rabat, Casablanca, Fès, Marrakech, Tanger); had lista catalogue tajribi machi l lista rasmia dyal Pharmacy Sentinel, lougha l istiqbal li katakhod lougha dyal l portail b dakhel, w l qana. L qana web ma katlobch ittisal w isharat dyalha kaybano f «Mes notifications»; SMS, email w ishar fawri kaytlbo l ittisal l monasib. Akked b «Confirmer l'abonnement»; ma ymkench tsift ktar mn talab wa7ed 7ta kaykml l 3amaliya, w l ikhtiyarat kaybqaw m7fudin ila wqe3 khta2.
 
 Chno kaywqe3 mn b3d l abonnement: l 7ala kay7eddadha server 3la 7sab l qana. L qana web katsayeb l abonnement nichan b l 7ala «ACTIVE» (nchit) 7it ma katlobch ittisal, w l portail kay3red «Abonnement actif». L SMS, l email w l isharat fores kiytsaybo b l 7ala «PENDING_VERIFICATION» (f intizar tta7a99oq) w kaybqaw f intizar w ma kaytwaslouch b ta ishar 7ta ytf3el tta7a99oq dyal ittisal. L portail kay3red ghir l 7ala li kayrje3ha server. L portail kaybqa y3ref l abonnement mn b3d reload dyal safha, w kol mo6atin kaychof ghir abonnements w isharat dyalo.
 

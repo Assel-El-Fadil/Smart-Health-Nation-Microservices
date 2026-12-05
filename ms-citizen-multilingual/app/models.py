@@ -73,10 +73,14 @@ class ZoneInfo(BaseModel):
     """Zone the portal offers in the subscription form.
 
     Demo catalog pending the Sentinel province contract: the codes match the
-    ones the alert payloads use (TET, RAB, ...).
+    ones the alert payloads use (TET, RAB, ...). ``level`` states the territory
+    level the alert contract matches on; ``catalog`` keeps the UI honest about
+    the list being a demonstration.
     """
 
     code: str
+    level: str = "province"
+    catalog: str = "demo"
     names: dict[str, str]
 
 
@@ -138,3 +142,6 @@ class AssistantResponse(BaseModel):
     sources: list[SourceRef] = Field(default_factory=list)
     pending: str | None = None
     action: str | None = None
+    suggestions: list[str] = Field(default_factory=list)
+    # Variant actually written: fr, ar, darija, darija-latin or zgh.
+    language: str | None = None

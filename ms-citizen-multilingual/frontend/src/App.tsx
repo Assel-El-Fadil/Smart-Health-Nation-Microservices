@@ -5,7 +5,8 @@ type Language = "fr" | "ar" | "darija" | "zgh";
 type View = "home" | "alerts" | "pharmacies";
 
 type AssistantSource = { document_id: string; title: string; chunk_index: number };
-type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources: AssistantSource[]; pending?: string | null; action?: string | null };
+type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources: AssistantSource[]; pending?: string | null; action?: string | null; suggestions?: string[]; question?: string; language?: string | null };
+type TranslateTarget = "fr" | "ar" | "darija" | "zgh";
 type AlertItem = { alert_id: string; title: string; message: string; language: string; province_code: string; severity: string; published_at: string };
 type Zone = { code: string; names: Record<string, string> };
 type Channel = "web" | "sms" | "email" | "push";
@@ -64,8 +65,11 @@ type ExtraCopy = {
   myNotifications: string; noNotifications: string; simulated: string; openAlert: string;
   demoTitle: string; demoText: string; demoButton: string; demoDone: string; demoEmpty: string;
   demoAlertTitle: string; demoAlertMessage: string; assistantThinking: string;
-  retry: string; openSubscriptions: string;
+  retry: string; openSubscriptions: string; openAlerts: string; openPharmacies: string;
+  zoneDemoNote: string; choiceConsult: string; choiceSubscribe: string; choiceBoth: string;
   expandAssistant: string; restoreAssistant: string; closeAssistant: string;
+  translateLabel: string; translating: string;
+  listen: string; stopListening: string; voiceUnavailable: string;
 };
 
 const extraCopy: Record<Language, ExtraCopy> = {
@@ -91,7 +95,13 @@ const extraCopy: Record<Language, ExtraCopy> = {
     demoEmpty: "Aucun abonnement actif pour cette zone : aucune notification n'a été créée. Abonnez-vous d'abord.",
     demoAlertTitle: "Alerte test (démo)", demoAlertMessage: "Ceci est une alerte synthétique de démonstration. Rejouer ne crée pas de doublon.",
     assistantThinking: "L'assistant prépare sa réponse…", retry: "Réessayer", openSubscriptions: "Ouvrir les abonnements",
-    expandAssistant: "Agrandir la fenêtre", restoreAssistant: "Réduire la fenêtre", closeAssistant: "Fermer l'assistant"
+    openAlerts: "Ouvrir les alertes", openPharmacies: "Ouvrir les pharmacies",
+    zoneDemoNote: "Liste de démonstration : six provinces seulement, sans lien avec la liste officielle de Pharmacy Sentinel.",
+    choiceConsult: "Consulter les alertes", choiceSubscribe: "M'abonner aux alertes", choiceBoth: "Les deux",
+    expandAssistant: "Agrandir la fenêtre", restoreAssistant: "Réduire la fenêtre", closeAssistant: "Fermer l'assistant",
+    translateLabel: "Traduire cette réponse", translating: "Traduction…",
+    listen: "Écouter la réponse", stopListening: "Arrêter la lecture",
+    voiceUnavailable: "Aucune voix n'est installée pour cette langue sur cet appareil."
   },
   ar: {
     subscribeCta: "الاشتراك في التنبيهات", subscriptionTitle: "الاشتراك في التنبيهات",
@@ -115,7 +125,13 @@ const extraCopy: Record<Language, ExtraCopy> = {
     demoEmpty: "لا يوجد اشتراك نشط لهذا الإقليم: لم يُنشأ أي إشعار. اشترك أولاً.",
     demoAlertTitle: "تنبيه تجريبي (عرض)", demoAlertMessage: "هذا تنبيه اصطناعي للعرض. إعادة التشغيل لا تُنشئ تكراراً.",
     assistantThinking: "المساعد يحضّر إجابته…", retry: "إعادة المحاولة", openSubscriptions: "فتح الاشتراكات",
-    expandAssistant: "تكبير النافذة", restoreAssistant: "تصغير النافذة", closeAssistant: "إغلاق المساعد"
+    openAlerts: "فتح التنبيهات", openPharmacies: "فتح الصيدليات",
+    zoneDemoNote: "قائمة تجريبية: ست مقاطعات فقط، وليست القائمة الرسمية لـ Pharmacy Sentinel.",
+    choiceConsult: "الاطلاع على التنبيهات", choiceSubscribe: "الاشتراك في التنبيهات", choiceBoth: "الاثنين",
+    expandAssistant: "تكبير النافذة", restoreAssistant: "تصغير النافذة", closeAssistant: "إغلاق المساعد",
+    translateLabel: "ترجمة هذا الرد", translating: "جار الترجمة…",
+    listen: "استمع إلى الرد", stopListening: "إيقاف القراءة",
+    voiceUnavailable: "لا يوجد صوت مثبت لهذه اللغة على هذا الجهاز."
   },
   darija: {
     subscribeCta: "اشترك فالتنبيهات", subscriptionTitle: "الاشتراك فالتنبيهات",
@@ -139,7 +155,13 @@ const extraCopy: Record<Language, ExtraCopy> = {
     demoEmpty: "ما كاين حتى اشتراك نشط فهاد الإقليم: ما تصاوب حتى إشعار. اشترك أولاً.",
     demoAlertTitle: "تنبيه تجريبي (عرض)", demoAlertMessage: "هاد تنبيه اصطناعي للعرض. عاود ما كيديرش تكرار.",
     assistantThinking: "المساعد كيحضر الجواب…", retry: "عاود المحاولة", openSubscriptions: "حل الاشتراكات",
-    expandAssistant: "كبر النافذة", restoreAssistant: "صغر النافذة", closeAssistant: "سد المساعد"
+    openAlerts: "حل التنبيهات", openPharmacies: "حل الصيدليات",
+    zoneDemoNote: "لائحة تجريبية: ستة أقاليم فقط، ماشي اللائحة الرسمية ديال Pharmacy Sentinel.",
+    choiceConsult: "نشوف التنبيهات", choiceSubscribe: "نشترك فالتنبيهات", choiceBoth: "بجوج",
+    expandAssistant: "كبر النافذة", restoreAssistant: "صغر النافذة", closeAssistant: "سد المساعد",
+    translateLabel: "ترجم هاد الجواب", translating: "كترجم…",
+    listen: "سمع الجواب", stopListening: "وقف القراية",
+    voiceUnavailable: "ما كاين حتى صوت مثبت لهاد اللغة فهاد الجهاز."
   },
   zgh: {
     subscribeCta: "ⵙⵙⵓⵜⵜⴳ ⵉⵙⵍⴰⵏ", subscriptionTitle: "ⴰⵙⵙⵓⵜⵜⴳ ⵏ ⵉⵙⵍⴰⵏ",
@@ -163,7 +185,13 @@ const extraCopy: Record<Language, ExtraCopy> = {
     demoEmpty: "ⵓⵔ ⵉⵍⵍⴰ ⵓⵙⵙⵓⵜⵜⴳ ⵉⵎⵙⵙⵉⵏ: ⵓⵔ ⵉⵜⵜⵡⴰⵙⴽⵔ ⵓⵙⵙⵓⵜⵜⴳ.",
     demoAlertTitle: "ⴰⵙⵍⴰⵏ ⵏ ⵓⵔⵎ", demoAlertMessage: "ⴰⵙⵍⴰⵏ ⴰⵎⵓⴷⵓ ⵏ ⵓⵙⵙⵏ.",
     assistantThinking: "ⴰⵎⵙⵙⵏ ⴰⵔ ⵉⵙⵙⵓⵍⴼ ⵜⴰⵡⴰⵔⵉⵜ…", retry: "ⴰⵍⵙ ⵜⵉⴼⵉⵏ", openSubscriptions: "ⵔⵎⵓ ⵉⵙⵙⵓⵜⵜⴳⵏ",
-    expandAssistant: "ⵙⵎⵖⵓⵔ ⵜⴰⵙⵎⵉⵍⵜ", restoreAssistant: "ⵙⵎⵥⵥⵉ ⵜⴰⵙⵎⵉⵍⵜ", closeAssistant: "ⵔⴳⵍ ⴰⵎⵙⵙⵏ"
+    openAlerts: "ⵔⵎⵓ ⵉⵙⵍⴰⵏ", openPharmacies: "ⵔⵎⵓ ⵜⵉⵎⵙⵙⵉⵔⵉⵏ",
+    zoneDemoNote: "ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⵙⵏⵉⵎⵍ: 6 ⵜⵎⵏⵣⵡⵉⵏ ⵖⴰⵙ، ⵎⴰⵛⵉ ⵜⴰⵍⴳⴰⵎⵜ ⵜⵓⵏⵚⵉⴱⵜ ⵏ Pharmacy Sentinel.",
+    choiceConsult: "ⵙⵙⵏⵖ ⵉⵙⵍⴰⵏ", choiceSubscribe: "ⵙⵙⵓⵜⵜⴳ ⵉⵙⵍⴰⵏ", choiceBoth: "ⵙⵏⴰⵜ",
+    expandAssistant: "ⵙⵎⵖⵓⵔ ⵜⴰⵙⵎⵉⵍⵜ", restoreAssistant: "ⵙⵎⵥⵥⵉ ⵜⴰⵙⵎⵉⵍⵜ", closeAssistant: "ⵔⴳⵍ ⴰⵎⵙⵙⵏ",
+    translateLabel: "ⵙⵙⵓⵏⴼⵓ ⵜⵓⵔⴰ ⴰⴷ", translating: "ⵜⴰⵙⵙⵓⵏⴼⴰ…",
+    listen: "ⵙⴼⵍⴷ ⵜⵓⵔⴰ", stopListening: "ⵙⴱⴷ ⵜⵉⵖⵔⵉ",
+    voiceUnavailable: "ⵓⵔ ⵉⵍⵍⴰ ⵓⵎⵙⵍⵉ ⵉ ⵜⵓⵜⵍⴰⵢⵜ ⴰⴷ."
   }
 };
 
@@ -174,8 +202,8 @@ type Copy = {
   featureAssistantTitle: string; featureAssistantText: string; publicInfo: string; alertsTitle: string; alertsLead: string;
   orientation: string; pharmaciesTitle: string;
   pharmaciesLead: string; demoData: string; searchPlaceholder: string; allCities: string; allMedicines: string;
-  openNow: string; results: string; sortDistance: string; open: string; closed: string; sourceSoon: string;
-  sourceSoonText: string; assistantOnline: string; assistantTitle: string; assistantGreeting: string;
+  openNow: string; results: string; sortDistance: string; open: string; closed: string; noResultsTitle: string;
+  noResultsText: string; assistantOnline: string; assistantTitle: string; assistantGreeting: string;
   assistantHelp: string; assistantPlaceholder: string; assistantDisclaimer: string; send: string; help: string;
   sourcesLabel: string; sourcesHint: string; stepQuestion: string; stepSearch: string; stepAnswer: string;
   editLabel: string; copyMessage: string; cancelEdit: string; resendEdit: string;
@@ -200,8 +228,8 @@ const translations: Record<Language, Copy> = {
     pharmaciesTitle: "Trouver une pharmacie", pharmaciesLead: "Recherchez une pharmacie, un médicament ou une ville près de vous.",
     demoData: "Données de démonstration", searchPlaceholder: "Ville, quartier ou pharmacie", allCities: "Toutes les villes",
     allMedicines: "Tous les médicaments", openNow: "Ouvert maintenant", results: "pharmacies", sortDistance: "Tri : distance",
-    open: "Ouvert maintenant", closed: "Fermé", sourceSoon: "Les sources arrivent bientôt",
-    sourceSoonText: "La connexion à Pharmacy Sentinel sera activée lorsque le contrat interservices sera validé.",
+    open: "Ouvert maintenant", closed: "Fermé", noResultsTitle: "Aucun résultat à afficher",
+    noResultsText: "Cette page est une démonstration : elle ne contient aucune pharmacie réelle. Une liste vide ne prouve pas qu'aucune pharmacie n'est ouverte, et le portail ne peut pas vérifier la disponibilité d'un médicament.",
     assistantOnline: "En ligne", assistantTitle: "Assistant citoyen", assistantGreeting: "Bonjour 👋",
     assistantHelp: "Je peux vous aider avec les alertes, les pharmacies et l'orientation générale.",
     assistantPlaceholder: "Posez votre question", assistantDisclaimer: "L'assistant informe, il ne diagnostique pas et ne prescrit pas. Pour un problème de santé, consultez un professionnel.",
@@ -214,8 +242,8 @@ const translations: Record<Language, Copy> = {
     errorUnavailable: "Le service est momentanément indisponible. Réessayez dans un instant.",
     errorTimeout: "La réponse prend trop de temps. Réessayez dans un instant.",
     clearConversation: "Effacer la conversation", sessionExpired: "Conversation effacée après 15 minutes d'inactivité.",
-    alertsEmpty: "Aucune alerte disponible", alertsEmptyText: "Les alertes validées apparaîtront ici dès qu'elles seront publiées.",
-    suggestions: ["Quelles langues propose le portail ?", "Comment s'abonner aux alertes ?", "Comment fonctionne le portail ?"],
+    alertsEmpty: "Aucune alerte à afficher", alertsEmptyText: "Le portail n'affiche que les alertes validées qu'il a réellement reçues. Il ne reçoit pas encore de flux direct de Pharmacy Sentinel : une page vide ne permet donc pas de conclure qu'il n'y a aucune alerte.",
+    suggestions: ["Comment fonctionnent les alertes ?", "Comment m'abonner aux alertes ?", "À quoi sert la page Pharmacies ?"],
     footerSources: "Information publique · Sources validées"
   },
   ar: {
@@ -232,8 +260,8 @@ const translations: Record<Language, Copy> = {
     pharmaciesTitle: "البحث عن صيدلية", pharmaciesLead: "ابحث عن صيدلية أو دواء أو مدينة بالقرب منك.",
     demoData: "بيانات تجريبية", searchPlaceholder: "مدينة أو حي أو اسم الصيدلية", allCities: "جميع المدن",
     allMedicines: "جميع الأدوية", openNow: "مفتوح الآن", results: "صيدليات", sortDistance: "الترتيب: المسافة",
-    open: "مفتوح الآن", closed: "مغلق", sourceSoon: "المصادر ستتوفر قريباً",
-    sourceSoonText: "سيتم تفعيل الربط مع شبكة Pharmacy Sentinel بعد المصادقة على العقد بين الخدمات.",
+    open: "مفتوح الآن", closed: "مغلق", noResultsTitle: "لا نتائج للعرض",
+    noResultsText: "هذه الصفحة عرض توضيحي ولا تحتوي على أي صيدلية حقيقية. القائمة الفارغة لا تثبت عدم وجود صيدلية مفتوحة، ولا يمكن للبوابة التحقق من توفر دواء.",
     assistantOnline: "متصل", assistantTitle: "المساعد المواطن", assistantGreeting: "مرحباً 👋",
     assistantHelp: "يمكنني مساعدتك في التنبيهات والصيدليات والتوجيه العام.",
     assistantPlaceholder: "اكتب سؤالك", assistantDisclaimer: "المساعد يقدّم معلومات فقط، ولا يشخّص ولا يصف علاجًا. لأي مشكلة صحية، استشر مختصًا.",
@@ -246,8 +274,8 @@ const translations: Record<Language, Copy> = {
     errorUnavailable: "الخدمة غير متاحة مؤقتا. حاول مرة أخرى بعد قليل.",
     errorTimeout: "الجواب يستغرق وقتا طويلا. حاول مرة أخرى بعد قليل.",
     clearConversation: "مسح المحادثة", sessionExpired: "تم مسح المحادثة بعد 15 دقيقة من عدم النشاط.",
-    alertsEmpty: "لا توجد تنبيهات متاحة", alertsEmptyText: "ستظهر التنبيهات المصادق عليها هنا بمجرد نشرها.",
-    suggestions: ["ما اللغات المتاحة في البوابة؟", "كيف أشترك في التنبيهات؟", "كيف تعمل البوابة؟"],
+    alertsEmpty: "لا توجد تنبيهات للعرض", alertsEmptyText: "لا تعرض البوابة إلا التنبيهات المصادق عليها والتي وصلتها فعلا. لا تتلقى البوابة بعد تدفقا مباشرا من Pharmacy Sentinel: الصفحة الفارغة لا تثبت عدم وجود أي تنبيه.",
+    suggestions: ["كيف تعمل التنبيهات؟", "كيف أشترك في التنبيهات؟", "ما فائدة صفحة الصيدليات؟"],
     footerSources: "معلومات عمومية · مصادر موثوقة"
   },
   darija: {
@@ -264,8 +292,8 @@ const translations: Record<Language, Copy> = {
     pharmaciesTitle: "قلب على صيدلية", pharmaciesLead: "قلب على صيدلية ولا دوا ولا مدينة قريبة ليك.",
     demoData: "بيانات تجريبية", searchPlaceholder: "المدينة ولا الحومة ولا اسم الصيدلية", allCities: "المدن كاملين",
     allMedicines: "الأدوية كاملين", openNow: "محلولة دابا", results: "صيدليات", sortDistance: "الترتيب: القرب",
-    open: "محلولة دابا", closed: "مسدودة", sourceSoon: "المصادر غادي تكون قريباً",
-    sourceSoonText: "الربط مع شبكة Pharmacy Sentinel غادي يتفعل من بعد ما يتصادقو على العقد بين الخدمات.",
+    open: "محلولة دابا", closed: "مسدودة", noResultsTitle: "ما كاين حتى نتيجة",
+    noResultsText: "هاد الصفحة عرض توضيحي وما فيهاش حتى صيدلية حقيقية. اللائحة الخاوية ما كتثبتش بلي ما كايناش صيدلية محلولة، والبوابة ما كتقدرش تتحقق من توفر الدواء.",
     assistantOnline: "خدام", assistantTitle: "المساعد المواطن", assistantGreeting: "سلام 👋",
     assistantHelp: "نقدر نعاونك فالتنبيهات والصيدليات والتوجيه العام.",
     assistantPlaceholder: "كتب سؤالك", assistantDisclaimer: "المساعد كيعطي غير معلومات، ما كيشخّصش وما كيكتبش الدوا. إلا عندك مشكل صحي، سير عند الطبيب.",
@@ -278,8 +306,8 @@ const translations: Record<Language, Copy> = {
     errorUnavailable: "الخدمة ما خداماش دابا. عاود المحاولة من بعد شوية.",
     errorTimeout: "الجواب كياخد وقت طويل. عاود المحاولة من بعد شوية.",
     clearConversation: "مسح المحادثة", sessionExpired: "تمسحات المحادثة من بعد 15 دقيقة بلا نشاط.",
-    alertsEmpty: "ما كايناش تنبيهات", alertsEmptyText: "التنبيهات المصادق عليها غادي يبانو هنا ملي يتنشرو.",
-    suggestions: ["شنو اللغات اللي فالبوابة؟", "كيفاش نشترك فالتنبيهات؟", "كيفاش خدامة البوابة؟"],
+    alertsEmpty: "ما كايناش تنبيهات للعرض", alertsEmptyText: "البوابة كتعرض غير التنبيهات المصادق عليها واللي توصلتها بصح. مازال ما كتوصلها حتى تدفق مباشر من Pharmacy Sentinel: الصفحة الخاوية ما كتثبتش بلي ما كاين حتى تنبيه.",
+    suggestions: ["كيفاش خدامين التنبيهات؟", "كيفاش نشترك فالتنبيهات؟", "شنو فايدة صفحة الصيدليات؟"],
     footerSources: "معلومات عمومية · مصادر موثوقة"
   },
   zgh: {
@@ -296,8 +324,8 @@ const translations: Record<Language, Copy> = {
     pharmaciesTitle: "ⴰⵔ ⵜⴰⴼⴷ ⵜⵉⵎⵙⵙⵉⵔⵜ", pharmaciesLead: "ⵔⵣⵓ ⵅⴼ ⵜⵎⵙⵙⵉⵔⵜ، ⴰⵙⵙⵏⴼ ⵏⵉⵖ ⵜⵎⴷⵉⵏⵜ ⵉⵇⵔⵉⴱⵏ ⵏⵏⴽ.",
     demoData: "ⵉⵙⴼⴽⴰ ⵏ ⵓⵙⵙⵏ", searchPlaceholder: "ⵜⵎⴷⵉⵏⵜ، ⵜⴰⵎⵔⵜ ⵏⵉⵖ ⵉⵙⵎ ⵏ ⵜⵎⵙⵙⵉⵔⵜ", allCities: "ⵜⵉⵎⴷⵉⵏ ⴽⵓⵍⵍⵓ",
     allMedicines: "ⵉⵙⵙⵏⴼⵏ ⴽⵓⵍⵍⵓ", openNow: "ⵜⵍⵍⴰ ⵜⵓⵔⴰ", results: "ⵜⵉⵎⵙⵙⵉⵔⵉⵏ", sortDistance: "ⴰⵎⵙⵙⵏ: ⵜⴰⵎⵙⵙⵉⵔⵜ",
-    open: "ⵜⵍⵍⴰ ⵜⵓⵔⴰ", closed: "ⵜⴰⵔⴰ", sourceSoon: "ⵉⵙⵏⴰⵙⵏ ⴰⴷ ⴷⴷⵔⵏ ⵉⵎⵉⵔ",
-    sourceSoonText: "ⴰⵙⵙⵔⵙ ⴷ ⵜⵎⵙⵙⵉⵔⵜ Pharmacy Sentinel ⴰⴷ ⵉⵙⵙⵏⴼ ⵎⵉ ⴰⴷ ⵜⵏⵔⵏⵉ ⵉⵎⵙⴰⵙⴰ ⵏ ⵉⵎⵙⵙⴰⵙⴰ.",
+    open: "ⵜⵍⵍⴰ ⵜⵓⵔⴰ", closed: "ⵜⴰⵔⴰ", noResultsTitle: "ⵓⵔ ⵉⵍⵍⴰ ⵓⵎⵢⴰⴳ",
+    noResultsText: "ⵜⴰⵙⵏⴰ ⴰⴷ ⵜⴳⴰ ⴰⵙⵏⵉⵎⵍ: ⵓⵔ ⵜⵍⵍⴰ ⵜⴰⵎⵙⵙⵉⵔⵜ ⵜⴰⵙⴰⵢⵢⴰⴷ. ⵜⴰⵍⴳⴰⵎⵜ ⵜⴰⵎⵙⵡⴰⵜⵜ ⵓⵔ ⵜⵙⵙⵏⴼⴰⵙ ⴽⵔⴰ ⵜⴰⵎⵙⵙⵉⵔⵜ ⵜⵓⵔⴰ.",
     assistantOnline: "ⵉⵏⵏⴰ", assistantTitle: "ⴰⵎⵙⵙⵏ ⵏ ⵓⵎⴰⵔⴰ", assistantGreeting: "ⴰⵣⵓⵍ 👋",
     assistantHelp: "ⵣⵎⵔⵖ ⴰⴷ ⴽ ⵙⵙⵏⵖ ⵉⵙⵍⴰⵏ، ⵜⵉⵎⵙⵙⵉⵔⵉⵏ ⴷ ⵓⵙⵏⴰⵡ ⴰⵎⴰⵜⴰ.",
     assistantPlaceholder: "ⴰⵔ ⵙⵙⵏⵇ ⵙⵇⵙⴰ", assistantDisclaimer: "ⴰⵎⵙⵙⵏ ⴰⴷ ⵉⵙⵙⵏ ⵖⴰⵙ ⵉⵙⵍⴰⵏ، ⵓⵔ ⵉⵙⵙⵏⴼ ⵓⵔ ⵉⵙⵙⵔⵙ. ⵎⴽ ⵜⵍⵍⴰ ⵜⵎⴽⴽⵉⵜ ⵏ ⵜⵏⵎⵎⵉⵔⵜ، ⵎⵙⴰⵡⴰⵍ ⴷ ⵓⵎⵙⵙⵏⴰⵏ.",
@@ -310,22 +338,16 @@ const translations: Record<Language, Copy> = {
     errorUnavailable: "ⵜⴰⵎⵙⵙⵉⵔⵜ ⵓⵔ ⵜⴽⵜⵜⵉ ⴷⴰ. ⴰⵍⵙ ⵜⵉⴼⵉⵏ ⵙ ⴷⴷⴰⵡ.",
     errorTimeout: "ⵜⴰⵡⴰⵔⵉⵜ ⵜⴽⵜⵜⵉ ⵙ ⵡⴰⴽⴽⵓⴷ. ⴰⵍⵙ ⵜⵉⴼⵉⵏ ⵙ ⴷⴷⴰⵡ.",
     clearConversation: "ⵙⴼⴽ ⴰⵎⵙⴰⵡⴰⵍ", sessionExpired: "ⵉⵜⵜⵡⴰⵙⴼⴽ ⵓⵎⵙⴰⵡⴰⵍ ⴷⴼⴼⵉⵔ 15 ⵜⵉⵙⵉⵏⵉⵏ ⴷⴷⴰⵡⵏ.",
-    alertsEmpty: "ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵍⴰⵏ", alertsEmptyText: "ⵉⵙⵍⴰⵏ ⵉⵜⵜⵡⴰⵙⵏⵔⴰⵏ ⴰⴷ ⴷⴷⵔⵏ ⴷⴰ ⵎⵉ ⴰⴷ ⵜⵜⵡⴰⵏⵛⵔⵏ.",
-    suggestions: ["ⵎⴰⵎⴽ ⴰⴷ ⵙⵙⵓⵜⵜⴳⵖ ⵉⵙⵍⴰⵏ?", "ⵎⴰⵎⴽ ⵉⵙⵙⵏ ⵓⵙⵏⵓⴱⴳ?", "ⵎⴰⵎⴽ ⴰⴷ ⵙⵙⵏⵖ ⵜⵉⵎⵙⵙⵉⵔⵉⵏ?"],
+    alertsEmpty: "ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵍⴰⵏ ⵉⵜⵜⵡⴰⵙⵙⵏⴰⵏ", alertsEmptyText: "ⴰⵙⵏⵓⴱⴳ ⵉⵙⵙⵏ ⵖⴰⵙ ⵉⵙⵍⴰⵏ ⵉⵜⵜⵡⴰⵙⵙⵏⵔⴰⵏ ⵉⴷⴷⵔⵏ. ⵓⵔ ⵜⵉⵡⵉⵜ ⵜⴰⵙⵎⵉⵍⵜ ⵜⵓⵙⵔⵉⴷⵜ ⵙⴳ Pharmacy Sentinel: ⵜⴰⵙⵏⴰ ⵜⴰⵎⵙⵡⴰⵜⵜ ⵓⵔ ⵜⵙⵙⵏⴼⴰⵙ ⴽⵔⴰ ⵓⵙⵍⴰⵏ.",
+    suggestions: ["ⵎⴰⵎⴽ ⴷⴷⵔⵏ ⵉⵙⵍⴰⵏ?", "ⵎⴰⵎⴽ ⴰⴷ ⵙⵙⵓⵜⵜⴳⵖ ⵉⵙⵍⴰⵏ?", "ⵎⴰⵎⴽ ⴰⴷ ⵙⵙⵏⵖ ⵜⵉⵎⵙⵙⵉⵔⵉⵏ?"],
     footerSources: "ⵉⵙⵍⴰⵏ ⵉⵎⴰⵣⵉⵖⵏ · ⵉⵙⵏⴰⵙⵏ ⵉⵙⵙⵏⵔⴰⵏ"
   }
 };
 
-// Internal documents answer developer questions (storage fallback, supervision
-// endpoints); their technical titles must not reach the citizen.
-const sourceLabels: Record<string, string> = {
-  "site-capabilities": "Fonctions du portail",
-  "chatbot-scope": "Rôle de l'assistant",
-  "endpoint-catalog": "Services techniques du portail"
-};
-
+// The backend already drops internal catalogue entries and untitled chunks, so
+// the surviving title is the citizen-facing heading of the document itself.
 function sourceLabel(source: AssistantSource): string {
-  return sourceLabels[source.document_id] ?? source.title ?? source.document_id;
+  return source.title;
 }
 
 const pharmacyData: PharmacyMapItem[] = [
@@ -342,6 +364,7 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [translatingId, setTranslatingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<AlertItem[] | null>(null);
   const [token] = useState(getCitizenToken);
@@ -432,6 +455,8 @@ export default function App() {
         sources: (Array.isArray(data.sources) ? data.sources : []) as AssistantSource[],
         pending: typeof data.pending === "string" ? data.pending : null,
         action: typeof data.action === "string" ? data.action : null,
+        suggestions: (Array.isArray(data.suggestions) ? data.suggestions : []).filter((item: unknown): item is string => typeof item === "string" && item.trim() !== ""),
+        language: typeof data.language === "string" ? data.language : null,
       };
     } finally {
       window.clearTimeout(timer);
@@ -443,31 +468,35 @@ export default function App() {
     return last?.role === "assistant" ? last.pending ?? null : null;
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function sendQuestion(question: string) {
     // A ref, not the state, blocks the second click of a double-click (or a
     // repeated Enter) before React has re-rendered the disabled button.
     if (sendingRef.current) return;
-    const question = message.trim();
-    if (!question) { setError(t.errorEmpty); return; }
-    if (question.length > MAX_MESSAGE_LENGTH) { setError(t.errorTooLong); return; }
+    const trimmed = question.trim();
+    if (!trimmed) { setError(t.errorEmpty); return; }
+    if (trimmed.length > MAX_MESSAGE_LENGTH) { setError(t.errorTooLong); return; }
     setError(null);
     setFailedTurn(null);
     const history = messages;
-    const userMessage: ChatMessage = { id: Date.now(), role: "user", text: question, sources: [] };
+    const userMessage: ChatMessage = { id: Date.now(), role: "user", text: trimmed, sources: [] };
     setMessage("");
     setMessages([...history, userMessage]);
     setLoading(true);
     sendingRef.current = true;
     try {
-      const reply = await ask(question, history, pendingOf(history));
-      setMessages((current) => [...current, { id: Date.now() + Math.random(), role: "assistant", ...reply }]);
+      const reply = await ask(trimmed, history, pendingOf(history));
+      setMessages((current) => [...current, { id: Date.now() + Math.random(), role: "assistant", ...reply, question: trimmed }]);
     } catch (cause) {
       // Keep the sent bubble visible and remember the turn so "Réessayer" can
       // retry it without creating a duplicate, and leave any new draft intact.
-      setFailedTurn({ question, history, pending: pendingOf(history) });
+      setFailedTurn({ question: trimmed, history, pending: pendingOf(history) });
       setError(describeFailure(cause));
     } finally { setLoading(false); sendingRef.current = false; }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void sendQuestion(message);
   }
 
   async function retry() {
@@ -477,7 +506,7 @@ export default function App() {
     sendingRef.current = true;
     try {
       const reply = await ask(failedTurn.question, failedTurn.history, failedTurn.pending);
-      setMessages((current) => [...current, { id: Date.now() + Math.random(), role: "assistant", ...reply }]);
+      setMessages((current) => [...current, { id: Date.now() + Math.random(), role: "assistant", ...reply, question: failedTurn.question }]);
       setFailedTurn(null);
     } catch (cause) {
       setError(describeFailure(cause));
@@ -502,7 +531,7 @@ export default function App() {
     sendingRef.current = true;
     try {
       const reply = await ask(trimmed, prefix, pendingOf(prefix));
-      setMessages([...prefix, edited, { id: Date.now() + Math.random(), role: "assistant", ...reply }]);
+      setMessages([...prefix, edited, { id: Date.now() + Math.random(), role: "assistant", ...reply, question: trimmed }]);
       return true;
     } catch (cause) {
       setMessages(original);
@@ -510,13 +539,39 @@ export default function App() {
       return false;
     } finally { setLoading(false); sendingRef.current = false; }
   }
+  // A mini-click replaces the reply it belongs to: no new user bubble, no
+  // duplicate assistant bubble, and the question that produced it is re-asked
+  // in the target language and script.
+  async function translateReply(entryId: number, target: TranslateTarget) {
+    if (sendingRef.current || translatingId !== null) return;
+    const index = messages.findIndex((entry) => entry.id === entryId);
+    const entry = index >= 0 ? messages[index] : null;
+    if (!entry || !entry.question) return;
+    setError(null);
+    setTranslatingId(entryId);
+    sendingRef.current = true;
+    try {
+      const reply = await ask(TRANSLATE_INSTRUCTIONS[target], messages.slice(0, index), null);
+      setMessages((current) => current.map((item) => (item.id === entryId ? { ...item, ...reply } : item)));
+    } catch (cause) {
+      setError(describeFailure(cause));
+    } finally {
+      setTranslatingId(null);
+      sendingRef.current = false;
+    }
+  }
+
   function navigate(next: View) { setView(next); window.scrollTo({ top: 0, behavior: "smooth" }); }
-  function openSubscriptions() {
-    // The open assistant would overlay the form on narrow screens: close it so
-    // the confirmation button stays reachable.
+  function openAction(action: string) {
+    // The open assistant would overlay the page on narrow screens: close it so
+    // the destination (list or form) stays reachable.
     setAssistantOpen(false);
-    setView("alerts");
-    setSubscriptionFocus((value) => value + 1);
+    if (action === "open_subscriptions") {
+      setView("alerts");
+      setSubscriptionFocus((value) => value + 1);
+      return;
+    }
+    navigate(action === "open_pharmacies" ? "pharmacies" : "alerts");
   }
 
   return <main className="app" dir={rtl ? "rtl" : "ltr"}>
@@ -524,7 +579,7 @@ export default function App() {
     {view === "home" && <Home t={t} navigate={navigate} alerts={alerts} onOpenAssistant={() => setAssistantOpen(true)} />}
     {view === "alerts" && <Alerts t={t} language={language} alerts={alerts} token={token} zones={zones} subscriptions={subscriptions} notifications={notifications} reloadAccount={reloadAccount} focusSignal={subscriptionFocus} />}
     {view === "pharmacies" && <Pharmacies t={t} />}
-    <AssistantWidget open={assistantOpen} setOpen={setAssistantOpen} t={t} extras={extras} message={message} setMessage={setMessage} messages={messages} loading={loading} error={error} clear={clearConversation} submit={submit} onEdit={resendEdited} onRetry={retry} canRetry={failedTurn !== null && !loading} onOpenSubscriptions={openSubscriptions} />
+    <AssistantWidget open={assistantOpen} setOpen={setAssistantOpen} t={t} extras={extras} message={message} setMessage={setMessage} messages={messages} loading={loading} error={error} clear={clearConversation} submit={submit} onEdit={resendEdited} onRetry={retry} canRetry={failedTurn !== null && !loading} onAction={openAction} onQuickReply={(text) => void sendQuestion(text)} onTranslate={translateReply} translatingId={translatingId} />
     <footer><span>MAROC SMART HEALTH NATION</span><span>{t.footerSources}</span></footer>
   </main>;
 }
@@ -665,6 +720,7 @@ function SubscriptionPanel({ language, token, zones, subscriptions, notification
               <option value="">{extras.zonePlaceholder}</option>
               {zones.map((item) => <option value={item.code} key={item.code}>{item.names[lang] ?? item.names.fr ?? item.code}</option>)}
             </select>
+            <small className="field-note">{extras.zoneDemoNote}</small>
           </label>
           <label>{extras.languageField}
             <select value={lang} onChange={(event) => setLang(event.target.value as Language)}>
@@ -743,7 +799,7 @@ function Pharmacies({ t }: { t: Copy }) {
   useEffect(() => { setCity(t.allCities); setMedicine(t.allMedicines); }, [t]);
   const pharmacies = pharmacyData.filter((pharmacy) => { const search = query.toLowerCase(); return (!search || `${pharmacy.name} ${pharmacy.city} ${pharmacy.area}`.toLowerCase().includes(search)) && (city === t.allCities || pharmacy.city === city) && (medicine === t.allMedicines || pharmacy.medicines.includes(medicine)) && (!openOnly || pharmacy.open); });
   const selected = pharmacyData.find((pharmacy) => pharmacy.id === selectedId) ?? pharmacies[0];
-  return <section className="map-page"><div className="map-heading"><div><p className="eyebrow">{t.orientation}</p><h1>{t.pharmaciesTitle}</h1><p>{t.pharmaciesLead}</p></div><span className="demo-badge">{t.demoData}</span></div><div className="map-search"><span className="search-icon">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchPlaceholder} /><span className="search-divider" /><select value={city} onChange={(event) => setCity(event.target.value)}><option>{t.allCities}</option><option>Tétouan</option><option>Martil</option><option>M'diq</option></select><select value={medicine} onChange={(event) => setMedicine(event.target.value)}><option>{t.allMedicines}</option><option>Paracétamol</option><option>Amoxicilline</option><option>Insuline</option><option>Vitamine D</option></select><button className={openOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setOpenOnly(!openOnly)}>{t.openNow}</button></div><div className="map-layout"><aside className="pharmacy-results"><div className="results-header"><b>{pharmacies.length} {t.results}</b><span>{t.sortDistance}</span></div>{pharmacies.map((pharmacy) => <button className={selected?.id === pharmacy.id ? "pharmacy-result selected" : "pharmacy-result"} key={pharmacy.id} onClick={() => setSelectedId(pharmacy.id)}><div className="pharmacy-photo">✚</div><div className="pharmacy-content"><div className="result-top"><b>{pharmacy.name}</b><span>{pharmacy.distance}</span></div><p>{pharmacy.area}, {pharmacy.city}</p><span className={pharmacy.open ? "open-status" : "closed-status"}>{pharmacy.open ? t.open : t.closed}</span><small>{pharmacy.medicines.slice(0, 2).join(" · ")}</small></div></button>)}{pharmacies.length === 0 && <div className="no-results"><span>⌖</span><b>{t.sourceSoon}</b><p>{t.sourceSoonText}</p></div>}</aside><PharmacyMap pharmacies={pharmacies} selectedId={selected?.id} onSelect={setSelectedId} openLabel={t.open} closedLabel={t.closed} /><div className="map-visual" aria-hidden="true"><div className="map-grid-lines" /></div></div></section>;
+  return <section className="map-page"><div className="map-heading"><div><p className="eyebrow">{t.orientation}</p><h1>{t.pharmaciesTitle}</h1><p>{t.pharmaciesLead}</p></div><span className="demo-badge">{t.demoData}</span></div><div className="map-search"><span className="search-icon">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchPlaceholder} /><span className="search-divider" /><select value={city} onChange={(event) => setCity(event.target.value)}><option>{t.allCities}</option><option>Tétouan</option><option>Martil</option><option>M'diq</option></select><select value={medicine} onChange={(event) => setMedicine(event.target.value)}><option>{t.allMedicines}</option><option>Paracétamol</option><option>Amoxicilline</option><option>Insuline</option><option>Vitamine D</option></select><button className={openOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setOpenOnly(!openOnly)}>{t.openNow}</button></div><div className="map-layout"><aside className="pharmacy-results"><div className="results-header"><b>{pharmacies.length} {t.results}</b><span>{t.sortDistance}</span></div>{pharmacies.map((pharmacy) => <button className={selected?.id === pharmacy.id ? "pharmacy-result selected" : "pharmacy-result"} key={pharmacy.id} onClick={() => setSelectedId(pharmacy.id)}><div className="pharmacy-photo">✚</div><div className="pharmacy-content"><div className="result-top"><b>{pharmacy.name}</b><span>{pharmacy.distance}</span></div><p>{pharmacy.area}, {pharmacy.city}</p><span className={pharmacy.open ? "open-status" : "closed-status"}>{pharmacy.open ? t.open : t.closed}</span><small>{pharmacy.medicines.slice(0, 2).join(" · ")}</small></div></button>)}{pharmacies.length === 0 && <div className="no-results"><span>⌖</span><b>{t.noResultsTitle}</b><p>{t.noResultsText}</p></div>}</aside><PharmacyMap pharmacies={pharmacies} selectedId={selected?.id} onSelect={setSelectedId} openLabel={t.open} closedLabel={t.closed} /><div className="map-visual" aria-hidden="true"><div className="map-grid-lines" /></div></div></section>;
 }
 
 function renderInline(text: string): ReactNode[] {
@@ -781,13 +837,80 @@ function renderMessage(text: string): ReactNode {
   return blocks;
 }
 
-function AssistantWidget({ open, setOpen, t, extras, message, setMessage, messages, loading, error, clear, submit, onEdit, onRetry, canRetry, onOpenSubscriptions }: { open: boolean; setOpen: (value: boolean) => void; t: Copy; extras: ExtraCopy; message: string; setMessage: (value: string) => void; messages: ChatMessage[]; loading: boolean; error: string | null; clear: () => void; submit: (event: FormEvent) => void; onEdit: (entryId: number, question: string) => Promise<boolean>; onRetry: () => void; canRetry: boolean; onOpenSubscriptions: () => void }) {
+function actionLabel(action: string, extras: ExtraCopy): string {
+  if (action === "open_subscriptions") return extras.openSubscriptions;
+  if (action === "open_pharmacies") return extras.openPharmacies;
+  return extras.openAlerts;
+}
+
+// The four mini-clicks under a reply re-ask the question that produced it in
+// another language. The backend rebuilds the answer from the validated sheets
+// of that language, so nothing is machine-translated without a source.
+const TRANSLATE_TARGETS: { key: TranslateTarget; label: string }[] = [
+  { key: "fr", label: "FR" },
+  { key: "ar", label: "العربية" },
+  { key: "darija", label: "الدارجة" },
+  { key: "zgh", label: "ⵜⴰⵎⴰⵣⵉⵖⵜ" },
+];
+const TRANSLATE_INSTRUCTIONS: Record<TranslateTarget, string> = {
+  fr: "Réponds en français.",
+  ar: "Réponds en arabe.",
+  darija: "Réponds en darija en lettres arabes.",
+  zgh: "Réponds en amazigh.",
+};
+
+// Text-to-speech runs entirely in the browser: the reply never leaves the
+// page. Only variants with a matching system voice are offered; darija written
+// in Latin letters and Tamazight are hidden because a French/Arabic voice would
+// read them wrongly, which is worse than no audio at all.
+function speechLocale(language: string | null | undefined): string | null {
+  switch (language) {
+    case "fr": return "fr-FR";
+    case "ar": return "ar-SA";
+    case "darija": return "ar-MA";
+    default: return null;
+  }
+}
+
+function pickVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {
+  const exact = voices.find((voice) => voice.lang.toLowerCase() === locale.toLowerCase());
+  if (exact) return exact;
+  const prefix = locale.slice(0, 2).toLowerCase();
+  return voices.find((voice) => voice.lang.toLowerCase().startsWith(prefix)) ?? null;
+}
+
+// Markdown markers are read aloud as noise ("étoile étoile"), so the utterance
+// uses the plain text while the bubble keeps its formatting.
+function spokenText(text: string): string {
+  return text
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*•]\s+/gm, "")
+    .replace(/^\s*\d{1,2}[.)]\s+/gm, "")
+    .replace(/\*\*|__/g, "")
+    .trim();
+}
+
+function AssistantWidget({ open, setOpen, t, extras, message, setMessage, messages, loading, error, clear, submit, onEdit, onRetry, canRetry, onAction, onQuickReply, onTranslate, translatingId }: { open: boolean; setOpen: (value: boolean) => void; t: Copy; extras: ExtraCopy; message: string; setMessage: (value: string) => void; messages: ChatMessage[]; loading: boolean; error: string | null; clear: () => void; submit: (event: FormEvent) => void; onEdit: (entryId: number, question: string) => Promise<boolean>; onRetry: () => void; canRetry: boolean; onAction: (action: string) => void; onQuickReply: (text: string) => void; onTranslate: (entryId: number, target: TranslateTarget) => void; translatingId: number | null }) {
   const [expanded, setExpanded] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState("");
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [speakingId, setSpeakingId] = useState<number | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
+  // Chrome populates the voice list asynchronously, so the list is read once
+  // and again on every "voiceschanged" event.
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const load = () => setVoices(window.speechSynthesis.getVoices());
+    load();
+    window.speechSynthesis.addEventListener("voiceschanged", load);
+    return () => {
+      window.speechSynthesis.removeEventListener("voiceschanged", load);
+      window.speechSynthesis.cancel();
+    };
+  }, []);
   useEffect(() => {
     if (!open) return;
     const thread = threadRef.current;
@@ -802,8 +925,30 @@ function AssistantWidget({ open, setOpen, t, extras, message, setMessage, messag
   }, [message, open]);
   useEffect(() => { if (editingId !== null) editRef.current?.focus(); }, [editingId]);
   const steps = [t.stepQuestion, t.stepSearch, t.stepAnswer];
+  // Quick replies belong to the pending turn only: an older assistant message
+  // keeps its stored pending flag after the citizen has already answered it.
+  const lastId = messages[messages.length - 1]?.id;
 
   function stopEdit() { setEditingId(null); setEditDraft(""); }
+
+  function toggleSpeak(entry: ChatMessage) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const synth = window.speechSynthesis;
+    if (speakingId === entry.id) { synth.cancel(); setSpeakingId(null); return; }
+    const locale = speechLocale(entry.language);
+    if (!locale) return;
+    const voice = pickVoice(synth.getVoices(), locale);
+    if (!voice) return;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(spokenText(entry.text));
+    utterance.voice = voice;
+    utterance.lang = voice.lang || locale;
+    const stop = () => setSpeakingId((current) => (current === entry.id ? null : current));
+    utterance.onend = stop;
+    utterance.onerror = stop;
+    setSpeakingId(entry.id);
+    synth.speak(utterance);
+  }
   async function resend(entryId: number) {
     const ok = await onEdit(entryId, editDraft);
     if (ok) stopEdit();
@@ -834,12 +979,17 @@ function AssistantWidget({ open, setOpen, t, extras, message, setMessage, messag
             </div>
             {messages.length === 0 && (
               <div className="chat-suggestions">
-                {t.suggestions.map((suggestion) => <button type="button" key={suggestion} onClick={() => { setMessage(suggestion); inputRef.current?.focus(); }}>{suggestion}</button>)}
+                {t.suggestions.map((suggestion) => <button type="button" key={suggestion} onClick={() => onQuickReply(suggestion)}>{suggestion}</button>)}
               </div>
             )}
             {messages.map((entry) => {
               const cited = Array.from(new Map(entry.sources.map((source) => [source.document_id, source])).values());
               const editing = editingId === entry.id;
+              const speech = entry.role === "assistant" ? speechLocale(entry.language) : null;
+              const voice = speech ? pickVoice(voices, speech) : null;
+              const speakTitle = voice
+                ? (speakingId === entry.id ? extras.stopListening : extras.listen)
+                : extras.voiceUnavailable;
               return (
                 <div className={`chat-message ${entry.role}`} key={entry.id}>
                   {entry.role === "user" && editing ? (
@@ -869,12 +1019,37 @@ function AssistantWidget({ open, setOpen, t, extras, message, setMessage, messag
                       <ul>{cited.map((source) => <li key={source.document_id}>{sourceLabel(source)}</li>)}</ul>
                     </details>
                   )}
-                  {entry.role === "assistant" && entry.action === "open_subscriptions" && (
-                    <button type="button" className="chat-subscriptions" onClick={onOpenSubscriptions}>{extras.openSubscriptions}</button>
+                  {entry.role === "assistant" && entry.action && entry.pending !== "alerts_choice" && (
+                    <button type="button" className="chat-subscriptions" onClick={() => onAction(entry.action!)}>{actionLabel(entry.action, extras)}</button>
+                  )}
+                  {entry.role === "assistant" && entry.id === lastId && entry.pending !== "alerts_choice" && (entry.suggestions?.length ?? 0) > 0 && (
+                    <div className="chat-follow-ups">
+                      {entry.suggestions!.map((suggestion) => (
+                        <button type="button" key={suggestion} disabled={loading} onClick={() => onQuickReply(suggestion)}>{suggestion}</button>
+                      ))}
+                    </div>
+                  )}
+                  {entry.role === "assistant" && entry.pending === "alerts_choice" && entry.id === lastId && (
+                    <div className="chat-quick-replies">
+                      <button type="button" disabled={loading} onClick={() => onQuickReply(extras.choiceConsult)}>{extras.choiceConsult}</button>
+                      <button type="button" disabled={loading} onClick={() => onQuickReply(extras.choiceSubscribe)}>{extras.choiceSubscribe}</button>
+                      <button type="button" disabled={loading} onClick={() => onQuickReply(extras.choiceBoth)}>{extras.choiceBoth}</button>
+                    </div>
+                  )}
+                  {entry.role === "assistant" && entry.question && (
+                    <div className="chat-translate" role="group" aria-label={extras.translateLabel}>
+                      {TRANSLATE_TARGETS.map((target) => (
+                        <button type="button" key={target.key} disabled={loading || translatingId !== null} title={`${extras.translateLabel} — ${target.label}`} onClick={() => onTranslate(entry.id, target.key)}>{target.label}</button>
+                      ))}
+                      {translatingId === entry.id && <span className="chat-translate-busy" role="status">{extras.translating}</span>}
+                    </div>
                   )}
                   {!editing && (
                     <div className="message-actions">
                       <button type="button" className="message-action" onClick={() => { navigator.clipboard?.writeText(entry.text).catch(() => {}); }} aria-label={t.copyMessage} title={t.copyMessage}>⧉</button>
+                      {entry.role === "assistant" && speech && (
+                        <button type="button" className="message-action" disabled={!voice} onClick={() => toggleSpeak(entry)} aria-label={speakTitle} title={speakTitle}>{speakingId === entry.id ? "⏹" : "🔊"}</button>
+                      )}
                       {entry.role === "user" && <button type="button" className="message-action" onClick={() => { setEditingId(entry.id); setEditDraft(entry.text); }} aria-label={t.editLabel} title={t.editLabel}>✎</button>}
                     </div>
                   )}

@@ -8,7 +8,7 @@ Les alertes sont produites et validées par le service Pharmacy Sentinel. Le por
 
 ## Ce que le portail affiche aujourd'hui
 
-Aucune alerte n'est publiée pour le moment, parce que la liaison avec Pharmacy Sentinel n'est pas encore activée. La page Alertes affiche donc le message « Aucune alerte disponible ». Dès qu'une alerte validée est publiée, elle apparaît sur la page d'accueil et sur la page Alertes, avec sa province et son niveau de gravité.
+La page Alertes affiche uniquement les alertes validées et effectivement reçues par le portail. Tant que la liaison avec Pharmacy Sentinel n'est pas activée, le portail ne reçoit aucun flux d'alertes en direct : une page vide ne permet donc pas de conclure qu'il n'y a aucune alerte, car le portail ne peut pas le vérifier aujourd'hui. Le message « Aucune alerte disponible » signifie seulement que le portail n'a rien à afficher en l'état.
 
 ## Comment recevoir une alerte
 

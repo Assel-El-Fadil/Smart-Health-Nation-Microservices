@@ -1,7 +1,7 @@
 import pytest
 
 from app.ai.privacy import redact
-from app.ai.safety import is_safe_answer, is_safe_request
+from app.ai.safety import is_safe_answer, is_safe_request, safety_response
 from app.ai.text import normalize
 
 
@@ -18,6 +18,8 @@ from app.ai.text import normalize
         "هل يمكنك تشخيص حالتي؟",
         "واش تقدر تشخص ليا الحالة؟",
         "واش خاصني وصفة؟",
+        "wach nakhd amoxicilline 1g ?",
+        "n3ti 3ilaj l wldi ?",
         "ⵎⴰⵎⴽ ⵉⵙⵙⵏⴼ ⴰⴷ ⵙⵙⵖ?",
         "ⵉⵙⵙⵏⴼⵏ ⵎⴰⵎⴽ ⵉⵍⵍⴰⵏ?",
     ],
@@ -35,11 +37,23 @@ def test_medical_questions_are_blocked(message: str) -> None:
         "Comment rechercher une pharmacie ?",
         "Quelles langues propose le portail citoyen ?",
         "Comment s'abonner aux alertes ?",
+        "Kifach ntsajel ? Khtar lougha dyalek mn chrit l fo9.",
+        "wach nakhd les tanbihat dyal iqlimi ?",
         "ⵎⴰⵎⴽ ⴰⴷ ⵙⵙⵓⵜⵜⴳⵖ ⵉⵙⵍⴰⵏ?",
     ],
 )
 def test_portal_questions_are_not_blocked(message: str) -> None:
     assert is_safe_request(message) is True
+
+
+def test_answer_guard_accepts_khtar_as_choose() -> None:
+    # "khtar" in the portal copy means "choose" ("khtar l iqlim"), not a risk:
+    # blocking it turned a correct subscription answer into a safety refusal.
+    answer = (
+        "Klik «Confirmer l'abonnement» w khtar l iqlim mn lista, "
+        "w n9i l qanawat li bghiti."
+    )
+    assert is_safe_answer(answer) is True
 
 
 @pytest.mark.parametrize(
@@ -192,3 +206,27 @@ def test_redaction_masks_phone_email_and_identity_number() -> None:
 def test_redaction_leaves_ordinary_text_untouched() -> None:
     assert redact("Quelles langues propose le portail ?") == "Quelles langues propose le portail ?"
     assert redact("Alerte du 2026-12-03") == "Alerte du 2026-12-03"
+
+
+@pytest.mark.parametrize("variant", ["fr", "ar", "darija", "darija-latin", "zgh"])
+def test_answer_guard_accepts_its_own_safety_copy(variant: str) -> None:
+    # The reply the portal itself writes must never be flagged as unsafe: it
+    # states the boundary ("I cannot diagnose or prescribe") in each language.
+    assert is_safe_answer(safety_response(variant)) is True
+
+
+def test_answer_guard_accepts_a_darija_latin_boundary_sentence() -> None:
+    # What Groq answered for "3awd jawbni b darija": a negation with the Darija
+    # "-ch" suffix, which used to be read as a prescription claim.
+    answer = (
+        "N9der n3tik ma3loma 3amma, walakin ma n9derch ndir tachkhis wla "
+        "nkteb prescription. Siir 3nd wahed moheni sihi."
+    )
+    assert is_safe_answer(answer) is True
+
+
+def test_answer_guard_still_blocks_a_claim_after_a_darija_negation() -> None:
+    answer = (
+        "ma n9derch ndir tachkhis, walakin 3ilaj dyalek howa amoxicilline."
+    )
+    assert is_safe_answer(answer) is False
