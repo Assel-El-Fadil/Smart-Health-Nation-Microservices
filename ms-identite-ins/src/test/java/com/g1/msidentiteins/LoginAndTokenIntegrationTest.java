@@ -123,6 +123,14 @@ class LoginAndTokenIntegrationTest {
         assertThat(tokenRequest("dpi-ingest", "dpi-ingest-secret", "grant_type=client_credentials&scope=comptes.gestion")
                 .statusCode()).isEqualTo(400);
         assertThat(tokenRequest("entrepot-omop", "wrong-secret", "grant_type=client_credentials").statusCode()).isEqualTo(401);
+
+        // alert source without scope: the receiver (S3) identifies it by sub
+        HttpResponse<String> alerts = tokenRequest("ms-mdp-clinique", "mdp-clinique-secret", "grant_type=client_credentials");
+        assertThat(alerts.statusCode()).as(alerts.body()).isEqualTo(200);
+        JsonNode alertClaims = claims(objectMapper.readTree(alerts.body()).path("access_token").asText());
+        assertThat(alertClaims.path("sub").asText()).isEqualTo("ms-mdp-clinique");
+        assertThat(alertClaims.path("aud").toString()).contains("platform-api");
+        assertThat(alertClaims.has("roles")).isFalse();
     }
 
     @Test
