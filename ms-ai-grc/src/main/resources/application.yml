@@ -20,6 +20,13 @@ spring:
     time-zone: UTC
     serialization:
       write-dates-as-timestamps: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
+          issuer-uri: ${IDENTITY_ISSUER:http://localhost:8001}
+          audiences: ${JWT_AUDIENCE:platform-api}
 
 eureka:
   client:
