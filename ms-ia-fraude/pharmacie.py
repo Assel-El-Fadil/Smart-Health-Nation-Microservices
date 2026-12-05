@@ -33,6 +33,7 @@ class EvenementFacturation(BaseModel):
     date_soins: date | None = None
     montant_total: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
     correlation_id: str | None = None
+    part_amo_remboursee: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
     base_tnr: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
     code_ngap: TexteNonVide | None = None
     actes_ngap: list[TexteNonVide] | None = None
@@ -167,7 +168,7 @@ def traiter_facturation(
     if requete is not None:
         resultat.scoring = analyze_fraud(requete)
 
-    donnees = evenement.model_dump(mode="json", exclude={"event_id", "occurred_at", "correlation_id"})
+    donnees = evenement.model_dump(mode="json", exclude={"event_id", "occurred_at", "correlation_id", "part_amo_remboursee"})
     for champ in ("base_tnr", "code_ngap", "actes_ngap"):
         if donnees[champ] is None:
             del donnees[champ]

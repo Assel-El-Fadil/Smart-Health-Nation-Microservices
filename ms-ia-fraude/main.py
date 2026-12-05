@@ -28,6 +28,7 @@ from external_clients import (
 )
 from historique import ReferenceFSEReutilisee, enregistrer_controle
 from supervision import router as supervision_router
+from decisions import router as decisions_router
 from rules import comparer_consultation, verifier_consultation
 from stockage import DestinationHistorique, historique_configure
 
@@ -137,6 +138,7 @@ app = FastAPI(
 
 app.post("/api/v1/fraud/analyze")(analyze_fraud)
 app.include_router(supervision_router)
+app.include_router(decisions_router)
 
 
 @app.get("/health")
