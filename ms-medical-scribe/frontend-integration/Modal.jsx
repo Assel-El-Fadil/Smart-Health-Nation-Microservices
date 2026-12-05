@@ -1,0 +1,6 @@
+import React,{useEffect,useRef} from 'react';
+export default function Modal({title,id,onClose,busy=false,children,wide=false}){
+ const panel=useRef(null);useEffect(()=>{const old=document.activeElement;const overflow=document.body.style.overflow;document.body.style.overflow='hidden';panel.current?.querySelector('button,select,input,textarea')?.focus();return()=>{document.body.style.overflow=overflow;old?.focus?.();};},[]);
+ function keys(e){if(e.key==='Escape'&&!busy){onClose();return;}if(e.key!=='Tab')return;const items=Array.from(panel.current.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),iframe')).filter(x=>!x.hidden);const first=items[0],last=items.at(-1);if(!first)return;if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
+ return <div className="scribe-modal-backdrop" onClick={e=>{if(e.target===e.currentTarget&&!busy)onClose();}}><section ref={panel} role="dialog" aria-modal="true" aria-labelledby={id} className={`scribe-modal ${wide?'wide':''}`} onKeyDown={keys}><header><h2 id={id}>{title}</h2><button type="button" className="scribe-icon-button" disabled={busy} onClick={onClose} aria-label="Fermer">×</button></header>{children}</section></div>;
+}
