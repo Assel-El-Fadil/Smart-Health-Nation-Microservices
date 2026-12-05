@@ -4,6 +4,8 @@ Les contrats médicaux ne sont pas des profils FHIR définitifs et doivent être
 
 ## Création de sortie
 
+La consultation est disponible via `GET /api/v1/discharge/{id}`, `GET /api/v1/discharge/{id}/context` et `GET /api/v1/discharge/my?page=0&size=20` (taille maximale 100). Chaque opération exige le contexte médecin G1 ; les lectures sont limitées au médecin et à l'établissement actifs. Le contexte vérifie le workflow avant d'interroger G4 et ne retourne que les noms et l'INS patient, ainsi que le séjour. Les autorisations G1/G4 réelles restent à confirmer.
+
 `POST /api/v1/discharge` utilise la route existante de la passerelle. Requête : `{"encounterId":"ENC-001"}`. Le serveur exige un JWT G1 valide avec `uid`, `inpe`, le rôle `MEDECIN`, `etablissement_actif` inclus dans `etablissements`. Les données ne proviennent pas de headers personnalisés ou du body. Le séjour G4 doit appartenir au même établissement et porter le même INPE que le médecin connecté : c'est une règle restrictive provisoire à confirmer avec G1 et G4, notamment pour les délégations. Seuls les exemples `IMP` et `in-progress`, sans date de fin, sont acceptés jusqu'à confirmation des contrats G4.
 
 Après ces vérifications, une sortie existante entraîne un conflit, quel que soit son statut, y compris `CANCELLED` ou `COMPLETED`. Une écriture transactionnelle crée un workflow `PREPARING`, `invoiceStatus=NOT_CREATED`, quatre étapes `PENDING` et l'événement `WORKFLOW_CREATED` avec `actorId=uid`. Les dates automatiques viennent de MySQL. Les contrôles G4 sont faits avant la transaction d'écriture. La contrainte unique MySQL reste la garantie finale contre les créations concurrentes. Aucun contenu clinique n'est enregistré par cette opération.

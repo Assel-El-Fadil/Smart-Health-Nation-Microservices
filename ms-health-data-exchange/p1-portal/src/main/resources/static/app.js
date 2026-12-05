@@ -71,12 +71,18 @@ async function request(path, options = {}) {
       const problem = await response.json();
       message = problem.detail || problem.title || message;
     } catch { /* La réponse peut ne pas contenir un document JSON. */ }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return response.status === 204 ? null : response.json();
 }
 
 async function initialize() {
+  if (new URLSearchParams(location.search).get("dischargeMode") === "mock") {
+    const fixture = window.G5DischargeApi.demoUser;
+    window.G5Discharge.open({ user: fixture, hospitalId: "HOSP-001", hospitalName: "Hôpital Démo Tanger", demoOnly: true,
+      request: () => { throw new Error("HTTP indisponible en démonstration"); }, logout: () => {}, openPatients: () => {}, openExchange: () => {} });
+    return;
+  }
   try {
     const config = await fetch(`${API}/auth/config`).then(response => response.json());
     if (config.mockLoginEnabled) {
@@ -151,12 +157,15 @@ function showWorkspace() {
   elements.hospitalSelect.value = selected;
   elements.hospitalSelect.disabled = state.user.role === "RECEPTIONNISTE";
   elements.openExchangeList.classList.toggle("hidden", state.user.role !== "MEDECIN");
+  document.querySelector("#open-discharge").classList.toggle("hidden", state.user.role !== "MEDECIN");
   sessionStorage.setItem("g5.activeHospitalId", selected);
   persistPatientContext();
   if (state.user.role === "MEDECIN") loadExchangeRequests();
+  if (state.user.role === "MEDECIN" && location.hash.startsWith("#/doctor/discharges")) document.querySelector("#open-discharge").click();
 }
 
 function logout(message = "") {
+  window.G5Discharge.closeAndReset();
   state.token = null;
   state.user = null;
   state.patient = null;
@@ -666,6 +675,11 @@ elements.loginButton.addEventListener("click", login);
 elements.logoutButton.addEventListener("click", () => logout());
 elements.searchForm.addEventListener("submit", searchPatient);
 elements.openExchangeList.addEventListener("click", openExchangeList);
+document.querySelector("#open-discharge").addEventListener("click", () => window.G5Discharge.open({
+  user: state.user, hospitalId: state.activeHospitalId,
+  hospitalName: hospitalNames[state.activeHospitalId] || state.activeHospitalId,
+  request, logout, openPatients: () => {}, openExchange: openExchangeList
+}));
 elements.hospitalSelect.addEventListener("change", event => {
   state.activeHospitalId = event.target.value;
   sessionStorage.setItem("g5.activeHospitalId", state.activeHospitalId);

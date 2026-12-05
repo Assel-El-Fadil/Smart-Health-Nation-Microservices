@@ -1,0 +1,112 @@
+(function () {
+  "use strict";
+  const root = document.getElementById("discharge-root");
+  const sharedHeader = document.querySelector(".topbar");
+  const sharedShell = document.querySelector(".app-shell");
+  const labels = { PREPARING: "En cours", WAITING_MEDICAL_VALIDATION: "En attente de validation", WAITING_DEPARTURE: "Prête pour départ", WAITING_G4_SYNC: "Synchronisation en attente", COMPLETED: "Sortie effectuée", CANCELLED: "Annulée" };
+  const stepLabels = { REPORT: "Compte rendu de sortie", PRESCRIPTION: "Ordonnance de sortie", INSTRUCTIONS: "Consignes de sortie", MEDICAL_DECISION: "Décision médicale" };
+  const descriptions = { REPORT: "Préparer le compte rendu médical du séjour.", PRESCRIPTION: "Préparer l’ordonnance si elle est nécessaire.", INSTRUCTIONS: "Préciser les consignes et le suivi médical.", MEDICAL_DECISION: "Confirmer la décision médicale de sortie." };
+  const icons = {
+    logo: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/><path d="M4 12h4l1.5-3 3 6 1.5-3H20"/>',
+    home: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    people: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    clipboard: '<rect x="5" y="4" width="14" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m9 13 2 2 4-5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>'
+  };
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+  const icon = (name, extra = "") => `<span class="d-icon ${extra}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[name] || ""}</svg></span>`;
+  const satisfied = step => step.status === "COMPLETED" || (step.stepType === "PRESCRIPTION" && step.status === "NOT_APPLICABLE");
+  const progress = steps => steps && steps.length === 4 && new Set(steps.map(x => x.stepType)).size === 4 ? Math.round(steps.filter(satisfied).length * 25) : null;
+  const missing = steps => steps ? steps.filter(s => !satisfied(s)).map(s => stepLabels[s.stepType] || s.stepType).join(", ") || "Aucun" : "Non disponible";
+  const date = value => value && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat("fr-MA", { dateStyle: "medium" }).format(new Date(value)) : "Non renseignée";
+  let bridge, api, rows = [], filter = "all", busy = false, selected = null;
+  const demo = () => api && api.mode === "mock";
+  function badge(status, blocked = false) {
+    const cls = blocked ? "red" : status === "WAITING_DEPARTURE" || status === "COMPLETED" ? "green" : status === "PREPARING" || status === "WAITING_MEDICAL_VALIDATION" ? "amber" : "grey";
+    return `<span class="d-badge ${cls}">● &nbsp;${esc(blocked ? "Bloquée" : labels[status] || status)}</span>`;
+  }
+  function shell(content) {
+    const name = bridge.user.displayName || "Médecin";
+    const initials = name.replace(/^Dr\.?\s*/i, "").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase() || "M";
+    if (root.contains(sharedHeader)) sharedHeader.remove();
+    sharedHeader.querySelector(".d-top")?.remove();
+    root.innerHTML = `<div class="d-shell"><aside class="d-sidebar"><div class="d-brand"><span class="d-brand-mark">${icon("logo")}</span><span><b>Maroc Smart Health</b><small>NATION · GROUPE G5</small></span></div><div class="d-nav-label">ESPACE MÉDECIN</div>
+      <nav class="d-nav" aria-label="Navigation médecin"><button disabled title="Module en cours de développement">${icon("home")}Tableau de bord</button><button data-action="patients" ${bridge.demoOnly ? 'disabled title="Connexion au portail nécessaire"' : ""}>${icon("people")}Patients</button><button disabled title="Module en cours de développement">${icon("mic")}AI Medical Scribe</button><button data-action="exchange" ${bridge.demoOnly ? 'disabled title="Connexion au portail nécessaire"' : ""}>${icon("link")}Partage interhospitalier</button><button class="active" data-action="list" aria-current="page">${icon("clipboard")}Sorties hospitalières</button></nav>
+      <div class="d-sidebar-bottom">${demo() ? `<div class="d-demo"><b>♧ &nbsp; Environnement de démonstration</b><small>Données fictives · APIs simulées</small></div>` : ""}<div class="d-profile"><span class="d-avatar">${esc(initials)}</span><span><b>${esc(name)}</b><small>Médecin</small></span></div></div></aside>
+      <div class="d-main"><div class="d-header-slot"></div><main class="d-content">${content}</main></div></div>`;
+    sharedHeader.insertAdjacentHTML("beforeend", `<div class="d-top"><div class="d-hospital">${icon("home")}<span><small>ÉTABLISSEMENT ACTIF</small><b>${esc(bridge.hospitalName || "Non renseigné")}</b></span></div><div class="d-top-right"><button class="d-notification" disabled title="Notifications indisponibles" aria-label="Notifications indisponibles">♧</button><span class="d-avatar">${esc(initials)}</span><span class="d-user"><b>${esc(name)}</b><small>Médecin</small></span><button class="d-logout" data-action="logout" ${bridge.demoOnly ? 'disabled title="Aucune session ouverte"' : ""}>⇥ &nbsp; Déconnexion</button></div></div>`);
+    root.querySelector(".d-header-slot").append(sharedHeader);
+  }
+  function stat(title, count, subtitle, which, tone) { return `<div class="d-stat"><span class="d-stat-icon ${tone}">${icon(which)}</span><span><small>${title}</small><b>${count}</b><em>${subtitle}</em></span><span class="d-chevron">›</span></div>`; }
+  function tableRow(row) {
+    const w = row.workflow, n = row.name || w.patientIns || "Patient non renseigné", initials = n.split(/\s+/).slice(0,2).map(x => x[0]).join("").toUpperCase();
+    const p = progress(row.steps);
+    return `<tr${row.blocked ? ' class="blocked"' : ""}><td><button class="d-patient" data-action="detail" data-id="${esc(w.id)}"><span class="d-round">${esc(initials)}</span><strong>${esc(n)}</strong></button></td><td>${esc(w.encounterId)}</td><td>Non renseignée</td><td>${esc(w.doctorInpe || "Non renseigné")}</td><td>${p === null ? "Non disponible" : `<div class="d-progress"><span><i style="width:${p}%"></i></span><b>${p}%</b></div>`}</td><td>${esc(missing(row.steps))}</td><td>${badge(w.status, row.blocked)}</td><td><button class="d-row-action" data-action="detail" data-id="${esc(w.id)}" aria-label="Consulter ${esc(w.encounterId)}">›</button></td></tr>`;
+  }
+  function renderList() {
+    const categories = [["all","Toutes"],["PREPARING","En cours"],["WAITING_MEDICAL_VALIDATION","En attente de validation"],["blocked","Bloquée"],["WAITING_DEPARTURE","Prête pour départ"]];
+    const visible = rows.filter(x => filter === "all" || (filter === "blocked" ? x.blocked : x.workflow.status === filter));
+    const count = status => rows.filter(x => x.workflow.status === status).length;
+    shell(`<div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Sorties hospitalières</h1><p>Coordonnez les prérequis de sortie sans dupliquer le dossier clinique officiel.</p></div><button class="d-primary" data-action="create">＋ &nbsp; Préparer une sortie</button></div>
+      <section class="d-stats" aria-label="Activité des sorties">${stat("À préparer", count("PREPARING"), "Sorties en préparation", "clipboard", "teal")}${stat("En attente", count("WAITING_MEDICAL_VALIDATION"), "Validation requise", "clock", "blue")}${stat("Bloquées", demo() ? rows.filter(x => x.blocked).length : "—", "Prérequis manquants", "alert", "red")}${stat("Prêtes", count("WAITING_DEPARTURE"), "Départ à confirmer", "check", "green")}</section>
+      <div class="d-filterbar"><div class="d-tabs" role="group" aria-label="Filtrer les sorties">${categories.map(([id,label]) => `<button data-action="filter" data-filter="${id}" class="${filter === id ? "selected" : ""}" aria-pressed="${filter === id}">${label}</button>`).join("")}</div><button class="d-outline" disabled title="Filtres avancés à venir">☰ &nbsp; Filtres</button></div>
+      <div class="d-table-wrap"><table class="d-table"><thead><tr><th>PATIENT</th><th>HOSPITALISATION</th><th>SORTIE PRÉVUE</th><th>MÉDECIN</th><th>PROGRESSION</th><th>PRÉREQUIS MANQUANTS</th><th>STATUT</th><th><span class="d-sr">Action</span></th></tr></thead><tbody>${visible.map(tableRow).join("")}</tbody></table>${visible.length ? "" : `<div class="d-empty">Aucune sortie hospitalière disponible pour ce filtre.</div>`}</div>${demo() ? '<p class="d-demo-note">Démonstration · modifications conservées uniquement pendant cette session.</p>' : '<p class="d-demo-note">Résultats limités aux 100 premières sorties. Les noms et la progression nécessitent des données complémentaires.</p>'}`);
+  }
+  async function loadList() { selected = null; history.replaceState(null, "", "#/doctor/discharges"); shell('<div class="d-loading" role="status">Chargement des sorties…</div>'); try { rows = await api.getMyDischarges(); renderList(); } catch { shell('<div class="d-alert" role="alert">Impossible de charger les sorties. Vérifiez votre accès puis réessayez. <button data-action="list">Réessayer</button></div>'); } }
+  async function detail(id) {
+    selected = id; history.replaceState(null, "", `#/doctor/discharges/${encodeURIComponent(id)}`); shell('<div class="d-loading" role="status">Chargement de la sortie…</div>');
+    try {
+      const data = await api.getDischargeById(id); let context = null, contextError = "Les informations du DPI sont temporairement indisponibles.";
+      try { context = await api.getDischargeContext(id); } catch (error) { if (error.status === 403) contextError = "Accès au contexte patient refusé."; }
+      const w = data.workflow, p = progress(data.steps), patient = context && context.patient, stay = context && context.encounter;
+      const name = patient ? `${patient.firstName || ""} ${patient.lastName || ""}`.trim() : "Patient indisponible";
+      shell(`<button class="d-link" data-action="list">← &nbsp; Retour aux sorties hospitalières</button><div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Préparation de sortie</h1><p>Séjour ${esc(w.encounterId)}</p></div>${badge(w.status)}</div>
+        <section class="d-card d-summary"><div class="d-card-title"><div><h2>Patient et séjour</h2><p>Informations disponibles depuis le DPI.</p></div></div>${context ? `<div class="d-facts"><div><small>Patient</small><b>${esc(name)}</b></div><div><small>INS</small><b>${esc(patient.patientIns)}</b></div><div><small>Service</small><b>${esc(stay.department || "Non renseigné")}</b></div><div><small>Admission</small><b>${esc(date(stay.admissionDate))}</b></div><div><small>Séjour</small><b>${esc(stay.encounterId)}</b></div><div><small>Établissement</small><b>${esc(stay.hospitalId)}</b></div><div><small>Médecin</small><b>${esc(stay.doctorInpe)}</b></div><div><small>Statut du séjour</small><b>${esc(stay.status)}</b></div></div>` : `<div class="d-empty" role="status">${esc(contextError)}</div>`}</section>
+        <section class="d-card"><div class="d-card-title"><div><h2>Progression de la sortie</h2><p>Préparez les éléments médicaux nécessaires à la sortie.</p></div><strong>${p === null ? "Non disponible" : `${p}% complété`}</strong></div><div class="d-steps">${["REPORT","PRESCRIPTION","INSTRUCTIONS","MEDICAL_DECISION"].map((type, i) => { const step = (data.steps || []).find(s => s.stepType === type); const status = step ? step.status : null; return `<article class="d-step"><span class="d-stat-icon ${status === "COMPLETED" ? "green" : "teal"}">${icon(["clipboard","check","clipboard","check"][i])}</span><div><h3>${stepLabels[type]}</h3><p>${descriptions[type]}</p><span class="d-badge ${status === "COMPLETED" ? "green" : "grey"}">${status === "COMPLETED" ? "Complétée" : status === "NOT_APPLICABLE" ? "Non applicable" : status === "PENDING" ? "À compléter" : "Non disponible"}</span></div><button class="d-outline" disabled title="Disponible lors d’une prochaine étape">À venir</button></article>`; }).join("")}</div></section><div class="d-actions"><button class="d-outline" data-action="list">Retour à la liste</button><button class="d-primary" disabled title="Validation médicale disponible lors d’une prochaine étape">Valider la sortie médicale</button></div>`);
+    } catch { shell('<div class="d-alert" role="alert">Sortie introuvable ou accès refusé. <button data-action="list">Retour aux sorties</button></div>'); }
+  }
+  function modal() {
+    root.insertAdjacentHTML("beforeend", `<div class="d-overlay"><div class="d-modal" role="dialog" aria-modal="true" aria-labelledby="d-modal-title"><div class="d-modal-head"><h2 id="d-modal-title">Préparer une sortie</h2><button data-action="close-modal" aria-label="Fermer">×</button></div><p>Sélectionnez un séjour hospitalier actif.</p>${demo() ? '<p class="d-demo-note">Séjours fictifs · aucune donnée clinique réelle</p>' : '<p class="d-demo-note">Le catalogue des séjours G4 reste à intégrer.</p>'}<label for="d-encounter">Séjour</label><select id="d-encounter"><option value="">Sélectionner un séjour</option>${demo() ? '<option value="ENC-001">Patient Test · ENC-001 · Hospitalisation active</option><option value="ENC-TNG-2025-0842">Sara El Idrissi · sortie déjà créée</option>' : ""}</select><p class="d-error" role="alert"></p><div class="d-actions"><button class="d-outline" data-action="close-modal">Annuler</button><button class="d-primary" data-action="submit-create">Préparer la sortie</button></div></div></div>`);
+    root.querySelector("#d-encounter").focus();
+  }
+  async function create() {
+    const value = root.querySelector("#d-encounter").value, error = root.querySelector(".d-error"), button = root.querySelector('[data-action="submit-create"]');
+    if (!value) { error.textContent = "Sélectionnez un séjour."; return; }
+    if (busy) return; busy = true; button.disabled = true; button.textContent = "Création…";
+    try { const result = await api.createDischarge(value); await detail(result.workflow.id); }
+    catch (e) { error.textContent = e.message === "ALREADY_EXISTS" || e.status === 409 ? "Une sortie existe déjà pour ce séjour." : e.status === 403 ? "Vous n’êtes pas autorisé à préparer cette sortie." : "Création impossible. Vérifiez vos droits ou la disponibilité du service."; button.disabled = false; button.textContent = "Préparer la sortie"; }
+    finally { busy = false; }
+  }
+  root.addEventListener("click", event => {
+    const button = event.target.closest("[data-action]"); if (!button || button.disabled) return;
+    const action = button.dataset.action;
+    if (action === "list") loadList(); else if (action === "filter") { filter = button.dataset.filter; renderList(); }
+    else if (action === "detail") detail(button.dataset.id); else if (action === "create") modal();
+    else if (action === "close-modal") button.closest(".d-overlay").remove(); else if (action === "submit-create") create();
+    else if (action === "logout") bridge.logout(); else if (action === "patients") { close(); bridge.openPatients(); }
+    else if (action === "exchange") { close(); bridge.openExchange(); }
+  });
+  function close() { sharedHeader.querySelector(".d-top")?.remove(); sharedShell.prepend(sharedHeader); root.hidden = true; root.innerHTML = ""; document.body.classList.remove("d-active"); if (location.hash.startsWith("#/doctor/discharges")) history.replaceState(null, "", location.pathname + location.search); }
+  window.G5Discharge = {
+    open(context) { bridge = context; const mode = new URLSearchParams(location.search).get("dischargeMode") === "mock" ? "mock" : "api"; if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, bridge.request); root.hidden = false; document.body.classList.add("d-active"); filter = "all"; const match = location.hash.match(/^#\/doctor\/discharges\/(\d+)$/); if (match) detail(match[1]); else loadList(); },
+    createPrepareButton(encounterId, context) {
+      const wrapper = document.createElement("span"), button = document.createElement("button"), message = document.createElement("span");
+      button.type = "button"; button.textContent = "Préparer la sortie"; message.setAttribute("role", "status");
+      button.addEventListener("click", async () => {
+        if (button.disabled) return; button.disabled = true; message.textContent = "Création…";
+        try {
+          bridge = context; const mode = new URLSearchParams(location.search).get("dischargeMode") === "mock" ? "mock" : "api";
+          if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, context.request);
+          const result = await api.createDischarge(encounterId); root.hidden = false; document.body.classList.add("d-active"); message.textContent = ""; await detail(result.workflow.id);
+        } catch (error) { message.textContent = error.message === "ALREADY_EXISTS" || error.status === 409 ? "Une sortie existe déjà pour ce séjour." : "Création impossible. Vérifiez vos droits ou la disponibilité du service."; }
+        finally { button.disabled = false; }
+      });
+      wrapper.append(button, message); return wrapper;
+    },
+    closeAndReset() { close(); api = null; rows = []; bridge = null; selected = null; }
+  };
+})();

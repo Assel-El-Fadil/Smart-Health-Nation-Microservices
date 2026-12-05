@@ -5,6 +5,9 @@ import ma.smarthealth.g5.discharge.client.g4.dto.G4EncounterDto;
 import ma.smarthealth.g5.discharge.dto.request.CreateDischargeRequest;
 import ma.smarthealth.g5.discharge.exception.*;
 import ma.smarthealth.g5.discharge.repository.DischargeWorkflowRepository;
+import ma.smarthealth.g5.discharge.repository.DischargeStepRepository;
+import ma.smarthealth.g5.discharge.mapper.DischargeStepMapper;
+import ma.smarthealth.g5.discharge.mapper.DischargeWorkflowMapper;
 import ma.smarthealth.g5.discharge.security.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,7 +32,8 @@ class MedicalDischargeServiceTest {
     final CurrentUserContext doctor = new CurrentUserContext("USER", "DOC", "HOSP");
     final CreateDischargeRequest request = new CreateDischargeRequest("ENC");
 
-    @BeforeEach void setup() { service = new MedicalDischargeService(users, clients, new EncounterEligibilityPolicy(), workflows, writer); }
+    @BeforeEach void setup() { service = new MedicalDischargeService(users, clients, new EncounterEligibilityPolicy(), workflows, writer,
+            mock(DischargeStepRepository.class), new DischargeWorkflowMapper(), new DischargeStepMapper()); }
     G4EncounterDto encounter(String hospital, String doctor, String kind, String status, String patient) {
         return new G4EncounterDto("ENC", patient, hospital, doctor, "dept", kind, status, Instant.EPOCH, null);
     }

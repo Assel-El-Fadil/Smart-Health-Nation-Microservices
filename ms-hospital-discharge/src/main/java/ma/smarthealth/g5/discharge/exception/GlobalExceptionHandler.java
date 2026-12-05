@@ -14,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -61,6 +62,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({HttpMessageNotReadableException.class, HandlerMethodValidationException.class})
     public ProblemDetail invalidRequest(Exception exception) { return validation(List.of()); }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ProblemDetail responseStatus(ResponseStatusException exception) {
+        if (exception.getStatusCode().value() == 400) return validation(List.of());
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "An internal error occurred.");
+    }
 
     // Let Spring Security's filter chain handle authentication and authorization failures.
     @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})

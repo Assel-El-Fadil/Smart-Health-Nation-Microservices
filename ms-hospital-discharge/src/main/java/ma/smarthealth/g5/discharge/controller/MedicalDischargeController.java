@@ -7,7 +7,10 @@ import io.swagger.v3.oas.annotations.media.Content;
 import jakarta.validation.Valid;
 import ma.smarthealth.g5.discharge.dto.request.CreateDischargeRequest;
 import ma.smarthealth.g5.discharge.dto.response.DischargeDetailsResponse;
+import ma.smarthealth.g5.discharge.dto.response.DischargeContextResponse;
+import ma.smarthealth.g5.discharge.dto.response.DischargeResponse;
 import ma.smarthealth.g5.discharge.service.MedicalDischargeService;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,5 +31,19 @@ public class MedicalDischargeController {
     @ResponseStatus(HttpStatus.CREATED)
     public DischargeDetailsResponse create(@Valid @RequestBody CreateDischargeRequest request) {
         return service.createDischarge(request);
+    }
+
+    @GetMapping("/{id}")
+    public DischargeDetailsResponse get(@PathVariable long id) { return service.getDischarge(id); }
+
+    @GetMapping("/{id}/context")
+    public DischargeContextResponse context(@PathVariable long id) { return service.getDischargeContext(id); }
+
+    @GetMapping("/my")
+    public Page<DischargeResponse> mine(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        if (page < 0 || size < 1 || size > 100)
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pagination");
+        return service.getMyDischarges(page, size);
     }
 }

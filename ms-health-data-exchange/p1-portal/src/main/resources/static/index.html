@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#f5f8fc">
   <title>G5 | Espace professionnel</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/discharge/discharge.css">
+  <script src="/discharge/discharge-api.js" defer></script>
+  <script src="/discharge/discharge-ui.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -61,6 +64,7 @@
             <select id="hospital-select" class="field"></select>
             <span id="user-role" class="role-badge"></span>
             <button id="open-exchange-list" class="button button-quiet" type="button">Mes demandes de partage</button>
+            <button id="open-discharge" class="button button-quiet hidden" type="button">Sorties hospitalières</button>
           </div>
         </div>
 
@@ -80,5 +84,6 @@
     </main>
     <footer><span>MAROC SMART HEALTH NATION</span><span>G5 · Interopérabilité & parcours hospitalier</span></footer>
   </div>
+  <section id="discharge-root" hidden aria-label="Sorties hospitalières"></section>
 </body>
 </html>
