@@ -18,5 +18,6 @@
     "CS-150"
   ],
   "type_fse": "CONSULTATION",
-  "correlation_id": "corr-xyz-001"
+  "correlation_id": "corr-xyz-001",
+  "part_amo_remboursee": 105.0
 }
