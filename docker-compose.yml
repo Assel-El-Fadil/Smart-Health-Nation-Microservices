@@ -4,6 +4,9 @@ x-fraude-runtime: &fraude-runtime
     dockerfile: ms-ia-fraude/Dockerfile
   environment:
     FRAUDE_DATABASE_URL: "host=postgres-fraude port=5432 dbname=db_ia_fraude user=fraude"
+    IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8001}
+    IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
+    JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
     PGPASSWORD: ${FRAUDE_POSTGRES_PASSWORD:-fraude-dev}
     KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
     USE_MOCK_EXTERNAL: ${USE_MOCK_EXTERNAL:-true}
@@ -83,6 +86,8 @@ services:
 
   ms-ia-fraude:
     <<: *fraude-runtime
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       fraude-db-init:
         condition: service_completed_successfully

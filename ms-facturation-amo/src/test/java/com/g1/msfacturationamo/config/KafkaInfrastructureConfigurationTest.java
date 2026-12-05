@@ -7,6 +7,7 @@ import com.g1.msfacturationamo.payment.PaymentOrderedConsumer;
 import com.g1.msfacturationamo.payment.PaymentProcessingService;
 import com.g1.msfacturationamo.payment.PaymentTraceRepository;
 import com.g1.msfacturationamo.payment.ProcessedEventRepository;
+import com.g1.msfacturationamo.repository.FseConsultationRepository;
 import com.g1.msfacturationamo.repository.FsePharmacyRepository;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,11 @@ class KafkaInfrastructureConfigurationTest {
         @Bean
         FsePharmacyRepository fsePharmacyRepository() {
             return mock(FsePharmacyRepository.class);
+        }
+
+        @Bean
+        FseConsultationRepository fseConsultationRepository() {
+            return mock(FseConsultationRepository.class);
         }
 
         @Bean

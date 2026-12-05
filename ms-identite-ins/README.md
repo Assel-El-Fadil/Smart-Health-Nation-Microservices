@@ -11,11 +11,11 @@ Identity service of the Smart Health Nation platform. At this stage it is **only
 - Persists registered clients, authorizations and consents in **MySQL** through the JDBC services, and **HTTP sessions** through Spring Session JDBC, so replicas can share state.
 - Manages its schema with **Flyway** only (`ddl-auto: validate`).
 - Registers with Eureka as `MS-IDENTITE-INS`.
-- Manages **user accounts** for every role except PATIENT (`/api/v1/ins/comptes/**`), one account per person (unique **CIN**) holding one or more roles, **login** by CIN + one-time password (e-mail + password for `SUPER_ADMIN` only) and tokens carrying `roles`, `uid`, `email`, `inpe` (médecins and pharmaciens), `etablissements`, `etablissement_actif` (see [11](#11-accounts-login-and-token-claims)).
+- Manages **user accounts** for every role, patients included (`/api/v1/ins/comptes/**`), one account per person (unique **CIN**) holding one or more roles, **login** by CIN + one-time password (e-mail + password for `SUPER_ADMIN` only) and tokens carrying `roles`, `uid`, `email`, `inpe` (médecins and pharmaciens), `ins` (patients), `etablissements`, `etablissement_actif` (see [11](#11-accounts-login-and-token-claims)).
 - Returns **one uniform JSON format for every error** (see [12](#12-error-format)).
 
 **What it deliberately does not do (yet)**
-- **No patient login yet:** patients are identified by the INS (LOT 3 MPI) and have no account in `users`; the `ins` token claim is a TODO.
+- **Patient login:** a patient's identity stays in the LOT 3 MPI; a SUPER_ADMIN or a receptionist creates their login account from the INS (`/comptes/patients`), and they log in with CIN + one-time password like everyone else. A token with only the PATIENT role sees only its own identity on the LOT 2/3 endpoints.
 - It doesn't route traffic or protect other services. The gateway and each business service validate tokens themselves.
 
 ## 2. Place in the architecture
@@ -126,7 +126,7 @@ docker compose up -d mysql                # MySQL 8.4 only, db identity_db, user
 ./mvnw clean package && SPRING_PROFILES_ACTIVE=dev java -jar target/ms-identite-ins-0.0.1-SNAPSHOT.jar
 ```
 
-Flyway applies `V1` to `V7` on first start. The log then shows a WARN about the **ephemeral** signing key and `Seeded OAuth2 client 'platform-dev-client'`.
+Flyway applies `V1` to `V8` on first start. The log then shows a WARN about the **ephemeral** signing key and `Seeded OAuth2 client 'platform-dev-client'`.
 
 Running **without** `dev` requires a real key:
 
@@ -181,21 +181,21 @@ curl -s -o /dev/null -w "%{http_code}\n" -u platform-dev-client:wrong -d grant_t
 
 A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7519 allows this, and Spring resource servers treat it as a one-element list.
 
-**Automated tests.** `./mvnw clean verify` runs **206 tests** (41 of them need MySQL).
+**Automated tests.** `./mvnw clean verify` runs **218 tests** (44 of them need MySQL).
 
 | Test class | Needs DB | Covers |
 |---|---|---|
 | `AuthorizationServerIntegrationTest` (9) | **yes** | Flyway migrations applied, dev client seeded with a `{bcrypt}` secret, `client_credentials` token (`iss`, `aud`, `kid`, 15 min TTL, persisted), wrong secret → 401, JWKS without private parts, discovery issuer, ping 200/401, HTML authorize → 302 `/login`, public health. |
 | `ComptesIntegrationTest` (9) | **yes** | Account API over HTTP on the real schema: lifecycle with affectations and soft delete, receptionist single active affectation, declarant service rule, mandate dates (service + CHECK constraint), role injection ignored, scope / role required, super admin bootstrap and rules, one person with several roles (role added by CIN, conflicts, removing one role deletes only its data, unique CIN), seeded INPE identical in `medecin` and `pharmacien`, ADMIN_PHARMACIE / ANALYSTE_FRAUDE / AGENT_AMO accounts. |
-| `LoginAndTokenIntegrationTest` (6) | **yes** | Real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`). |
-| `Lot3EndpointsIntegrationTest` (6), `MatchApiIntegrationTest` (6), `PatientRepositoryMatchingTest` (5) | **yes** | LOT 3 patient/consent/lifecycle endpoints and LOT 2 identity matching on MySQL. |
+| `LoginAndTokenIntegrationTest` (8) | **yes** | Real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`); patient account created from an INS, patient login with the `ins` claim (merge followed), doctor who is also a patient (`inpe` + `ins`). |
+| `Lot3EndpointsIntegrationTest` (7), `MatchApiIntegrationTest` (6), `PatientRepositoryMatchingTest` (5) | **yes** | LOT 3 patient/consent/lifecycle endpoints and LOT 2 identity matching on MySQL; a patient-only token reads only its own identity (no other INS, no CNIE lookup, no matching). |
 | `OtpServiceTest` (7) | no | Code sent and stored hashed, single use, discarded after max attempts, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
 | `MultiRoleAccountTest` (10) | no | Role added to the account of an existing CIN, same e-mail required, role twice, deactivated account, admin accounts exclusive, e-mail conflicts, role removal vs last role, CIN change conflicts. |
-| `AffectationAndSimpleAccountRulesTest` (24), `RoleServicesTest` (12), `PharmacienServiceTest` (3) | no | Per-role affectation rules and role services with mocked repositories; seeded INPE of pharmaciens. |
+| `AffectationAndSimpleAccountRulesTest` (24), `RoleServicesTest` (12), `PharmacienServiceTest` (3), `ComptePatientServiceTest` (6) | no | Per-role affectation rules and role services with mocked repositories; seeded INPE of pharmaciens; patient accounts (identity rules, merge chain, receptionist limits). |
 | `ClientSeedingSwitchTest` (3) | no | OAuth2 clients seeded only with `identity.seed-clients=true`, startup refused without secrets, both clients created when configured. |
 | `SuperAdminServiceTest` (4), `SuperAdminBootstrapTest` (7) | no | Last active super admin protected; startup bootstrap (create, skip, reactivate, never promote another role, configuration errors). |
-| `AccessTokenCustomizerTest` (10), `AccountUserDetailsServiceTest` (6) | no | Token claims (audience, roles from the account, `inpe`, établissements of all affectation roles, établissement selection); password login limited to `SUPER_ADMIN`. |
-| `ComptesControllersWebTest` (9), `SuperAdminControllerWebTest` (5), `ErrorHandlingWebTest` (12) | no | Paths, authorization (scope / `SUPER_ADMIN`), validation and the uniform error format. |
+| `AccessTokenCustomizerTest` (11), `AccountUserDetailsServiceTest` (6) | no | Token claims (audience, roles from the account, `inpe`, `ins`, établissements of all affectation roles, établissement selection); password login limited to `SUPER_ADMIN`. |
+| `ComptesControllersWebTest` (11), `SuperAdminControllerWebTest` (5), `ErrorHandlingWebTest` (12) | no | Paths, authorization (scope / `SUPER_ADMIN` / receptionist for patient accounts), validation and the uniform error format. |
 | `CompteMappersTest` (5), `SigningKeysTest` (6), match tests (28), `MatchControllerTest` (7), `PatientControllerLot2Test` (7) | no | Mappers (no password in responses), signing key loading, matching algorithm and LOT 2 controllers. |
 
 The database tests use **Testcontainers MySQL** when Docker is available. Without Docker, set `IT_DB_URL`/`IT_DB_USERNAME`/`IT_DB_PASSWORD` to run them against an existing database, e.g.
@@ -205,7 +205,7 @@ IT_DB_URL='jdbc:mysql://localhost:3306/identity_it?preserveInstants=true&connect
 IT_DB_USERNAME=identity IT_DB_PASSWORD=identity ./mvnw clean verify
 ```
 
-If neither is available, those 41 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
+If neither is available, those 44 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
 
 ## 8. Security notes
 
@@ -216,7 +216,8 @@ If neither is available, those 41 tests are reported as **skipped**, not passed.
 - **Dev-only:** the `dev` profile (ephemeral key, seeded `platform-dev-client` / `dev-secret`), the DB defaults `identity`/`identity`, the compose credentials, the `http://` URLs, and the test keystore. Outside `dev`, clients are seeded **only** with `SEED_CLIENTS=true` and explicit secrets (no defaults, startup fails otherwise).
 - **Login:** CIN + one-time password for every role except `SUPER_ADMIN` (e-mail + password, bcrypt). Only ACTIF accounts can log in; deactivated accounts' refresh tokens stop working (checked at every token issuance).
 - **One-time passwords:** random 6-digit codes from `SecureRandom`, stored only as a bcrypt hash, one pending code per account, valid 5 min, single use, discarded after 5 wrong attempts, at most one new code per minute per account. The answer to "send a code" is identical whether or not the CIN exists, and the CIN is kept in the server session between the two steps (never taken from the code form). CSRF protection applies to both steps.
-- **Account management** (`/api/v1/ins/comptes/**`) requires a `SUPER_ADMIN` user token or the scope `comptes.gestion` (method security). In dev only the seeded back-office client has the scope. `/comptes/super-admins` accepts `SUPER_ADMIN` users only, so a machine client can never create an administrator.
+- **Account management** (`/api/v1/ins/comptes/**`) requires a `SUPER_ADMIN` user token or the scope `comptes.gestion` (method security). In dev only the seeded back-office client has the scope. `/comptes/super-admins` accepts `SUPER_ADMIN` users only, so a machine client can never create an administrator. `/comptes/patients` also accepts `RECEPTIONNISTE` users, who may change only accounts whose sole role is PATIENT.
+- **Patient tokens:** a token whose only role is PATIENT may read `GET /api/v1/ins/{ins}` and the consent of its own `ins` only; `/by-cnie/**` and `POST /match` answer 403. Professionals keep their access, including a person who is both patient and professional.
 - **Super admin bootstrap:** never promotes an existing account of another role (startup fails instead), never overwrites the password of an active super admin, and the last active super admin cannot be deactivated (`422 DERNIER_SUPER_ADMIN`). Recovery when no administrator is left: set `SUPER_ADMIN_*` and restart (an inactive super admin with that e-mail is reactivated with the new password).
 - **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client.
 
@@ -239,11 +240,10 @@ If neither is available, those 41 tests are reported as **skipped**, not passed.
 ## 10. Extension points
 
 **Extending the domain**
-1. **Schema:** add Flyway migrations starting at **`V8__...`** in `src/main/resources/db/migration` (`V1` to `V7` are taken; never edit an applied migration). JPA entities must match because `ddl-auto` is `validate`.
+1. **Schema:** add Flyway migrations starting at **`V9__...`** in `src/main/resources/db/migration` (`V1` to `V8` are taken; never edit an applied migration). JPA entities must match because `ddl-auto` is `validate`.
 2. **Errors:** throw the typed exceptions of `com.g1.msidentiteins.web` (`BadRequestException`, `ForbiddenException`, `NotFoundException`, `ConflictException`, `BusinessRuleException`) with a stable business code. The status follows from the type and the advice renders the uniform format.
-3. **Patient accounts / `ins` claim:** see the `TODO(account-domain)` in [`AccessTokenCustomizer`](src/main/java/com/g1/msidentiteins/security/AccessTokenCustomizer.java).
-4. **Login UI:** replace the default login page with a custom one via `.formLogin(form -> form.loginPage("/login"))`, and keep it reachable through the gateway's `/login` route.
-5. **REST endpoints:** put account-domain APIs under **`/api/v1/ins/**`**, the gateway's prefix for this service (platform routing convention, forwarded without rewriting). The `/api/**` resource-server chain already protects them with JWT.
+3. **Login UI:** replace the default login page with a custom one via `.formLogin(form -> form.loginPage("/login"))`, and keep it reachable through the gateway's `/login` route.
+4. **REST endpoints:** put account-domain APIs under **`/api/v1/ins/**`**, the gateway's prefix for this service (platform routing convention, forwarded without rewriting). The `/api/**` resource-server chain already protects them with JWT.
 
 **How business services validate tokens.** Each service validates the forwarded JWT itself, with the same three values as the gateway:
 
@@ -270,13 +270,14 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 
 ## 11. Accounts, login and token claims
 
-**Accounts** (every role except PATIENT) are managed under `/api/v1/ins/comptes/**`, one resource per role (e.g. `/medecins`, `/receptionnistes`, `/chercheurs`, `/super-admins`). Who may call them:
+**Accounts** (every role) are managed under `/api/v1/ins/comptes/**`, one resource per role (e.g. `/medecins`, `/receptionnistes`, `/chercheurs`, `/super-admins`). Who may call them:
 
-| Caller | Ordinary accounts | `/comptes/super-admins` |
-|---|---|---|
-| `SUPER_ADMIN` user (logged in, `roles: ["SUPER_ADMIN"]`) | yes | yes |
-| Machine client with scope **`comptes.gestion`** (dev: `platform-backoffice`) | yes | **no** (403) |
-| Any other token | 403 | 403 |
+| Caller | Ordinary accounts | `/comptes/patients` | `/comptes/super-admins` |
+|---|---|---|---|
+| `SUPER_ADMIN` user (logged in, `roles: ["SUPER_ADMIN"]`) | yes | yes | yes |
+| Machine client with scope **`comptes.gestion`** (dev: `platform-backoffice`) | yes | yes | **no** (403) |
+| `RECEPTIONNISTE` user | 403 | yes (changes only patient-only accounts) | 403 |
+| Any other token | 403 | 403 | 403 |
 
 **Roles** (token claim `roles`; the exact strings other services check):
 
@@ -295,11 +296,13 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 | `ANALYSTE_FRAUDE` | `/analystes-fraude` | none (AMO fraud analyst; ms-ia-fraude decides what they see) |
 | `AGENT_AMO` | `/agents-amo` | none (health-insurance agent, CNSS / CNOPS) |
 | `SUPER_ADMIN` | `/super-admins` | password (administrator-only account) |
-| `PATIENT` | none: patients are identities of the MPI (`/api/v1/ins/{ins}`), not accounts | |
+| `PATIENT` | `/patients` | link to the MPI identity (`compte_patient`); name and CIN copied from the identity |
 
 **One person, one account, several roles.** An account is identified by its **CIN** (unique, stored upper case) and holds one or more roles (`user_roles`). Creating an account on a role endpoint with a CIN that already has an account **adds that role** to it (same `id`): its e-mail must match the existing one (`409 EMAIL_DIFFERENT_POUR_CE_CIN`), it must not already have the role (`409 ROLE_DEJA_ATTRIBUE`) and must be active (`422 COMPTE_INACTIF`); its other fields are kept. `DELETE /comptes/<role>/{id}` removes only that role and its data (role table row, that role's affectations); if it was the last role, the whole account is deactivated instead. Responses carry `cin` and `roles` (a list), and affectations belong to one role. No password: these accounts log in with CIN + one-time password.
 
 **INPE (médecins and pharmaciens).** Every MEDECIN and PHARMACIEN account gets an INPE (identifiant national du professionnel de santé) **generated by the service** when the role is created: `INPE` + the account id on 9 digits (e.g. `INPE000000042`). School project: a seeded value, never sent in requests and never verified. It is stored in `medecin.inpe` and in the `pharmacien` table (V7; one person with both roles has the same INPE in both), returned in the responses (`"inpe"`, next to `"compte"`) and carried in the token claim `inpe`. `/comptes/pharmaciens` responses are therefore `{"compte": {...}, "inpe": "..."}` like the other role resources; its requests are unchanged.
+
+**Patients (`PATIENT`).** The identity stays in the MPI (`patient` table, `/api/v1/ins/{ins}`); the login account is created from it with `POST /api/v1/ins/comptes/patients` `{"ins": "...", "email": "...", "telephone": "..."}` by a SUPER_ADMIN, the back-office client or a receptionist. Name and CIN are copied from the identity (its CNIE), so the account always matches it. Rules: the identity must exist (`404 IDENTITE_INTROUVABLE`), must not be merged (`422 IDENTITE_FUSIONNEE`, use the surviving INS), must have a CNIE (`422 IDENTITE_SANS_CNIE`, e.g. a provisional identity), and can have only one account (`409 IDENTITE_DEJA_LIEE`). If the person already has an account (a doctor, say), the PATIENT role is added to it. Updates change e-mail and phone only; a receptionist cannot change an account that has other roles (`403 COMPTE_RESERVE_ADMINISTRATEUR`). Responses are `{"compte": {...}, "ins": "..."}`; the patient then logs in with CIN + one-time password and gets the `ins` claim.
 
 **Super admin (`SUPER_ADMIN`).** The platform administrator: an administrator-only account (no other role, no établissement, CIN optional) that logs in with **e-mail + password** and gets `roles: ["SUPER_ADMIN"]`. The first one is created at startup from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` when no active super admin exists (in dev: `superadmin@smart-health.local` / `superadmin-dev-secret`). It can then create more super admins (`POST /api/v1/ins/comptes/super-admins`); the last active one cannot be deactivated.
 
@@ -336,7 +339,8 @@ GET /oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=ope
 | `uid` | Account id (`users.id`, as a string): the unique identifier other services (e.g. ms-recherche) link to |
 | `email` | Account e-mail |
 | `inpe` | MEDECIN / PHARMACIEN accounts only: the seeded INPE (see the INPE paragraph above); absent for other roles |
-| `roles` | **Every** role of the account, in a stable order, e.g. `["MEDECIN","PHARMACIEN"]` or `["SUPER_ADMIN"]`; current at each issuance (a refresh reflects added or removed roles). Frontends personalise the interface from this list. |
+| `ins` | PATIENT accounts only: the INS of the patient's MPI identity. If that identity was merged, the surviving INS (resolved at each issuance). The other groups use it to find the patient's data. |
+| `roles` | **Every** role of the account, in a stable order, e.g. `["MEDECIN","PHARMACIEN"]`, `["PATIENT"]` or `["SUPER_ADMIN"]` (role enum order, so `["PATIENT","MEDECIN"]` for a doctor who is also a patient: check membership, never `roles[0]`); current at each issuance (a refresh reflects added or removed roles). Frontends personalise the interface from this list. |
 | `etablissements` | Accounts with a MEDECIN / DECLARANT_HOPITAL / RECEPTIONNISTE role: authorised établissements (ACTIVE affectations of all those roles, no duplicates) |
 | `etablissement_actif` | The requested `etablissement_id`, or the only authorised établissement; absent if there are several and none was chosen |
 | `iss`, `aud` | Issuer and `platform-api` |
