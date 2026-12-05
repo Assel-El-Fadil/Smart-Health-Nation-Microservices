@@ -105,6 +105,35 @@ class LoginAndTokenIntegrationTest {
     }
 
     @Test
+    void otherGroupsServiceClientsGetTokensWithTheirScopeOnly() throws Exception {
+        HttpResponse<String> stats = tokenRequest("entrepot-omop", "entrepot-secret", "grant_type=client_credentials&scope=stats.read");
+        assertThat(stats.statusCode()).as(stats.body()).isEqualTo(200);
+        JsonNode claims = claims(objectMapper.readTree(stats.body()).path("access_token").asText());
+        assertThat(claims.path("scope").toString()).isEqualTo("[\"stats.read\"]");
+        assertThat(claims.path("sub").asText()).isEqualTo("entrepot-omop");
+        assertThat(claims.path("aud").toString()).contains("platform-api");
+        assertThat(claims.has("roles")).isFalse();
+
+        HttpResponse<String> ingest = tokenRequest("dpi-ingest", "dpi-ingest-secret", "grant_type=client_credentials&scope=entrepot.ingest");
+        assertThat(ingest.statusCode()).as(ingest.body()).isEqualTo(200);
+
+        // a scope the client was not given is refused, and none of them may manage accounts
+        assertThat(tokenRequest("entrepot-omop", "entrepot-secret", "grant_type=client_credentials&scope=entrepot.ingest")
+                .statusCode()).isEqualTo(400);
+        assertThat(tokenRequest("dpi-ingest", "dpi-ingest-secret", "grant_type=client_credentials&scope=comptes.gestion")
+                .statusCode()).isEqualTo(400);
+        assertThat(tokenRequest("entrepot-omop", "wrong-secret", "grant_type=client_credentials").statusCode()).isEqualTo(401);
+
+        // alert source without scope: the receiver (S3) identifies it by sub
+        HttpResponse<String> alerts = tokenRequest("ms-mdp-clinique", "mdp-clinique-secret", "grant_type=client_credentials");
+        assertThat(alerts.statusCode()).as(alerts.body()).isEqualTo(200);
+        JsonNode alertClaims = claims(objectMapper.readTree(alerts.body()).path("access_token").asText());
+        assertThat(alertClaims.path("sub").asText()).isEqualTo("ms-mdp-clinique");
+        assertThat(alertClaims.path("aud").toString()).contains("platform-api");
+        assertThat(alertClaims.has("roles")).isFalse();
+    }
+
+    @Test
     void doctorLogsInWithCinAndOneTimePasswordAndGetsAccountClaims() throws Exception {
         String email = "dr.login." + RUN + "@example.ma";
         String cin = cin(1);

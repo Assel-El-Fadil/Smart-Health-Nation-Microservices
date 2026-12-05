@@ -32,3 +32,12 @@ identity:
     client-id: ${DEV_BACKOFFICE_CLIENT_ID:platform-backoffice}
     client-secret: ${DEV_BACKOFFICE_CLIENT_SECRET:backoffice-secret}   # local-dev default only
     access-token-ttl: ${DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL:15m}
+
+  # Other groups' machine clients (see application.yml), with local-dev default secrets.
+  service-clients:
+    entrepot-omop:
+      client-secret: ${ENTREPOT_CLIENT_SECRET:entrepot-secret}        # local-dev default only
+    dpi-ingest:
+      client-secret: ${DPI_INGEST_CLIENT_SECRET:dpi-ingest-secret}    # local-dev default only
+    ms-mdp-clinique:
+      client-secret: ${MDP_CLINIQUE_CLIENT_SECRET:mdp-clinique-secret} # local-dev default only
