@@ -1,7 +1,7 @@
 {
   "service": "ms-ia-fraude",
   "groupe": "G1",
-  "endpoint": "POST /api/v1/fraud/analyze",
+  "endpoint": "POST /api/v1/fraude/analyze",
   "request_body": {
     "fse_id": "FSE-2026-00981",
     "ins": "INS-MA-2026-88492014",
