@@ -1,0 +1,72 @@
+@baseUrl = http://localhost:8013
+@hospital = HOSPITAL-RABAT
+
+### Login as the fictional physician
+POST {{baseUrl}}/api/v1/auth/mock-login
+Content-Type: application/json
+
+{
+  "demoUserId": "doctor-demo"
+}
+
+> {%
+  client.global.set("token", response.body.accessToken);
+%}
+
+### Source hospital and configurable document categories
+GET {{baseUrl}}/api/v1/exchange/options
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Create a fictional inter-hospital request
+POST {{baseUrl}}/api/v1/exchange/requests
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+Content-Type: application/json
+
+{
+  "patientIns": "INS-DEMO-001",
+  "patientReference": "patient-fhir-demo-1001",
+  "encounterId": "encounter-fhir-demo-501",
+  "sourceHospitalId": "HOSPITAL-CASA",
+  "documentCategory": "COMPTE_RENDU",
+  "reason": "Continuité des soins entre établissements"
+}
+
+> {%
+  client.global.set("requestId", response.body.requestId);
+%}
+
+### List my requests (supports status, patientIns, sourceHospitalId, createdFrom and createdTo)
+GET {{baseUrl}}/api/v1/exchange/requests
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Read request details
+GET {{baseUrl}}/api/v1/exchange/requests/{{requestId}}
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Read the non-clinical audit history
+GET {{baseUrl}}/api/v1/exchange/requests/{{requestId}}/events
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Default mode: expected 403 until sharing is authorized
+GET {{baseUrl}}/api/v1/exchange/requests/{{requestId}}/documents
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### With APP_EXCHANGE_MOCK_DECISION=AUTHORIZED, read fictional document metadata
+GET {{baseUrl}}/api/v1/exchange/requests/{{requestId}}/documents
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+> {%
+  client.global.set("documentUrl", response.body[0].contentUrl);
+%}
+
+### With an explicit authorized mock decision, read mock content and audit the access
+GET {{baseUrl}}{{documentUrl}}
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}

@@ -1,6 +1,46 @@
-version: '3.8'
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: smart-health-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-local}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-change-me-local}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - smart-health-net
 
-services: {}
+  ms-health-data-exchange:
+    build: ./ms-health-data-exchange/p1-portal
+    container_name: ms-health-data-exchange
+    ports:
+      - "${MS_HEALTH_DATA_EXCHANGE_PORT:-8013}:8013"
+    environment:
+      SERVER_PORT: 8013
+      DATABASE_URL: jdbc:mysql://mysql:3306/exchange_db?serverTimezone=UTC
+      DATABASE_USERNAME: root
+      DATABASE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-local}
+      APP_AUTH_MODE: ${APP_AUTH_MODE:-mock}
+      APP_AUTH_MOCK_SECRET: ${APP_AUTH_MOCK_SECRET:-local-only-demo-secret-change-before-deployment}
+      APP_G4_MODE: ${APP_G4_MODE:-mock}
+      G4_BASE_URL: ${G4_BASE_URL:-http://host.docker.internal:8012}
+      G1_ISSUER_URI: ${G1_ISSUER_URI:-}
+      G1_AUDIENCE: ${G1_AUDIENCE:-}
+      APP_EXCHANGE_HOSPITAL_IDS: ${APP_EXCHANGE_HOSPITAL_IDS:-}
+      APP_EXCHANGE_DOCUMENT_CATEGORIES: ${APP_EXCHANGE_DOCUMENT_CATEGORIES:-}
+      APP_EXCHANGE_MOCK_DECISION: ${APP_EXCHANGE_MOCK_DECISION:-AWAITING_AUTHORIZATION}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - smart-health-net
 
 # Groupe 1 : Identité Nationale de Santé (INS)
 # ms-identite-ins:
@@ -143,3 +183,6 @@ services: {}
 networks:
   smart-health-net:
     driver: bridge
+
+volumes:
+  mysql_data:

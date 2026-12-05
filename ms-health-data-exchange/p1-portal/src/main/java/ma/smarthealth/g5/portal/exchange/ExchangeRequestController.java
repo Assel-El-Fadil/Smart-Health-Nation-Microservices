@@ -1,0 +1,99 @@
+package ma.smarthealth.g5.portal.exchange;
+
+import java.time.Instant;
+import java.util.List;
+import ma.smarthealth.g5.portal.security.UserContext;
+import ma.smarthealth.g5.portal.security.UserContextResolver;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/exchange")
+public class ExchangeRequestController {
+    private final ExchangeRequestService service;
+    private final UserContextResolver contextResolver;
+
+    public ExchangeRequestController(ExchangeRequestService service, UserContextResolver contextResolver) {
+        this.service = service;
+        this.contextResolver = contextResolver;
+    }
+
+    @GetMapping("/options")
+    public ExchangeOptions options(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
+        return service.getOptions(contextResolver.resolve(jwt, activeHospitalId, true));
+    }
+
+    @PostMapping("/requests")
+    public ExchangeRequestResponse create(
+            @Valid @RequestBody CreateExchangeRequestRequest body,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
+        return service.create(body, contextResolver.resolve(jwt, activeHospitalId, true));
+    }
+
+    @GetMapping("/requests")
+    public List<ExchangeRequestResponse> list(
+            @RequestParam(required = false) ExchangeRequestStatus status,
+            @RequestParam(required = false) String patientIns,
+            @RequestParam(required = false) String sourceHospitalId,
+            @RequestParam(required = false) Instant createdFrom,
+            @RequestParam(required = false) Instant createdTo,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
+        return service.list(status, patientIns, sourceHospitalId, createdFrom, createdTo,
+                contextResolver.resolve(jwt, activeHospitalId, true));
+    }
+
+    @GetMapping("/requests/{requestId}")
+    public ExchangeRequestResponse get(
+            @PathVariable String requestId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
+        return service.get(requestId, contextResolver.resolve(jwt, activeHospitalId, true));
+    }
+
+    @GetMapping("/requests/{requestId}/events")
+    public List<ExchangeRequestEvent> events(
+            @PathVariable String requestId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
+        return service.getEvents(requestId, contextResolver.resolve(jwt, activeHospitalId, true));
+    }
+
+    @GetMapping("/requests/{requestId}/documents")
+    public List<ExchangeDocumentResponse> documents(
+            @PathVariable String requestId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
+        return service.getDocuments(requestId, contextResolver.resolve(jwt, activeHospitalId, true));
+    }
+
+    @GetMapping("/requests/{requestId}/documents/{documentId}/content")
+    public ResponseEntity<byte[]> documentContent(
+            @PathVariable String requestId,
+            @PathVariable String documentId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
+        SharedDocumentContent content = service.openDocument(
+                requestId, documentId, contextResolver.resolve(jwt, activeHospitalId, true));
+        MediaType mediaType = MediaType.parseMediaType(content.mediaType());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .contentType(mediaType)
+                .body(content.content().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+}
