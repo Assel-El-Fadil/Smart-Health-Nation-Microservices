@@ -1,5 +1,5 @@
 package ma.healthnation.pharmacy.entity;
 
-/** Reference to a pharmacist managed by IAM; credentials and role assignments remain external. */
-public record PharmacistReferenceEntity(String userId, String inpe, String pharmacyCode) {
+/** G3-owned pharmacist-to-pharmacy profile, keyed by the stable G1 account uid. */
+public record PharmacistReferenceEntity(String uid, String pharmacyCode) {
 }
