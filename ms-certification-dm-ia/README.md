@@ -65,7 +65,7 @@ mvn test "-Dtest=!MsCertificationDmIaApplicationTests"
 
 Never enable the `dev` profile on Proxmox. When active:
 - `GET /dev/jwks.json` — serves the dev RSA public key (regenerated on every restart).
-- `GET /dev/token?uid=u-1042&roles=CHERCHEUR` — mints an RS256 JWT (`roles` is comma-separated, e.g. `CHERCHEUR`, `AGENT_AGENCE`, `MEMBRE_COMITE`, `ANALYSTE_CERT`).
+- `GET /dev/token?uid=u-1042&roles=CHERCHEUR` — mints an RS256 JWT (`roles` is comma-separated, e.g. `CHERCHEUR`, `AGENT_AGENCE`, `MEMBRE_COMITE_CERT`, `ANALYSTE_CERT`).
 - `GET /dev/s1-check/{aiId}` — forwards `Authorization: Bearer ...` to S1 (`M1`).
 
 ### WireMock S1 fixtures (`wiremock/mappings/s1.json`)
@@ -86,7 +86,7 @@ Never enable the `dev` profile on Proxmox. When active:
 - **Flyway migrations:** `V1__init.sql` already creates all 9 tables, indexes, and append-only triggers. Start any new migration at **`V10__...`** and never edit `V1__init.sql`.
 - **Error envelope:** throw `ApiException(HttpStatus, code, message)` (or domain subclasses like `DossierStateException`); `GlobalExceptionHandler` wraps all errors into `{ timestamp, status, error, code, message, path, correlationId }`.
 - **Audit journal:** every state transition or sensitive action must call `AuditService.record(...)` (or `recordSystem(...)` in background jobs) inside the `@Transactional` business boundary (`Propagation.MANDATORY`).
-- **Role mapping:** all controller authorization uses internal role names (`CHERCHEUR`, `AGENT_AGENCE`, `MEMBRE_COMITE`, `ANALYSTE_CERT`) mapped once by `RoleMapper` from `s2.roles.*`.
+- **Role mapping:** `RoleMapper` maps Groupe D's confirmed JWT role strings (`CHERCHEUR`, `AGENT_AGENCE`, `MEMBRE_COMITE_CERT`, `ANALYSTE_CERT` via `s2.roles.*`) onto internal authorities (`CHERCHEUR`, `AGENT_AGENCE`, `MEMBRE_COMITE`, `ANALYSTE_CERT`) used in `@PreAuthorize`.
 - **Object-level hiding:** non-owners reading/modifying another researcher's dossier receive `404 NOT_FOUND` (`CurrentUser.requireOwner` / `requireOwnerOrStaff`), not `403`.
 - **Sealed test sets:** never stream or expose `storageKey` from `Bucket.TEST_SETS` in any controller or DTO.
 
@@ -120,13 +120,13 @@ Two runnable collections are provided under `http/`:
 - **2.3** Suspension (`M2`): `SuspensionCase`, idempotent `POST /internal/incidents`, `GET /suspension-cases`, `GET /suspension-cases/{id}`, `POST /suspension-cases/{id}/resolution`.
 - **2.4** Scheduled Jobs & Manual Re-certification: `RecertificationJob`, `ComplementExpiryJob`, `POST /registry/{aiId}/recertification`.
 - **2.5** Automated evaluation (Option B): `PUT /dossiers/{id}/prediction-endpoint`, `EvaluationRunner`, `PredictionClient` with SSRF guards, batching, metrics/bias/robustness, retry.
-- **2.6** Indicators (`GET /indicators`).
+- **2.6** Indicators (`GET /indicators`) + Supervision Hub endpoint (`GET /api/v1/certification/stats`, wrapping `IndicatorService` into Groupe A's `{ source: "certification", genere_le, elements }` envelope, authorized via `SCOPE_stats.read` in `SecurityConfig` — see `doc/supervision-s2-certification.md` and `doc/payloads/g4-ms-certification-dm-ia-stats.json`).
 - **2.7** Security & validation hardening against spec §10.
 - **2.8** UI screens (spec §12), coordinated with S1 portal owners.
 
 ### Known caveats / open points
 1. **`MsCertificationDmIaApplicationTests`:** `contextLoads()` has no Testcontainers setup in `pom.xml` yet and fails if run without PostgreSQL and MinIO reachable; use `mvn test "-Dtest=!MsCertificationDmIaApplicationTests"` for offline test runs.
 2. **Evaluation/Job config not added yet:** `thresholds.yml` and `s2.evaluation.*` / `s2.recertification.*` properties (spec Appendix B.1–B.2) are left for steps 2.1, 2.4, and 2.5.
-3. **Groupe D alignment pending:** `JWT_ISSUER` defaults to empty (issuer validation disabled) and `s2.roles.*` uses `CHERCHEUR`, `AGENT_AGENCE`, `MEMBRE_COMITE`, `ANALYSTE_CERT` until Groupe D confirms exact production claim strings and `iss`.
+3. **Groupe D alignment:** Role strings (`CHERCHEUR`, `AGENT_AGENCE`, `MEMBRE_COMITE_CERT`, `ANALYSTE_CERT`) and `uid` string claim are aligned with `ms-identite-ins`. `JWT_ISSUER` (`s2.security.issuer`) still defaults to empty (issuer validation disabled) until Groupe D confirms the `iss` value.
 4. **Upload sniffing:** `UploadPolicy` verifies file headers (`%PDF-`, `PK\x03\x04`, JSON `{`/`[`, NUL-free CSV) against the filename extension; dummy empty or plain-text `.pdf` files will be rejected with `415 FILE_TYPE_NOT_ALLOWED`.
 5. **Dev auth key rotation:** `DevAuthController` generates a new RSA keypair on each container restart, so previously minted dev tokens return `401` after a restart.

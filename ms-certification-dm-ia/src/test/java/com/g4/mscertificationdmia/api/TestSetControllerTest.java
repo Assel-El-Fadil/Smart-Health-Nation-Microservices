@@ -60,7 +60,7 @@ class TestSetControllerTest {
         when(jwtDecoder.decode("committee-token")).thenReturn(Jwt.withTokenValue("committee-token")
                 .header("alg", "RS256")
                 .claim("uid", "com-1")
-                .claim("roles", List.of("MEMBRE_COMITE"))
+                .claim("roles", List.of("MEMBRE_COMITE_CERT"))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(3600))
                 .build());

@@ -51,10 +51,10 @@ logging:
       console: logstash             # JSON logs, MDC (correlationId) included
 
 s2:
-  roles:                      # one place to adapt to Groupe D's strings
+  roles:                      # Groupe D ms-identite-ins role strings
     researcher: CHERCHEUR
     agent: AGENT_AGENCE
-    committee: MEMBRE_COMITE
+    committee: MEMBRE_COMITE_CERT
     analyst: ANALYSTE_CERT
   security:
     issuer: ${JWT_ISSUER:}    # empty = issuer not checked yet
