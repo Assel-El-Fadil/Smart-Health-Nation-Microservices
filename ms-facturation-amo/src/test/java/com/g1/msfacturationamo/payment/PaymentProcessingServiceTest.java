@@ -5,7 +5,9 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.g1.msfacturationamo.entity.FsePharmacy;
+import com.g1.msfacturationamo.entity.FseConsultation;
 import com.g1.msfacturationamo.repository.FsePharmacyRepository;
+import com.g1.msfacturationamo.repository.FseConsultationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +37,8 @@ class PaymentProcessingServiceTest {
     @Mock
     private FsePharmacyRepository fseRepository;
     @Mock
+    private FseConsultationRepository consultationRepository;
+    @Mock
     private ProcessedEventRepository processedEventRepository;
     @Mock
     private PaymentTraceRepository paymentTraceRepository;
@@ -44,7 +48,7 @@ class PaymentProcessingServiceTest {
     @BeforeEach
     void setUp() {
         service = new PaymentProcessingService(
-                fseRepository, processedEventRepository, paymentTraceRepository);
+                fseRepository, consultationRepository, processedEventRepository, paymentTraceRepository);
         lenient().when(processedEventRepository.insertIgnore(any(), any(), any())).thenReturn(1);
         lenient().when(paymentTraceRepository.existsByPaymentReference(any())).thenReturn(false);
         lenient().when(paymentTraceRepository.insertIgnore(any(), any(), any(), any(), any(), any(), any()))
@@ -64,6 +68,22 @@ class PaymentProcessingServiceTest {
                 eq("FSE-1"), eq("PAY-1"), eq("PAID"), eq(new BigDecimal("20.00")),
                 eq(null), eq(event.eventId()), any(Instant.class));
         verify(fseRepository).save(fse);
+    }
+
+    @Test
+    void recordsPaymentForValidatedConsultation() {
+        FseConsultation consultation = new FseConsultation();
+        consultation.setStatutFse("VALIDEE");
+        when(consultationRepository.findByFseId("FSE-CONS-1")).thenReturn(Optional.of(consultation));
+        PaymentOrderedEvent event = paymentEvent("FSE-CONS-1", "PAY-CONS-1", "PAID", null);
+
+        service.process(event);
+
+        assertThat(consultation.getStatutFse()).isEqualTo("PAID");
+        verify(consultationRepository).save(consultation);
+        verify(paymentTraceRepository).insertIgnore(
+                eq("FSE-CONS-1"), eq("PAY-CONS-1"), eq("PAID"), eq(new BigDecimal("20.00")),
+                eq(null), eq(event.eventId()), any(Instant.class));
     }
 
     @Test

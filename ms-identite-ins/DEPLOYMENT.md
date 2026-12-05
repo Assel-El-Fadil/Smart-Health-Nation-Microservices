@@ -63,6 +63,8 @@ nano .env          # replace every CHANGE ME; random values: openssl rand -base6
 | `DEV_CLIENT_ID`, `DEV_CLIENT_SECRET` | `platform-dev-client`, random | The frontend's client (authorization code + PKCE). Give the secret to the frontend team. |
 | `DEV_CLIENT_REDIRECT_URI` | the frontend's callback, e.g. `http://192.168.1.10:5173/callback` | Must exactly match the `redirect_uri` the frontend sends. |
 | `DEV_BACKOFFICE_CLIENT_ID`, `DEV_BACKOFFICE_CLIENT_SECRET` | `platform-backoffice`, random | Machine client with the `comptes.gestion` scope (account management by scripts / services). |
+| `ENTREPOT_CLIENT_SECRET` | random, or empty to skip | Creates client `entrepot-omop` (scope `stats.read`) for the G3 data warehouse. Send the id and secret to G3 privately. |
+| `DPI_INGEST_CLIENT_SECRET` | random, or empty to skip | Creates client `dpi-ingest` (scope `entrepot.ingest`) for the G4 DPI, which pushes records to the warehouse. Send the id and secret to G4 privately. |
 | `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` | your admin e-mail, 12+ characters | The first administrator, created at first start only (e-mail + password login). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `OTP_MAIL_FROM` | your mail server, e.g. `smtp.gmail.com`, `587`, account, app password, `true` | Everyone except the admin logs in with a code **sent by e-mail**. Without SMTP nobody but the admin can log in. |
 | `OTP_LOG_CODES` | `false` (`true` only for a classroom demo without SMTP) | `true` writes the codes to the container log instead (`docker logs ms-identite-ins`). |

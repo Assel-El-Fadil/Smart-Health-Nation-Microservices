@@ -1,3 +1,22 @@
+x-fraude-runtime: &fraude-runtime
+  build:
+    context: .
+    dockerfile: ms-ia-fraude/Dockerfile
+  environment:
+    FRAUDE_DATABASE_URL: "host=postgres-fraude port=5432 dbname=db_ia_fraude user=fraude"
+    IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8001}
+    IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
+    JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
+    PGPASSWORD: ${FRAUDE_POSTGRES_PASSWORD:-fraude-dev}
+    KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+    USE_MOCK_EXTERNAL: ${USE_MOCK_EXTERNAL:-true}
+    FRAUDE_G4_BASE_URL: ${FRAUDE_G4_BASE_URL:-}
+    FRAUDE_G5_BASE_URL: ${FRAUDE_G5_BASE_URL:-}
+    FRAUDE_G4_TOKEN: ${FRAUDE_G4_TOKEN:-}
+    FRAUDE_G5_TOKEN: ${FRAUDE_G5_TOKEN:-}
+  networks:
+    - smart-health-net
+    
 services:
   mysql:
     image: mysql:8.0
@@ -48,6 +67,96 @@ services:
         condition: service_healthy
     networks:
       - smart-health-net
+      
+  postgres-fraude:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: db_ia_fraude
+      POSTGRES_USER: fraude
+      POSTGRES_PASSWORD: ${FRAUDE_POSTGRES_PASSWORD:-fraude-dev}
+    volumes:
+      - fraude-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fraude", "-d", "db_ia_fraude"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - smart-health-net
+
+  fraude-db-init:
+    image: postgres:16
+    depends_on:
+      postgres-fraude:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${FRAUDE_POSTGRES_PASSWORD:-fraude-dev}
+    volumes:
+      - ./ms-ia-fraude/schema_historique.sql:/schema_historique.sql:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-h", "postgres-fraude", "-U", "fraude", "-d", "db_ia_fraude", "-f", "/schema_historique.sql"]
+    networks:
+      - smart-health-net
+
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+    volumes:
+      - kafka-broker-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+    networks:
+      - smart-health-net
+
+  kafka-fraude-init:
+    image: apache/kafka:4.4.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "fse.validee", "--partitions", "1", "--replication-factor", "1"]
+    networks:
+      - smart-health-net
+
+  ms-ia-fraude:
+    <<: *fraude-runtime
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      fraude-db-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${MS_IA_FRAUDE_PORT:-8003}:8003"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8003/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ms-ia-fraude-kafka:
+    <<: *fraude-runtime
+    depends_on:
+      fraude-db-init:
+        condition: service_completed_successfully
+      kafka-fraude-init:
+        condition: service_completed_successfully
+    command: ["python", "ms-ia-fraude/kafka_worker.py"]
 
 # Groupe 1 : Identité Nationale de Santé (INS)
 # ms-identite-ins:
@@ -73,20 +182,6 @@ services:
 #   networks:
 #     - smart-health-net
 #
-# Groupe 1 : Détection de Fraude & Anomalies AMO (IA)
-# ms-ia-fraude:
-#   build: ./ms-ia-fraude
-#   container_name: ms-ia-fraude
-#   ports:
-#     - "8003:8003"
-#   env_file:
-#     - .env
-#   depends_on:
-#     - ms-identite-ins
-#     - ms-facturation-amo
-#   networks:
-#     - smart-health-net
-
   # Groupe 2 : Veille Sanitaire & Citoyens
   # ms-pharmacy-sentinel:
   #   build: ./ms-pharmacy-sentinel
@@ -133,7 +228,8 @@ services:
     ports:
       - "8006:8006"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: ${DATA_HUB_DATABASE_URL}
       PSEUDONYM_KEY: ${DATA_HUB_PSEUDONYM_KEY}
@@ -240,3 +336,5 @@ networks:
 volumes:
   mysql_data:
   data-hub-pgdata:
+  fraude-postgres-data:
+  kafka-broker-data:

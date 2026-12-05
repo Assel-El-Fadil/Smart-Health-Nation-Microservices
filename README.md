@@ -60,7 +60,7 @@ Afin de garantir la cohérence entre l'arborescence Git, le DNS interne Docker/P
 
 3. **Démarrer les services en utilisant Docker Compose :**
    ```bash
-   docker-compose up -d --build
+   docker compose up -d --build
    ```
    La commande démarre MySQL et le microservice `ms-health-data-exchange` (`http://localhost:8013`). Les autres blocs de microservices restent commentés tant que leurs implémentations et Dockerfiles ne sont pas disponibles.
 
@@ -84,6 +84,13 @@ base H2 en mémoire pour le lancement direct et adaptateurs G4 mock. Compose uti
 MySQL `exchange_db` pour la persistance. Ne pas utiliser le mode démo avec des données
 réelles ; l'autorisation et la récupération de vrais documents nécessitent encore les
 contrats G1/G4.
+### Prototype Fraude G1
+   Compose démarre le prototype fraude G1, son consommateur Kafka,
+   un broker et PostgreSQL. Il initialise `db_ia_fraude` et le topic
+   `fse.validee`. La démo est accessible sur [localhost:8003/demo](http://127.0.0.1:8003/demo).
+   Les blocs commentés concernent les autres implémentations à intégrer.
+   Voir les [commandes de vérification du lot 5](ms-ia-fraude/README.md#démo-avec-docker-compose).
+
 
 ## Développement
 

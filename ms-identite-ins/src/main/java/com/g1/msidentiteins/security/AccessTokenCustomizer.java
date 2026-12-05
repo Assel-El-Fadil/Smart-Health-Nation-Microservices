@@ -7,6 +7,7 @@ import com.g1.msidentiteins.repository.UserRepository;
 import com.g1.msidentiteins.service.compte.AccountRoles;
 import com.g1.msidentiteins.service.compte.AffectationEtablissementService;
 import com.g1.msidentiteins.service.compte.InpeService;
+import com.g1.msidentiteins.service.compte.PatientInsService;
 import com.g1.msidentiteins.web.dto.compte.AffectationResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -32,6 +33,8 @@ import java.util.Optional;
  *         <li>{@code roles}: the user's platform role(s), from the {@code ROLE_*} authorities;</li>
  *         <li>{@code uid}, {@code email}: the account id and e-mail from {@code users};</li>
  *         <li>{@code inpe}: MEDECIN / PHARMACIEN accounts only, their seeded INPE;</li>
+ *         <li>{@code ins}: PATIENT accounts only, the current INS of their MPI identity
+ *         ({@link PatientInsService}: follows merges). No other personal data in the token;</li>
  *         <li>{@code etablissements}: for MEDECIN / DECLARANT_HOPITAL / RECEPTIONNISTE, the authorised
  *         établissements (ACTIVE affectations);</li>
  *         <li>{@code etablissement_actif}: the établissement requested with
@@ -48,13 +51,15 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
     private final UserRepository users;
     private final AffectationEtablissementService affectations;
     private final InpeService inpe;
+    private final PatientInsService patientIns;
 
     public AccessTokenCustomizer(String audience, UserRepository users, AffectationEtablissementService affectations,
-                                 InpeService inpe) {
+                                 InpeService inpe, PatientInsService patientIns) {
         this.audience = audience;
         this.users = users;
         this.affectations = affectations;
         this.inpe = inpe;
+        this.patientIns = patientIns;
     }
 
     @Override
@@ -77,9 +82,6 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
             context.getClaims().claim(TokenClaims.ROLES, roles);
         }
         account.ifPresent(a -> addAccountClaims(context, a));
-
-        // TODO(account-domain): "ins" claim (PlatformRoles.INS_CLAIM) for PATIENT users, once patient
-        //  accounts exist; LOT 3's consent endpoints use it. Keep tokens small: no other personal data.
     }
 
     private void addAccountClaims(JwtEncodingContext context, User account) {
@@ -89,6 +91,7 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
         context.getClaims().claim(TokenClaims.UID, String.valueOf(account.getId()));
         context.getClaims().claim(TokenClaims.EMAIL, account.getEmail());
         inpe.of(account).ifPresent(value -> context.getClaims().claim(TokenClaims.INPE, value));
+        patientIns.of(account).ifPresent(value -> context.getClaims().claim(TokenClaims.INS, value));
 
         boolean hasAffectationRole = account.getRoles().stream()
                 .anyMatch(role -> AccountRoles.affectationPolicy(role) != AccountRoles.AffectationPolicy.FORBIDDEN);
