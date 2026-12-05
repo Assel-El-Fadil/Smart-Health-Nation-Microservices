@@ -40,6 +40,17 @@ class Settings(BaseSettings):
 
     database_url: str | None = None
 
+    # Netflix Eureka (service-registry). Off by default: a standalone uvicorn
+    # run needs no registry. When on, the gateway route lb://ms-citizen-multilingual
+    # resolves once the instance is UP.
+    eureka_enabled: bool = False
+    eureka_url: str = "http://localhost:8761/eureka/"
+    # Advertised to the registry: it must be resolvable, with server_port, by the
+    # gateway (the compose service name inside Docker, the host IP across hosts).
+    eureka_instance_hostname: str | None = None
+    eureka_instance_prefer_ip_address: bool = False
+    eureka_heartbeat_seconds: float = 30.0
+
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )

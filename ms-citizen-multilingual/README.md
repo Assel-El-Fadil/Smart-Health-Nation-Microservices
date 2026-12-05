@@ -65,6 +65,22 @@ docker compose up --build
 raccordé automatiquement via `DATABASE_URL` ; en cas d'échec PostgreSQL, il
 retombe sur la mémoire avec un avertissement dans les logs.
 
+### Registre Eureka (api-gateway)
+
+Le service s'enregistre comme `MS-CITIZEN-MULTILINGUAL`, le service ID que la
+route `lb://ms-citizen-multilingual` de l'api-gateway attend. Désactivé par
+défaut : sans registre, `uvicorn` fonctionne comme avant.
+
+```powershell
+$env:EUREKA_ENABLED = "true"
+$env:EUREKA_URL = "http://192.168.1.10:8761/eureka/"
+$env:EUREKA_INSTANCE_HOSTNAME = "192.168.1.12"   # adresse joignable par la gateway
+\.venv\Scripts\python -m uvicorn app.main:app --port 8005
+```
+
+L'instance apparaît `UP` au registre en moins de 30 s, puis la gateway résout
+`/api/v1/citizen/**`. À l'arrêt, l'instance est retirée du registre.
+
 ## Endpoints
 
 | Méthode | Chemin | Rôle |

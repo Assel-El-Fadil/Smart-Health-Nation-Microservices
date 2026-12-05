@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from .assistant_router import router as assistant_router
 from .config import get_settings
 from .container import get_container
+from .eureka import register as register_eureka
 from .notifications_router import router as notifications_router
 from .routers import router
 
@@ -23,7 +24,12 @@ async def lifespan(_: FastAPI):
         get_container()
     except Exception:
         logger.warning("Assistant bootstrap failed, endpoints will retry on demand", exc_info=True)
-    yield
+    registration = register_eureka(settings)
+    try:
+        yield
+    finally:
+        if registration is not None:
+            registration.stop()
 
 
 app = FastAPI(
