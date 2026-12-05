@@ -1,9 +1,9 @@
 {
   "service": "ms-ia-fraude",
   "groupe": "G1",
-  "endpoint": "POST /api/v1/fraud/analyze",
+  "endpoint": "POST /api/v1/fraude/analyze",
   "request_body": {
-    "fse_id": "FSE-2026-00981",
+verifie
     "ins": "INS-MA-2026-88492014",
     "inpe_praticien": "INPE-0451298",
     "date_soin": "2026-11-19",

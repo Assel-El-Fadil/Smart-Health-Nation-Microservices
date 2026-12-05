@@ -1,0 +1,25 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pat-001",
+        "identifier": [{"use": "official", "value": "INS-0000000001"}]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationDispense",
+        "id": "disp-pres108-01",
+        "status": "completed",
+        "subject": {"reference": "Patient/pat-001"},
+        "authorizingPrescription": [{"reference": "MedicationRequest/pres-108"}],
+        "performer": [{"actor": {"reference": "Organization/PHARM-TET-012"}}],
+        "whenHandedOver": "2026-11-21T11:30:00+01:00",
+        "quantity": {"value": 30, "unit": "comprimé"}
+      }
+    }
+  ]
+}
