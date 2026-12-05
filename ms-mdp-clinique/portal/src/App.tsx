@@ -3,7 +3,6 @@ import { Activity } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { DossierPage } from './pages/DossierPage';
 import { ConsentPage } from './pages/ConsentPage';
-import { LoginPage } from './pages/LoginPage';
 
 export function App() {
   return (
@@ -13,7 +12,6 @@ export function App() {
 
         <main className="main-content">
           <Routes>
-            <Route path="/login" element={<LoginPage />} />
             <Route path="/dossier" element={<DossierPage />} />
             <Route path="/consent" element={<ConsentPage />} />
             <Route path="*" element={<Navigate to="/dossier" replace />} />

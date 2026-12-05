@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Set;
@@ -78,7 +79,7 @@ public class EncounterMapper {
     }
 
     private static String formatInstant(Instant instant) {
-        return instant == null ? null : instant.atOffset(ZoneOffset.UTC).toString();
+        return instant == null ? null : DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(instant.atOffset(ZoneOffset.UTC));
     }
 
     /** The result has no id yet, and no doctor: a doctor is assigned by a later PATCH. */

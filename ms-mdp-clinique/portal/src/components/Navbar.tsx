@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Activity, FileHeart, LogIn, ShieldCheck, UserCheck } from 'lucide-react';
+import { Activity, FileHeart, ShieldCheck, UserCheck } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
   return (
@@ -30,13 +30,6 @@ export const Navbar: React.FC = () => {
           >
             <UserCheck size={15} />
             Consentement
-          </NavLink>
-          <NavLink
-            to="/login"
-            className={({ isActive }) => `tab-btn ${isActive ? 'active' : ''}`}
-          >
-            <LogIn size={15} />
-            Connexion
           </NavLink>
         </nav>
 
