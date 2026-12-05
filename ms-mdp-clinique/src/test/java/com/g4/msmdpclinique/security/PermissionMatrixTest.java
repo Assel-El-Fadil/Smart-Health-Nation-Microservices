@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_ASSIGN_DOCTOR;
 import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_CREATE;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_UPDATE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class PermissionMatrixTest {
@@ -23,5 +25,15 @@ class PermissionMatrixTest {
     void permissionsAreTheUnionOfAllRoles() {
         assertThat(PermissionMatrix.grantingRole(ENCOUNTER_CREATE, List.of("MEDECIN", "RECEPTIONNISTE")))
                 .contains("RECEPTIONNISTE");
+    }
+
+    @Test
+    void receptionAssignsTheDoctorAndOnlyADoctorUpdates() {
+        for (String role : List.of("RECEPTIONNISTE", "MEDECIN", "PHARMACIEN", "PATIENT", "ANALYSTE_CERT")) {
+            assertThat(PermissionMatrix.grantingRole(ENCOUNTER_ASSIGN_DOCTOR, List.of(role)).isPresent())
+                    .as(role).isEqualTo(role.equals("RECEPTIONNISTE"));
+            assertThat(PermissionMatrix.grantingRole(ENCOUNTER_UPDATE, List.of(role)).isPresent())
+                    .as(role).isEqualTo(role.equals("MEDECIN"));
+        }
     }
 }

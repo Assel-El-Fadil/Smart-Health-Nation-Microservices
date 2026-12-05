@@ -156,7 +156,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
 
-**Status** (2026-12-05): of Person 2's part, only the supervision endpoint (`GET /fhir/v1/mdp/stats`) is built. It is covered by integration tests and was checked on the local stack with dev-minted tokens.
+**Status** (2026-12-05): of Person 2's part, the supervision endpoint (`GET /fhir/v1/mdp/stats`) and `PATCH Encounter` for the two user roles (reception, assigned doctor) are built. Both are covered by integration tests and were checked on the local stack with dev-minted tokens. `PATCH Encounter` by G5 services on their own behalf waits for their service scopes.
 
 **Person 1 — reads out to full catalog**
 - Remaining GETs: `Observation`, `Condition`, `AllergyIntolerance`, `MedicationRequest` (+ `status=active`), `MedicationDispense`, `DiagnosticReport`, `DocumentReference`, `Composition`

@@ -2,6 +2,7 @@ package com.g4.msmdpclinique.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.g4.msmdpclinique.entity.AuditEvent;
+import com.g4.msmdpclinique.fhir.mapper.EncounterMapper;
 import com.g4.msmdpclinique.service.AuditEventService;
 import com.g4.msmdpclinique.service.AuthenticatedUser;
 import com.g4.msmdpclinique.web.ApiErrors;
@@ -22,11 +23,14 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Applies {@link PermissionMatrix} after authentication; a refusal is audited with outcome 4.
+ * Applies {@link PermissionMatrix} after authentication; a refusal is audited with outcome 4. For PATCH
+ * this is the coarse check only: which change each role may make is decided by the update service.
  * Not a bean, so that Spring Boot does not also register it outside the security chain.
  */
 public class PermissionMatrixFilter extends OncePerRequestFilter {
@@ -38,6 +42,8 @@ public class PermissionMatrixFilter extends OncePerRequestFilter {
     /** Same path parsing as Spring MVC, so an encoded path cannot reach the controller unchecked. */
     private final RequestMatcher encounterCreate =
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/fhir/v1/mdp/Encounter");
+    private final RequestMatcher encounterPatch =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.PATCH, "/fhir/v1/mdp/Encounter/{id}");
 
     private final AuditEventService audit;
     private final ObjectMapper objectMapper;
@@ -50,36 +56,48 @@ public class PermissionMatrixFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (!encounterCreate.matches(request)) {
+        boolean create = encounterCreate.matches(request);
+        RequestMatcher.MatchResult patch = encounterPatch.matcher(request);
+        if (!create && !patch.isMatch()) {
             filterChain.doFilter(request, response);
             return;
         }
+        String refusal = create ? "Votre rôle ne permet pas de créer une consultation."
+                : "Votre rôle ne permet pas de modifier une consultation.";
         if (!(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token)) {
-            deny(request, response);
+            deny(request, response, refusal);
             return;
         }
         AuthenticatedUser caller = AuthenticatedUser.from(token.getToken(), request.getRemoteAddr());
-        if (PermissionMatrix.grantingRole(PermissionMatrix.Operation.ENCOUNTER_CREATE, caller.matrixRoles())
-                .isPresent()) {
+        Set<PermissionMatrix.Operation> operations = create
+                ? EnumSet.of(PermissionMatrix.Operation.ENCOUNTER_CREATE)
+                : EnumSet.of(PermissionMatrix.Operation.ENCOUNTER_ASSIGN_DOCTOR,
+                        PermissionMatrix.Operation.ENCOUNTER_UPDATE);
+        if (operations.stream()
+                .anyMatch(operation -> PermissionMatrix.grantingRole(operation, caller.matrixRoles()).isPresent())) {
             filterChain.doFilter(request, response);
             return;
         }
         try {
-            audit.record(AuditEventService.ACTION_CREATE, AuditEventService.OUTCOME_REFUSED, caller,
-                    caller.firstRole(), new AuditEvent.EntityRef("Consultation", null, patientIdOf(request)),
+            AuditEvent.EntityRef entity = create
+                    ? new AuditEvent.EntityRef("Consultation", null, patientIdOf(request))
+                    : new AuditEvent.EntityRef("Consultation",
+                            EncounterMapper.idOrNull(patch.getVariables().get("id")), null);
+            audit.record(create ? AuditEventService.ACTION_CREATE : AuditEventService.ACTION_UPDATE,
+                    AuditEventService.OUTCOME_REFUSED, caller, caller.firstRole(), entity,
                     "encounter.write", "permission_denied");
         } catch (RuntimeException e) {
-            log.error("Could not audit a refused Encounter creation by {}", caller.identity(), e);
+            log.error("Could not audit a refused Encounter write by {}", caller.identity(), e);
         }
-        deny(request, response);
+        deny(request, response, refusal);
     }
 
-    private void deny(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private void deny(HttpServletRequest request, HttpServletResponse response, String message) throws IOException {
         response.setStatus(HttpStatus.FORBIDDEN.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
         objectMapper.writeValue(response.getWriter(), ApiErrors.of(HttpStatus.FORBIDDEN, ErrorCodes.FORBIDDEN,
-                "Votre rôle ne permet pas de créer une consultation.", request));
+                message, request));
     }
 
     /** Best effort, for the audit trail only. The refused body is never processed further. */

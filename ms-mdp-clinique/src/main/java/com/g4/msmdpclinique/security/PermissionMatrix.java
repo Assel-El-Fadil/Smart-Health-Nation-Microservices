@@ -9,11 +9,17 @@ import java.util.Set;
 public final class PermissionMatrix {
 
     public enum Operation {
-        ENCOUNTER_CREATE
+        ENCOUNTER_CREATE,
+        /** PATCH Encounter, doctor association only. */
+        ENCOUNTER_ASSIGN_DOCTOR,
+        /** PATCH Encounter, status and period.end; also limited to the assigned doctor. */
+        ENCOUNTER_UPDATE
     }
 
     private static final Map<Operation, Set<String>> GRANTS = Map.of(
-            Operation.ENCOUNTER_CREATE, Set.of("RECEPTIONNISTE"));
+            Operation.ENCOUNTER_CREATE, Set.of("RECEPTIONNISTE"),
+            Operation.ENCOUNTER_ASSIGN_DOCTOR, Set.of("RECEPTIONNISTE"),
+            Operation.ENCOUNTER_UPDATE, Set.of("MEDECIN"));
 
     private PermissionMatrix() {
     }

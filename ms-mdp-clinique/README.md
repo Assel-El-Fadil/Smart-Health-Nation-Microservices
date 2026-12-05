@@ -16,7 +16,8 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | Disponible | Pas encore disponible |
 | :--- | :--- |
 | `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Lectures FHIR (`GET`) et `$everything` |
-| Matrice de permissions pour cette écriture, refus journalisés | Autres écritures (`POST`, `PATCH`) |
+| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin) | Autres écritures (`POST`) |
+| Matrice de permissions pour ces écritures, refus journalisés | Écritures par les services G5 en leur nom propre |
 | `AuditEvent` en succès et en refus | Fichiers (MinIO) et consentement recherche |
 | Modèle MongoDB et données de démonstration | Kafka (Topics A et B) |
 | `/health`, `/metrics`, `/docs` | Portail patient |
@@ -93,6 +94,42 @@ curl -i -X POST http://localhost:8012/fhir/v1/mdp/Encounter \
 | Jeton absent ou invalide | `401 UNAUTHENTICATED` | aucun |
 
 Les erreurs suivent le format commun de la plateforme (`status`, `error`, `code`, `message`, `path`, `timestamp`, `correlation_id`, `details`). L'en-tête `X-Correlation-ID` est repris s'il est fourni, généré sinon.
+
+### Mettre à jour une consultation (`PATCH`)
+
+Une requête porte une seule intention. G5 transmet la requête ; les droits sont ceux du jeton de l'utilisateur.
+
+| Intention | Rôle | Corps |
+| :--- | :--- | :--- |
+| Associer le médecin | `RECEPTIONNISTE` | `participant` |
+| Changer `status` et/ou `period.end` | `MEDECIN`, uniquement le médecin associé (claim `inpe`) | `status`, `period.end` |
+
+En reprenant `TOKEN` (réception) de l'exemple ci-dessus, avec l'identifiant reçu à la création (`cons-043` sur une base neuve) :
+
+```bash
+curl -i -X PATCH http://localhost:8012/fhir/v1/mdp/Encounter/cons-043 \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/fhir+json' \
+  -d '{"resourceType":"Encounter","participant":[{"individual":{"reference":"Practitioner/INPE000000042","nom":"Benali","prenom":"Nadia"}}]}'
+
+DOCTOR=$(curl -s -X POST http://localhost:8012/dev/mint-token \
+  -H 'content-type: application/json' \
+  -d '{"uid":"9","roles":["MEDECIN"],"inpe":"INPE000000042"}' \
+  | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
+
+curl -i -X PATCH http://localhost:8012/fhir/v1/mdp/Encounter/cons-043 \
+  -H "authorization: Bearer $DOCTOR" -H 'content-type: application/fhir+json' \
+  -d '{"resourceType":"Encounter","status":"finished","period":{"end":"2026-12-05T11:00:00+01:00"}}'
+```
+
+| Cas | Réponse |
+| :--- | :--- |
+| Changement accepté | `200` |
+| Autre rôle, ou médecin non associé | `403 FORBIDDEN` |
+| Consultation inconnue | `404 RESOURCE_NOT_FOUND` |
+| Consultation `finished` ou `cancelled` | `409 DATA_CONFLICT` |
+| Corps invalide ou champ non modifiable | `400 MALFORMED_REQUEST` |
+
+`period.end` ne peut pas précéder le début de la consultation.
 
 ### Supervision (`GET /fhir/v1/mdp/stats`)
 

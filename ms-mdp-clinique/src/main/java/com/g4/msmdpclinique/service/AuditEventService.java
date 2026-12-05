@@ -11,6 +11,7 @@ import java.time.Instant;
 public class AuditEventService {
 
     public static final String ACTION_CREATE = "C";
+    public static final String ACTION_UPDATE = "U";
     public static final String OUTCOME_SUCCESS = "0";
     public static final String OUTCOME_REFUSED = "4";
 

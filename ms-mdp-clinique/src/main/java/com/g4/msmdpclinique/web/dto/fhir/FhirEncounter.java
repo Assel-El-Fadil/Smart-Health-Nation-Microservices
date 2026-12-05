@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 
-/** The subset of a FHIR R4 Encounter this service reads on write. */
+/** The subset of a FHIR R4 Encounter this service reads and returns on writes. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record FhirEncounter(
         String resourceType,
@@ -14,7 +14,7 @@ public record FhirEncounter(
         @JsonProperty("class") Coding encounterClass,
         List<CodeableConcept> type,
         Reference subject,
-        List<Object> participant,
+        List<Participant> participant,
         Period period,
         List<CodeableConcept> reasonCode,
         Reference serviceProvider) {
@@ -33,6 +33,15 @@ public record FhirEncounter(
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Period(String start, String end) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Participant(Individual individual) {
+    }
+
+    /** {@code nom}, {@code prenom}, {@code specialite} are our additions to the FHIR Reference (conventions.md §5). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Individual(String reference, String nom, String prenom, String specialite) {
     }
 
     /** The response to a create: what was stored (one type, one reason), under the assigned id. */

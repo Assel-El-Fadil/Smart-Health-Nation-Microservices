@@ -2,12 +2,20 @@ package com.g4.msmdpclinique.web;
 
 import com.g4.msmdpclinique.entity.Consultation;
 import com.g4.msmdpclinique.service.AuthenticatedUser;
+import com.g4.msmdpclinique.fhir.mapper.EncounterMapper;
 import com.g4.msmdpclinique.service.EncounterCreationService;
+import com.g4.msmdpclinique.service.EncounterUpdateService;
 import com.g4.msmdpclinique.web.dto.fhir.FhirEncounter;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,10 +26,26 @@ import java.net.URI;
 @RestController
 public class EncounterWriteController {
 
-    private final EncounterCreationService encounters;
+    private static final String ASSIGN_EXAMPLE = """
+            { "resourceType": "Encounter",
+              "participant": [ { "individual": {
+                  "reference": "Practitioner/INPE000000042",
+                  "nom": "Benali", "prenom": "Nadia", "specialite": "Cardiologue" } } ] }
+            """;
+    private static final String FINISH_EXAMPLE = """
+            { "resourceType": "Encounter", "status": "finished",
+              "period": { "end": "2026-12-05T11:00:00+01:00" } }
+            """;
 
-    public EncounterWriteController(EncounterCreationService encounters) {
+    private final EncounterCreationService encounters;
+    private final EncounterUpdateService updates;
+    private final EncounterMapper mapper;
+
+    public EncounterWriteController(EncounterCreationService encounters, EncounterUpdateService updates,
+                                    EncounterMapper mapper) {
         this.encounters = encounters;
+        this.updates = updates;
+        this.mapper = mapper;
     }
 
     @PostMapping("/fhir/v1/mdp/Encounter")
@@ -30,5 +54,21 @@ public class EncounterWriteController {
         Consultation created = encounters.create(encounter, AuthenticatedUser.from(jwt, request.getRemoteAddr()));
         return ResponseEntity.created(URI.create("/fhir/v1/mdp/Encounter/" + created.id()))
                 .body(encounter.asCreated(created.id()));
+    }
+
+    @PatchMapping("/fhir/v1/mdp/Encounter/{id}")
+    @Operation(summary = "Associer le médecin, ou mettre à jour status / period.end",
+            description = "Une seule intention par requête. participant : rôle RECEPTIONNISTE. status et "
+                    + "period.end : rôle MEDECIN, uniquement sur une consultation dont il est le médecin. "
+                    + "Une consultation finished ou cancelled n'est plus modifiable (409).",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(
+                    mediaType = "application/fhir+json",
+                    schema = @Schema(implementation = FhirEncounter.class),
+                    examples = {
+                            @ExampleObject(name = "association", value = ASSIGN_EXAMPLE),
+                            @ExampleObject(name = "cloture", value = FINISH_EXAMPLE)})))
+    public FhirEncounter update(@PathVariable String id, @RequestBody FhirEncounter patch,
+                                @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        return mapper.toFhirSummary(updates.update(id, patch, AuthenticatedUser.from(jwt, request.getRemoteAddr())));
     }
 }

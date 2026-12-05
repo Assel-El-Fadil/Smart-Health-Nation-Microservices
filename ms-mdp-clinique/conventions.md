@@ -1,7 +1,7 @@
 # S4 — Conventions internes `ms-mdp-clinique`
 
 > Shared reference between the 2 people working on S4. Anything not here is per-person judgment.
-> Last updated: 2026-12-04.
+> Last updated: 2026-12-05.
 
 ---
 
@@ -61,6 +61,8 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 
 **Dates**: ISO-8601 with timezone offset. Mongo stores as `Date`; mappers emit ISO strings.
 
+**Pending merge with the read side**: `EncounterMapper.toFhirSummary` is a minimal write-side projection, used only for the `PATCH Encounter` response. It must be replaced by, or aligned with, the read-side `toFhir`.
+
 ---
 
 ## 3. Security / auth
@@ -74,6 +76,8 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 **Role shape**: the permission matrix is keyed on G1's `roles` claim values as emitted — `RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`. No translation or case change. `AuthenticatedUser.matrixRoles()` returns them de-duplicated, without null or blank entries.
 
 Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10). The supervision endpoint `GET /fhir/v1/mdp/stats` is one such case: it is gated on the service scope `stats.read` (G3's Hub client), not on a user role.
+
+**Who calls vs. who is authorized**: G5 forwards the requests. When it forwards a user's token (`RECEPTIONNISTE`, `MEDECIN`), the matrix applies to that user's claims. G5 acting as a system needs service scopes, which are not defined yet.
 
 **Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny.
 
@@ -98,6 +102,7 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 - `agent.network`: the TCP peer address; `X-Forwarded-For` is not trusted yet.
 - Refused Encounter create: `action=C`, `outcome=4`, `entity.resource=Consultation`, `entity.id=null`, `entity.patient_id` from `subject.reference` when well-formed, `scope=encounter.write`, `reason=permission_denied` or `patient_not_found`. Success: same with `outcome=0`, the new id, `reason=encounter_created`.
 - `Consultation.doctor` is empty at create and set by a later PATCH (DPI_Reference §2.2 marks it mandatory: to be reworded together).
+- `PATCH Encounter`: `action=U`, `scope=encounter.write`. Success (`outcome=0`): `doctor_assigned` or `encounter_updated`. Refused (`outcome=4`): `permission_denied`, `encounter_not_found`, `forbidden_field`, `invalid_status_transition`. Badly formed bodies (`400`) are not audited, as for create.
 
 **Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the permission filter (refusals) and from write-path controllers (successes). AuditEvent **is its own collection** — never embedded.
 
@@ -120,7 +125,7 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
   "details": []
 }
 ```
-Stable `code` enum: `UNAUTHENTICATED`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `MALFORMED_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE`.
+Stable `code` enum: `UNAUTHENTICATED`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `DATA_CONFLICT` (409, G1's code), `MALFORMED_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE`.
 
 > Note: these codes are reused from G1's canonical set in `api-gateway` `GatewayErrors` — `MALFORMED_REQUEST` replaces our earlier `VALIDATION_ERROR` (G1 already has one). `UNSUPPORTED_MEDIA_TYPE` and `PAYLOAD_TOO_LARGE` are added for the MinIO upload path.
 
@@ -131,6 +136,12 @@ Messages in French.
 **Idempotency**: writes that may be replayed (Topic B upserts, `POST MedicationDispense`) accept an `Idempotency-Key` header. Store the key on the created entity and return `200 OK` on replay instead of `201 Created`.
 
 **JSON style**: FHIR routes return FHIR R4 standard JSON (camelCase per spec). Non-FHIR endpoints (consent toggle, file upload response, `GET /fhir/v1/mdp/stats`) return snake_case bodies.
+
+**PATCH Encounter** (`PATCH /fhir/v1/mdp/Encounter/{id}`): a partial FHIR Encounter with `resourceType`, carrying one intention only.
+- Doctor association (`RECEPTIONNISTE`): `participant` with exactly one `individual` holding `reference` = `Practitioner/INPE#########`, `nom`, `prenom`, optional `specialite`. `nom`, `prenom`, `specialite` are our additions to the FHIR `Reference`. Stored as received, nothing is looked up. Reception may reassign while the consultation is open.
+- `status` and/or `period.end` (`MEDECIN`): only when the token's `inpe` equals `doctor.inpe`. `finished` requires an end date.
+- A `finished` or `cancelled` consultation is closed to both (`409`).
+- Any other stored field may be repeated but not changed (`400`).
 
 **Supervision stats** (`GET /fhir/v1/mdp/stats`): non-FHIR, under our gateway route since that is the only one the gateway forwards (no path rewriting). Returns G3's fixed envelope — `source`, `genere_le`, `elements[]` (each `code`, `libelle`, `donnees`, optional `affichage`). Operational counts only, **never PII** (no name, INS, or dossier id): G3 computes clinical stats from the Topic A dossiers, not from here. Scope-gated (`stats.read`, see §3). Published in `/docs` OpenAPI with a payload sample.
 
