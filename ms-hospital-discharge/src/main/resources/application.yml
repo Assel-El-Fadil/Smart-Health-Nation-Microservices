@@ -1,0 +1,31 @@
+server:
+  port: ${SERVER_PORT:8014}
+
+spring:
+  application:
+    name: ms-hospital-discharge
+  profiles:
+    default: local
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+springdoc:
+  swagger-ui:
+    path: /docs
+
+discharge:
+  g4:
+    base-url: ${G4_DPI_BASE_URL:http://localhost:8012}
+    use-local-adapter: ${G4_USE_LOCAL_ADAPTER:true}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 5000
+  billing:
+    currency: MAD
+    default-hospital-day-rate: 850.00
+    default-consultation-rate: 300.00
+    default-procedure-rate: 450.00
+  kafka:
+    enabled: false
+    topic: discharge.dossier.updated
+    schema-version: 1
