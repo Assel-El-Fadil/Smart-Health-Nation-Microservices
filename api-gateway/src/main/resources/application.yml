@@ -214,7 +214,7 @@ spring:
             - id: ms-ia-fraude
               uri: ${FRAUDE_SERVICE_URI:http://localhost:8003}
               predicates:
-                - Path=/api/v1/fraude/**,/api/v1/fraud/cases,/api/v1/fraud/cases/**
+                - Path=/api/v1/fraude/**,/api/v1/fraud/analyze,/api/v1/fraud/cases,/api/v1/fraud/cases/**
               metadata:
                 response-timeout: ${FRAUDE_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${FRAUDE_CONNECT_TIMEOUT_MS:1000}
