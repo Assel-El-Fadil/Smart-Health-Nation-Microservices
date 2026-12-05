@@ -1,27 +1,34 @@
 import React, { useState } from 'react';
 import { request } from '../../../shared/api/request';
 import Button from '../../../shared/ui/Button';
-import Icon from '../../../shared/ui/Icon';
-import MapLink from './MapLink';
+import OfficeCoordinates from './OfficeCoordinates';
+import { validateOfficeCoordinates } from '../coordinates';
 import { endpoint, officeLink, officeApi } from '../paths';
 
 export default function OfficeForm({ token, office, cancel }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [latitude, setLatitude] = useState(office?.latitude?.toString() ?? '');
-  const [longitude, setLongitude] = useState(office?.longitude?.toString() ?? '');
-  const hasCoordinates = latitude !== '' && longitude !== '' && Math.abs(Number(latitude)) <= 90 && Math.abs(Number(longitude)) <= 180;
+  const [coordinates, setCoordinates] = useState(() => ({
+    latitude: office?.latitude?.toString() ?? '',
+    longitude: office?.longitude?.toString() ?? '',
+  }));
+  const [showCoordinateErrors, setShowCoordinateErrors] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
+    const { errors, position } = validateOfficeCoordinates(coordinates);
+    if (!position) {
+      setShowCoordinateErrors(true);
+      event.currentTarget.elements.namedItem(errors.latitude ? 'latitude' : 'longitude').focus();
+      return;
+    }
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const data = {
       ...fields,
       code: office?.code || fields.code,
       communeCode: fields.communeCode.trim() || null,
       phone: fields.phone.trim() || null,
-      latitude: Number(fields.latitude),
-      longitude: Number(fields.longitude),
+      ...position,
     };
     setPending(true);
     setError('');
@@ -55,17 +62,7 @@ export default function OfficeForm({ token, office, cancel }) {
           <label>Code commune <small>(facultatif)</small><input name="communeCode" defaultValue={office?.communeCode} maxLength={32} /></label>
         </div>
       </fieldset>
-      <fieldset className="drawer-section" disabled={pending} aria-labelledby="office-coordinates">
-        <h3 id="office-coordinates">Coordonnées géographiques</h3>
-        <div className="drawer-grid">
-          <label>Latitude <span className="drawer-required">*</span><input type="number" name="latitude" value={latitude} onChange={event => setLatitude(event.target.value)} min="-90" max="90" step="any" required /></label>
-          <label>Longitude <span className="drawer-required">*</span><input type="number" name="longitude" value={longitude} onChange={event => setLongitude(event.target.value)} min="-180" max="180" step="any" required /></label>
-          <div className="drawer-wide drawer-coordinates">
-            {hasCoordinates ? <MapLink office={{ latitude: Number(latitude), longitude: Number(longitude) }} />
-              : <span><Icon name="pin" /> Saisissez les coordonnées pour ouvrir la carte.</span>}
-          </div>
-        </div>
-      </fieldset>
+      <OfficeCoordinates values={coordinates} onChange={setCoordinates} showErrors={showCoordinateErrors} disabled={pending} />
     </div>
     <div className="drawer-footer">
       {error && <p className="error" role="alert">{error}</p>}
