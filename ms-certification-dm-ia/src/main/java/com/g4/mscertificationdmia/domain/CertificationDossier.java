@@ -1,7 +1,9 @@
 package com.g4.mscertificationdmia.domain;
 
+import com.g4.mscertificationdmia.api.ApiException;
 import com.g4.mscertificationdmia.integration.S1AiSystem;
 import jakarta.persistence.*;
+import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -62,6 +64,9 @@ public class CertificationDossier {
     @Column(name = "assigned_evaluator_uid")
     private String assignedEvaluatorUid;
 
+    @Column(name = "complement_round", nullable = false)
+    private int complementRound;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -96,6 +101,36 @@ public class CertificationDossier {
         if (next.isTerminal()) closedAt = now;
     }
 
+    /** Assigns the evaluator, refreshes the S1 snapshot from M1, and moves SUBMITTED -> UNDER_REVIEW. */
+    public void claim(String evaluatorUid, S1AiSystem ai, RiskClass riskClass) {
+        transitionTo(DossierStatus.UNDER_REVIEW);
+        this.assignedEvaluatorUid = evaluatorUid;
+        this.aiVersion = ai.version();
+        this.riskClassSnapshot = riskClass;
+        this.aiNameSnapshot = ai.name();
+        this.organizationSnapshot = ai.organization();
+        this.publicSector = ai.publicSector();
+        this.certificationRequired = ai.certificationRequired();
+        this.s1ReadAt = Instant.now();
+    }
+
+    /** Moves UNDER_REVIEW -> COMPLEMENT_REQUESTED and increments the round counter up to maxRounds. */
+    public int requestComplement(int maxRounds) {
+        status.requireTransitionTo(DossierStatus.COMPLEMENT_REQUESTED);
+        if (complementRound >= maxRounds) {
+            throw new ApiException(HttpStatus.CONFLICT, "COMPLEMENT_LIMIT_REACHED",
+                    "Maximum number of complement rounds (" + maxRounds + ") reached.");
+        }
+        transitionTo(DossierStatus.COMPLEMENT_REQUESTED);
+        complementRound++;
+        return complementRound;
+    }
+
+    /** Moves UNDER_REVIEW -> IN_EVALUATION. */
+    public void acceptForEvaluation() {
+        transitionTo(DossierStatus.IN_EVALUATION);
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
@@ -124,6 +159,7 @@ public class CertificationDossier {
     public Instant getSubmittedAt() { return submittedAt; }
     public Instant getClosedAt() { return closedAt; }
     public String getAssignedEvaluatorUid() { return assignedEvaluatorUid; }
+    public int getComplementRound() { return complementRound; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version; }
 }

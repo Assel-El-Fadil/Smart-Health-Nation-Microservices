@@ -22,7 +22,7 @@ import org.springframework.util.StringUtils;
 @Configuration
 @EnableMethodSecurity
 @EnableConfigurationProperties(RolesProperties.class)
-class SecurityConfig {
+public class SecurityConfig {
 
     @Bean
     SecurityFilterChain chain(HttpSecurity http, JwtAuthenticationConverter converter,

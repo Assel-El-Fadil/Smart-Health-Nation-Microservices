@@ -20,6 +20,11 @@ final class UploadPolicy {
             "zip", "application/zip",
             "json", "application/json");
 
+    private static final Map<String, String> TEST_SET_CONTENT_TYPES = Map.of(
+            "csv", "text/csv",
+            "zip", "application/zip",
+            "json", "application/json");
+
     private static final int SNIFF_BYTES = 8192;
 
     private UploadPolicy() {}
@@ -34,6 +39,18 @@ final class UploadPolicy {
 
     /** Returns the canonical content type. 400 empty, 413 too large, 415 type not allowed or content mismatch. */
     static String validate(MultipartFile file, String fileName, long maxBytes) {
+        return validateWithTypes(file, fileName, maxBytes, CONTENT_TYPES,
+                "Allowed file types: PDF, DOCX, CSV, ZIP, JSON.");
+    }
+
+    /** Sealed test sets only accept dataset formats (CSV, ZIP, JSON). */
+    static String validateTestSet(MultipartFile file, String fileName, long maxBytes) {
+        return validateWithTypes(file, fileName, maxBytes, TEST_SET_CONTENT_TYPES,
+                "Allowed test set file types: CSV, ZIP, JSON.");
+    }
+
+    private static String validateWithTypes(MultipartFile file, String fileName, long maxBytes,
+                                           Map<String, String> allowedTypes, String allowedMessage) {
         if (file == null || file.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "The file is empty.");
         }
@@ -43,10 +60,9 @@ final class UploadPolicy {
         }
         int dot = fileName.lastIndexOf('.');
         String extension = dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
-        String contentType = CONTENT_TYPES.get(extension);
+        String contentType = allowedTypes.get(extension);
         if (contentType == null) {
-            throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "FILE_TYPE_NOT_ALLOWED",
-                    "Allowed file types: PDF, DOCX, CSV, ZIP, JSON.");
+            throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "FILE_TYPE_NOT_ALLOWED", allowedMessage);
         }
         if (!contentMatches(extension, readHead(file))) {
             throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "FILE_TYPE_NOT_ALLOWED",

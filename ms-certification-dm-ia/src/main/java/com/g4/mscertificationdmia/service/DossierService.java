@@ -6,10 +6,13 @@ import com.g4.mscertificationdmia.audit.AuditEvent;
 import com.g4.mscertificationdmia.audit.AuditEventRepository;
 import com.g4.mscertificationdmia.audit.AuditService;
 import com.g4.mscertificationdmia.domain.CertificationDossier;
+import com.g4.mscertificationdmia.domain.ComplementRequest;
+import com.g4.mscertificationdmia.domain.DossierDocument;
 import com.g4.mscertificationdmia.domain.DossierStatus;
 import com.g4.mscertificationdmia.domain.RiskClass;
 import com.g4.mscertificationdmia.integration.S1AiSystem;
 import com.g4.mscertificationdmia.integration.S1Client;
+import com.g4.mscertificationdmia.persistence.ComplementRequestRepository;
 import com.g4.mscertificationdmia.persistence.DossierRepository;
 import com.g4.mscertificationdmia.domain.DocType;
 import com.g4.mscertificationdmia.domain.DossierCompleteness;
@@ -28,6 +31,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,24 +47,30 @@ public class DossierService {
     private static final Logger log = LoggerFactory.getLogger(DossierService.class);
     private static final int MAX_PAGE_SIZE = 100;
 
-    /** A dossier and its state timeline, built from the audit journal. */
-    public record DossierDetail(CertificationDossier dossier, List<AuditEvent> history) {}
+    /** A dossier with its documents, complement requests, and state timeline. */
+    public record DossierDetail(CertificationDossier dossier, List<DossierDocument> documents,
+                                List<ComplementRequest> complementRequests, List<AuditEvent> history) {}
 
     private final S1Client s1;
     private final DossierRepository dossiers;
     private final DocumentRepository documents;
+    private final ComplementRequestRepository complements;
     private final AuditEventRepository auditEvents;
     private final AuditService audit;
     private final TransactionTemplate tx;
+    private final ComplementProperties complementProps;
 
     public DossierService(S1Client s1, DossierRepository dossiers, DocumentRepository documents,
-                          AuditEventRepository auditEvents, AuditService audit, TransactionTemplate tx) {
+                          ComplementRequestRepository complements, AuditEventRepository auditEvents,
+                          AuditService audit, TransactionTemplate tx, ComplementProperties complementProps) {
         this.s1 = s1;
         this.dossiers = dossiers;
         this.documents = documents;
+        this.complements = complements;
         this.auditEvents = auditEvents;
         this.audit = audit;
         this.tx = tx;
+        this.complementProps = complementProps;
     }
 
     // ---------------------------------------------------------------- open (1.7a)
@@ -123,9 +135,11 @@ public class DossierService {
     public DossierDetail detail(UUID id, CurrentUser user) {
         CertificationDossier dossier = find(id);
         user.requireOwnerOrStaff(dossier.getOwnerUid());
+        List<DossierDocument> activeDocs = documents.findByDossierIdAndDeletedAtIsNullOrderByUploadedAtAsc(id);
+        List<ComplementRequest> complementList = complements.findByDossierIdOrderByRoundAsc(id);
         List<AuditEvent> history =
                 auditEvents.findByEntityTypeAndEntityIdOrderByIdAsc("DOSSIER", id.toString());
-        return new DossierDetail(dossier, history);
+        return new DossierDetail(dossier, activeDocs, complementList, history);
     }
 
     /** The researcher's own dossiers, newest first. This is the call Groupe A's dashboard uses. */
@@ -147,9 +161,16 @@ public class DossierService {
     /** DRAFT or COMPLEMENT_REQUESTED -> SUBMITTED. Owner only. 409 wrong state, 422 incomplete. */
     @Transactional
     public CertificationDossier submit(UUID id, CurrentUser user) {
+        return submit(id, null, user);
+    }
+
+    /** DRAFT or COMPLEMENT_REQUESTED -> SUBMITTED, optionally answering an open complement request. */
+    @Transactional
+    public CertificationDossier submit(UUID id, String answerMessage, CurrentUser user) {
         CertificationDossier dossier = findForUpdate(id);
         user.requireOwner(dossier.getOwnerUid());
-        dossier.getStatus().requireTransitionTo(DossierStatus.SUBMITTED);      // 409 comes before 422
+        DossierStatus from = dossier.getStatus();
+        from.requireTransitionTo(DossierStatus.SUBMITTED);      // 409 comes before 422
 
         Set<DocType> missing = DossierCompleteness.missing(dossier.getRiskClassSnapshot(),
                 documents.findActiveDocTypes(id));
@@ -157,7 +178,25 @@ public class DossierService {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOSSIER_INCOMPLETE",
                     "Missing documents: " + missing.stream().map(Enum::name).collect(Collectors.joining(", ")) + ".");
         }
-        return applyTransition(dossier, DossierStatus.SUBMITTED, AuditAction.DOSSIER_SUBMITTED);
+
+        Map<String, Object> details = new HashMap<>();
+        details.put("from", from.name());
+        details.put("to", DossierStatus.SUBMITTED.name());
+
+        if (from == DossierStatus.COMPLEMENT_REQUESTED) {
+            complements.findFirstByDossierIdAndAnsweredAtIsNullOrderByRoundDesc(id).ifPresent(c -> {
+                c.markAnswered(Instant.now());
+                details.put("complementId", c.getId().toString());
+                details.put("complementRound", c.getRound());
+            });
+            if (answerMessage != null && !answerMessage.isBlank()) {
+                details.put("message", answerMessage.trim());
+            }
+        }
+
+        dossier.transitionTo(DossierStatus.SUBMITTED);
+        audit.record(AuditAction.DOSSIER_SUBMITTED, "DOSSIER", dossier.getId(), details);
+        return dossier;
     }
 
     /** Owner only. Allowed from DRAFT, SUBMITTED and COMPLEMENT_REQUESTED, otherwise 409. */
@@ -166,6 +205,71 @@ public class DossierService {
         CertificationDossier dossier = findForUpdate(id);
         user.requireOwner(dossier.getOwnerUid());
         return applyTransition(dossier, DossierStatus.WITHDRAWN, AuditAction.DOSSIER_WITHDRAWN);
+    }
+
+    // ---------------------------------------------------------------- review flow (1.9)
+
+    /**
+     * Evaluator claims a SUBMITTED dossier (SUBMITTED -> UNDER_REVIEW) and re-reads the AI from S1 (M1).
+     * S1 is called outside the transaction so no DB lock is held over the network call.
+     * 404 unknown dossier or AI, 409 wrong state or AI no longer REGISTERED, 503 S1_UNAVAILABLE.
+     */
+    public CertificationDossier claim(UUID id, CurrentUser user, String bearerToken) {
+        CertificationDossier current = find(id);
+        current.getStatus().requireTransitionTo(DossierStatus.UNDER_REVIEW);
+
+        S1AiSystem ai = s1.get(current.getAiId(), bearerToken);
+        if (!ai.isRegistered()) {
+            throw new ApiException(HttpStatus.CONFLICT, "AI_NOT_REGISTERED",
+                    "The AI is no longer registered in S1.");
+        }
+        RiskClass riskClass = requireUsableSnapshot(ai);
+
+        return tx.execute(status -> {
+            CertificationDossier dossier = findForUpdate(id);
+            DossierStatus from = dossier.getStatus();
+            dossier.claim(user.uid(), ai, riskClass);
+            audit.record(AuditAction.DOSSIER_CLAIMED, "DOSSIER", dossier.getId(), Map.of(
+                    "from", from.name(),
+                    "to", DossierStatus.UNDER_REVIEW.name(),
+                    "riskClass", riskClass.name()));
+            return dossier;
+        });
+    }
+
+    /**
+     * Evaluator requests a complement (UNDER_REVIEW -> COMPLEMENT_REQUESTED), starting the configured deadline
+     * and enforcing the maximum round limit (spec 4.5, 7.2).
+     */
+    @Transactional
+    public ComplementRequest requestComplement(UUID id, String message, CurrentUser user) {
+        CertificationDossier dossier = findForUpdate(id);
+        DossierStatus from = dossier.getStatus();
+        int round = dossier.requestComplement(complementProps.maxRounds());
+
+        Instant now = Instant.now();
+        Instant dueAt = now.plus(complementProps.deadlineDays(), ChronoUnit.DAYS);
+        ComplementRequest complement = complements.save(
+                ComplementRequest.create(id, user.uid(), message.trim(), round, now, dueAt));
+
+        audit.record(AuditAction.COMPLEMENT_REQUESTED, "DOSSIER", dossier.getId(), Map.of(
+                "from", from.name(),
+                "to", DossierStatus.COMPLEMENT_REQUESTED.name(),
+                "complementId", complement.getId().toString(),
+                "round", round,
+                "dueAt", dueAt.toString()));
+        return complement;
+    }
+
+    /** Evaluator marks the dossier complete and moves it to evaluation (UNDER_REVIEW -> IN_EVALUATION). */
+    @Transactional
+    public CertificationDossier accept(UUID id, CurrentUser user) {
+        CertificationDossier dossier = findForUpdate(id);
+        DossierStatus from = dossier.getStatus();
+        dossier.acceptForEvaluation();
+        audit.record(AuditAction.DOSSIER_ACCEPTED, "DOSSIER", dossier.getId(),
+                Map.of("from", from.name(), "to", DossierStatus.IN_EVALUATION.name()));
+        return dossier;
     }
 
     private CertificationDossier applyTransition(CertificationDossier dossier, DossierStatus next,

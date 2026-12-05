@@ -1,10 +1,13 @@
 package com.g4.mscertificationdmia.api;
 
+import com.g4.mscertificationdmia.api.dto.ComplementRequestResponse;
 import com.g4.mscertificationdmia.api.dto.DossierDetailResponse;
 import com.g4.mscertificationdmia.api.dto.DossierResponse;
 import com.g4.mscertificationdmia.api.dto.DossierSummaryResponse;
 import com.g4.mscertificationdmia.api.dto.OpenDossierRequest;
 import com.g4.mscertificationdmia.api.dto.PageResponse;
+import com.g4.mscertificationdmia.api.dto.RequestComplementRequest;
+import com.g4.mscertificationdmia.api.dto.SubmitDossierRequest;
 import com.g4.mscertificationdmia.domain.DossierStatus;
 import com.g4.mscertificationdmia.domain.RiskClass;
 import com.g4.mscertificationdmia.security.BearerTokens;
@@ -71,13 +74,36 @@ public class DossierController {
 
     @PostMapping("/dossiers/{id}/submit")
     @PreAuthorize("hasRole('CHERCHEUR')")
-    public DossierResponse submit(@PathVariable UUID id) {
-        return DossierResponse.from(service.submit(id, CurrentUser.current()));
+    public DossierResponse submit(@PathVariable UUID id,
+                                  @Valid @RequestBody(required = false) SubmitDossierRequest request) {
+        String message = request == null ? null : request.message();
+        return DossierResponse.from(service.submit(id, message, CurrentUser.current()));
     }
 
     @PostMapping("/dossiers/{id}/withdraw")
     @PreAuthorize("hasRole('CHERCHEUR')")
     public DossierResponse withdraw(@PathVariable UUID id) {
         return DossierResponse.from(service.withdraw(id, CurrentUser.current()));
+    }
+
+    @PostMapping("/dossiers/{id}/claim")
+    @PreAuthorize("hasRole('AGENT_AGENCE')")
+    public DossierResponse claim(@PathVariable UUID id) {
+        return DossierResponse.from(service.claim(id, CurrentUser.current(), BearerTokens.current()));
+    }
+
+    @PostMapping("/dossiers/{id}/complements")
+    @PreAuthorize("hasRole('AGENT_AGENCE')")
+    public ResponseEntity<ComplementRequestResponse> requestComplement(
+            @PathVariable UUID id,
+            @Valid @RequestBody RequestComplementRequest request) {
+        var complement = service.requestComplement(id, request.message(), CurrentUser.current());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ComplementRequestResponse.from(complement));
+    }
+
+    @PostMapping("/dossiers/{id}/accept")
+    @PreAuthorize("hasRole('AGENT_AGENCE')")
+    public DossierResponse accept(@PathVariable UUID id) {
+        return DossierResponse.from(service.accept(id, CurrentUser.current()));
     }
 }

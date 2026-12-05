@@ -9,12 +9,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Documents, complement requests and the decision are added by steps 1.8, 1.9 and 2.2. */
+/** Decision is added by step 2.2. */
 public record DossierDetailResponse(
         UUID id, String type, String status, String aiId, String aiVersion, String riskClass,
         String aiName, String organization, boolean publicSector, boolean certificationRequired,
         Instant openedAt, Instant submittedAt, Instant closedAt, Instant updatedAt,
-        String assignedEvaluatorUid, long version, List<HistoryEntry> history) {
+        String assignedEvaluatorUid, int complementRound, long version,
+        List<DocumentResponse> documents, List<ComplementRequestResponse> complementRequests,
+        List<HistoryEntry> history) {
 
     /** Only time, action and states leave the audit journal: never actor uids or other details. */
     public record HistoryEntry(Instant at, String action, String from, String to) {
@@ -35,7 +37,9 @@ public record DossierDetailResponse(
                 d.getAiVersion(), d.getRiskClassSnapshot().name(), d.getAiNameSnapshot(),
                 d.getOrganizationSnapshot(), d.isPublicSector(), d.isCertificationRequired(),
                 d.getOpenedAt(), d.getSubmittedAt(), d.getClosedAt(), d.getUpdatedAt(),
-                staff ? d.getAssignedEvaluatorUid() : null, d.getVersion(),
+                staff ? d.getAssignedEvaluatorUid() : null, d.getComplementRound(), d.getVersion(),
+                detail.documents().stream().map(DocumentResponse::from).toList(),
+                detail.complementRequests().stream().map(ComplementRequestResponse::from).toList(),
                 detail.history().stream().map(HistoryEntry::of).toList());
     }
 }
