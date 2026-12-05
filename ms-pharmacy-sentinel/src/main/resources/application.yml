@@ -1,6 +1,10 @@
 spring:
   application:
     name: ms-pharmacy-sentinel
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   datasource:
     url: ${PHARMACY_DB_URL:jdbc:postgresql://localhost:5434/pharmacy}
     username: ${PHARMACY_DB_USER:pharmacy}

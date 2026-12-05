@@ -3,6 +3,8 @@ package ma.healthnation.pharmacy.service;
 import ma.healthnation.pharmacy.config.DispensationSettings;
 import ma.healthnation.pharmacy.integration.DispensationClients;
 import ma.healthnation.pharmacy.repository.DispensationRepository;
+import ma.healthnation.pharmacy.repository.DispensationBillingRepository;
+import ma.healthnation.pharmacy.entity.DispensationBillingLine;
 import ma.healthnation.pharmacy.entity.DispensationTransaction;
 
 import java.math.BigDecimal;
@@ -31,14 +33,16 @@ public class DispensationService {
     private final DispensationClients clients;
     private final DispensationSettings settings;
     private final DispensationRepository repository;
+    private final DispensationBillingRepository billing;
     private final TransactionTemplate transaction;
     private final ObjectMapper json;
 
     public DispensationService(DispensationClients clients, DispensationSettings settings, DispensationRepository repository,
-                        TransactionTemplate transaction, ObjectMapper json) {
+                        DispensationBillingRepository billing, TransactionTemplate transaction, ObjectMapper json) {
         this.clients = clients;
         this.settings = settings;
         this.repository = repository;
+        this.billing = billing;
         this.transaction = transaction;
         this.json = json;
     }
@@ -90,7 +94,7 @@ public class DispensationService {
             }
             checkRequest(row, hash, confirmedPrescription, line);
             if (!identity.open()) {
-                repository.markOutsideAmo(id);
+                billing.markOutsideAmo(id);
             }
             context.confirmations().putIfAbsent(id, confirmedPrescription);
             if ("ENREGISTREE".equals(row.dpi())) {
@@ -102,7 +106,7 @@ public class DispensationService {
             String lineId = id + "-1";
             String state = clients.dispense(jwt, lineId,
                     medicationDispense(lineId, confirmedPrescription, row, actor, line));
-            repository.updateDpiStatus(id, state);
+            row.updateDpiStatus(state);
             return "ENREGISTREE".equals(state);
         }));
 
@@ -117,7 +121,7 @@ public class DispensationService {
 
     public Status status(Jwt jwt, UUID id) {
         DispensationTransaction row = load(id, actor(jwt), false);
-        List<String> billing = repository.billingStatuses(id);
+        List<String> billing = this.billing.billingStatuses(id);
         String state = "A_ENVOYER";
         if (billing.contains("HORS_AMO")) {
             state = "HORS_AMO";
@@ -154,14 +158,14 @@ public class DispensationService {
     private void billLine(Jwt jwt, DispensationClients.Identity identity, Confirm request, DispensationTransaction row,
                           Actor actor, int index, DispensedLine line) {
         UUID id = request.dispensationId();
-        List<String> previous = repository.billingStatus(id, index);
-        if (!previous.isEmpty() && !"A_REPRENDRE".equals(previous.getFirst())) {
+        var previous = billing.billingStatus(new DispensationBillingLine.Key(id, index));
+        if (previous.isPresent() && !"A_REPRENDRE".equals(previous.get())) {
             return;
         }
         String lineId = id + "-" + index;
         BigDecimal amount = amount(line);
         String status = amount == null ? "A_REPRENDRE" : sendBill(jwt, identity, request, row, actor, line, lineId, amount);
-        repository.saveBillingStatus(id, index, status);
+        billing.saveBillingStatus(id, index, status);
     }
 
     private String sendBill(Jwt jwt, DispensationClients.Identity identity, Confirm request, DispensationTransaction row,
@@ -207,7 +211,9 @@ public class DispensationService {
     }
 
     private DispensationTransaction load(UUID id, Actor actor, boolean lock) {
-        return repository.find(id, actor.uid(), actor.office(), lock).orElseThrow(() ->
+        var row = lock ? repository.findForUpdateByIdAndActorUidAndOfficeCode(id, actor.uid(), actor.office())
+                : repository.findByIdAndActorUidAndOfficeCode(id, actor.uid(), actor.office());
+        return row.orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Délivrance introuvable"));
     }
 
