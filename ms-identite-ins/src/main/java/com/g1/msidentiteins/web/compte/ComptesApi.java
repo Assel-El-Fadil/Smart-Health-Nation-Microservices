@@ -22,6 +22,7 @@ public final class ComptesApi {
     public static final String AGENTS_AMO = BASE + "/agents-amo";
     public static final String ADMINS_PHARMACIE = BASE + "/admins-pharmacie";
     public static final String ANALYSTES_FRAUDE = BASE + "/analystes-fraude";
+    public static final String PATIENTS = BASE + "/patients";
     public static final String SUPER_ADMINS = BASE + "/super-admins";
 
     private ComptesApi() {

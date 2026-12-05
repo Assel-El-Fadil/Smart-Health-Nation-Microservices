@@ -3,6 +3,7 @@ package com.g1.msidentiteins.service.compte;
 import com.g1.msidentiteins.web.BadRequestException;
 import com.g1.msidentiteins.web.BusinessRuleException;
 import com.g1.msidentiteins.web.ConflictException;
+import com.g1.msidentiteins.web.ForbiddenException;
 import com.g1.msidentiteins.web.NotFoundException;
 
 /**
@@ -97,6 +98,37 @@ final class CompteErrors {
     static BusinessRuleException dernierSuperAdmin() {
         return new BusinessRuleException("DERNIER_SUPER_ADMIN",
                 "Impossible de désactiver le dernier super administrateur actif.");
+    }
+
+    /** 404: no MPI identity has this INS (patient account creation). */
+    static NotFoundException identiteIntrouvable(String ins) {
+        return new NotFoundException("IDENTITE_INTROUVABLE", "Aucune identité patient pour l'INS " + ins + ".");
+    }
+
+    /** 422: the identity was merged; the account must be linked to the surviving one. */
+    static BusinessRuleException identiteFusionnee(String ins, String mergedIntoIns) {
+        return new BusinessRuleException("IDENTITE_FUSIONNEE",
+                "L'identité " + ins + " a été fusionnée dans " + mergedIntoIns + " : utilisez cet INS.");
+    }
+
+    /** 422: the identity has no CNIE, so there is no CIN to log in with (e.g. a provisional identity). */
+    static BusinessRuleException identiteSansCnie(String ins) {
+        return new BusinessRuleException("IDENTITE_SANS_CNIE",
+                "L'identité " + ins + " n'a pas de CNIE : impossible de créer un compte de connexion.");
+    }
+
+    /** 409: this MPI identity already has an account. */
+    static ConflictException identiteDejaLiee(String ins) {
+        return new ConflictException("IDENTITE_DEJA_LIEE", "L'identité " + ins + " a déjà un compte.");
+    }
+
+    /**
+     * 403: a receptionist may only change accounts whose sole role is PATIENT (changing the e-mail
+     * of a doctor's account would hand over their login).
+     */
+    static ForbiddenException compteReserveAuxAdministrateurs() {
+        return new ForbiddenException("COMPTE_RESERVE_ADMINISTRATEUR",
+                "Ce compte a d'autres rôles que PATIENT : seul un administrateur peut le modifier.");
     }
 
     /** 422: the role is not handled by this service. */
