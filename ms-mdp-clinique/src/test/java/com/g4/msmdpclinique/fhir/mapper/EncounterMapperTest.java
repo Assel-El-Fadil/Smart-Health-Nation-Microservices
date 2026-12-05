@@ -2,11 +2,13 @@ package com.g4.msmdpclinique.fhir.mapper;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.g4.msmdpclinique.entity.Consultation;
 import com.g4.msmdpclinique.web.BadRequestException;
 import com.g4.msmdpclinique.web.dto.fhir.FhirEncounter;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.function.Consumer;
 
@@ -82,5 +84,29 @@ class EncounterMapperTest {
         assertThatThrownBy(() -> mapper.fromFhir(invalid, organization))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining(field);
+    }
+
+    @Test
+    void mapsSalmaSeedConsultationToFhirEncounter() throws Exception {
+        ObjectMapper mapperWithTime = new ObjectMapper().registerModule(new JavaTimeModule());
+        Consultation salmaConsultation;
+        try (InputStream in = getClass().getResourceAsStream("/seed/salma-consultation.json")) {
+            assertThat(in).isNotNull();
+            salmaConsultation = mapperWithTime.readValue(in, Consultation.class);
+        }
+
+        FhirEncounter fhir = mapper.toFhir(salmaConsultation);
+
+        assertThat(fhir.resourceType()).isEqualTo("Encounter");
+        assertThat(fhir.id()).isEqualTo("cons-042");
+        assertThat(fhir.status()).isEqualTo("finished");
+        assertThat(fhir.encounterClass().code()).isEqualTo("AMB");
+        assertThat(fhir.subject().reference()).isEqualTo("Patient/pat-001");
+        assertThat(fhir.serviceProvider().reference()).isEqualTo("Organization/CHU-TET-01");
+        assertThat(fhir.participant()).hasSize(1);
+        assertThat(fhir.participant().get(0).individual().reference()).isEqualTo("Practitioner/INPE-000001");
+        assertThat(fhir.period().start()).isEqualTo("2026-11-20T08:00:00Z");
+        assertThat(fhir.period().end()).isEqualTo("2026-11-20T08:25:00Z");
+        assertThat(fhir.reasonCode().get(0).text()).isEqualTo("Contrôle de la tension artérielle");
     }
 }

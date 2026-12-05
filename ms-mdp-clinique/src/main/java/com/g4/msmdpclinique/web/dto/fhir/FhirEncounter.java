@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 
-/** The subset of a FHIR R4 Encounter this service reads on write. */
+/** The subset of a FHIR R4 Encounter this service reads on write and emits on read. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record FhirEncounter(
         String resourceType,
@@ -14,10 +14,14 @@ public record FhirEncounter(
         @JsonProperty("class") Coding encounterClass,
         List<CodeableConcept> type,
         Reference subject,
-        List<Object> participant,
+        List<Participant> participant,
         Period period,
         List<CodeableConcept> reasonCode,
         Reference serviceProvider) {
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Participant(Reference individual) {
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Coding(String system, String code, String display) {
