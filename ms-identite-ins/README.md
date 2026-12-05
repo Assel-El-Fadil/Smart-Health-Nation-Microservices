@@ -95,7 +95,8 @@ Package layout:
 | **other groups' machine clients** (seeded like the clients above, each only if its secret is set) | | |
 | `ENTREPOT_CLIENT_ID` / `ENTREPOT_CLIENT_SECRET` | `entrepot-omop` / dev: `entrepot-secret`; otherwise empty = not created | G3 data warehouse, scope `stats.read` (reads the groups' statistics through the gateway). |
 | `DPI_INGEST_CLIENT_ID` / `DPI_INGEST_CLIENT_SECRET` | `dpi-ingest` / dev: `dpi-ingest-secret`; otherwise empty = not created | G4 DPI, scope `entrepot.ingest` (pushes FHIR bundles to ms-entrepot-omop). |
-| `ENTREPOT_CLIENT_ACCESS_TOKEN_TTL`, `DPI_INGEST_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Their access-token lifetimes. |
+| `MDP_CLINIQUE_CLIENT_ID` / `MDP_CLINIQUE_CLIENT_SECRET` | `ms-mdp-clinique` / dev: `mdp-clinique-secret`; otherwise empty = not created | ms-mdp-clinique as an alert source, no scope: ms-macert-soc checks `sub = ms-mdp-clinique`. |
+| `ENTREPOT_CLIENT_ACCESS_TOKEN_TTL`, `DPI_INGEST_CLIENT_ACCESS_TOKEN_TTL`, `MDP_CLINIQUE_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Their access-token lifetimes. |
 | **docker-compose.yml** | | |
 | `MYSQL_DATABASE` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` | `identity_db` / `root-dev-only` / `3306` | MySQL container (bound to `127.0.0.1`). It also uses `DB_USERNAME` and `DB_PASSWORD`. Deployment values: [.env.example](.env.example). |
 | **integration test** | | |
@@ -319,6 +320,7 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 |---|---|---|---|
 | `entrepot-omop` | `stats.read` | G3 data warehouse, to read the groups' statistics | the gateway on `/api/v1/identite/stats`, `/api/v1/amo/stats`, `/api/v1/fraude/stats` |
 | `dpi-ingest` | `entrepot.ingest` | G4 DPI, to push FHIR bundles to `POST /api/v1/entrepot/ingest/fhir` | ms-entrepot-omop |
+| `ms-mdp-clinique` | *(none)* | ms-mdp-clinique, to send security alerts to `POST /api/v1/macert/evenements` | ms-macert-soc, on `sub = ms-mdp-clinique` (a client_credentials token's `sub` is its `client_id`) |
 
 Token: `POST http://<gateway>/oauth2/token` with HTTP Basic `client_id:client_secret` and `grant_type=client_credentials&scope=<scope>`. A scope the client was not given is refused (`400 invalid_scope`). To add a client, add an entry under `identity.service-clients` and its secret variable. A secret is only read when the client is first created: to change it later, delete the client's row in `oauth2_registered_client` and restart.
 
