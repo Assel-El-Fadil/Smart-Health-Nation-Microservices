@@ -14,7 +14,8 @@ G4 : ajoutez ici l'implémentation du service et exposez sa documentation OpenAP
 | Dossier | Contenu |
 | :--- | :--- |
 | [`maquettes/`](maquettes/README.md) | Maquette interactive de tous les écrans de S3 (React + Vite), base du front définitif |
-| [`../doc/g4-ms-macert-soc-integration.md`](../doc/g4-ms-macert-soc-integration.md) | Document d'intégration v2.2 (contrat de référence) |
+| [`../doc/g4-ms-macert-soc-integration.md`](../doc/g4-ms-macert-soc-integration.md) | Document d'intégration v2.3 (contrat de référence) |
+| [`supervision/`](supervision/g4-ms-macert-soc-supervision-catalogue.md) | Statistiques exposées au Health Data Hub de G3 (`GET /stats`) : catalogue et exemple JSON |
 
 ## Lancer le service en local
 

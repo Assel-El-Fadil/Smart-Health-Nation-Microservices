@@ -71,7 +71,8 @@ public class Cloisonnement {
             throw ApiException.interdit(
                     "Aucun établissement actif dans le jeton : choisissez votre établissement à la connexion (G1).");
         }
-        if (!u.etablissements().isEmpty() && !u.etablissements().contains(actif)) {
+        // Règle G1 : l'établissement actif doit figurer dans la claim etablissements (jamais de liste vide acceptée)
+        if (!u.etablissements().contains(actif)) {
             throw ApiException.interdit("L'établissement actif ne fait pas partie de vos établissements autorisés.");
         }
         return actif;

@@ -101,6 +101,8 @@ public class SecuriteConfig {
                         .requestMatchers(GET, API + "/evenements/*").hasAnyRole(ANALYSTE_CERT, SERVICE)
                         // Référentiels, indicateurs, administration
                         .requestMatchers(GET, API + "/referentiels").authenticated()
+                        // Supervision du Health Data Hub (§9.9, D22) : scope de service, pas un rôle
+                        .requestMatchers(GET, API + "/stats").hasAuthority(Autorites.SCOPE_STATS)
                         .requestMatchers(GET, API + "/indicateurs/rapport.pdf").hasAnyRole(ANALYSTE_CERT, SUPER_ADMIN)
                         .requestMatchers(GET, API + "/indicateurs").hasAnyRole(ANALYSTE_CERT, SUPER_ADMIN, DECLARANT_HOPITAL)
                         .requestMatchers(GET, API + "/admin/referents", API + "/admin/sources").hasRole(SUPER_ADMIN)

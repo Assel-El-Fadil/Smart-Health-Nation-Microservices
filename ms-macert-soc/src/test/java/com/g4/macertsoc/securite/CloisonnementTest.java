@@ -42,6 +42,9 @@ class CloisonnementTest {
         code(() -> c.etablissementImpose(rssi(null)), CodeErreur.FORBIDDEN);
         code(() -> c.etablissementImpose(rssi("CHU_IBN_SINA_RABAT")), CodeErreur.FORBIDDEN);
         code(() -> c.etablissementImpose(referentG1()), CodeErreur.FORBIDDEN);
+        // Établissement actif sans liste d'établissements autorisés : refusé (règle G1)
+        code(() -> c.etablissementImpose(new UtilisateurCourant("y", "1187", Set.of(RolePlateforme.DECLARANT_HOPITAL),
+                List.of(), "CHU_TETOUAN", List.of(), false)), CodeErreur.FORBIDDEN);
     }
 
     @Test

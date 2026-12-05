@@ -1,7 +1,7 @@
 {
   "service": "ms-macert-soc",
   "groupe": "G4",
-  "version_contrat": "2.2",
+  "version_contrat": "2.3",
   "port": 8011,
   "route_api_gateway": "/api/v1/macert/**",
   "documentation": "doc/g4-ms-macert-soc-integration.md",
@@ -628,6 +628,248 @@
       ]
     },
     {
+      "id": "stats",
+      "method": "GET",
+      "endpoint": "/api/v1/macert/stats",
+      "roles": [
+        "Jeton de service portant le scope stats.read (Health Data Hub, ms-entrepot-omop)"
+      ],
+      "regles": [
+        "Enveloppe fixe : source, genere_le, elements[{code, libelle, affichage (facultatif), donnees}]",
+        "Statistiques de synthèse uniquement : ni nom, ni INS, ni numéro d'incident, ni établissement",
+        "Réponse < 5 s et < 1 Mo ; un élément non calculable est omis",
+        "401 sans jeton, 403 sans le scope stats.read",
+        "Source macert : un nom de source par service de G4"
+      ],
+      "appelants": [
+        "ms-entrepot-omop"
+      ],
+      "response_200_example": {
+        "source": "macert",
+        "genere_le": "2026-12-04T10:00:00Z",
+        "elements": [
+          {
+            "code": "incidents_ouverts",
+            "libelle": "Incidents en cours",
+            "affichage": "kpi",
+            "donnees": {
+              "valeur": 14,
+              "unite": "nombre"
+            }
+          },
+          {
+            "code": "incidents_ouverts_par_statut",
+            "libelle": "Incidents en cours par étape",
+            "affichage": "tableau",
+            "donnees": {
+              "colonnes": [
+                "Statut",
+                "Nombre"
+              ],
+              "lignes": [
+                [
+                  "Déclaré",
+                  3
+                ],
+                [
+                  "Qualifié",
+                  2
+                ],
+                [
+                  "En traitement",
+                  5
+                ],
+                [
+                  "En attente de confirmation",
+                  4
+                ]
+              ]
+            }
+          },
+          {
+            "code": "incidents_declares_30j_par_gravite",
+            "libelle": "Incidents déclarés sur 30 jours, par gravité",
+            "affichage": "barres",
+            "donnees": {
+              "categories": [
+                "Faible",
+                "Moyen",
+                "Grave",
+                "Critique"
+              ],
+              "valeurs": [
+                9,
+                15,
+                10,
+                4
+              ]
+            }
+          },
+          {
+            "code": "incidents_declares_30j_par_type",
+            "libelle": "Incidents déclarés sur 30 jours, par type",
+            "affichage": "barres",
+            "donnees": {
+              "categories": [
+                "Cyberattaque",
+                "Rançongiciel",
+                "Fuite de données",
+                "Compte compromis",
+                "Indisponibilité",
+                "Hameçonnage",
+                "Fausse alerte publique",
+                "Incident IA",
+                "Autre"
+              ],
+              "valeurs": [
+                6,
+                2,
+                4,
+                9,
+                3,
+                7,
+                2,
+                3,
+                2
+              ]
+            }
+          },
+          {
+            "code": "incidents_declares_par_mois",
+            "libelle": "Incidents déclarés par mois",
+            "affichage": "courbe",
+            "donnees": {
+              "points": [
+                {
+                  "date": "2026-06",
+                  "valeur": 24
+                },
+                {
+                  "date": "2026-07",
+                  "valeur": 29
+                },
+                {
+                  "date": "2026-08",
+                  "valeur": 33
+                },
+                {
+                  "date": "2026-09",
+                  "valeur": 27
+                },
+                {
+                  "date": "2026-10",
+                  "valeur": 41
+                },
+                {
+                  "date": "2026-11",
+                  "valeur": 36
+                }
+              ]
+            }
+          },
+          {
+            "code": "qualification_dans_delai_30j_pct",
+            "libelle": "Qualifications dans le délai (loi 05-20), 30 jours",
+            "affichage": "kpi",
+            "donnees": {
+              "valeur": 93.9,
+              "unite": "pourcentage",
+              "dans_delai": 31,
+              "total": 33
+            }
+          },
+          {
+            "code": "delai_moyen_qualification_30j_min",
+            "libelle": "Délai moyen de qualification, 30 jours",
+            "affichage": "kpi",
+            "donnees": {
+              "valeur": 74,
+              "unite": "minutes"
+            }
+          },
+          {
+            "code": "qualifications_en_retard",
+            "libelle": "Incidents non qualifiés hors délai",
+            "affichage": "kpi",
+            "donnees": {
+              "valeur": 1,
+              "unite": "nombre"
+            }
+          },
+          {
+            "code": "fausses_alertes_30j_pct",
+            "libelle": "Part de fausses alertes, 30 jours",
+            "affichage": "kpi",
+            "donnees": {
+              "valeur": 13.2,
+              "unite": "pourcentage",
+              "fausses_alertes": 5,
+              "total": 38
+            }
+          },
+          {
+            "code": "evenements_recus_24h_par_source",
+            "libelle": "Alertes reçues des services sur 24 h",
+            "affichage": "barres",
+            "donnees": {
+              "categories": [
+                "ms-identite-ins",
+                "ms-ia-fraude",
+                "ms-citizen-multilingual",
+                "ms-pharmacy-sentinel",
+                "ms-entrepot-omop",
+                "ms-health-data-exchange",
+                "ms-mdp-clinique"
+              ],
+              "valeurs": [
+                42,
+                17,
+                5,
+                3,
+                2,
+                6,
+                11
+              ]
+            }
+          },
+          {
+            "code": "recommandations_par_statut",
+            "libelle": "Recommandations envoyées aux services",
+            "affichage": "tableau",
+            "donnees": {
+              "colonnes": [
+                "Statut",
+                "Nombre"
+              ],
+              "lignes": [
+                [
+                  "À faire",
+                  11
+                ],
+                [
+                  "Bloquée",
+                  2
+                ],
+                [
+                  "Confirmée (30 jours)",
+                  27
+                ]
+              ]
+            }
+          },
+          {
+            "code": "recertifications_ia_demandees_30j",
+            "libelle": "Re-certifications IA demandées à S2, 30 jours",
+            "affichage": "kpi",
+            "donnees": {
+              "valeur": 2,
+              "unite": "nombre"
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "sante",
       "method": "GET",
       "endpoint": "/actuator/health",
@@ -732,6 +974,33 @@
       "vers": "ms-identite-ins (G1)",
       "method": "POST",
       "endpoint": "/oauth2/token (grant_type=client_credentials, client_id=ms-macert-soc)"
+    },
+    {
+      "id": "comptes-g1-analystes",
+      "vers": "ms-identite-ins (G1)",
+      "method": "GET",
+      "endpoint": "/api/v1/ins/comptes/analystes-cert?statut=ACTIF",
+      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.lecture",
+      "but": "Liste des analystes assignables ; cache 5 min, jamais en base"
+    },
+    {
+      "id": "comptes-g1-compte",
+      "vers": "ms-identite-ins (G1)",
+      "method": "GET",
+      "endpoint": "/api/v1/ins/comptes/{uid}",
+      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.lecture",
+      "but": "Vérifier un analyste assigné (ACTIF + ANALYSTE_CERT) ou un référent (ACTIF) avant de l'enregistrer",
+      "response_200_example": {
+        "uid": "2047",
+        "statut": "ACTIF",
+        "roles": [
+          "AGENT_AGENCE"
+        ]
+      },
+      "erreurs": [
+        "404 : compte inexistant -> 400 VALIDATION_ERROR côté S3",
+        "Pas de réponse en 3 s (1 nouvelle tentative) -> 502 IDENTITE_INDISPONIBLE côté S3"
+      ]
     }
   ],
   "erreurs": [
@@ -803,6 +1072,11 @@
     {
       "http": 502,
       "code": "AUDIT_ERREUR",
+      "renvoyer": true
+    },
+    {
+      "http": 502,
+      "code": "IDENTITE_INDISPONIBLE",
       "renvoyer": true
     },
     {

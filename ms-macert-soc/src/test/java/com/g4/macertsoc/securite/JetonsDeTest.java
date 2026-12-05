@@ -27,7 +27,8 @@ public class JetonsDeTest {
             "admin", Map.of("sub", "n.elmansouri@macert-sante.ma", "uid", "1001", "roles", List.of("SUPER_ADMIN")),
             "patient", Map.of("sub", "patient@exemple.ma", "uid", "9001", "roles", List.of("PATIENT")),
             "s2", Map.of("sub", "ms-certification-dm-ia"),
-            "source", Map.of("sub", "ms-ia-fraude"));
+            "source", Map.of("sub", "ms-ia-fraude"),
+            "hub", Map.of("sub", "ms-entrepot-omop", "scope", "stats.read"));
 
     @Bean
     JwtDecoder jwtDecoderDeTest() {

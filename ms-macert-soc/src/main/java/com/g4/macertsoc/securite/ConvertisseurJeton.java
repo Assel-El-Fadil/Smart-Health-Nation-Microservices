@@ -47,6 +47,8 @@ public class ConvertisseurJeton implements Converter<Jwt, AbstractAuthentication
                 autorites.add(autorite(Autorites.REFERENT));
             }
         }
+        // Scopes de service (claim scope, chaîne séparée par des espaces ou liste) : SCOPE_stats.read pour /stats (D22)
+        scopes(jwt).forEach(s -> autorites.add(new SimpleGrantedAuthority("SCOPE_" + s)));
         return new AuthentificationMacert(jwt, autorites, utilisateur);
     }
 
@@ -79,6 +81,20 @@ public class ConvertisseurJeton implements Converter<Jwt, AbstractAuthentication
         }
         if (claim instanceof String valeur && !valeur.isBlank()) {
             return List.of(valeur);
+        }
+        return List.of();
+    }
+
+    private static List<String> scopes(Jwt jwt) {
+        Object brut = jwt.getClaims().get("scope");
+        if (brut == null) {
+            brut = jwt.getClaims().get("scp");
+        }
+        if (brut instanceof String texte) {
+            return List.of(texte.trim().split("\\s+")).stream().filter(s -> !s.isBlank()).toList();
+        }
+        if (brut instanceof Collection<?> liste) {
+            return liste.stream().map(String::valueOf).toList();
         }
         return List.of();
     }

@@ -22,6 +22,8 @@ public enum CodeErreur {
     TROP_DE_REQUETES(HttpStatus.TOO_MANY_REQUESTS),
     S2_INDISPONIBLE(HttpStatus.BAD_GATEWAY),
     AUDIT_ERREUR(HttpStatus.BAD_GATEWAY),
+    /** G1 n'a pas répondu lors de la vérification d'un compte (D23). */
+    IDENTITE_INDISPONIBLE(HttpStatus.BAD_GATEWAY),
     SERVICE_INDISPONIBLE(HttpStatus.SERVICE_UNAVAILABLE),
     AUDIT_INDISPONIBLE(HttpStatus.GATEWAY_TIMEOUT),
     ERREUR_INTERNE(HttpStatus.INTERNAL_SERVER_ERROR),

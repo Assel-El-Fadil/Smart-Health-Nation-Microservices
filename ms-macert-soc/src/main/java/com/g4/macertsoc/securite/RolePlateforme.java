@@ -19,6 +19,8 @@ public enum RolePlateforme {
     DECLARANT_HOPITAL,
     ANALYSTE_CERT,
     AGENT_AMO,
+    ADMIN_PHARMACIE,
+    ANALYSTE_FRAUDE,
     SUPER_ADMIN;
 
     public static Optional<RolePlateforme> lire(String valeur) {

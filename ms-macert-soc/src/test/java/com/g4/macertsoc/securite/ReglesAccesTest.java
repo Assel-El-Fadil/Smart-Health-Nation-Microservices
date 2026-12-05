@@ -138,6 +138,14 @@ class ReglesAccesTest {
     }
 
     @Test
+    void statistiquesReserveesAuScopeStatsRead() throws Exception {
+        attendu(HttpMethod.GET, "/stats", "hub", 200);
+        attendu(HttpMethod.GET, "/stats", "source", 403);
+        attendu(HttpMethod.GET, "/stats", "admin", 403);
+        attendu(HttpMethod.GET, "/stats", "analyste", 403);
+    }
+
+    @Test
     void routeSansRegleRefusee() throws Exception {
         appel(HttpMethod.GET, "/route-inconnue", "analyste")
                 .andExpect(status().isForbidden())

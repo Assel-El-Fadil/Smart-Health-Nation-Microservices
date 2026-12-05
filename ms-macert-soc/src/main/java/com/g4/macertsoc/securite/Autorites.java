@@ -13,6 +13,9 @@ public final class Autorites {
     public static final String REFERENT = "REFERENT";
     public static final String SERVICE = "SERVICE";
 
+    /** Scope de service du Health Data Hub pour {@code GET /stats} (§9.9, D22), lu dans la claim {@code scope}. */
+    public static final String SCOPE_STATS = "SCOPE_stats.read";
+
     /** Préfixe attendu par {@code hasRole(...)}. */
     public static final String PREFIXE = "ROLE_";
 
