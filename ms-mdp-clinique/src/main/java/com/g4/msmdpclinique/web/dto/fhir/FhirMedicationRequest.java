@@ -26,7 +26,8 @@ public record FhirMedicationRequest(
     public record DispenseRequest(
             ValidityPeriod validityPeriod,
             Integer numberOfRepeatsAllowed,
-            FhirTypes.Quantity quantity) {
+            FhirTypes.Quantity quantity,
+            FhirTypes.Quantity expectedSupplyDuration) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -115,15 +115,19 @@ class Phase3ReadIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resourceType").value("Bundle"))
                 .andExpect(jsonPath("$.type").value("collection"))
-                .andExpect(jsonPath("$.entry.length()").value(15))
+                .andExpect(jsonPath("$.entry.length()").value(16))
                 .andExpect(jsonPath("$.entry[?(@.resource.resourceType=='Patient')].resource.identifier[0].system")
                         .value("urn:ma:ins"))
                 .andExpect(jsonPath("$.entry[?(@.resource.id=='CHU-TET-01')].resource.identifier[0].system")
                         .value("urn:ma:etablissement"))
                 .andExpect(jsonPath("$.entry[?(@.resource.id=='PHARM-TET-012')].resource.resourceType")
                         .value("Organization"))
-                .andExpect(jsonPath("$.entry[?(@.resource.resourceType=='Condition')].resource.code.coding[0].system")
-                        .value("http://hl7.org/fhir/sid/icd-10"))
+                .andExpect(jsonPath("$.entry[?(@.resource.id=='cond-pat001-01')].resource.category[0].coding[0].code")
+                        .value("problem-list-item"))
+                .andExpect(jsonPath("$.entry[?(@.resource.id=='dx-cons042-01')].resource.category[0].coding[0].code")
+                        .value("encounter-diagnosis"))
+                .andExpect(jsonPath("$.entry[?(@.resource.id=='dx-cons042-01')].resource.encounter.reference")
+                        .value("Encounter/cons-042"))
                 .andExpect(jsonPath("$.entry[?(@.resource.resourceType=='AllergyIntolerance')]").exists())
                 .andExpect(jsonPath("$.entry[?(@.resource.resourceType=='Encounter')]").exists())
                 .andExpect(jsonPath("$.entry[?(@.resource.id=='obs-cons042-01')].resource.code.coding[0].system")
@@ -157,7 +161,7 @@ class Phase3ReadIntegrationTest {
 
         mvc.perform(get("/fhir/v1/mdp/Condition").param("patient", "pat-001").with(userToken("MEDECIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(1));
+                .andExpect(jsonPath("$.total").value(2));
 
         mvc.perform(get("/fhir/v1/mdp/AllergyIntolerance").param("patient", "pat-001").with(userToken("PHARMACIEN")))
                 .andExpect(status().isOk())
@@ -173,7 +177,13 @@ class Phase3ReadIntegrationTest {
 
         mvc.perform(get("/fhir/v1/mdp/MedicationDispense").param("patient", "pat-001").with(userToken("PATIENT")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(1));
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.entry[0].resource.daysSupply.unit").value("jours"))
+                .andExpect(jsonPath("$.entry[0].resource.daysSupply.value").value(30.0))
+                .andExpect(jsonPath("$.entry[0].resource.medicationCodeableConcept.coding[0].system")
+                        .value("http://www.whocc.no/atc"))
+                .andExpect(jsonPath("$.entry[0].resource.medicationCodeableConcept.coding[0].code").value("C08CA01"))
+                .andExpect(jsonPath("$.entry[0].resource.medicationCodeableConcept.text").value("Amlodipine 5 mg"));
 
         mvc.perform(get("/fhir/v1/mdp/DiagnosticReport").param("patient", "pat-001").with(userToken("MEDECIN")))
                 .andExpect(status().isOk())

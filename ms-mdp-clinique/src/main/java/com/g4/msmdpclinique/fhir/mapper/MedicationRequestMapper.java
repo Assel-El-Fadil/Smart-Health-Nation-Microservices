@@ -23,9 +23,12 @@ public class MedicationRequestMapper {
                 ? new FhirTypes.Quantity(prescription.quantite(), prescription.unite())
                 : null;
 
+        // TODO: map prescription.dureeTraitement() -> new FhirTypes.Quantity(duree.doubleValue(), "jours") once Consultation.Prescription adds dureeTraitement
+        FhirTypes.Quantity expectedSupplyDuration = null;
+
         FhirMedicationRequest.DispenseRequest dispenseRequest =
-                (validity != null || prescription.repeats() != null || qty != null)
-                        ? new FhirMedicationRequest.DispenseRequest(validity, prescription.repeats(), qty)
+                (validity != null || prescription.repeats() != null || qty != null || expectedSupplyDuration != null)
+                        ? new FhirMedicationRequest.DispenseRequest(validity, prescription.repeats(), qty, expectedSupplyDuration)
                         : null;
 
         FhirTypes.CodeableConcept medication = prescription.atcCode() == null

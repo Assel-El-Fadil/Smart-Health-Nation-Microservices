@@ -110,6 +110,11 @@ public class EverythingService {
         for (Consultation c : patientConsultations) {
             resources.add(encounterMapper.toFhir(c));
 
+            if (c.diagnoses() != null) {
+                for (int i = 0; i < c.diagnoses().size(); i++) {
+                    resources.add(conditionMapper.toFhirDiagnosis(c.diagnoses().get(i), patient.id(), c.id(), i + 1));
+                }
+            }
             if (c.observations() != null) {
                 c.observations().forEach(o -> resources.add(observationMapper.toFhir(o, patient.id(), c.id())));
             }
@@ -124,7 +129,7 @@ public class EverythingService {
                     resources.add(medicationRequestMapper.toFhir(pres, patient.id(), c.id(), authoredOn, doctorInpe));
                     if (pres.dispensations() != null) {
                         pres.dispensations().forEach(d ->
-                                resources.add(medicationDispenseMapper.toFhir(d, patient.id(), pres.id())));
+                                resources.add(medicationDispenseMapper.toFhir(d, pres, patient.id())));
                     }
                 }
             }

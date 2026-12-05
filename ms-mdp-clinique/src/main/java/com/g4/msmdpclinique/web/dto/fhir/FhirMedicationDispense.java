@@ -9,6 +9,7 @@ public record FhirMedicationDispense(
         String resourceType,
         String id,
         String status,
+        FhirTypes.CodeableConcept medicationCodeableConcept,
         FhirTypes.Reference subject,
         List<FhirTypes.Reference> authorizingPrescription,
         List<Performer> performer,

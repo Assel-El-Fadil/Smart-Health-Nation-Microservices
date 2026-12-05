@@ -78,10 +78,19 @@ public class ClinicalResourceReadController {
     @GetMapping("/fhir/v1/mdp/Condition")
     public FhirBundle conditions(@RequestParam("patient") String patientIdOrIns) {
         Patient patient = requirePatient(patientIdOrIns);
-        var items = patient.conditions() == null ? List.of() :
-                patient.conditions().stream()
-                        .map(c -> conditionMapper.toFhir(c, patient.id()))
-                        .toList();
+        List<Object> items = new java.util.ArrayList<>();
+        if (patient.conditions() != null) {
+            patient.conditions().stream()
+                    .map(c -> conditionMapper.toFhir(c, patient.id()))
+                    .forEach(items::add);
+        }
+        for (Consultation c : consultations.findByPatientId(patient.id())) {
+            if (c.diagnoses() != null) {
+                for (int i = 0; i < c.diagnoses().size(); i++) {
+                    items.add(conditionMapper.toFhirDiagnosis(c.diagnoses().get(i), patient.id(), c.id(), i + 1));
+                }
+            }
+        }
         return FhirBundle.searchset(items);
     }
 
@@ -122,7 +131,7 @@ public class ClinicalResourceReadController {
                 .flatMap(c -> c.prescriptions().stream()
                         .filter(p -> p.dispensations() != null)
                         .flatMap(p -> p.dispensations().stream()
-                                .map(d -> medicationDispenseMapper.toFhir(d, patient.id(), p.id()))))
+                                .map(d -> medicationDispenseMapper.toFhir(d, p, patient.id()))))
                 .toList();
         return FhirBundle.searchset(items);
     }
