@@ -44,3 +44,24 @@ legend { padding: 0; font-size: 1.1rem; font-weight: 700; }
 .assignment-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .assignment-form label { flex: 0 1 350px; }
 .assignment-form .actions { width: 100%; align-items: center; }
+
+.office-registry-toolbar .registry-search {
+  flex: 0 1 326px;
+  min-width: min(100%, 176px);
+}
+
+.office-registry-toolbar .registry-toolbar-actions {
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.admin-shell .office-registry-toolbar .registry-filter select {
+  width: clamp(112px, 7.7vw, 148px);
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .office-registry-toolbar .registry-search { flex-basis: 100%; }
+  .office-registry-toolbar .registry-toolbar-actions { margin-inline-start: 0; }
+}

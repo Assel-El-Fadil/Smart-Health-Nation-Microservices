@@ -25,7 +25,7 @@ export default function TerritorySelects({ token, initialRegion = '', initialPro
     onFilterChange?.(event.currentTarget.form, { provinceCode: next });
   }
 
-  return <>
+  const regionSelect = (
     <label className={filter ? 'registry-filter' : undefined}>
       <span className={filter ? 'visually-hidden' : undefined}>Région</span>
       <select name="regionCode" required={!filter} value={region} onChange={chooseRegion}>
@@ -33,6 +33,8 @@ export default function TerritorySelects({ token, initialRegion = '', initialPro
         {regions.map(code => <option key={code} value={code}>{code}</option>)}
       </select>
     </label>
+  );
+  const provinceSelect = (
     <label className={filter ? 'registry-filter' : undefined}>
       <span className={filter ? 'visually-hidden' : undefined}>Province</span>
       <select name="provinceCode" required={!filter} value={province} onChange={chooseProvince}>
@@ -40,6 +42,10 @@ export default function TerritorySelects({ token, initialRegion = '', initialPro
         {options.map(code => <option key={code} value={code}>{code}</option>)}
       </select>
     </label>
+  );
+
+  return <>
+    {filter ? <>{provinceSelect}{regionSelect}</> : <>{regionSelect}{provinceSelect}</>}
     {error && <p className="error drawer-wide" role="alert">Référentiel territorial indisponible.</p>}
   </>;
 }

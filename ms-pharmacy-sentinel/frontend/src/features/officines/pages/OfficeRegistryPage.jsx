@@ -92,7 +92,7 @@ export default function OfficeRegistryPage({ token, children }) {
     });
   }
 
-  const toolbar = <form className="registry-toolbar" action={directory} onSubmit={event => {
+  const toolbar = <form className="registry-toolbar office-registry-toolbar" action={directory} onSubmit={event => {
     event.preventDefault();
     applyFilters(event.currentTarget);
   }}>
