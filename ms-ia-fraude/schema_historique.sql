@@ -31,3 +31,29 @@ CREATE TABLE IF NOT EXISTS acte_frequence (
     fse_id TEXT NOT NULL,
     PRIMARY KEY (session, ins, praticien, acte, date_soin, consultation)
 );
+
+CREATE TABLE IF NOT EXISTS dossier_fraude (
+    id TEXT PRIMARY KEY,
+    fse_id TEXT NOT NULL UNIQUE,
+    statut TEXT NOT NULL CHECK (statut IN ('PENDING_REVIEW', 'APPROVED', 'REJECTED', 'AUTO_APPROVED')),
+    evaluation TEXT NOT NULL,
+    montant TEXT,
+    cree_le TEXT NOT NULL,
+    decide_le TEXT,
+    decide_par TEXT,
+    justification TEXT
+);
+
+CREATE INDEX IF NOT EXISTS dossier_fraude_statut_idx ON dossier_fraude (statut, cree_le, id);
+
+CREATE TABLE IF NOT EXISTS fraude_outbox (
+    id TEXT PRIMARY KEY,
+    fse_id TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    evenement TEXT NOT NULL,
+    cree_le TEXT NOT NULL,
+    publie_le TEXT
+);
+
+CREATE INDEX IF NOT EXISTS fraude_outbox_pending_idx
+    ON fraude_outbox (cree_le, id) WHERE publie_le IS NULL;
