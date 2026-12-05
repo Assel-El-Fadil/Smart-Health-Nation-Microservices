@@ -129,8 +129,12 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
-    command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "fse.validee", "--partitions", "1", "--replication-factor", "1"]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in fse.validee fraude.alerte paiement.ordonne; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
     networks:
       - smart-health-net
 
