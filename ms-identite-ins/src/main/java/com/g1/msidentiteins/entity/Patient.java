@@ -16,7 +16,8 @@ import java.util.List;
 
 /**
  * Master identity of the MPI (master patient index): one row per national health identity (INS).
- * Patients do not log in here (no {@code users} row). Used by LOT 2 (identity matching,
+ * A patient who logs in has a separate login account ({@link User} with the PATIENT role) linked to
+ * this identity by {@link ComptePatient}. Used by LOT 2 (identity matching,
  * {@code POST /api/v1/ins/match}) and LOT 3 (patient card, consent, merge / split).
  */
 @Entity

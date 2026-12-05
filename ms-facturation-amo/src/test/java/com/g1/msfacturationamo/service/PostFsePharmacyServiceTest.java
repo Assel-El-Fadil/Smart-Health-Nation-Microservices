@@ -314,6 +314,7 @@ class PostFsePharmacyServiceTest {
         assertThat(event.getValue().baseTnr()).isEqualByComparingTo("20.00");
         assertThat(event.getValue().codeNgap()).isEqualTo("PHARM-300");
         assertThat(event.getValue().actesNgap()).containsExactly("PHARM-300");
+        assertThat(event.getValue().partAmoRemboursee()).isEqualByComparingTo("20.00");
         verify(prescriptionVerificationPort).verify(request.prescriptionReference());
     }
 

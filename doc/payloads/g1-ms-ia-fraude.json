@@ -3,7 +3,7 @@
   "groupe": "G1",
   "endpoint": "POST /api/v1/fraude/analyze",
   "request_body": {
-verifie
+    "fse_id": "FSE-2026-00981",
     "ins": "INS-MA-2026-88492014",
     "inpe_praticien": "INPE-0451298",
     "date_soin": "2026-11-19",
