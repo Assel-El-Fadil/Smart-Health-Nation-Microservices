@@ -2,6 +2,7 @@
 
 const API = "/api/v1";
 const CONTEXT_STORAGE_KEY = "g5.patientContext";
+const EXCHANGE_CATEGORY_STORAGE_KEY = "g5.exchangeCategories";
 const state = {
   token: sessionStorage.getItem("g5.accessToken"),
   user: null,
@@ -57,6 +58,17 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("fr-MA", {
     dateStyle: "medium", timeStyle: value.includes("T") ? "short" : undefined
   }).format(date);
+}
+
+function getExchangeCategory(requestId) {
+  const categories = JSON.parse(sessionStorage.getItem(EXCHANGE_CATEGORY_STORAGE_KEY) || "{}");
+  return categories[requestId] || null;
+}
+
+function setExchangeCategory(requestId, category) {
+  const categories = JSON.parse(sessionStorage.getItem(EXCHANGE_CATEGORY_STORAGE_KEY) || "{}");
+  categories[requestId] = category;
+  sessionStorage.setItem(EXCHANGE_CATEGORY_STORAGE_KEY, JSON.stringify(categories));
 }
 
 async function request(path, options = {}) {
@@ -575,7 +587,7 @@ async function loadExchangeRequests() {
     if (list) {
       list.innerHTML = state.exchangeRequests.length ? state.exchangeRequests.map(item => `
         <button class="result-card" type="button" data-exchange-request="${escapeHtml(item.requestId)}">
-          <span><span class="patient-title"><strong>${escapeHtml(item.documentCategory)} · ${escapeHtml(item.patientIns)}</strong>
+          <span><span class="patient-title"><strong>${escapeHtml(item.documentCategory || getExchangeCategory(item.requestId) || "Type non conservé")} · ${escapeHtml(item.patientIns)}</strong>
             <span class="status-chip">${escapeHtml(statusLabel(item.status))}</span></span>
             <small class="result-meta">Source : ${escapeHtml(hospitalNames[item.sourceHospitalId] || item.sourceHospitalId)} · ${escapeHtml(formatDate(item.createdAt))}</small>
           </span><span class="result-arrow" aria-hidden="true">→</span>
@@ -685,13 +697,14 @@ async function submitExchangeRequest(event) {
       method: "POST",
       body: JSON.stringify(payload)
     });
-    openExchangeDetail(created.requestId);
+    setExchangeCategory(created.requestId, payload.documentCategory);
+    openExchangeDetail(created.requestId, payload.documentCategory);
   } catch (error) {
     showNotice(error.message, true);
   }
 }
 
-async function openExchangeDetail(requestId) {
+async function openExchangeDetail(requestId, categoryOverride = null) {
   state.currentExchangeRequestId = requestId;
   elements.exchangeView.classList.remove("hidden");
   elements.patientView.classList.add("hidden");
@@ -701,12 +714,21 @@ async function openExchangeDetail(requestId) {
       request(`/exchange/requests/${encodeURIComponent(requestId)}`),
       request(`/exchange/requests/${encodeURIComponent(requestId)}/events`)
     ]);
+    const category = categoryOverride || item.documentCategory || getExchangeCategory(requestId);
+    if (category) setExchangeCategory(requestId, category);
+    if (!state.exchangeOptions) {
+      state.exchangeOptions = await request("/exchange/options");
+    }
     let documents = [];
     let documentError = "";
     if (["AUTHORIZED", "COMPLETED"].includes(item.status)
         || (state.g4Mode === "FHIR" && item.status === "AWAITING_AUTHORIZATION")) {
       try {
-        documents = await request(`/exchange/requests/${encodeURIComponent(requestId)}/documents`);
+        if (category) {
+          documents = await request(`/exchange/requests/${encodeURIComponent(requestId)}/documents?documentCategory=${encodeURIComponent(category)}`);
+        } else {
+          documentError = "Choisissez une catégorie de document pour continuer; le schéma ne la conserve pas.";
+        }
       } catch (error) {
         documentError = error.message;
       }
@@ -720,7 +742,7 @@ async function openExchangeDetail(requestId) {
           <p>Patient INS · ${escapeHtml(item.patientIns)}<br>
           Établissement demandeur · ${escapeHtml(hospitalNames[item.targetHospitalId] || item.targetHospitalId)}<br>
           Établissement source · ${escapeHtml(hospitalNames[item.sourceHospitalId] || item.sourceHospitalId)}<br>
-          Document · ${escapeHtml(item.documentCategory)}<br>
+          Document · ${escapeHtml(category || "À sélectionner")}<br>
           Créée · ${escapeHtml(formatDate(item.createdAt))}<br>
           Statut · ${escapeHtml(statusLabel(item.status))}</p></section>
         <section class="info-card"><h3>Justification médicale</h3><p>${escapeHtml(item.reason)}</p></section>
@@ -728,6 +750,16 @@ async function openExchangeDetail(requestId) {
       <h3 class="section-heading" style="margin-top:20px">Historique</h3>
       ${events.map(entry => `<div class="exchange-event"><strong>${escapeHtml(entry.eventType.replaceAll("_", " "))}</strong>
         <small>${escapeHtml(formatDate(entry.createdAt))} · ${escapeHtml(entry.details || "")}</small></div>`).join("")}
+      ${!category && (["AUTHORIZED", "COMPLETED"].includes(item.status)
+          || (state.g4Mode === "FHIR" && item.status === "AWAITING_AUTHORIZATION")) ? `
+        <form id="exchange-category-form" class="exchange-form">
+          <div><label for="exchange-read-category">Type de document</label>
+            <select id="exchange-read-category" class="field" required>
+              ${state.exchangeOptions.documentCategories.map(value =>
+                `<option value="${escapeHtml(value)}">${escapeHtml(value.replaceAll("_", " ").toLowerCase())}</option>`).join("")}
+            </select></div>
+          <div><button class="button button-primary" type="submit">Rechercher les documents</button></div>
+        </form>` : ""}
       <h3 class="section-heading" style="margin-top:20px">${item.status === "AWAITING_AUTHORIZATION" ? "Documents disponibles (validation G4 à l’ouverture)" : "Document autorisé"}</h3>
       ${documents.length ? documents.map(doc => `<div class="exchange-document">
         <strong>${escapeHtml(doc.category)} · ${escapeHtml(doc.description)}</strong>
@@ -736,6 +768,15 @@ async function openExchangeDetail(requestId) {
       </div>`).join("") : `<div class="empty-state">${escapeHtml(documentError || "Aucun document disponible pour cette demande ou l’autorisation n’est pas accordée.")}</div>`}
       <div id="exchange-document-content" class="exchange-document-content hidden"></div>`;
     elements.exchangeView.querySelector("[data-exchange-back]").addEventListener("click", openExchangeList);
+    const categoryForm = elements.exchangeView.querySelector("#exchange-category-form");
+    if (categoryForm) {
+      categoryForm.addEventListener("submit", event => {
+        event.preventDefault();
+        const selectedCategory = elements.exchangeView.querySelector("#exchange-read-category").value;
+        setExchangeCategory(requestId, selectedCategory);
+        openExchangeDetail(requestId, selectedCategory);
+      });
+    }
     elements.exchangeView.querySelectorAll("[data-open-document]").forEach(button =>
       button.addEventListener("click", () => openExchangeDocument(button.dataset.openDocument)));
   } catch (error) {

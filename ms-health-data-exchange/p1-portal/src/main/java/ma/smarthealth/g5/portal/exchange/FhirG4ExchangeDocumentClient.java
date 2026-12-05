@@ -29,20 +29,21 @@ public class FhirG4ExchangeDocumentClient implements G4ExchangeDocumentClient {
     }
 
     @Override
-    public List<SharedDocument> findDocument(ExchangeRequest request, UserContext user) {
+    public List<SharedDocument> findDocument(
+            ExchangeRequest request, String documentCategory, UserContext user) {
         requireAccessToken(user);
-        String type = g4DocumentType(request.documentCategory());
+        String type = g4DocumentType(documentCategory);
         JsonNode response = get("/DocumentReference?patient={patientId}&type={type}",
-                request.patientReference(), type, user);
+                request.patientIns(), type, user);
         JsonNode encountersResponse = get("/Encounter?patient={patientId}",
-                request.patientReference(), user);
+                request.patientIns(), user);
         List<JsonNode> encounters = resources(encountersResponse).stream()
                 .filter(resource -> "Encounter".equals(text(resource, "resourceType")))
                 .toList();
 
         return resources(response).stream()
                 .filter(resource -> "DocumentReference".equals(text(resource, "resourceType")))
-                .map(resource -> toSharedDocument(resource, encounters, request))
+                .map(resource -> toSharedDocument(resource, encounters, request, documentCategory))
                 .flatMap(java.util.Optional::stream)
                 .toList();
     }
@@ -81,7 +82,7 @@ public class FhirG4ExchangeDocumentClient implements G4ExchangeDocumentClient {
     }
 
     private java.util.Optional<SharedDocument> toSharedDocument(
-            JsonNode resource, List<JsonNode> encounters, ExchangeRequest request) {
+            JsonNode resource, List<JsonNode> encounters, ExchangeRequest request, String documentCategory) {
         String encounterId = firstReferenceId(resource.path("context").path("encounter"));
         if (encounterId == null || (request.encounterId() != null
                 && !request.encounterId().equals(encounterId))) {
@@ -109,8 +110,9 @@ public class FhirG4ExchangeDocumentClient implements G4ExchangeDocumentClient {
         return java.util.Optional.of(new SharedDocument(
                 documentId,
                 storageKey,
-                request.documentCategory(),
+                documentCategory,
                 sourceHospital,
+                encounterId,
                 description == null ? "Document médical" : description,
                 parseInstant(text(resource, "date"))));
     }

@@ -43,9 +43,9 @@ services:
       - "${MS_HEALTH_DATA_EXCHANGE_PORT:-8013}:8013"
     environment:
       SERVER_PORT: 8013
-      DATABASE_URL: jdbc:mysql://mysql:3306/exchange_db?serverTimezone=UTC
-      DATABASE_USERNAME: root
-      DATABASE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-local}
+      DATABASE_URL: jdbc:mysql://mysql:3306/exchange_db?useUnicode=true&serverTimezone=UTC
+      DATABASE_USERNAME: ${DATABASE_USERNAME:-root}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-${MYSQL_ROOT_PASSWORD:-change-me-local}}
       APP_AUTH_MODE: ${APP_AUTH_MODE:-mock}
       APP_AUTH_MOCK_SECRET: ${APP_AUTH_MOCK_SECRET:-local-only-demo-secret-change-before-deployment}
       APP_G4_MODE: ${APP_G4_MODE:-mock}

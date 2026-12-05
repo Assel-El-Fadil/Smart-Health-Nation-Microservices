@@ -6,8 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import java.sql.Timestamp;
-import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,9 +16,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.context.ActiveProfiles;
 import ma.smarthealth.g5.portal.exchange.ExchangeRequestService;
 
 @SpringBootTest
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ExchangeRequestTests {
     @Autowired private MockMvc mockMvc;
@@ -49,7 +49,7 @@ class ExchangeRequestTests {
                 .andExpect(jsonPath("$.requestingDoctorId").value("INPE-DEMO-001"))
                 .andExpect(jsonPath("$.targetHospitalId").value("HOSPITAL-RABAT"))
                 .andReturn();
-        String requestId = JsonPath.read(created.getResponse().getContentAsString(), "$.requestId");
+        String requestId = String.valueOf(JsonPath.<Object>read(created.getResponse().getContentAsString(), "$.requestId"));
 
         mockMvc.perform(get("/api/v1/exchange/requests")
                         .header("Authorization", "Bearer " + token)
@@ -63,9 +63,11 @@ class ExchangeRequestTests {
                         .header("X-Active-Hospital-Id", "HOSPITAL-RABAT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].eventType").value("REQUEST_CREATED"))
-                .andExpect(jsonPath("$[1].eventType").value("AUTHORIZATION_AWAITING_AUTHORIZATION"));
+                .andExpect(jsonPath("$[1].eventType").value("AUTHORIZATION_AWAITING_AUTHORIZATION"))
+                .andExpect(jsonPath("$[1].details").exists());
 
         mockMvc.perform(get("/api/v1/exchange/requests/" + requestId + "/documents")
+                        .param("documentCategory", "COMPTE_RENDU")
                         .header("Authorization", "Bearer " + token)
                         .header("X-Active-Hospital-Id", "HOSPITAL-RABAT"))
                 .andExpect(status().isForbidden());
@@ -129,7 +131,7 @@ class ExchangeRequestTests {
         MvcResult created = createRequest(owner, "COMPTE_RENDU", "INS-DEMO-001")
                 .andExpect(status().isOk())
                 .andReturn();
-        String requestId = JsonPath.read(created.getResponse().getContentAsString(), "$.requestId");
+        String requestId = String.valueOf(JsonPath.<Object>read(created.getResponse().getContentAsString(), "$.requestId"));
         mockMvc.perform(get("/api/v1/exchange/requests/" + requestId)
                         .header("Authorization", "Bearer " + owner)
                         .header("X-Active-Hospital-Id", "HOSPITAL-CASA"))
@@ -142,9 +144,9 @@ class ExchangeRequestTests {
         MvcResult created = createRequest(token, "COMPTE_RENDU", "INS-DEMO-001")
                 .andExpect(status().isOk())
                 .andReturn();
-        String requestId = JsonPath.read(created.getResponse().getContentAsString(), "$.requestId");
-        jdbc.update("UPDATE exchange_requests SET expires_at = ? WHERE request_reference = ?",
-                Timestamp.from(Instant.now().minusSeconds(1)), requestId);
+        String requestId = String.valueOf(JsonPath.<Object>read(created.getResponse().getContentAsString(), "$.requestId"));
+        jdbc.update("UPDATE exchange_requests SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.valueOf("2000-01-01 00:00:00"), Long.valueOf(requestId));
 
         exchangeRequestService.expirePendingRequests();
 

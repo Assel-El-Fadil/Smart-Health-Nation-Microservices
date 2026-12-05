@@ -10,12 +10,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.g4.mode", havingValue = "mock", matchIfMissing = true)
 public class MockG4ExchangeDocumentClient implements G4ExchangeDocumentClient {
     @Override
-    public List<SharedDocument> findDocument(ExchangeRequest request, UserContext user) {
+    public List<SharedDocument> findDocument(
+            ExchangeRequest request, String documentCategory, UserContext user) {
         return List.of(new SharedDocument(
-                "mock-document-" + request.requestReference(),
+                "mock-document-" + request.id(),
                 null,
-                request.documentCategory(),
+                documentCategory,
                 request.sourceHospitalId(),
+                request.encounterId(),
                 "Document fictif pour valider le parcours de partage",
                 request.createdAt()));
     }

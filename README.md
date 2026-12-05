@@ -66,10 +66,11 @@ Afin de garantir la cohérence entre l'arborescence Git, le DNS interne Docker/P
 
 ### Base MySQL locale G5
 
-Le service `mysql` de Compose initialise `exchange_db`, `discharge_db` et `scribe_db`
-avec le schéma initial de `database/init/001-g5-schema.sql` au premier démarrage.
-Il crée uniquement les sept tables de workflow prévues ; le DPI patient reste la
-responsabilité de G4. Configurez `MYSQL_ROOT_PASSWORD` et `MYSQL_PORT` dans `.env`,
+Le service `mysql` de Compose est un environnement de démonstration distinct et initialise
+`exchange_db`, `discharge_db` et `scribe_db` avec le schéma de `database/init/001-g5-schema.sql`
+au premier démarrage. Il contient sept tables de workflow ; le DPI patient reste la
+responsabilité de G4. Pour le service P2 local sur XAMPP, les tables doivent déjà exister et
+l'application valide le schéma sans le modifier. Configurez `MYSQL_ROOT_PASSWORD` et `MYSQL_PORT` dans `.env`,
 puis lancez `docker compose up -d mysql`. L'initialisation ne se rejoue pas si le
 volume `mysql_data` existe déjà. Ce socle est destiné au développement local, pas
 à la production ; les migrations versionnées et les comptes applicatifs dédiés
@@ -80,8 +81,9 @@ restent à mettre en place avant tout déploiement.
 Le frontend, l'API P1 et le workflow P2 sont documentés dans
 [`ms-health-data-exchange/p1-portal/README.md`](ms-health-data-exchange/p1-portal/README.md).
 Le mode par défaut est une démonstration strictement fictive avec comptes de test,
-base H2 en mémoire pour le lancement direct et adaptateurs G4 mock. Compose utilise
-MySQL `exchange_db` pour la persistance. Ne pas utiliser le mode démo avec des données
+connexion MySQL `exchange_db` pour le lancement direct, adaptateurs G4 mock et H2
+en mémoire uniquement pour les tests. Compose utilise également MySQL `exchange_db`
+pour la persistance P2. Ne pas utiliser le mode démo avec des données
 réelles ; l'autorisation et la récupération de vrais documents nécessitent encore les
 contrats G1/G4.
 ### Prototype Fraude G1

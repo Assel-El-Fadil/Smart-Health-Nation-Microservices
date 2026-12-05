@@ -7,6 +7,7 @@ public record SharedDocument(
         String storageKey,
         String category,
         String sourceHospitalId,
+        String encounterId,
         String description,
         Instant issuedAt) {
 }

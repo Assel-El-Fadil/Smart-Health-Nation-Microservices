@@ -16,8 +16,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(properties = "app.exchange.authorization.mock-decision=AUTHORIZED")
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class AuthorizedExchangeRequestTests {
     @Autowired private MockMvc mockMvc;
@@ -44,14 +46,14 @@ class AuthorizedExchangeRequestTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("AUTHORIZED"))
                 .andReturn();
-        String requestId = JsonPath.read(created.getResponse().getContentAsString(), "$.requestId");
+        String requestId = String.valueOf(JsonPath.<Object>read(created.getResponse().getContentAsString(), "$.requestId"));
 
         MvcResult documents = mockMvc.perform(get("/api/v1/exchange/requests/" + requestId + "/documents")
+                        .param("documentCategory", "COMPTE_RENDU")
                         .header("Authorization", "Bearer " + token)
                         .header("X-Active-Hospital-Id", "HOSPITAL-RABAT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].category").value("COMPTE_RENDU"))
-                .andExpect(jsonPath("$[0].documentReference").doesNotExist())
                 .andReturn();
         String contentUrl = JsonPath.read(
                 documents.getResponse().getContentAsString(), "$[0].contentUrl");

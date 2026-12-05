@@ -63,15 +63,15 @@ public class ExchangeRequestController {
 
     @GetMapping("/requests/{requestId}")
     public ExchangeRequestResponse get(
-            @PathVariable String requestId,
+            @PathVariable Long requestId,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
         return service.get(requestId, contextResolver.resolve(jwt, activeHospitalId, true));
     }
 
     @GetMapping("/requests/{requestId}/events")
-    public List<ExchangeRequestEvent> events(
-            @PathVariable String requestId,
+    public List<ExchangeRequestEventResponse> events(
+            @PathVariable Long requestId,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
         return service.getEvents(requestId, contextResolver.resolve(jwt, activeHospitalId, true));
@@ -79,20 +79,24 @@ public class ExchangeRequestController {
 
     @GetMapping("/requests/{requestId}/documents")
     public List<ExchangeDocumentResponse> documents(
-            @PathVariable String requestId,
+            @PathVariable Long requestId,
+            @RequestParam String documentCategory,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
-        return service.getDocuments(requestId, contextResolver.resolve(jwt, activeHospitalId, true));
+        return service.getDocuments(
+                requestId, documentCategory, contextResolver.resolve(jwt, activeHospitalId, true));
     }
 
     @GetMapping("/requests/{requestId}/documents/{documentId}/content")
     public ResponseEntity<byte[]> documentContent(
-            @PathVariable String requestId,
+            @PathVariable Long requestId,
             @PathVariable String documentId,
+            @RequestParam String documentCategory,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
         SharedDocumentContent content = service.openDocument(
-                requestId, documentId, contextResolver.resolve(jwt, activeHospitalId, true));
+                requestId, documentId, documentCategory,
+                contextResolver.resolve(jwt, activeHospitalId, true));
         MediaType upstreamMediaType;
         try {
             upstreamMediaType = MediaType.parseMediaType(content.mediaType());
