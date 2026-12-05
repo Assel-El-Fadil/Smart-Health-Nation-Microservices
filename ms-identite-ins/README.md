@@ -92,6 +92,10 @@ Package layout:
 | `DEV_BACKOFFICE_CLIENT_ID` | `platform-backoffice` | Seeded back-office client (`client_credentials`, scope `comptes.gestion`). |
 | `DEV_BACKOFFICE_CLIENT_SECRET` | dev: `backoffice-secret`; otherwise required | Its secret. |
 | `DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Its access-token lifetime. |
+| **other groups' machine clients** (seeded like the clients above, each only if its secret is set) | | |
+| `ENTREPOT_CLIENT_ID` / `ENTREPOT_CLIENT_SECRET` | `entrepot-omop` / dev: `entrepot-secret`; otherwise empty = not created | G3 data warehouse, scope `stats.read` (reads the groups' statistics through the gateway). |
+| `DPI_INGEST_CLIENT_ID` / `DPI_INGEST_CLIENT_SECRET` | `dpi-ingest` / dev: `dpi-ingest-secret`; otherwise empty = not created | G4 DPI, scope `entrepot.ingest` (pushes FHIR bundles to ms-entrepot-omop). |
+| `ENTREPOT_CLIENT_ACCESS_TOKEN_TTL`, `DPI_INGEST_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Their access-token lifetimes. |
 | **docker-compose.yml** | | |
 | `MYSQL_DATABASE` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` | `identity_db` / `root-dev-only` / `3306` | MySQL container (bound to `127.0.0.1`). It also uses `DB_USERNAME` and `DB_PASSWORD`. Deployment values: [.env.example](.env.example). |
 | **integration test** | | |
@@ -181,18 +185,19 @@ curl -s -o /dev/null -w "%{http_code}\n" -u platform-dev-client:wrong -d grant_t
 
 A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7519 allows this, and Spring resource servers treat it as a one-element list.
 
-**Automated tests.** `./mvnw clean verify` runs **218 tests** (44 of them need MySQL).
+**Automated tests.** `./mvnw clean verify` runs **226 tests** (46 of them need MySQL).
 
 | Test class | Needs DB | Covers |
 |---|---|---|
 | `AuthorizationServerIntegrationTest` (9) | **yes** | Flyway migrations applied, dev client seeded with a `{bcrypt}` secret, `client_credentials` token (`iss`, `aud`, `kid`, 15 min TTL, persisted), wrong secret → 401, JWKS without private parts, discovery issuer, ping 200/401, HTML authorize → 302 `/login`, public health. |
 | `ComptesIntegrationTest` (9) | **yes** | Account API over HTTP on the real schema: lifecycle with affectations and soft delete, receptionist single active affectation, declarant service rule, mandate dates (service + CHECK constraint), role injection ignored, scope / role required, super admin bootstrap and rules, one person with several roles (role added by CIN, conflicts, removing one role deletes only its data, unique CIN), seeded INPE identical in `medecin` and `pharmacien`, ADMIN_PHARMACIE / ANALYSTE_FRAUDE / AGENT_AMO accounts. |
-| `LoginAndTokenIntegrationTest` (8) | **yes** | Real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`); patient account created from an INS, patient login with the `ins` claim (merge followed), doctor who is also a patient (`inpe` + `ins`). |
+| `LoginAndTokenIntegrationTest` (9) | **yes** | Other groups' machine clients get tokens with their own scope only; real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`); patient account created from an INS, patient login with the `ins` claim (merge followed), doctor who is also a patient (`inpe` + `ins`). |
 | `Lot3EndpointsIntegrationTest` (7), `MatchApiIntegrationTest` (6), `PatientRepositoryMatchingTest` (5) | **yes** | LOT 3 patient/consent/lifecycle endpoints and LOT 2 identity matching on MySQL; a patient-only token reads only its own identity (no other INS, no CNIE lookup, no matching). |
 | `OtpServiceTest` (7) | no | Code sent and stored hashed, single use, discarded after max attempts, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
 | `MultiRoleAccountTest` (10) | no | Role added to the account of an existing CIN, same e-mail required, role twice, deactivated account, admin accounts exclusive, e-mail conflicts, role removal vs last role, CIN change conflicts. |
 | `AffectationAndSimpleAccountRulesTest` (24), `RoleServicesTest` (12), `PharmacienServiceTest` (3), `ComptePatientServiceTest` (6) | no | Per-role affectation rules and role services with mocked repositories; seeded INPE of pharmaciens; patient accounts (identity rules, merge chain, receptionist limits). |
-| `ClientSeedingSwitchTest` (3) | no | OAuth2 clients seeded only with `identity.seed-clients=true`, startup refused without secrets, both clients created when configured. |
+| `ClientSeedingSwitchTest` (4) | no | OAuth2 clients seeded only with `identity.seed-clients=true`, startup refused without secrets, both clients created when configured, other groups' machine clients created only when their secret is set. |
+| `IdentityStatsDatabaseTest` (1), `StatsControllerTest` (5) | DB: **yes** / no | `GET /api/v1/identite/stats` (statistics read by the warehouse). |
 | `SuperAdminServiceTest` (4), `SuperAdminBootstrapTest` (7) | no | Last active super admin protected; startup bootstrap (create, skip, reactivate, never promote another role, configuration errors). |
 | `AccessTokenCustomizerTest` (11), `AccountUserDetailsServiceTest` (6) | no | Token claims (audience, roles from the account, `inpe`, `ins`, établissements of all affectation roles, établissement selection); password login limited to `SUPER_ADMIN`. |
 | `ComptesControllersWebTest` (11), `SuperAdminControllerWebTest` (5), `ErrorHandlingWebTest` (12) | no | Paths, authorization (scope / `SUPER_ADMIN` / receptionist for patient accounts), validation and the uniform error format. |
@@ -205,7 +210,7 @@ IT_DB_URL='jdbc:mysql://localhost:3306/identity_it?preserveInstants=true&connect
 IT_DB_USERNAME=identity IT_DB_PASSWORD=identity ./mvnw clean verify
 ```
 
-If neither is available, those 44 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
+If neither is available, those 46 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
 
 ## 8. Security notes
 
@@ -307,6 +312,15 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 **Super admin (`SUPER_ADMIN`).** The platform administrator: an administrator-only account (no other role, no établissement, CIN optional) that logs in with **e-mail + password** and gets `roles: ["SUPER_ADMIN"]`. The first one is created at startup from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` when no active super admin exists (in dev: `superadmin@smart-health.local` / `superadmin-dev-secret`). It can then create more super admins (`POST /api/v1/ins/comptes/super-admins`); the last active one cannot be deactivated.
 
 **Downstream services** protect their own management endpoints by checking the role in the token, e.g. Spring: `@PreAuthorize("hasRole('SUPER_ADMIN')")` after mapping the `roles` claim to `ROLE_*` authorities (FastAPI / NestJS: `"SUPER_ADMIN" in claims["roles"]`). ms-identite-ins does not decide what a super admin may do in other services; each service owns that rule.
+
+**Other groups' machine clients.** Services that call the platform without a logged-in user get their own `client_credentials` client, created at startup from `identity.service-clients` (application.yml) when its secret is set in `.env`; the `client_id` and secret are given to the group privately. Their tokens carry `scope` and `aud: platform-api`, no `roles`:
+
+| Client | Scope | Used by | Checked by |
+|---|---|---|---|
+| `entrepot-omop` | `stats.read` | G3 data warehouse, to read the groups' statistics | the gateway on `/api/v1/identite/stats`, `/api/v1/amo/stats`, `/api/v1/fraude/stats` |
+| `dpi-ingest` | `entrepot.ingest` | G4 DPI, to push FHIR bundles to `POST /api/v1/entrepot/ingest/fhir` | ms-entrepot-omop |
+
+Token: `POST http://<gateway>/oauth2/token` with HTTP Basic `client_id:client_secret` and `grant_type=client_credentials&scope=<scope>`. A scope the client was not given is refused (`400 invalid_scope`). To add a client, add an entry under `identity.service-clients` and its secret variable. A secret is only read when the client is first created: to change it later, delete the client's row in `oauth2_registered_client` and restart.
 
 Machine-to-machine example with the dev back-office client:
 
