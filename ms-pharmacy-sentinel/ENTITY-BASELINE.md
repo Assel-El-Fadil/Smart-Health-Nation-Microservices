@@ -15,7 +15,7 @@ Ce document et les modèles sous `src/main/java/ma/healthnation/pharmacy/entity`
 
 | Modèle | Périmètre pressenti |
 |---|---|
-| `PharmacistReferenceEntity` | Référence vers IAM et officine ; aucun identifiant d'authentification ou rôle local. |
+| `PharmacistReferenceEntity` | Profil G3 reliant le `uid` stable du compte G1 à une officine. |
 | `MedicationEntity` | Référence système/code du catalogue médicament. |
 | `InventoryEntity`, `InventoryMovementEntity` | Solde et mouvements de stock officine/médicament. |
 | `MedicationAvailabilityEntity` | Observation de disponibilité, distincte d'un signalement manuel de rupture. |
@@ -29,7 +29,11 @@ Ce document et les modèles sous `src/main/java/ma/healthnation/pharmacy/entity`
 
 ## Frontières et éléments volontairement non dupliqués
 
-- L'identité, les rôles et les comptes pharmaciens sont gérés par IAM ; `PharmacistReferenceEntity` n'est qu'une référence proposée.
+- G1 gère les comptes et profils de base. Le JWT fournit `uid`, `email`, une liste `roles`, et `inpe` pour `PHARMACIEN`/`MEDECIN`. Utiliser `uid` comme clé étrangère ; ne pas utiliser l'e-mail comme identifiant et vérifier les rôles par appartenance à la liste.
+- G1 ne stocke pas les données métier des comptes simples. Le profil pharmacien ne contient chez G1 que l'INPE ; l'affectation à l'officine relève de G3 et est représentée par `PharmacistReferenceEntity`. Ne pas recopier les rôles ni l'INPE si le JWT suffit au besoin.
+- Créer un profil G3 seulement après création du compte G1 correspondant. L'INPE peut servir d'identifiant métier, mais les entités G3 utilisent `uid` pour le lien au compte.
+- Pour toute donnée à portée établissement, utiliser `etablissement_actif` du JWT et vérifier qu'il figure dans `etablissements`. Ne pas accepter comme autorité un établissement fourni dans le corps de la requête.
+- Transition actuelle : la dispensation et les signalements de rupture résolvent encore l'officine via `pharmacy.dispensation.offices` (configuration de démonstration). Remplacer ce mapping par le profil G3 persistant avant l'usage multi-officines ; les modèles candidats de ce document ne sont pas encore persistés.
 - Le patient, son identification, l'ordonnance et les ressources cliniques restent chez les services propriétaires (IAM/DPI). Aucun modèle local ne stocke de CNIE, INS, identité patient ou copie de prescription.
 - La facturation est gérée par G1 ; `DispensationBillingLine` ne conserve que l'état technique d'envoi nécessaire à la reprise.
 - La sécurité, l'intégration, la configuration, les statistiques et l'analyse sont des préoccupations transverses. Elles ne justifient pas automatiquement une table dédiée ; utiliser les composants de configuration, d'intégration et d'observabilité existants.
