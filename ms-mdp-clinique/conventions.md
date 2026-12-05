@@ -75,7 +75,9 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 
 **Role shape**: the permission matrix is keyed on G1's `roles` claim values as emitted — `RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`. No translation or case change. `AuthenticatedUser.matrixRoles()` returns them de-duplicated, without null or blank entries.
 
-Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10). The supervision endpoint `GET /fhir/v1/mdp/stats` is one such case: it is gated on the service scope `stats.read` (G3's Hub client), not on a user role.
+Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10). The supervision endpoint `GET /fhir/v1/mdp/stats` is one such case: it is gated on the service scope `stats.read` (G3's Hub client), not on a user role. The S3 forensic read (`GET AuditEvent`, M4) is another: gated on the service identity `sub = ms-macert-soc` (no scope), `AuditEvent` only.
+
+**Outbound service token** (when *we* call another service — currently S3's alert gate, Phase 4c): S4 authenticates as the `client_credentials` client **`ms-mdp-clinique`** (G1-minted Dec 5; `aud=platform-api`, no scope, `sub=ms-mdp-clinique`). Fetch a token from `IDENTITY_TOKEN_URI` with HTTP Basic `ms-mdp-clinique:<secret>` + `grant_type=client_credentials`. Tokens live **15 min** — request a fresh one on expiry, don't cache longer. Secret via env, never in Git.
 
 **Who calls vs. who is authorized**: G5 forwards the requests. When it forwards a user's token (`RECEPTIONNISTE`, `MEDECIN`), the matrix applies to that user's claims. G5 acting as a system needs service scopes, which are not defined yet.
 
@@ -97,15 +99,16 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 - Every permission refusal (`outcome=4` or higher)
 - Every MinIO file access (read + write)
 
-**Not written** for broad clinical reads by Médecin on patients with whom they have an active `Encounter` — those are implicit by role. (Revisit if auditors demand otherwise.)
+**Minimal read-logging** (added for S3 M4 + anomaly detection — reverses the earlier "implicit by role" stance): one `R` event per **dossier access** (a Patient / `$everything` / Encounter-list read), carrying `uid`, `recorded`, `entity.patient_id`, `etablissement_actif` and the caller IP. Per-sub-resource reads (an individual Observation, etc.) are **not** logged — only the dossier-level access, to keep volume down. The scoped reads listed above (pharmacist, patient self, S3 forensic) are still logged as their own entries.
 
 **`agent.role` resolution**: single value, stored in G1's uppercase shape (e.g. `RECEPTIONNISTE`), taken from the JWT's `etablissement_actif` role binding. If multi-role without active binding, fall back to the role actually used to pass the matrix for this operation.
 
 > ⚠️ **TODO — wording to revisit.** `etablissement_actif` in the JWT is just the establishment ID, not a role binding. Actual role resolution requires a lookup against `affectation_etablissement(user_id, etablissement_actif)` — or a new `role_actif` claim from G1. Deferred; interim behavior = the fallback rule above.
 
 **Proposed, pending Person 1's agreement** (implemented in Phase 2):
-- `agent.identity`: the `inpe` claim when present, else `uid:<uid>` (G1 only puts `inpe` on `MEDECIN` / `PHARMACIEN`), else the token `sub` for machine callers.
+- `agent.identity` (agent key): the G1 **`uid`** — always in the JWT, stable, and the forensic search key for S3 M4. Supersedes the earlier `inpe`-preferred rule (`inpe` is absent for reception/patient/analyst, so it can't be the universal key). `inpe` is kept as an optional secondary business id where present; machine callers use the token `sub`.
 - `agent.network`: the TCP peer address; `X-Forwarded-For` is not trusted yet.
+- `agent.etablissement`: `etablissement_actif` from the JWT, captured on every event → exposed as FHIR `source.site` (M4). Empty for roles without it (pharmacist, patient, machine).
 - Refused Encounter create: `action=C`, `outcome=4`, `entity.resource=Consultation`, `entity.id=null`, `entity.patient_id` from `subject.reference` when well-formed, `scope=encounter.write`, `reason=permission_denied` or `patient_not_found`. Success: same with `outcome=0`, the new id, `reason=encounter_created`.
 - `Consultation.doctor` is empty at create and set by a later PATCH (DPI_Reference §2.2 marks it mandatory: to be reworded together).
 - `PATCH Encounter`: `action=U`, `scope=encounter.write`. Success (`outcome=0`): `doctor_assigned` or `encounter_updated`. Refused (`outcome=4`): `permission_denied`, `encounter_not_found`, `forbidden_field`, `invalid_status_transition`. Badly formed bodies (`400`) are not audited, as for create.
@@ -172,8 +175,8 @@ Messages in French.
 - Producer: S4 only
 - Consumer: `ms-entrepot-omop` (G3)
 - Key: patient `ins`
-- Payload: full Patient doc + all its Consultation docs, JSON (internal S4 format, not FHIR)
-- **Excluded** from payload: `attached_documents[]` binaries (keys only), `AuditEvent`, `research_consent` field (implicit by presence)
+- Payload: the patient's full dossier as a **FHIR R4 Bundle** (JSON) — the same serialization as `GET …/$everything`, extended with `Organization` + `DiagnosticReport`; `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`. Built by reusing the read-side `EverythingService`/mappers, **not** re-serialized in the producer — so the producer depends on Person 1's read side. (FHIR chosen at G3's request + teacher ask; reverses the earlier internal-JSON decision.)
+- **Excluded**: attached-file binaries (`DocumentReference` only, no bytes), `AuditEvent`, `research_consent` (implicit by presence)
 - Trigger: any durable change on a patient with `research_consent.granted == true`
 
 ### Topic B — inbound from G5
@@ -266,8 +269,12 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `MINIO_BUCKET` | `s4-dossiers` | Bucket name |
 | `EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE` | `http://service-registry:8761/eureka/` | Eureka URL |
 | `MDP_DEV_TOKEN_MINT_ENABLED` | `false` | `dev` profile only: local `/dev/mint-token` for curl testing. While on, `ms-identite-ins` tokens are rejected |
+| `IDENTITY_TOKEN_URI` | `http://api-gateway:8080/oauth2/token` | OAuth2 token endpoint (via gateway) for our outbound service token; dev `http://localhost:8080/oauth2/token` |
+| `S4_SERVICE_CLIENT_ID` | `ms-mdp-clinique` | our `client_credentials` id for outbound calls |
+| `S4_SERVICE_CLIENT_SECRET` | *(required)* | client secret; dev `mdp-clinique-secret`, prod sent privately by G1, never in Git |
+| `MACERT_EVENTS_URL` | `http://api-gateway:8080/api/v1/macert/evenements` | S3 common gate for `ACCES_ANORMAL` alerts (Phase 4c) |
 
-`MDP_*` entries in the root `.env.example` are a G1-coordinated add, not our file.
+`MDP_*` entries in the root `.env.example` are a G1-coordinated add, not our file. The gateway host in `IDENTITY_TOKEN_URI` / `MACERT_EVENTS_URL` uses compose DNS by default; the Proxmox deployment IP (e.g. `192.168.1.10:8080`) is environment-specific.
 
 ---
 

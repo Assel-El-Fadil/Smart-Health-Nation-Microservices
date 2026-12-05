@@ -36,12 +36,13 @@ This file says **what gets built, in what order, by whom**. It does not re-spec 
 - All FHIR writes (`POST`, `PATCH`) from DPI_Ref §4.2
 - Write-side mappers (FHIR → internal doc)
 - Permission matrix enforcement (DPI_Ref §4.3)
-- AuditEvent writer + agent-role resolution
+- AuditEvent writer + agent-role resolution — agent key = `uid` (always from the JWT; supersedes the INPE-preferred rule), event carries `etablissement_actif` (→ FHIR `source.site`), plus minimal read-logging (one `R` per dossier access) so M4 + anomaly detection have data
 - Kafka Topic B consumer (merge G5 payloads into Mongo)
-- Kafka Topic A producer (consent-gated, full dossier)
+- Kafka Topic A producer (consent-gated, full dossier as a FHIR Bundle via Person 1's `EverythingService`)
 - MinIO upload `POST /files`
 - Consent endpoint (`PUT /fhir/v1/mdp/patient/{ins}/research-consent`) — (non-FHIR endpoint, snake_case body, but must sit under `/fhir/v1/mdp/**` — our only gateway route, and the gateway does no path rewriting.)
 - Supervision stats endpoint (`GET /fhir/v1/mdp/stats`) for G3's Hub — operational counts only, scope-gated
+- S3 (maCERT) integration: `sub=ms-macert-soc` permission branch for `AuditEvent` (M4) + outbound `ACCES_ANORMAL` alert sender to the common gate
 
 ### Shared / coordination
 - Mongo schema (3 collections, agreed before repo code is written)
@@ -61,8 +62,10 @@ Phase 1 — Foundation
             └──► Phase 3 — Fill FHIR coverage + matrix + MinIO
                     │
                     ├──► Phase 4a — Kafka (Person 2)       ─┐
-                    │                                        ├──► Phase 5 — Scenarios + demo
-                    └──► Phase 4b — Portal + consent (P1)  ─┘
+                    │                                       │
+                    ├──► Phase 4b — Portal + consent (P1)  ─┼──► Phase 5 — Scenarios + demo
+                    │                                       │
+                    └──► Phase 4c — S3 alerts (Person 2)   ─┘
 ```
 
 **Serial gates**: Phase 1 → 2 → 3 → (4a+4b) → 5.
@@ -168,8 +171,8 @@ Open on `POST Observation`:
 
 **Person 1 — reads out to full catalog**
 - Remaining GETs: `Observation`, `Condition`, `AllergyIntolerance`, `MedicationRequest` (+ `status=active`), `MedicationDispense`, `DiagnosticReport`, `DocumentReference`, `Composition`
-- `GET /fhir/v1/mdp/Patient/{id}/$everything` (bundle assembly — new `EverythingService`)
-- `GET /fhir/v1/mdp/AuditEvent` with agent + date filters (the S3 forensic query)
+- `GET /fhir/v1/mdp/Patient/{id}/$everything` (bundle assembly — new `EverythingService`); the same serialization feeds Topic A, so include `Organization` + `DiagnosticReport` and set `Patient.identifier.system=urn:ma:ins` / `Organization.identifier.system=urn:ma:etablissement` (FHIR Bundle for G3)
+- `GET /fhir/v1/mdp/AuditEvent` with agent + date filters (S3 M4 forensic query): FHIR `searchset` with `agent.who.identifier.value = uid`, `agent.network.address`, `entity.what.reference = Patient/{id}`, `source.site`; `_count` + `next` paging; `agent` matches the stored `uid`. Calls `AuditEventService.record` on each dossier read (minimal read-logging hook).
 - `GET /fhir/v1/mdp/files/{storage_key}` streaming from MinIO (auth + matrix check → stream bytes)
 - Search-param translation (date ranges, `?category=`, `?code=`, `?practitioner=`)
 - First smoke integration with G5 Exchange & G2 Pharmacy Sentinel teams — share endpoint URLs + sample responses
@@ -183,8 +186,9 @@ Open on `POST Observation`:
   - Pharmacien → only active MedicationRequest + minimal Patient + Allergies
   - Patient self → only their own `$everything`
   - Analyste CERT → only AuditEvent search
-- AuditEvent writing on all writes + all scoped reads + all MinIO accesses
-- Idempotency key handling on MedicationDispense
+  - Machine caller `sub=ms-macert-soc` (S3 M4) → `GET AuditEvent` only — service-token branch, not a user role
+- AuditEvent writing on all writes + all scoped reads + all MinIO accesses; **plus minimal read-logging** (one `R` per dossier access) for M4 + anomaly detection; every event carries `uid` (agent key) and `etablissement_actif` (→ `source.site`)
+- `POST MedicationDispense`: idempotency keyed on the dispensation `identifier` (G2's business id, via `If-None-Exist`); `pharmacien.nom` / `pharmacie.nom` relaxed to optional (G2 sends references only)
 - ✅ `GET /fhir/v1/mdp/stats` — supervision endpoint for G3's Hub (`ms-entrepot-omop`), hourly pull. Non-FHIR, snake_case, G3's fixed envelope (`source` = `dpi`, `genere_le`, `elements[]`). **Operational counts only, no PII** (G3 derives clinical stats from the Topic A dossiers themselves). Elements: `consultations_total`, `documents_crees_total` (attached documents), `ecritures_refusees` (`AuditEvent outcome=4`). Gated on service scope `stats.read` (machine caller = the Hub's client), not a user role. In `/docs` OpenAPI, sample in `doc/payloads/stats.json`.
   - To handle when refused reads start being audited: `ecritures_refusees` counts every `outcome=4`, so it must then filter on write actions.
   - Open: a refused `/stats` call is not audited, although `conventions.md` §4 asks for every refusal to be.
@@ -215,10 +219,12 @@ Open on `POST Observation`:
   - Idempotence: skip if `encounter_id + version` already seen
   - If `patient.research_consent.granted == true`, trigger Topic A publish
 - **Topic A producer**: `g4.dossier.research-consented`
-  - Payload: full Patient doc + all Consultation docs, JSON (internal format)
-  - Exclude: attached binaries, AuditEvent, consent field
+  - Payload: the patient's full dossier as a **FHIR R4 Bundle** — reuse Person 1's `EverythingService`/mappers (the `$everything` serialization, extended with `Organization` + `DiagnosticReport`); do not re-serialize in the producer
+  - `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`
+  - Exclude: attached-file binaries (`DocumentReference` only), AuditEvent, consent field
   - Key: patient INS
   - Trigger: every durable write on a consented patient (from write endpoints + from Topic B consume)
+  - ⚠️ **Depends on Person 1's FHIR read side** (mappers + `EverythingService`, incl. the `Organization`/`DiagnosticReport` extension) — Topic A can't finish before the Phase 3 reads land
 - Hook the trigger into every write path in `web/` + the Topic B consumer
 
 **Done when**
@@ -239,8 +245,21 @@ Open on `POST Observation`:
 **Done when**
 - A patient JWT logs in, sees their full dossier, toggles consent on/off, and the toggle round-trips to Mongo
 
+### Phase 4c — S3 security alerts (Person 2)
+
+**Goal**: S4 reports abnormal access to the S3 maCERT common gate.
+
+- `integration/macert` outbound client → `POST /api/v1/macert/evenements` (via gateway)
+- `client_credentials` token (`sub=ms-mdp-clinique`, audience `platform-api`) — depends on G1 minting our client
+- Detect `ACCES_ANORMAL` from the read log: ≥50 dossiers/h, or ≥10 between 00:00–05:00, per account
+- Outbox + non-blocking retry (1 min / 5 min / 15 min, then hourly for 24 h, same key); stable `Idempotency-Key`; anti-avalanche ≤1/min per account+type; payload carries **no PII**
+- **Deferred**: `ACCES_HORS_ETABLISSEMENT` (documented TODO)
+
+**Done when**
+- A simulated access burst produces one `ACCES_ANORMAL` alert accepted by S3 (or a local stub), idempotent on resend
+
 ### Converges to Phase 5
-Both 4a and 4b must be done before Phase 5 starts.
+4a, 4b and 4c must be done before Phase 5 starts.
 
 ---
 
@@ -284,9 +303,12 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | Dep | Owner | Status | Mitigation |
 |---|---|---|---|
 | `inpe` claim in G1 JWT | G1 | ✅ Confirmed Dec 3 | — |
+| `ms-mdp-clinique` `client_credentials` client (`sub=ms-mdp-clinique`) for outbound S3 alerts | G1 | ✅ Done Dec 5 — `aud=platform-api`, no scope; token at `/oauth2/token` (15-min), dev secret `mdp-clinique-secret` | Prod secret sent privately; gateway IP is Proxmox-dependent |
+| S3 maCERT M4 auth | S3 (G4) | ✅ Confirmed Dec 5: accept `sub=ms-macert-soc` on `AuditEvent` only; `agent` search = G1 uid | — |
 | Topic B payload shape | G5 | ✅ Agreed: whole medical file | — |
 | Topic B name | G5 | 🔸 Open | Use `g5.dossier.updated` as placeholder; rename before Phase 5 |
 | Topic A consumer lives | G3 (`ms-entrepot-omop`) | 🔸 Confirm with G3 before Phase 5 | Publish anyway, G3 consumes on their schedule |
+| Topic A payload format | G3 (`ms-entrepot-omop`) | ✅ Decided: **FHIR R4 Bundle** (G3 required it + teacher ask) | Reuse read-side `EverythingService` (+ `Organization`/`DiagnosticReport` + `system` fields); confirm topic name + INS key with G3 |
 | `etablissements.csv` referential | G1 + G3 | 🔸 Open | Use Salma's `CHU-TET-01` + `PHARM-TET-012` as hardcoded values until shared |
 | G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
 | PATIENT accounts in G1 (`Role.PATIENT` not stored in `users`, no tokens issued today) | G1 | 🔸 Open — blocks Phase 4b end-to-end | Stub PATIENT JWTs locally for portal + consent dev; ask G1 on GC when patient accounts land |
@@ -296,7 +318,7 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `stats.read` service scope for G3's Hub client | G1 | 🔸 Open — ask on GC | `/stats` is built; until the scope exists, test with a dev-minted token carrying it. Not yet exercised with a real G1 token |
 | G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | ✅ Sent; G3 confirmed Dec 5 they will add our source, `stats.json` and URL | Our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting). A real collection by the Hub is still to be tested |
 
-Nothing here blocks Phases 1–3. Phase 4a has one soft ask (Topic B name), everything else is already enough to build against.
+Nothing here blocks Phases 1–3. Phase 4a has one soft ask (Topic B name); the Phase 4c G1 client is minted (prod secret delivered privately). Everything else is already enough to build against.
 
 ---
 

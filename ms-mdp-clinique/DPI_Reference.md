@@ -254,9 +254,11 @@ Chaque lecture, écriture, création, suppression ou refus d'accès au DPI gén�
 | `recorded` | dateTime | ✅ | Horodatage (ISO 8601 + fuseau) |
 | `outcome` | code | ✅ | `0` (success) \| `4` (minor failure) \| `8` (serious failure) \| `12` (major failure) |
 | `agent.type` | code | ✅ | `human` \| `system` |
-| `agent.identity` | string | ✅ | INPE utilisateur ou identifiant système (ex. `groupe-b.pharmacy-sentinel`) |
+| `agent.identity` | string | ✅ | **`uid` G1** du compte (identifiant stable, clé de recherche M4) ; identifiant système pour les appelants machine (ex. `groupe-b.pharmacy-sentinel`) |
+| `agent.inpe` | string | ❌ | INPE du praticien quand présent (MEDECIN/PHARMACIEN) — identifiant métier secondaire |
 | `agent.role` | string | ❌ | **Un seul** rôle : celui effectivement utilisé pour l'opération, parmi les rôles multi-valués portés par le JWT. En pratique : le rôle lié à l'`etablissement_actif` du token, ou le rôle choisi par l'utilisateur à l'ouverture de session. Ex. `MEDECIN`, `PHARMACIEN`, `RECEPTIONNISTE`. |
 | `agent.network` | string | ❌ | Adresse IP de l'appelant |
+| `agent.etablissement` | string | ❌ | `etablissement_actif` du compte au moment de l'accès → exposé en FHIR `source.site` (M4) |
 | `entity.resource` | string | ✅ | Type de ressource touchée (ex. `Patient`, `Consultation`, `Dispensation`) |
 | `entity.id` | string | ✅ | Identifiant de la ressource |
 | `entity.patient_id` | string | ❌ | Patient concerné (si applicable) |
@@ -392,6 +394,8 @@ Pour les utilisateurs humains, la matrice utilise directement les valeurs de la 
 
 Toute opération d'écriture passant la matrice est enregistrée avec `AuditEvent.scope` et `AuditEvent.reason` conformes au contexte ; un refus est enregistré avec `outcome=4` (minor failure) ou supérieur.
 
+**M4 (accès au journal par S3)** : en pratique l'appelant est le **service S3**, pas un utilisateur. S4 accepte un jeton `client_credentials` `sub = ms-macert-soc` **uniquement** sur `GET AuditEvent` (recherche par `agent` = `uid` G1 + fenêtre de dates) ; toute autre ressource lui est refusée. La ligne « Analyste CERT » ci-dessus décrit l'acteur logique de l'enquête.
+
 ### 4.4 Topic A — sortant vers Groupe A (entrepôt OMOP)
 
 **Topic Kafka détenu par G4.** Nom à finaliser (ex. `g4.dossier.research-consented`).
@@ -401,9 +405,9 @@ Toute opération d'écriture passant la matrice est enregistrée avec `AuditEven
 **Producteur** : S4 uniquement.
 **Consommateur attendu** : `ms-entrepot-omop` (G3), qui pseudonymise l'INS à l'entrée.
 
-**Payload de chaque message** : le dossier complet du patient (document Patient + toutes les Consultations liées), format JSON interne de S4. Groupe A convertit vers OMOP de son côté.
+**Payload de chaque message** : le dossier complet du patient sérialisé en **Bundle FHIR R4** (JSON) — la même sérialisation que `GET …/$everything` (§4.2), étendue aux ressources `Organization` et `DiagnosticReport`. Les `Patient.identifier` portent `system = "urn:ma:ins"` et les `Organization.identifier` `system = "urn:ma:etablissement"`. Groupe A ingère le Bundle et convertit vers OMOP de son côté. (Format FHIR retenu à la demande de G3 et du cadrage pédagogique.)
 
-**Non envoyés** : `attached_documents[]` (binaires), AuditEvent, `research_consent` (le fait que le message existe implique `granted=true`).
+**Non inclus dans le Bundle** : les binaires des fichiers attachés (seules les `DocumentReference` sont incluses, pas les octets), les `AuditEvent`, et le consentement lui-même (`research_consent` n'est pas exposé en FHIR ; la présence du message implique `granted=true`).
 
 **Contrôle d'accès** : le topic est écrit uniquement par S4. G3 s'abonne via le broker partagé ; l'autorisation côté broker reste à définir par l'équipe infrastructure (hors scope de ce document).
 
@@ -640,7 +644,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
 
 ### 5.5 Vue API FHIR — extrait du Bundle `$everything` pour Salma
 
-Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient/{patientId}/$everything` (utilisée par G5 Exchange et par le portail patient). Le payload publié sur Topic A (§4.4) suit le format JSON interne, pas cette serialization FHIR.
+Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient/{patientId}/$everything` (utilisée par G5 Exchange et par le portail patient). Le payload publié sur Topic A (§4.4) suit désormais **cette même serialization FHIR** (Bundle), étendue aux ressources `Organization` et `DiagnosticReport`.
 
 ```json
 {
