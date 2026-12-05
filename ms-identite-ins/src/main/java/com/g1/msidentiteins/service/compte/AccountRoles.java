@@ -15,7 +15,7 @@ public final class AccountRoles {
 
     /** Plain {@code users} accounts handled by {@link CompteSimpleService}. */
     public static final Set<Role> SIMPLE = EnumSet.of(
-            Role.CHERCHEUR, Role.COMITE_RECHERCHE, Role.AGENT_AMO);
+            Role.CHERCHEUR, Role.COMITE_RECHERCHE, Role.AGENT_AMO, Role.ADMIN_PHARMACIE, Role.ANALYSTE_FRAUDE);
 
     /** Not stored in {@code users}: patients are identified by the INS (LOT 3 MPI). */
     public static final Set<Role> OUTSIDE_USERS = EnumSet.of(Role.PATIENT);

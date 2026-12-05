@@ -181,12 +181,12 @@ curl -s -o /dev/null -w "%{http_code}\n" -u platform-dev-client:wrong -d grant_t
 
 A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7519 allows this, and Spring resource servers treat it as a one-element list.
 
-**Automated tests.** `./mvnw clean verify` runs **205 tests** (40 of them need MySQL).
+**Automated tests.** `./mvnw clean verify` runs **206 tests** (41 of them need MySQL).
 
 | Test class | Needs DB | Covers |
 |---|---|---|
 | `AuthorizationServerIntegrationTest` (9) | **yes** | Flyway migrations applied, dev client seeded with a `{bcrypt}` secret, `client_credentials` token (`iss`, `aud`, `kid`, 15 min TTL, persisted), wrong secret → 401, JWKS without private parts, discovery issuer, ping 200/401, HTML authorize → 302 `/login`, public health. |
-| `ComptesIntegrationTest` (8) | **yes** | Account API over HTTP on the real schema: lifecycle with affectations and soft delete, receptionist single active affectation, declarant service rule, mandate dates (service + CHECK constraint), role injection ignored, scope / role required, super admin bootstrap and rules, one person with several roles (role added by CIN, conflicts, removing one role deletes only its data, unique CIN), seeded INPE identical in `medecin` and `pharmacien`. |
+| `ComptesIntegrationTest` (9) | **yes** | Account API over HTTP on the real schema: lifecycle with affectations and soft delete, receptionist single active affectation, declarant service rule, mandate dates (service + CHECK constraint), role injection ignored, scope / role required, super admin bootstrap and rules, one person with several roles (role added by CIN, conflicts, removing one role deletes only its data, unique CIN), seeded INPE identical in `medecin` and `pharmacien`, ADMIN_PHARMACIE / ANALYSTE_FRAUDE / AGENT_AMO accounts. |
 | `LoginAndTokenIntegrationTest` (6) | **yes** | Real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`). |
 | `Lot3EndpointsIntegrationTest` (6), `MatchApiIntegrationTest` (6), `PatientRepositoryMatchingTest` (5) | **yes** | LOT 3 patient/consent/lifecycle endpoints and LOT 2 identity matching on MySQL. |
 | `OtpServiceTest` (7) | no | Code sent and stored hashed, single use, discarded after max attempts, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
@@ -205,7 +205,7 @@ IT_DB_URL='jdbc:mysql://localhost:3306/identity_it?preserveInstants=true&connect
 IT_DB_USERNAME=identity IT_DB_PASSWORD=identity ./mvnw clean verify
 ```
 
-If neither is available, those 40 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
+If neither is available, those 41 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
 
 ## 8. Security notes
 
@@ -277,6 +277,25 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 | `SUPER_ADMIN` user (logged in, `roles: ["SUPER_ADMIN"]`) | yes | yes |
 | Machine client with scope **`comptes.gestion`** (dev: `platform-backoffice`) | yes | **no** (403) |
 | Any other token | 403 | 403 |
+
+**Roles** (token claim `roles`; the exact strings other services check):
+
+| Role | Account endpoint (`/api/v1/ins/comptes/...`) | Data kept here |
+|---|---|---|
+| `MEDECIN` | `/medecins` | INPE, Ordre number, speciality, établissement affectations |
+| `RECEPTIONNISTE` | `/receptionnistes` | at most one ACTIVE établissement affectation |
+| `PHARMACIEN` | `/pharmaciens` | INPE (profile owned by G3) |
+| `ADMIN_PHARMACIE` | `/admins-pharmacie` | none (pharmacy administrator; pharmacy data stays with the owning group) |
+| `CHERCHEUR` | `/chercheurs` | none (profile in ms-recherche) |
+| `COMITE_RECHERCHE` | `/membres-comite-recherche` | none (ethics committee, ms-recherche) |
+| `MEMBRE_COMITE_CERT` | `/membres-comite-certification` | agency number, role on the committee, mandate |
+| `AGENT_AGENCE` | `/agents-agence` | agency number, unit |
+| `DECLARANT_HOPITAL` | `/declarants-hopital` | staff number, hospital affectations (DSI / RSSI / SOC_LOCAL) |
+| `ANALYSTE_CERT` | `/analystes-cert` | CERT number, team |
+| `ANALYSTE_FRAUDE` | `/analystes-fraude` | none (AMO fraud analyst; ms-ia-fraude decides what they see) |
+| `AGENT_AMO` | `/agents-amo` | none (health-insurance agent, CNSS / CNOPS) |
+| `SUPER_ADMIN` | `/super-admins` | password (administrator-only account) |
+| `PATIENT` | none: patients are identities of the MPI (`/api/v1/ins/{ins}`), not accounts | |
 
 **One person, one account, several roles.** An account is identified by its **CIN** (unique, stored upper case) and holds one or more roles (`user_roles`). Creating an account on a role endpoint with a CIN that already has an account **adds that role** to it (same `id`): its e-mail must match the existing one (`409 EMAIL_DIFFERENT_POUR_CE_CIN`), it must not already have the role (`409 ROLE_DEJA_ATTRIBUE`) and must be active (`422 COMPTE_INACTIF`); its other fields are kept. `DELETE /comptes/<role>/{id}` removes only that role and its data (role table row, that role's affectations); if it was the last role, the whole account is deactivated instead. Responses carry `cin` and `roles` (a list), and affectations belong to one role. No password: these accounts log in with CIN + one-time password.
 
