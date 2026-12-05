@@ -1,0 +1,70 @@
+# =====================================================================
+# ms-recherche (G3 Health Data Hub) — PostgreSQL, schéma "recherche".
+# Tout est surchargeable par variables d'environnement.
+# =====================================================================
+
+server:
+  port: ${SERVER_PORT:8007}
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+
+spring:
+  application:
+    name: ms-recherche                 # nom Eureka MS-RECHERCHE (route gateway lb://ms-recherche)
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hdh}
+    username: ${DB_USERNAME:hdh}       # valeur locale uniquement
+    password: ${DB_PASSWORD:change_me} # valeur locale uniquement
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate               # le schéma appartient à Flyway
+    properties:
+      hibernate:
+        default_schema: recherche
+
+  flyway:
+    enabled: true
+    schemas: recherche                 # schéma dédié : la base hdh est partagée avec ms-entrepot-omop
+    locations: classpath:db/migration
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Jetons émis par ms-identite-ins (groupe INS) ; revalidés localement.
+          jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
+          issuer-uri: ${IDENTITY_ISSUER:http://localhost:8001}
+          audiences: ${JWT_AUDIENCE:platform-api}
+
+recherche:
+  entrepot-omop:
+    base-url: ${ENTREPOT_OMOP_URL:http://localhost:8006}
+  confidentialite:
+    seuil-masquage: ${SEUIL_MASQUAGE_EFFECTIFS:10}   # effectifs < 10 masqués
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5174}
+
+springdoc:
+  swagger-ui:
+    path: /docs
+  api-docs:
+    path: /v3/api-docs
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
