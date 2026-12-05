@@ -98,19 +98,58 @@ services:
   #     - smart-health-net
 
   # Groupe 3 : Health Data Hub
-  # ms-entrepot-omop:
-  #   build: ./ms-entrepot-omop
-  #   container_name: ms-entrepot-omop
-  #   ports:
-  #     - "8006:8006"
-  #   networks:
-  #     - smart-health-net
-  #
+  # Variables DATA_HUB_* du .env racine. Le schéma OMOP (5 tables × 3 schémas
+  # régionaux) n'est créé qu'au premier démarrage, sur un volume vide.
+  data-hub-postgres:
+    image: postgres:16
+    container_name: data-hub-postgres
+    environment:
+      POSTGRES_USER: ${DATA_HUB_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${DATA_HUB_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${DATA_HUB_POSTGRES_DB}
+    ports:
+      - "${DATA_HUB_POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - data-hub-pgdata:/var/lib/postgresql/data
+      - ./ms-entrepot-omop/db/omop_schema.sql:/docker-entrypoint-initdb.d/00_omop_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smart-health-net
+
+  ms-entrepot-omop:
+    build: ./ms-entrepot-omop
+    container_name: ms-entrepot-omop
+    ports:
+      - "8006:8006"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATA_HUB_DATABASE_URL}
+      PSEUDONYM_KEY: ${DATA_HUB_PSEUDONYM_KEY}
+      INS_FHIR_SYSTEM: ${DATA_HUB_INS_FHIR_SYSTEM:-urn:ma:ins}
+    depends_on:
+      data-hub-postgres:
+        condition: service_healthy
+    networks:
+      - smart-health-net
+
+  # À décommenter quand ms-recherche et ms-ia-complications auront leur Dockerfile.
   # ms-recherche:
   #   build: ./ms-recherche
   #   container_name: ms-recherche
   #   ports:
   #     - "8007:8007"
+  #   env_file:
+  #     - .env
+  #   environment:
+  #     DATABASE_URL: ${DATA_HUB_DATABASE_URL}
+  #   depends_on:
+  #     data-hub-postgres:
+  #       condition: service_healthy
   #   networks:
   #     - smart-health-net
   #
@@ -119,6 +158,13 @@ services:
   #   container_name: ms-ia-complications
   #   ports:
   #     - "8008:8008"
+  #   env_file:
+  #     - .env
+  #   environment:
+  #     DATABASE_URL: ${DATA_HUB_DATABASE_URL}
+  #   depends_on:
+  #     data-hub-postgres:
+  #       condition: service_healthy
   #   networks:
   #     - smart-health-net
 

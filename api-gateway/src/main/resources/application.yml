@@ -1,0 +1,430 @@
+# =====================================================================
+# api-gateway: reactive edge (Spring Cloud Gateway Server WebFlux)
+# Every host, port and URL is overridable through environment variables.
+# =====================================================================
+
+spring:
+  application:
+    name: api-gateway
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Direct URL (not lb://): the JWT decoder cannot resolve load-balanced URIs.
+          jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
+          # Validated against the "iss" claim. Because jwk-set-uri is also set,
+          # no discovery call to the identity service happens at startup.
+          issuer-uri: ${IDENTITY_ISSUER:http://localhost:8001}
+          audiences: ${JWT_AUDIENCE:platform-api}
+
+  # Redis backs the RequestRateLimiter (token buckets). If Redis is unreachable the limiter
+  # FAILS OPEN (requests are allowed); short timeouts bound the latency added in that case.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:500ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Explicit routes only: no automatic route per registered service.
+          discovery:
+            locator:
+              enabled: false
+          # X-Forwarded-* headers are only added (and incoming ones kept) when the direct caller
+          # matches this regex; otherwise they are stripped (Spring Cloud Gateway 4.3 default).
+          # Lets ms-identite-ins build redirects (e.g. /login) for the public gateway host.
+          # Default: loopback only (local dev). In production, set it to the load balancer range.
+          trusted-proxies: ${GATEWAY_TRUSTED_PROXIES:127\.0\.0\.1|0:0:0:0:0:0:0:1}
+          httpclient:
+            connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:5000}
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:30s}
+          default-filters:
+            # CORS is answered by the gateway; drop duplicates if a backend also sets them.
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+          routes:
+            # ===============================================================
+            # ms-identite-ins: three routes, each with its own resilience policy.
+            # Paths are forwarded unchanged; the Authorization header is passed through as-is.
+            #
+            # Filter order inside each route (list order = execution order):
+            #   1. RequestRateLimiter  - rejects over-limit requests (429) before anything else,
+            #                            so they never reach the breaker or the backend.
+            #   2. CircuitBreaker      - wraps everything below: one client request = ONE breaker
+            #                            call, however many retries happen inside it.
+            #   3. Retry               - (GET/HEAD routes only) re-runs the rest of the chain,
+            #                            including the load balancer, which picks again.
+            #
+            # Timeout alignment (the breaker wraps the retries, so its TimeLimiter must outlast them):
+            #   TimeLimiter > (retries + 1) x response-timeout + sum(backoff_i)
+            #   backoff_i  = min(firstBackoff x factor^(i-1), maxBackoff)   (basedOnPreviousValue=false)
+            #   defaults:    (2 + 1) x 3000 ms + (100 + 200) ms = 9300 ms  ->  CB_TIMEOUT_DURATION = 10s
+            # Re-check this inequality whenever IDENTITY_RESPONSE_TIMEOUT_MS, RETRY_* or
+            # CB_TIMEOUT_DURATION change.
+            # ===============================================================
+
+            # Token endpoint: never retried (authorization codes are single-use, issuance is not
+            # idempotent). Strict per-IP limit.
+            - id: identity-token
+              uri: ${IDENTITY_SERVICE_URI:lb://ms-identite-ins}
+              order: 1
+              predicates:
+                - Path=/oauth2/token
+              metadata:
+                response-timeout: ${IDENTITY_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${IDENTITY_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_TOKEN_REPLENISH_RATE:1}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_TOKEN_BURST_CAPACITY:10}
+                    redis-rate-limiter.requestedTokens: ${RATE_LIMIT_TOKEN_REQUESTED_TOKENS:1}
+                - name: CircuitBreaker
+                  args:
+                    name: ms-identite-ins
+                    fallbackUri: forward:/fallback/ms-identite-ins
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+
+            # Other OAuth2/OIDC endpoints, discovery, login pages (CIN + one-time password under /login/**)
+            # and logout. Per-IP limit.
+            - id: identity-oauth2
+              uri: ${IDENTITY_SERVICE_URI:lb://ms-identite-ins}
+              order: 2
+              predicates:
+                - Path=/oauth2/**,/.well-known/**,/login,/login/**,/logout
+              metadata:
+                response-timeout: ${IDENTITY_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${IDENTITY_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_OAUTH2_REPLENISH_RATE:10}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_OAUTH2_BURST_CAPACITY:20}
+                    redis-rate-limiter.requestedTokens: ${RATE_LIMIT_OAUTH2_REQUESTED_TOKENS:1}
+                - name: CircuitBreaker
+                  args:
+                    name: ms-identite-ins
+                    fallbackUri: forward:/fallback/ms-identite-ins
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+                - name: Retry
+                  args:
+                    retries: ${RETRY_RETRIES:2}
+                    methods: GET,HEAD
+                    statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                    series: ""          # empty on purpose: a generic 500 is NOT retried
+                    # IOException covers connection refused/reset (Netty's AnnotatedConnectException
+                    # is a java.net.ConnectException) and premature close. The gateway's own
+                    # TimeoutException is the cause of the 504 raised when the response timeout fires.
+                    exceptions: java.io.IOException,org.springframework.cloud.gateway.support.TimeoutException
+                    backoff:
+                      firstBackoff: ${RETRY_FIRST_BACKOFF:100ms}
+                      maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
+                      factor: ${RETRY_BACKOFF_FACTOR:2}
+                      basedOnPreviousValue: false
+
+            # ---------------------------------------------------------------
+            # Business APIs: platform routing convention (one prefix per service).
+            # All require a valid JWT at the gateway. Paths are NOT rewritten:
+            # each service must serve its endpoints under its own prefix.
+            # Routes for services not yet registered in Eureka answer 503.
+            # ---------------------------------------------------------------
+            # G1
+            # Identity service API: per-user limit (JWT "sub").
+            - id: identity-api
+              uri: ${IDENTITY_SERVICE_URI:lb://ms-identite-ins}
+              order: 3
+              predicates:
+                - Path=/api/v1/ins/**
+              metadata:
+                response-timeout: ${IDENTITY_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${IDENTITY_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_API_REPLENISH_RATE:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_API_BURST_CAPACITY:40}
+                    redis-rate-limiter.requestedTokens: ${RATE_LIMIT_API_REQUESTED_TOKENS:1}
+                - name: CircuitBreaker
+                  args:
+                    name: ms-identite-ins
+                    fallbackUri: forward:/fallback/ms-identite-ins
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+                - name: Retry
+                  args:
+                    retries: ${RETRY_RETRIES:2}
+                    methods: GET,HEAD
+                    statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                    series: ""
+                    exceptions: java.io.IOException,org.springframework.cloud.gateway.support.TimeoutException
+                    backoff:
+                      firstBackoff: ${RETRY_FIRST_BACKOFF:100ms}
+                      maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
+                      factor: ${RETRY_BACKOFF_FACTOR:2}
+                      basedOnPreviousValue: false
+            # --- G1 business routes: Resilience4j (timeout + CircuitBreaker + GET/HEAD Retry) ---
+            - id: ms-facturation-amo
+              uri: ${FACTURATION_SERVICE_URI:lb://ms-facturation-amo}
+              predicates:
+                - Path=/api/v1/fse/**
+              metadata:
+                response-timeout: ${FACTURATION_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${FACTURATION_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: ms-facturation-amo
+                    fallbackUri: forward:/fallback/ms-facturation-amo
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+                - name: Retry
+                  args:
+                    retries: ${RETRY_RETRIES:2}
+                    methods: GET,HEAD
+                    statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                    series: ""
+                    exceptions: java.io.IOException,org.springframework.cloud.gateway.support.TimeoutException
+                    backoff:
+                      firstBackoff: ${RETRY_FIRST_BACKOFF:100ms}
+                      maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
+                      factor: ${RETRY_BACKOFF_FACTOR:2}
+                      basedOnPreviousValue: false
+            - id: ms-ia-fraude
+              uri: ${FRAUDE_SERVICE_URI:lb://ms-ia-fraude}
+              predicates:
+                - Path=/api/v1/fraude/**
+              metadata:
+                response-timeout: ${FRAUDE_RESPONSE_TIMEOUT_MS:3000}
+                connect-timeout: ${FRAUDE_CONNECT_TIMEOUT_MS:1000}
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: ms-ia-fraude
+                    fallbackUri: forward:/fallback/ms-ia-fraude
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+                - name: Retry
+                  args:
+                    retries: ${RETRY_RETRIES:2}
+                    methods: GET,HEAD
+                    statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                    series: ""
+                    exceptions: java.io.IOException,org.springframework.cloud.gateway.support.TimeoutException
+                    backoff:
+                      firstBackoff: ${RETRY_FIRST_BACKOFF:100ms}
+                      maxBackoff: ${RETRY_MAX_BACKOFF:500ms}
+                      factor: ${RETRY_BACKOFF_FACTOR:2}
+                      basedOnPreviousValue: false
+            # --- End G1 business routes Resilience4j ---
+            # G2
+            - id: ms-pharmacy-sentinel
+              uri: lb://ms-pharmacy-sentinel
+              predicates:
+                - Path=/api/v1/sentinel/**
+            - id: ms-citizen-multilingual
+              uri: lb://ms-citizen-multilingual
+              predicates:
+                - Path=/api/v1/citizen/**
+            # G3
+            - id: ms-entrepot-omop
+              uri: lb://ms-entrepot-omop
+              predicates:
+                - Path=/api/v1/entrepot/**
+            - id: ms-recherche
+              uri: lb://ms-recherche
+              predicates:
+                - Path=/api/v1/recherche/**
+            - id: ms-ia-complications
+              uri: lb://ms-ia-complications
+              predicates:
+                - Path=/api/v1/complications/**
+            # G4
+            - id: ms-ai-grc
+              uri: lb://ms-ai-grc
+              predicates:
+                - Path=/api/v1/ai-grc/**
+            - id: ms-certification-dm-ia
+              uri: lb://ms-certification-dm-ia
+              predicates:
+                - Path=/api/v1/certification/**
+            - id: ms-macert-soc
+              uri: lb://ms-macert-soc
+              predicates:
+                - Path=/api/v1/macert/**
+            - id: ms-mdp-clinique
+              uri: lb://ms-mdp-clinique
+              predicates:
+                - Path=/fhir/v1/mdp/**
+            # G5
+            - id: ms-health-data-exchange
+              uri: lb://ms-health-data-exchange
+              predicates:
+                - Path=/fhir/v1/exchange/**
+            - id: ms-hospital-discharge
+              uri: lb://ms-hospital-discharge
+              predicates:
+                - Path=/api/v1/discharge/**
+            - id: ms-medical-scribe
+              uri: lb://ms-medical-scribe
+              predicates:
+                - Path=/api/v1/scribe/**
+
+server:
+  port: ${SERVER_PORT:8080}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+    # Shown in the Eureka dashboard: the advertised IP (EUREKA_INSTANCE_IP_ADDRESS, set in Docker) or the detected one.
+    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP_ADDRESS:${spring.cloud.client.ip-address}}:${server.port}
+
+platform:
+  cors:
+    # Comma-separated list of exact origins. A wildcard is rejected when credentials are allowed.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+    allow-credentials: ${CORS_ALLOW_CREDENTIALS:false}
+  rate-limit:
+    # Number of trusted reverse proxies in front of the gateway for client-IP resolution.
+    # 0 = ignore X-Forwarded-For entirely and use the connection's remote address (a client can
+    # then not escape its limit by forging the header). n > 0 = take the n-th address from the
+    # right of X-Forwarded-For (XForwardedRemoteAddressResolver.maxTrustedIndex(n)).
+    trusted-proxies: ${RATE_LIMIT_TRUSTED_PROXIES:0}
+    # While Redis is unreachable the limiter fails open; a WARN is logged at most this often.
+    fail-open-warn-interval: ${RATE_LIMIT_FAIL_OPEN_WARN_INTERVAL:30s}
+  fallback:
+    # Retry-After header of the 503 fallback. Defaults to the breaker's open-state wait.
+    retry-after: ${FALLBACK_RETRY_AFTER:${CB_WAIT_DURATION_IN_OPEN_STATE:10s}}
+  # --- Downstream health aggregation (public /actuator/health/services) ---
+  health:
+    timeout: ${DOWNSTREAM_HEALTH_TIMEOUT:1500ms}
+    cache-ttl: ${DOWNSTREAM_HEALTH_CACHE_TTL:5s}
+    use-discovery: ${DOWNSTREAM_HEALTH_USE_DISCOVERY:false}
+    services:
+      ms-identite-ins: ${HEALTH_IDENTITY_URI:http://localhost:8001}
+      ms-facturation-amo: ${HEALTH_FACTURATION_URI:http://localhost:8002}
+      ms-ia-fraude: ${HEALTH_FRAUDE_URI:http://localhost:8003}
+      ms-entrepot-omop: ${HEALTH_ENTREPOT_URI:http://localhost:8006}
+  # --- End downstream health aggregation ---
+
+# ---------------------------------------------------------------------------
+# Resilience4j: one breaker instance per downstream service (shared by all its routes).
+# "default" applies to any future instance; add an entry under "instances" per service.
+# ---------------------------------------------------------------------------
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: ${CB_SLIDING_WINDOW_TYPE:COUNT_BASED}
+        sliding-window-size: ${CB_SLIDING_WINDOW_SIZE:20}
+        minimum-number-of-calls: ${CB_MINIMUM_NUMBER_OF_CALLS:10}
+        failure-rate-threshold: ${CB_FAILURE_RATE_THRESHOLD:50}
+        slow-call-duration-threshold: ${CB_SLOW_CALL_DURATION_THRESHOLD:2s}
+        slow-call-rate-threshold: ${CB_SLOW_CALL_RATE_THRESHOLD:80}
+        wait-duration-in-open-state: ${CB_WAIT_DURATION_IN_OPEN_STATE:10s}
+        permitted-number-of-calls-in-half-open-state: ${CB_PERMITTED_CALLS_IN_HALF_OPEN_STATE:3}
+        automatic-transition-from-open-to-half-open-enabled: ${CB_AUTO_TRANSITION_TO_HALF_OPEN:true}
+        register-health-indicator: true
+        # An open downstream breaker must not mark the GATEWAY itself as DOWN (it is still
+        # serving other routes); the state is visible in the health details instead.
+        allow-health-indicator-to-fail: false
+    instances:
+      ms-identite-ins:
+        base-config: default
+      # --- G1 business routes Resilience4j instances ---
+      ms-facturation-amo:
+        base-config: default
+      ms-ia-fraude:
+        base-config: default
+      # --- End G1 Resilience4j instances ---
+  timelimiter:
+    configs:
+      default:
+        # Must exceed (retries + 1) x response-timeout + total backoff; see the route comments.
+        timeout-duration: ${CB_TIMEOUT_DURATION:10s}
+        cancel-running-future: true
+    instances:
+      ms-identite-ins:
+        base-config: default
+      # --- G1 business routes TimeLimiter instances ---
+      ms-facturation-amo:
+        base-config: default
+      ms-ia-fraude:
+        base-config: default
+      # --- End G1 TimeLimiter instances ---
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+      # --- Downstream health group & DEGRADED mapping ---
+      # Leave root status.http-mapping unset so Boot keeps default DOWN->503 / OUT_OF_SERVICE->503;
+      # UP precedes DEGRADED on root /actuator/health so downstream outages do not fail the gateway.
+      status:
+        order: DOWN,OUT_OF_SERVICE,UP,DEGRADED,UNKNOWN
+      group:
+        services:
+          include: downstreamServices
+          show-details: always
+          status:
+            order: DOWN,OUT_OF_SERVICE,DEGRADED,UP,UNKNOWN
+            http-mapping:
+              DOWN: 503
+              OUT_OF_SERVICE: 503
+              DEGRADED: 200
+      # --- End downstream health group ---
+  health:
+    circuitbreakers:
+      enabled: true
+    redis:
+      enabled: true          # shows DOWN when the rate limiter is failing open
+  info:
+    env:
+      enabled: true          # publishes only the info.* keys below
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: Reactive API gateway
+
+logging:
+  level:
+    root: INFO
+    # RedisRateLimiter logs an ERROR with a full stack trace for EVERY request while Redis is down,
+    # under the name of its runtime class (our subclass). That is replaced by one throttled WARN on
+    # "com.g1.apigateway.ratelimit"; set this to ERROR to see the underlying exceptions.
+    com.g1.apigateway.resilience.FailOpenAwareRedisRateLimiter: ${LOG_LEVEL_REDIS_RATE_LIMITER:OFF}
+    com.g1.apigateway.ratelimit: WARN

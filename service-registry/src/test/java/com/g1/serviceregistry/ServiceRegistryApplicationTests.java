@@ -31,8 +31,14 @@ class ServiceRegistryApplicationTests {
     private PeerAwareInstanceRegistry registry;
 
     @Test
-    void eurekaServerStartsWithInstanceRegistry() {
+    void contextLoadsWithEurekaInstanceRegistry() {
         assertThat(registry).isNotNull();
+    }
+
+    @Test
+    void onlyHealthAndInfoAreExposed() throws Exception {
+        assertThat(get("/actuator/metrics").statusCode()).isEqualTo(404);
+        assertThat(get("/actuator/env").statusCode()).isEqualTo(404);
     }
 
     @Test
