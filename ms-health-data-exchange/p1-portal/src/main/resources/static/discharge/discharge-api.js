@@ -3,7 +3,7 @@
   const types = ["REPORT", "PRESCRIPTION", "MEDICAL_DECISION", "INSTRUCTIONS"];
   const makeSteps = statuses => types.map((stepType, i) => ({ id: i + 1, stepType, status: statuses[i], completedAt: null, completedBy: null, updatedAt: null }));
   const fixture = (id, name, encounterId, status, statuses, blocked = false) => ({
-    workflow: { id, patientIns: `INS-DEMO-00${id}`, encounterId, doctorInpe: "TEST-INPE-001", hospitalId: "HOSP-001", status },
+    workflow: { id, patientIns: `INS-DEMO-00${id}`, encounterId, doctorInpe: "TEST-INPE-001", hospitalId: "HOSP-001", status, createdAt: "2026-12-01T08:00:00Z" },
     steps: makeSteps(statuses), name, blocked,
     context: { patient: { firstName: name.split(" ")[0], lastName: name.split(" ").slice(1).join(" "), patientIns: `INS-DEMO-00${id}` },
       encounter: { encounterId, department: "Cardiologie", admissionDate: "2026-12-01T08:00:00Z", hospitalId: "HOSP-001", doctorInpe: "TEST-INPE-001", status: "in-progress" } }
@@ -28,6 +28,21 @@
     ];
     return {
       mode: "mock",
+      async getTracking(params) {
+        let items = await this.getMyDischarges();
+        const q=(params.query || '').toLocaleLowerCase(), department=(params.department || '').toLocaleLowerCase();
+        items=items.map(x => ({...x, department:'Cardiologie', administrative:{departureConfirmedAt:null,invoiceStatus:'NOT_CREATED'}})).filter(x =>
+          (!q || (params.searchBy === 'name' ? [x.name] : params.searchBy === 'ins' ? [x.workflow.patientIns] : params.searchBy === 'encounter' ? [x.workflow.encounterId] : [x.name,x.workflow.patientIns,x.workflow.encounterId]).some(v => (v || '').toLocaleLowerCase().includes(q))) &&
+          (!department || x.department.toLocaleLowerCase().includes(department)) &&
+          (!params.from || (x.workflow.createdAt || '').slice(0,10)>=params.from) && (!params.to || (x.workflow.createdAt || '').slice(0,10)<=params.to));
+        const count=s=>items.filter(x=>x.workflow.status===s).length;
+        const statistics={preparing:count('PREPARING'),waitingValidation:count('WAITING_MEDICAL_VALIDATION'),ready:count('WAITING_DEPARTURE'),blocked:items.filter(x=>x.blocked).length,completed:count('COMPLETED')};
+        items=items.filter(x=>params.status==='all' || (params.status==='blocked' ? x.blocked : x.workflow.status===params.status));
+        items.sort((a,b)=>(params.direction==='asc'?1:-1)*((a.workflow.createdAt || '').localeCompare(b.workflow.createdAt || '') || a.workflow.id-b.workflow.id));
+        const page=Number(params.page), size=Number(params.size);
+        return {content:items.slice(page*size,(page+1)*size),page,size,totalElements:items.length,totalPages:Math.ceil(items.length/size),statistics,dpiUnavailable:false};
+      },
+      async getTrackingDetail(id) { const row=await this.getDischargeById(id); return {departureConfirmedAt:row.workflow.departureConfirmedAt || null,invoiceStatus:'NOT_CREATED'}; },
       async getMyDischarges() { return rows.map(row => {const c=simulatedChecklist(row);return {workflow:row.workflow,steps:row.steps,name:row.name,blocked:row.blocked,summary:{progressPercentage:c.progressPercentage,missingSteps:c.prerequisites.filter(p=>!p.satisfied).map(p=>p.label),blocked:row.blocked,verificationComplete:false}};}); },
       async getDischargeById(id) { const row = rows.find(item => String(item.workflow.id) === String(id)); if (!row) throw new Error("NOT_FOUND"); return row; },
       async getDischargeContext(id) { return (await this.getDischargeById(id)).context; },
@@ -58,6 +73,8 @@
     if (mode !== "api" && mode !== "local") throw new Error("Mode de sortie non configuré.");
     return {
       mode,
+      getTracking(params) { return request(`/discharge/my/tracking?${new URLSearchParams(params)}`); },
+      getTrackingDetail(id) { return request(`/discharge/${encodeURIComponent(id)}/tracking`); },
       async getMyDischarges() { const page = await request("/discharge/my/summary?size=100"); return page.content.map(row => ({ workflow:row.workflow, summary:row.summary, blocked:row.summary.blocked === true })); },
       getDischargeById(id) { return request(`/discharge/${encodeURIComponent(id)}`); },
       getDischargeContext(id) { return request(`/discharge/${encodeURIComponent(id)}/context`); },
