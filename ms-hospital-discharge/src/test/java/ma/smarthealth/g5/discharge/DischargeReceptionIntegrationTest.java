@@ -40,8 +40,14 @@ class DischargeReceptionIntegrationTest {
             .andExpect(jsonPath("$.nom").value("Alaoui"));
 
         mockMvc.perform(get("/api/reception/patients/TEST-INS-UNKNOWN"))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value("PATIENT_NOT_FOUND"));
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PATIENT_ACCESS_UNCONFIRMED"));
+
+        // A known patient with no stay in the active hospital receives the same response.
+        mockMvc.perform(get("/api/reception/patients/TEST-INS-003")
+                .header("X-Active-Hospital", "HOSP-001"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PATIENT_ACCESS_UNCONFIRMED"));
 
         mockMvc.perform(post("/api/reception/encounters")
                 .contentType(MediaType.APPLICATION_JSON)

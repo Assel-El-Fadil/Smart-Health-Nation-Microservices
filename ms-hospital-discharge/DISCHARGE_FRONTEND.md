@@ -13,14 +13,9 @@ Deux fichiers communs ont été modifiés : `index.html` charge les trois fichie
 
 ## Démarrage et routes
 
-Aperçu **statique fictif**, sans MySQL, backend ni authentification, avec Node.js :
+Historique : l'aperçu statique autonome ci-dessous n'est plus activé. Les modes fictifs demandent désormais le portail Spring sous le profil `local`, sur une origine loopback ; voir [SECURITE_G1.md](SECURITE_G1.md). Le serveur statique ne fournit pas le contrôle de profil et ne permet plus d'ouvrir une identité fictive.
 
-```powershell
-cd ms-health-data-exchange/p1-portal
-node src/test/discharge/static-demo-server.js
-```
-
-Ouvrir `http://127.0.0.1:4173/?dischargeMode=mock#/doctor/discharges`. Un détail exemple est accessible sur `http://127.0.0.1:4173/?dischargeMode=mock#/doctor/discharges/1`. Les routes utilisent le fragment URL pour rester compatibles avec le serveur statique existant. L'aperçu n'ouvre pas de session réelle ; les autres modules et la déconnexion sont indisponibles. Les créations et identifiants sont fictifs, conservés en mémoire et perdus au rechargement. Ne pas utiliser de données réelles.
+Sur le portail local, `?dischargeMode=mock#/doctor/discharges` conserve l'aperçu fictif en mémoire ; `?dischargeMode=local` utilise le backend Discharge sous son propre profil `local`. Ces modes ne constituent pas une session réelle. Ne pas utiliser de données réelles.
 
 Sans `dischargeMode=mock`, le mode API est sélectionné : le portail conserve son authentification et le client HTTP commun appelle les chemins relatifs `/api/v1/discharge`. Aucun repli automatique vers les fixtures n'est effectué. L'exécution réelle exige une origine ou un proxy commun dirigeant ces chemins vers le Gateway/service, le service Discharge et sa base disponibles, et un JWT G1 valide avec les claims attendus. Le login fictif propre à P1 ne constitue pas un JWT G1 compatible avec Discharge. Le routage et l'authentification communs restent à coordonner ; ils ne sont pas modifiés ici. Le sélecteur réel des séjours n'est pas encore disponible et n'est pas remplacé par des données fictives en mode API.
 

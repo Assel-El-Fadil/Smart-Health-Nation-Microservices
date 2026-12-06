@@ -227,14 +227,14 @@
   root.addEventListener('input', event => { if (event.target.form?.id === 'd-tracking-filters' && ['from','to'].includes(event.target.name)) event.target.form.elements.to.setCustomValidity(''); });
   function close() { sharedHeader.querySelector(".d-top")?.remove(); sharedShell.prepend(sharedHeader); root.hidden = true; root.innerHTML = ""; document.body.classList.remove("d-active"); if (location.hash.startsWith("#/doctor/discharges")) history.replaceState(null, "", location.pathname + location.search); }
   window.G5Discharge = {
-    open(context) { bridge = context; const requested = new URLSearchParams(location.search).get("dischargeMode"); const mode = requested === "mock" ? "mock" : requested === "local" ? "local" : "api"; if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, bridge.request); root.hidden = false; document.body.classList.add("d-active"); filter = "all"; const match = location.hash.match(/^#\/doctor\/discharges\/(\d+)$/); if (match) detail(match[1]); else loadList(); },
+    open(context) { bridge = context; const requested = new URLSearchParams(location.search).get("dischargeMode"); const localDemo = context.demoOnly === true && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname); const mode = localDemo && requested === "mock" ? "mock" : localDemo && requested === "local" ? "local" : "api"; if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, bridge.request); root.hidden = false; document.body.classList.add("d-active"); filter = "all"; const match = location.hash.match(/^#\/doctor\/discharges\/(\d+)$/); if (match) detail(match[1]); else loadList(); },
     createPrepareButton(encounterId, context) {
       const wrapper = document.createElement("span"), button = document.createElement("button"), message = document.createElement("span");
       button.type = "button"; button.textContent = "Préparer la sortie"; message.setAttribute("role", "status");
       button.addEventListener("click", async () => {
         if (button.disabled) return; button.disabled = true; message.textContent = "Création…";
         try {
-          bridge = context; const mode = new URLSearchParams(location.search).get("dischargeMode") === "mock" ? "mock" : "api";
+          bridge = context; const mode = context.demoOnly === true && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).get("dischargeMode") === "mock" ? "mock" : "api";
           if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, context.request);
           const result = await api.createDischarge(encounterId); root.hidden = false; document.body.classList.add("d-active"); message.textContent = ""; await detail(result.workflow.id);
         } catch (error) { message.textContent = error.message === "ALREADY_EXISTS" || error.status === 409 ? "Une sortie existe déjà pour ce séjour." : "Création impossible. Vérifiez vos droits ou la disponibilité du service."; }

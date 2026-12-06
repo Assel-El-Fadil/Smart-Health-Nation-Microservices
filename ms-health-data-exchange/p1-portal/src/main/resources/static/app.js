@@ -93,7 +93,11 @@ async function request(path, options = {}) {
 }
 
 async function initialize() {
-  if (new URLSearchParams(location.search).get("dischargeMode") === "local") {
+  let localDemo = false;
+  if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).has("dischargeMode")) {
+    try { const response = await fetch(`${API}/auth/config`); const config = await response.json(); localDemo = response.ok && config.mockLoginEnabled === true; } catch { /* No local profile: continue with normal authentication. */ }
+  }
+  if (localDemo && new URLSearchParams(location.search).get("dischargeMode") === "local") {
     const localRequest = async (path, options = {}) => {
       const headers = new Headers(options.headers || {});
       headers.set("X-Local-Role", "MEDECIN");
@@ -106,7 +110,7 @@ async function initialize() {
       request: localRequest, logout: () => {}, openPatients: () => {}, openExchange: () => {} });
     return;
   }
-  if (new URLSearchParams(location.search).get("dischargeMode") === "mock") {
+  if (localDemo && new URLSearchParams(location.search).get("dischargeMode") === "mock") {
     const fixture = window.G5DischargeApi.demoUser;
     window.G5Discharge.open({ user: fixture, hospitalId: "HOSP-001", hospitalName: "Hôpital Démo Tanger", demoOnly: true,
       request: () => { throw new Error("HTTP indisponible en démonstration"); }, logout: () => {}, openPatients: () => {}, openExchange: () => {} });
