@@ -59,10 +59,13 @@ public class SecurityConfig {
             "/api/v1/citizen/notifications"
     };
 
-    /** G2 citizen portal: chat and subscription creation work without an account. */
+    /** G2 citizen portal: chat, subscription creation and the account-free
+     * unsubscribe journey (code request then confirmation) work without an account. */
     static final String[] PUBLIC_CITIZEN_POST_PATHS = {
             "/api/v1/citizen/assistant/chat",
-            "/api/v1/citizen/subscriptions"
+            "/api/v1/citizen/subscriptions",
+            "/api/v1/citizen/subscriptions/unsubscribe",
+            "/api/v1/citizen/subscriptions/unsubscribe/confirm"
     };
 
     @Bean

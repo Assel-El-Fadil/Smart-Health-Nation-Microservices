@@ -220,8 +220,29 @@ class GatewayRoutingSecurityIntegrationTest {
     }
 
     @Test
-    void citizenSubscriptionManagementKeepsTheCitizenToken() {
-        String citizenToken = "browser-" + UUID.randomUUID();
+    void citizenUnsubscribeJourneyIsPublicWithoutToken() {
+        webTestClient.post().uri("/api/v1/citizen/subscriptions/unsubscribe")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"province_code\":\"TET\",\"channel\":\"email\","
+                        + "\"destination\":\"visitor@example.org\"}")
+                .exchange().expectStatus().isOk();
+        Recorded requested = LAST_REQUEST.get();
+        assertThat(requested.method()).isEqualTo("POST");
+        assertThat(requested.path()).isEqualTo("/api/v1/citizen/subscriptions/unsubscribe");
+        assertThat(requested.authorization()).isNull();
+
+        webTestClient.post().uri("/api/v1/citizen/subscriptions/unsubscribe/confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"request_id\":\"" + UUID.randomUUID() + "\",\"code\":\"123456\"}")
+                .exchange().expectStatus().isOk();
+        Recorded confirmed = LAST_REQUEST.get();
+        assertThat(confirmed.method()).isEqualTo("POST");
+        assertThat(confirmed.path()).isEqualTo("/api/v1/citizen/subscriptions/unsubscribe/confirm");
+        assertThat(confirmed.authorization()).isNull();
+    }
+
+    @Test
+    void citizenSubscriptionManagementKeepsTheCitizenToken() {        String citizenToken = "browser-" + UUID.randomUUID();
 
         webTestClient.get().uri("/api/v1/citizen/subscriptions")
                 .header("X-Citizen-Token", citizenToken)

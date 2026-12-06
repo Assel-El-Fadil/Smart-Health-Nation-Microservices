@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from threading import Lock
 from uuid import uuid4
 
+from ..verification import normalize_contact
 from .records import NotificationEventRecord, SubscriptionRecord
 
 ACTIVE_STATUS = "ACTIVE"
@@ -45,6 +46,21 @@ class MemorySubscriptionStore:
     def delete(self, subscription_id: str) -> bool:
         with self._lock:
             return self._items.pop(subscription_id, None) is not None
+
+    def delete_matching(self, province_code: str, channel: str, contact: str) -> int:
+        """Cancel only the subscriptions matching province, channel and the
+        already-normalized contact; return how many were removed."""
+        with self._lock:
+            ids = [
+                record.id
+                for record in self._items.values()
+                if record.province_code == province_code
+                and record.channel == channel
+                and normalize_contact(record.channel, record.destination) == contact
+            ]
+            for subscription_id in ids:
+                del self._items[subscription_id]
+            return len(ids)
 
     def get(self, subscription_id: str) -> SubscriptionRecord | None:
         with self._lock:

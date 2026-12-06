@@ -890,7 +890,7 @@ summary:focus-visible {
 .sub-form label.channel-card:hover { border-color: var(--color-border-strong); }
 .sub-form label.channel-card:focus-within { outline: 2px solid var(--color-turquoise); outline-offset: 2px; }
 .sub-hint { margin: 0; color: var(--color-text-muted); font-size: 0.78rem; line-height: 1.5; font-weight: 400; }
-.sub-actions { display: flex; justify-content: flex-end; }
+.sub-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; }
 .sub-actions .primary { padding: 0.75rem 1.2rem; }
 .sub-error { margin: 0; padding: 0.6rem 0.8rem; border: 1px solid #e0b4af; border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.82rem; }
 .sub-confirm {
@@ -920,7 +920,49 @@ summary:focus-visible {
 }
 .sub-confirm b { color: var(--color-text); }
 .sub-confirm span { color: var(--color-turquoise-strong); font-size: 0.8rem; }
+.sub-confirm:focus-visible { outline: 2px solid var(--color-turquoise); outline-offset: 3px; }
 .field-note { display: block; color: var(--color-text-muted); font-size: 0.72rem; font-weight: 400; line-height: 1.4; }
+.sub-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem 1rem; }
+.sub-head h2 { margin: 0; }
+.sub-link {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--color-turquoise-strong);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.sub-link:hover { color: var(--color-text); }
+.sub-link:focus-visible { outline: 2px solid var(--color-turquoise); outline-offset: 3px; border-radius: 4px; }
+.unsub-card { border-style: dashed; }
+.unsub-demo {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.sub-secondary {
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sub-secondary:hover { border-color: var(--color-turquoise); color: var(--color-turquoise-strong); }
+.sub-secondary:focus-visible { outline: 2px solid var(--color-turquoise); outline-offset: 2px; }
+.sub-secondary:disabled { opacity: 0.6; cursor: progress; }
 
 footer {
   display: flex;

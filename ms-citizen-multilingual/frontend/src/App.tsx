@@ -47,6 +47,11 @@ function channelLabel(channel: string, extras: ExtraCopy): string {
   }
 }
 
+// Fills the {zone} / {channel} / {code} placeholders of a localized sentence.
+function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? `{${key}}`);
+}
+
 const languageNames: Record<Language, string> = { fr: "Français", ar: "العربية", darija: "Darija", zgh: "ⵜⴰⵎⴰⵣⵉⵖⵜ" };
 
 // Additional UI strings for the subscription/notification flow. Kept apart from
@@ -56,12 +61,19 @@ type ExtraCopy = {
   subscribeCta: string; subscriptionTitle: string; subscriptionLead: string;
   zone: string; zonePlaceholder: string; languageField: string; channel: string;
   channelLead: string; channelSms: string; channelEmail: string; channelPush: string; channelWeb: string;
+  channelSmsShort: string; channelEmailShort: string;
   destinationEmailLabel: string; destinationPhoneLabel: string;
   destinationEmailPlaceholder: string; destinationPhonePlaceholder: string;
   contactNote: string; receiveAlerts: string;
   submitting: string; subscriptionCreated: string;
   subscriptionPending: string; subscriptionActive: string; subscriptionError: string; zoneRequired: string;
   emailInvalid: string; coordinatesInvalid: string; newsletterHint: string;
+  unsubscribeCta: string; unsubscribeTitle: string; unsubscribeLead: string;
+  unsubscribeSend: string; unsubscribeSending: string; unsubscribeCodeLead: string;
+  unsubscribeSimulated: string; unsubscribeConfirmCta: string; unsubscribeConfirming: string;
+  unsubscribeBadCode: string; unsubscribeCancelled: string; unsubscribeNothing: string;
+  unsubscribeError: string; unsubscribeClose: string; unsubscribeBack: string;
+  unsubscribeAftercare: string; unsubscribeCodeLabel: string; unsubscribeCodePlaceholder: string;
   assistantThinking: string;
   retry: string; openSubscriptions: string; openAlerts: string; openPharmacies: string;
   zoneDemoNote: string; choiceConsult: string; choiceSubscribe: string; choiceBoth: string;
@@ -76,7 +88,7 @@ const extraCopy: Record<Language, ExtraCopy> = {
     subscriptionLead: "Choisissez votre province et laissez votre e-mail ou votre numéro : vous recevrez les alertes de votre province dès leur publication.",
     zone: "Zone", zonePlaceholder: "Choisir une zone", languageField: "Langue de réception", channel: "Canal",
     channelLead: "Comment souhaitez-vous recevoir les alertes ?",
-    channelSms: "SMS sur mon téléphone", channelEmail: "E-mail dans ma boîte", channelPush: "Notification sur l'appareil", channelWeb: "Dans le portail (sans coordonnées)",
+    channelSms: "SMS sur mon téléphone", channelEmail: "E-mail dans ma boîte", channelSmsShort: "SMS", channelEmailShort: "e-mail", channelPush: "Notification sur l'appareil", channelWeb: "Dans le portail (sans coordonnées)",
     destinationEmailLabel: "Adresse e-mail", destinationPhoneLabel: "Numéro de téléphone",
     destinationEmailPlaceholder: "vous@exemple.ma", destinationPhonePlaceholder: "+212 6 00 00 00 00",
     contactNote: "Ces coordonnées restent sur ce navigateur et servent uniquement aux alertes de démonstration.",
@@ -88,6 +100,24 @@ const extraCopy: Record<Language, ExtraCopy> = {
     zoneRequired: "Choisissez une zone.", emailInvalid: "Saisissez une adresse e-mail valide.",
     coordinatesInvalid: "Saisissez des coordonnées valides (au moins 6 chiffres pour SMS).",
     newsletterHint: "Vous recevrez les alertes de votre province dès leur publication.",
+    unsubscribeCta: "Se désabonner",
+    unsubscribeTitle: "Se désabonner des alertes",
+    unsubscribeLead: "Choisissez la province et le canal de votre abonnement, puis saisissez les mêmes coordonnées que lors de votre inscription. Un code de vérification est demandé avant toute annulation.",
+    unsubscribeSend: "Recevoir un code de vérification",
+    unsubscribeSending: "Envoi du code…",
+    unsubscribeCodeLead: "Saisissez le code à usage unique reçu par {channel} pour {zone}.",
+    unsubscribeSimulated: "Environnement de démonstration : aucun e-mail ni SMS réel n'est envoyé. Votre code est {code}.",
+    unsubscribeConfirmCta: "Confirmer le désabonnement",
+    unsubscribeConfirming: "Vérification…",
+    unsubscribeBadCode: "Code incorrect ou expiré. Demandez un nouveau code.",
+    unsubscribeCancelled: "Votre abonnement aux alertes de {zone} par {channel} a été annulé.",
+    unsubscribeNothing: "Code vérifié, mais aucun abonnement actif ne correspondait à ces coordonnées pour cette province. Aucune donnée n'a été modifiée.",
+    unsubscribeError: "La demande n'a pas pu aboutir. Vos choix sont conservés ; réessayez.",
+    unsubscribeClose: "Fermer",
+    unsubscribeBack: "Modifier la demande",
+    unsubscribeAftercare: "Vous pouvez vous réabonner à tout moment avec le formulaire d'abonnement.",
+    unsubscribeCodeLabel: "Code de vérification",
+    unsubscribeCodePlaceholder: "123456",
     assistantThinking: "L'assistant prépare sa réponse…", retry: "Réessayer", openSubscriptions: "Ouvrir les abonnements",
     openAlerts: "Ouvrir les alertes", openPharmacies: "Ouvrir les pharmacies",
     zoneDemoNote: "Liste de démonstration : six provinces seulement, sans lien avec la liste officielle de Pharmacy Sentinel.",
@@ -102,7 +132,7 @@ const extraCopy: Record<Language, ExtraCopy> = {
     subscriptionLead: "اختر إقليمك واترك بريدك الإلكتروني أو رقم هاتفك: ستستقبل تنبيهات إقليمك بمجرد نشرها.",
     zone: "الإقليم", zonePlaceholder: "اختر إقليماً", languageField: "لغة الاستلام", channel: "القناة",
     channelLead: "كيف ترغب في استقبال التنبيهات؟",
-    channelSms: "رسالة قصيرة على هاتفي", channelEmail: "بريد إلكتروني في صندوقي", channelPush: "إشعار على الجهاز", channelWeb: "داخل البوابة (دون بيانات اتصال)",
+    channelSms: "رسالة قصيرة على هاتفي", channelEmail: "بريد إلكتروني في صندوقي", channelSmsShort: "SMS", channelEmailShort: "البريد الإلكتروني", channelPush: "إشعار على الجهاز", channelWeb: "داخل البوابة (دون بيانات اتصال)",
     destinationEmailLabel: "البريد الإلكتروني", destinationPhoneLabel: "رقم الهاتف",
     destinationEmailPlaceholder: "you@example.ma", destinationPhonePlaceholder: "+212 6 00 00 00 00",
     contactNote: "تبقى هذه البيانات على هذا المتصفح وتُستخدم فقط لتنبيهات العرض.",
@@ -114,6 +144,24 @@ const extraCopy: Record<Language, ExtraCopy> = {
     zoneRequired: "اختر إقليماً.", emailInvalid: "أدخل بريداً إلكترونياً صالحاً.",
     coordinatesInvalid: "أدخل بيانات اتصال صالحة (6 أرقام على الأقل للرسائل القصيرة).",
     newsletterHint: "ستستقبل تنبيهات إقليمك بمجرد نشرها.",
+    unsubscribeCta: "إلغاء الاشتراك",
+    unsubscribeTitle: "إلغاء الاشتراك في التنبيهات",
+    unsubscribeLead: "اختر الإقليم والقناة الخاصة باشتراكك، ثم أدخل نفس بيانات الاتصال التي استعملتها عند التسجيل. يُطلب رمز تحقق قبل أي إلغاء.",
+    unsubscribeSend: "استلام رمز التحقق",
+    unsubscribeSending: "جارٍ إرسال الرمز…",
+    unsubscribeCodeLead: "أدخل الرمز لمرة واحدة الذي تلقيته عبر {channel} لإقليم {zone}.",
+    unsubscribeSimulated: "بيئة تجريبية: لا تُرسل أي رسالة بريد أو SMS حقيقية. رمزك هو {code}.",
+    unsubscribeConfirmCta: "تأكيد إلغاء الاشتراك",
+    unsubscribeConfirming: "جارٍ التحقق…",
+    unsubscribeBadCode: "الرمز غير صحيح أو منتهي الصلاحية. اطلب رمزاً جديداً.",
+    unsubscribeCancelled: "تم إلغاء اشتراكك في تنبيهات {zone} عبر {channel}.",
+    unsubscribeNothing: "تم التحقق من الرمز، لكن لا يوجد اشتراك نشط مطابق لهذه البيانات في هذا الإقليم. لم يتم تغيير أي بيانات.",
+    unsubscribeError: "تعذر إتمام الطلب. اختياراتك محفوظة، حاول مرة أخرى.",
+    unsubscribeClose: "إغلاق",
+    unsubscribeBack: "تعديل الطلب",
+    unsubscribeAftercare: "يمكنك إعادة الاشتراك في أي وقت عبر نموذج الاشتراك.",
+    unsubscribeCodeLabel: "رمز التحقق",
+    unsubscribeCodePlaceholder: "123456",
     assistantThinking: "المساعد يحضّر إجابته…", retry: "إعادة المحاولة", openSubscriptions: "فتح الاشتراكات",
     openAlerts: "فتح التنبيهات", openPharmacies: "فتح الصيدليات",
     zoneDemoNote: "قائمة تجريبية: ست مقاطعات فقط، وليست القائمة الرسمية لـ Pharmacy Sentinel.",
@@ -128,7 +176,7 @@ const extraCopy: Record<Language, ExtraCopy> = {
     subscriptionLead: "ختار الإقليم ديالك و خلي الإيميل ولا التيليفون: غادي توصلك تنبيهات الإقليم ديالك دغيا من بعد ما يتنشرو.",
     zone: "الإقليم", zonePlaceholder: "ختار إقليم", languageField: "لغة الاستقبال", channel: "القناة",
     channelLead: "كيفاش بغيتي توصلك التنبيهات؟",
-    channelSms: "رسالة قصيرة فالتيليفون", channelEmail: "إيميل فالبويت", channelPush: "إشعار فالجهاز", channelWeb: "فالبوابة (بلا بيانات)",
+    channelSms: "رسالة قصيرة فالتيليفون", channelEmail: "إيميل فالبويت", channelSmsShort: "SMS", channelEmailShort: "الإيميل", channelPush: "إشعار فالجهاز", channelWeb: "فالبوابة (بلا بيانات)",
     destinationEmailLabel: "الإيميل", destinationPhoneLabel: "رقم التيليفون",
     destinationEmailPlaceholder: "you@example.ma", destinationPhonePlaceholder: "+212 6 00 00 00 00",
     contactNote: "هاد البيانات كتبقى فهاد المتصفح و كتخدم غير لتنبيهات العرض.",
@@ -140,6 +188,24 @@ const extraCopy: Record<Language, ExtraCopy> = {
     zoneRequired: "ختار إقليم.", emailInvalid: "دخل إيميل صحيح.",
     coordinatesInvalid: "دخل بيانات صحيحة (6 أرقام على الأقل للرسائل).",
     newsletterHint: "غادي توصلك تنبيهات الإقليم ديالك دغيا من بعد ما يتنشرو.",
+    unsubscribeCta: "لغّي الاشتراك",
+    unsubscribeTitle: "لغّي الاشتراك فالتنبيهات",
+    unsubscribeLead: "ختار الإقليم و القناة ديال الاشتراك ديالك، و دخل نفس البيانات اللي دخلتي منين سجلتي. غادي نطلبو منك رمز تحقق قبل أي إلغاء.",
+    unsubscribeSend: "توصل برمز التحقق",
+    unsubscribeSending: "جاري إرسال الرمز…",
+    unsubscribeCodeLead: "دخل الرمز اللي توصلتي بيه عبر {channel} لإقليم {zone}.",
+    unsubscribeSimulated: "بيئة تجريبية: ما كاين حتى إيميل ولا SMS حقيقي كيتصيفط. الرمز ديالك هو {code}.",
+    unsubscribeConfirmCta: "أكد إلغاء الاشتراك",
+    unsubscribeConfirming: "جاري التحقق…",
+    unsubscribeBadCode: "الرمز ماشي صحيح ولا فات وقتو. طلب رمز جديد.",
+    unsubscribeCancelled: "تلغى الاشتراك ديالك فتنبيهات {zone} عبر {channel}.",
+    unsubscribeNothing: "تحققنا من الرمز، ولكن ما كاين حتى اشتراك نشيط مطابق لهاد البيانات فهاد الإقليم. ما تبدل حتى شي حاجة.",
+    unsubscribeError: "ما قدرناش نكملو الطلب. الاختيارات ديالك محفوظة، عاود جرب.",
+    unsubscribeClose: "سد",
+    unsubscribeBack: "بدل الطلب",
+    unsubscribeAftercare: "تقدر تعاود تشترك فأي وقت من فورمولير الاشتراك.",
+    unsubscribeCodeLabel: "رمز التحقق",
+    unsubscribeCodePlaceholder: "123456",
     assistantThinking: "المساعد كيحضر الجواب…", retry: "عاود المحاولة", openSubscriptions: "حل الاشتراكات",
     openAlerts: "حل التنبيهات", openPharmacies: "حل الصيدليات",
     zoneDemoNote: "لائحة تجريبية: ستة أقاليم فقط، ماشي اللائحة الرسمية ديال Pharmacy Sentinel.",
@@ -154,7 +220,7 @@ const extraCopy: Record<Language, ExtraCopy> = {
     subscriptionLead: "ⴼⵔⵏ ⴰⵎⵏⵣⵡⵉ ⵏⵏⴽ ⴷ ⵙⵙⵓⴳⵍ ⵉⵎⴰⵢⵍ ⵏⵉⵖ ⵓⵟⵟⵓⵏ: ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵙⵍⴰⵏ ⵏ ⵓⵎⵏⵣⵡⵉ ⵏⵏⴽ ⵙ ⵓⵣⵎⵣ ⵏ ⵓⵙⵓⴼⵖ.",
     zone: "ⴰⵎⵏⵣⵡⵉ", zonePlaceholder: "ⴼⵔⵏ ⴰⵎⵏⵣⵡⵉ", languageField: "ⵜⵓⵜⵍⴰⵢⵜ ⵏ ⵓⵎⵙⴰⵡⴰⵍ", channel: "ⴰⴳⴰⵍⵉ",
     channelLead: "ⵎⴰⵎⴽ ⵜⵔⵉⵜ ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵙⵍⴰⵏ?",
-    channelSms: "SMS ⴳ ⵜⵉⵍⵉⴼⵓⵏ", channelEmail: "ⵉⵎⴰⵢⵍ ⴳ ⵜⵙⴰⵏⵜ", channelPush: "ⵉⵙⵙⵓⵜⵜⴳ ⴳ ⵓⵎⵙⵉⵔⵉ", channelWeb: "ⴳ ⵓⵙⵏⵓⴱⴳ (ⴱⵍⴰ ⵜⵉⵏⵏⵉ)",
+    channelSms: "SMS ⴳ ⵜⵉⵍⵉⴼⵓⵏ", channelEmail: "ⵉⵎⴰⵢⵍ ⴳ ⵜⵙⴰⵏⵜ", channelSmsShort: "SMS", channelEmailShort: "ⵉⵎⴰⵢⵍ", channelPush: "ⵉⵙⵙⵓⵜⵜⴳ ⴳ ⵓⵎⵙⵉⵔⵉ", channelWeb: "ⴳ ⵓⵙⵏⵓⴱⴳ (ⴱⵍⴰ ⵜⵉⵏⵏⵉ)",
     destinationEmailLabel: "ⵉⵎⴰⵢⵍ", destinationPhoneLabel: "ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ",
     destinationEmailPlaceholder: "you@example.ma", destinationPhonePlaceholder: "+212 6 00 00 00 00",
     contactNote: "ⵜⵉⵏⵏⵉ ⴰⴷ ⵜⵜⵓⵙⵓⴳⵍⵏⵜ ⴳ ⵓⵎⵙⵉⵔⵉ ⴰⴷ.",
@@ -166,6 +232,24 @@ const extraCopy: Record<Language, ExtraCopy> = {
     zoneRequired: "ⴼⵔⵏ ⴰⵎⵏⵣⵡⵉ.", emailInvalid: "ⵙⵙⴽⵜⵉ ⵉⵎⴰⵢⵍ ⵉⵎⵙⵙⵉ.",
     coordinatesInvalid: "ⵙⵙⴽⵜⵉ ⵜⵉⵏⵏⵉ ⵉⵎⵙⵙⵉⵏ.",
     newsletterHint: "ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵙⵍⴰⵏ ⵏ ⵓⵎⵏⵣⵡⵉ ⵏⵏⴽ ⵙ ⵓⵣⵎⵣ ⵏ ⵓⵙⵓⴼⵖ.",
+    unsubscribeCta: "ⵙⵙⵔⵎ ⴰⵙⵙⵓⵜⵜⴳ",
+    unsubscribeTitle: "ⵙⵙⵔⵎ ⴰⵙⵙⵓⵜⵜⴳ ⵏ ⵉⵙⵍⴰⵏ",
+    unsubscribeLead: "ⴼⵔⵏ ⴰⵎⵏⵣⵡⵉ ⴷ ⵓⴳⴰⵍⵉ ⵏ ⵓⵙⵙⵓⵜⵜⴳ ⵏⵏⴽ، ⴷ ⵙⵙⴽⵜⵉ ⵜⵉⵏⵏⵉ ⵏⵏⴽ ⵏⵏⴰ ⵜⵙⵙⴽⵜⵉⵜ ⴳ ⵓⵙⵙⵓⵍⴼ. ⴰⴷ ⵏⵙⵙⵓⵎⵔ ⴽ ⴰⵎⵙⵙⵓⴷⵙ ⵏ ⵓⵙⵙⵓⵍⴼ ⵓⵣⵔⵉⴼ.",
+    unsubscribeSend: "ⴰⵎⵥ ⴰⵎⵙⵙⵓⴷⵙ ⵏ ⵓⵙⵙⵓⵍⴼ",
+    unsubscribeSending: "ⴰⵣⵏ ⵏ ⵓⵎⵙⵙⵓⴷⵙ…",
+    unsubscribeCodeLead: "ⵙⵙⴽⵜⵉ ⴰⵎⵙⵙⵓⴷⵙ ⵏⵏⴰ ⵜⴰⵎⵥⵜ ⵙ {channel} ⵉ {zone}.",
+    unsubscribeSimulated: "ⵜⴰⵙⵏⵉⵎⵍⵜ: ⵓⵔ ⵜⵜⵓⵣⵏⴰⵏ ⵉⵎⴰⵢⵍⵏ ⵏⵉⵖ SMS ⵉⵎⵙⵙⵉⵏ. ⴰⵎⵙⵙⵓⴷⵙ ⵏⵏⴽ: {code}.",
+    unsubscribeConfirmCta: "ⵙⵙⵏⵜⵎ ⴰⵙⵙⵔⵎ ⵏ ⵓⵙⵙⵓⵜⵜⴳ",
+    unsubscribeConfirming: "ⴰⵙⵙⵓⴷⵙ…",
+    unsubscribeBadCode: "ⴰⵎⵙⵙⵓⴷⵙ ⵓⵔ ⵉⵎⵙⵙⵉ ⵏⵉⵖ ⵉⴽⴽⴰⵜ ⴰⵣⵎⵣ. ⵙⵙⵓⵎⵔ ⴰⵎⵙⵙⵓⴷⵙ ⴰⵎⴰⵢⵏⵓ.",
+    unsubscribeCancelled: "ⵉⵜⵜⵡⴰⵙⵔⵎ ⵓⵙⵙⵓⵜⵜⴳ ⵏⵏⴽ ⵉ ⵉⵙⵍⴰⵏ ⵏ {zone} ⵙ {channel}.",
+    unsubscribeNothing: "ⵉⵜⵜⵡⴰⵙⵙⵓⴷⵙ ⵓⵎⵙⵙⵓⴷⵙ، ⵎⴰⵛⵛ ⵓⵔ ⵉⵍⵍⴰ ⵓⵙⵙⵓⵜⵜⴳ ⵉⵎⵙⵙⵉⵏ ⵉⵎⵙⴰⵙⴰⵏ ⴷ ⵜⵉⵏⵏⵉ ⴰⴷ ⴳ ⵓⵎⵏⵣⵡⵉ ⴰⴷ. ⵓⵔ ⵉⵜⵜⵡⴰⴱⴷⵍ ⵓⵍⴰ ⴽⵔⴰ.",
+    unsubscribeError: "ⵓⵔ ⵉⵣⵎⵉⵔ ⵓⵙⵙⵓⵍⴼ. ⴰⵍⵙ.",
+    unsubscribeClose: "ⵔⴳⵍ",
+    unsubscribeBack: "ⵙⵙⵏⴼⵍ ⵜⵓⵜⵜⵔⴰ",
+    unsubscribeAftercare: "ⵜⵣⵎⵔⴷ ⴰⴷ ⵜⵙⵙⵓⵜⵜⴳⴷ ⴰⵎⴰⵢⵏⵓ ⵙ ⵓⵙⵏⵓⴱⴳ ⵏ ⵓⵙⵙⵓⵜⵜⴳ.",
+    unsubscribeCodeLabel: "ⴰⵎⵙⵙⵓⴷⵙ ⵏ ⵓⵙⵙⵓⵍⴼ",
+    unsubscribeCodePlaceholder: "123456",
     assistantThinking: "ⴰⵎⵙⵙⵏ ⴰⵔ ⵉⵙⵙⵓⵍⴼ ⵜⴰⵡⴰⵔⵉⵜ…", retry: "ⴰⵍⵙ ⵜⵉⴼⵉⵏ", openSubscriptions: "ⵔⵎⵓ ⵉⵙⵙⵓⵜⵜⴳⵏ",
     openAlerts: "ⵔⵎⵓ ⵉⵙⵍⴰⵏ", openPharmacies: "ⵔⵎⵓ ⵜⵉⵎⵙⵙⵉⵔⵉⵏ",
     zoneDemoNote: "ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⵙⵏⵉⵎⵍ: 6 ⵜⵎⵏⵣⵡⵉⵏ ⵖⴰⵙ، ⵎⴰⵛⵉ ⵜⴰⵍⴳⴰⵎⵜ ⵜⵓⵏⵚⵉⴱⵜ ⵏ Pharmacy Sentinel.",
@@ -649,12 +733,21 @@ function SubscriptionPanel({ language, token, zones, focusSignal }: { language: 
   const [lang, setLang] = useState<Language>(language);
   const [channel, setChannel] = useState<NewsletterChannel>("email");
   const [destination, setDestination] = useState("");
+  const [unsubOpen, setUnsubOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [created, setCreated] = useState<{ status: string; zone: string; language: Language; channel: NewsletterChannel } | null>(null);
   const busyRef = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
   const zoneRef = useRef<HTMLSelectElement>(null);
+  const unsubLinkRef = useRef<HTMLButtonElement>(null);
+
+  function closeUnsub() {
+    setUnsubOpen(false);
+    // The card unmounts on the next render; hand the focus back to the link so
+    // keyboard users are not dropped back at the top of the document.
+    window.setTimeout(() => unsubLinkRef.current?.focus(), 0);
+  }
 
   useEffect(() => { setLang(language); }, [language]);
   useEffect(() => {
@@ -707,7 +800,19 @@ function SubscriptionPanel({ language, token, zones, focusSignal }: { language: 
   return (
     <div className="subscription-stack">
       <section className="sub-card" id="subscription-form" ref={sectionRef} aria-labelledby="sub-title">
-        <h2 id="sub-title">{extras.subscriptionTitle}</h2>
+        <div className="sub-head">
+          <h2 id="sub-title">{extras.subscriptionTitle}</h2>
+          <button
+            ref={unsubLinkRef}
+            type="button"
+            className="sub-link"
+            aria-expanded={unsubOpen}
+            aria-controls="unsubscribe-form"
+            onClick={() => setUnsubOpen((open) => !open)}
+          >
+            {extras.unsubscribeCta}
+          </button>
+        </div>
         <p className="sub-lead">{extras.subscriptionLead}</p>
         <form className="sub-form" onSubmit={onSubmit}>
           <fieldset className="sub-wide channel-fieldset">
@@ -760,7 +865,208 @@ function SubscriptionPanel({ language, token, zones, focusSignal }: { language: 
         </form>
       </section>
 
+      {unsubOpen && <UnsubscribePanel language={language} zones={zones} onClose={closeUnsub} />}
+
     </div>
+  );
+}
+
+function UnsubscribePanel({ language, zones, onClose }: { language: Language; zones: Zone[]; onClose: () => void }) {
+  const extras = extraCopy[language];
+  const [zone, setZone] = useState("");
+  const [channel, setChannel] = useState<NewsletterChannel>("email");
+  const [contact, setContact] = useState("");
+  const [step, setStep] = useState<"request" | "confirm" | "done">("request");
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const [demoCode, setDemoCode] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+  const [result, setResult] = useState<{ cancelled: number; zone: string; channel: NewsletterChannel } | null>(null);
+  const busyRef = useRef(false);
+  const zoneRef = useRef<HTMLSelectElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const confirmationRef = useRef<HTMLDivElement>(null);
+
+  // Opening the journey must land on the form, not merely render it below the
+  // signup card: scroll to it, then focus the first field.
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    const top = Math.max(0, section.getBoundingClientRect().top + window.scrollY - 12);
+    window.scrollTo({ top, behavior: "smooth" });
+    // Smooth scrolling is skipped in background tabs and under reduced motion;
+    // make sure the form is really on screen in that case.
+    const fallback = window.setTimeout(() => {
+      if (Math.abs(window.scrollY - top) > 8) window.scrollTo({ top, behavior: "auto" });
+    }, 350);
+    zoneRef.current?.focus({ preventScroll: true });
+    return () => window.clearTimeout(fallback);
+  }, []);
+
+  useEffect(() => {
+    if (step === "done") confirmationRef.current?.focus();
+  }, [step]);
+
+  const channelOptions: { value: NewsletterChannel; label: string }[] = [
+    { value: "email", label: extras.channelEmail },
+    { value: "sms", label: extras.channelSms },
+  ];
+
+  function validateContact(): boolean {
+    setErrorText(null);
+    if (!zone) { setErrorText(extras.zoneRequired); return false; }
+    const value = contact.trim();
+    if (channel === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) { setErrorText(extras.emailInvalid); return false; }
+    if (channel === "sms" && value.replace(/\D/g, "").length < 6) { setErrorText(extras.coordinatesInvalid); return false; }
+    if (value.length < 3 || value.length > 255) { setErrorText(extras.coordinatesInvalid); return false; }
+    return true;
+  }
+
+  async function onRequest(event: FormEvent) {
+    event.preventDefault();
+    if (busyRef.current || !validateContact()) return;
+    busyRef.current = true; setBusy(true);
+    try {
+      const response = await fetch("/api/v1/citizen/subscriptions/unsubscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ province_code: zone, channel, destination: contact.trim() }),
+      });
+      if (!response.ok) throw new Error("http");
+      const data = await response.json();
+      setRequestId(typeof data.request_id === "string" ? data.request_id : null);
+      setDemoCode(typeof data.demo_code === "string" ? data.demo_code : null);
+      setCode("");
+      setStep("confirm");
+    } catch {
+      setErrorText(extras.unsubscribeError);
+    } finally {
+      busyRef.current = false; setBusy(false);
+    }
+  }
+
+  async function onConfirm(event: FormEvent) {
+    event.preventDefault();
+    if (busyRef.current) return;
+    setErrorText(null);
+    if (!requestId || code.trim().length < 4) { setErrorText(extras.unsubscribeBadCode); return; }
+    busyRef.current = true; setBusy(true);
+    try {
+      const response = await fetch("/api/v1/citizen/subscriptions/unsubscribe/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_id: requestId, code: code.trim() }),
+      });
+      if (response.status === 400) { setErrorText(extras.unsubscribeBadCode); return; }
+      if (!response.ok) throw new Error("http");
+      const data = await response.json();
+      setResult({
+        cancelled: typeof data.cancelled === "number" ? data.cancelled : 0,
+        zone: typeof data.province_code === "string" ? data.province_code : zone,
+        channel: data.channel === "sms" ? "sms" : "email",
+      });
+      setStep("done");
+      playConfirmationChime();
+    } catch {
+      setErrorText(extras.unsubscribeError);
+    } finally {
+      busyRef.current = false; setBusy(false);
+    }
+  }
+
+  function restart() {
+    setStep("request"); setRequestId(null); setDemoCode(null); setCode(""); setErrorText(null); setResult(null);
+    window.setTimeout(() => zoneRef.current?.focus(), 0);
+  }
+
+  return (
+    <section ref={sectionRef} className="sub-card unsub-card" id="unsubscribe-form" aria-labelledby="unsub-title">
+      <h2 id="unsub-title">{extras.unsubscribeTitle}</h2>
+      <p className="sub-lead">{extras.unsubscribeLead}</p>
+
+      {step === "request" && (
+        <form className="sub-form" onSubmit={onRequest}>
+          <fieldset className="sub-wide channel-fieldset">
+            <legend>{extras.channelLead}</legend>
+            <div className="channel-grid">
+              {channelOptions.map((option) => (
+                <label className={`channel-card${channel === option.value ? " selected" : ""}`} key={option.value}>
+                  <input type="radio" name="unsub-channel" value={option.value} checked={channel === option.value} onChange={() => setChannel(option.value)} />
+                  <span className="channel-dot" aria-hidden="true" />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label>{extras.zone}
+            <select ref={zoneRef} value={zone} onChange={(event) => setZone(event.target.value)}>
+              <option value="">{extras.zonePlaceholder}</option>
+              {zones.map((item) => <option value={item.code} key={item.code}>{item.names[language] ?? item.names.fr ?? item.code}</option>)}
+            </select>
+          </label>
+          <label>{channel === "email" ? extras.destinationEmailLabel : extras.destinationPhoneLabel}
+            <input
+              type={channel === "email" ? "email" : "tel"}
+              inputMode={channel === "email" ? "email" : "tel"}
+              autoComplete={channel === "email" ? "email" : "tel"}
+              value={contact}
+              onChange={(event) => setContact(event.target.value)}
+              placeholder={channel === "email" ? extras.destinationEmailPlaceholder : extras.destinationPhonePlaceholder}
+            />
+          </label>
+          <p className="sub-hint sub-wide">{extras.contactNote}</p>
+          <div className="sub-actions sub-wide">
+            <button className="sub-secondary" type="button" onClick={onClose}>{extras.unsubscribeClose}</button>
+            <button className="primary" type="submit" disabled={busy}>{busy ? extras.unsubscribeSending : extras.unsubscribeSend}</button>
+          </div>
+          {errorText && <p className="sub-error sub-wide" role="alert">{errorText}</p>}
+        </form>
+      )}
+
+      {step === "confirm" && (
+        <form className="sub-form" onSubmit={onConfirm}>
+          <p className="sub-hint sub-wide">
+            {fill(extras.unsubscribeCodeLead, { channel: channel === "sms" ? extras.channelSmsShort : extras.channelEmailShort, zone: zoneName(zones, zone, language) })}
+          </p>
+          {demoCode && <p className="unsub-demo sub-wide" role="note">{fill(extras.unsubscribeSimulated, { code: demoCode })}</p>}
+          <label>{extras.unsubscribeCodeLabel}
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder={extras.unsubscribeCodePlaceholder}
+              autoFocus
+            />
+          </label>
+          <div className="sub-actions sub-wide">
+            <button className="sub-secondary" type="button" onClick={restart} disabled={busy}>{extras.unsubscribeBack}</button>
+            <button className="primary" type="submit" disabled={busy}>{busy ? extras.unsubscribeConfirming : extras.unsubscribeConfirmCta}</button>
+          </div>
+          {errorText && <p className="sub-error sub-wide" role="alert">{errorText}</p>}
+        </form>
+      )}
+
+      {step === "done" && result && (
+        <div className="sub-confirm sub-wide" role="status" tabIndex={-1} ref={confirmationRef}>
+          <b>
+            {result.cancelled > 0
+              ? fill(extras.unsubscribeCancelled, {
+                  zone: zoneName(zones, result.zone, language),
+                  channel: result.channel === "sms" ? extras.channelSmsShort : extras.channelEmailShort,
+                })
+              : extras.unsubscribeNothing}
+          </b>
+          <span>{extras.unsubscribeAftercare}</span>
+          <div className="sub-actions">
+            <button className="sub-secondary" type="button" onClick={restart}>{extras.unsubscribeBack}</button>
+            <button className="sub-secondary" type="button" onClick={onClose}>{extras.unsubscribeClose}</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

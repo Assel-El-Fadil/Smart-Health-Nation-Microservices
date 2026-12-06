@@ -382,6 +382,28 @@ class PgSubscriptionStore:
             connection.commit()
         return deleted
 
+    def delete_matching(self, province_code: str, channel: str, contact: str) -> int:
+        """Cancel the rows matching province, channel and contact.
+
+        Rows written before this feature kept the raw destination, so the
+        comparison normalizes them in SQL exactly like the in-memory store:
+        lowercased e-mails, last nine digits of phones.
+        """
+        if channel == "email":
+            destination_filter = "lower(btrim(destination)) = %s"
+        else:
+            destination_filter = "right(regexp_replace(destination, '\\D', '', 'g'), 9) = %s"
+        sql = (
+            "DELETE FROM subscriptions WHERE province_code = %s AND channel = %s AND "
+            + destination_filter
+        )
+        with _connection(self._settings) as connection:
+            cursor = connection.cursor()
+            cursor.execute(sql, (province_code, channel, contact))
+            deleted = int(cursor.rowcount)
+            connection.commit()
+        return deleted
+
     def list_matching(
         self, province_code: str, language: str | None = None
     ) -> list[SubscriptionRecord]:
