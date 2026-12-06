@@ -53,7 +53,7 @@ export function Indicateurs() {
         }
         action={
           rssi ? undefined : (
-            <Button icon="download" onClick={() => s.toast(`Rapport PDF généré (GET ${PREFIXE}/indicateurs/rapport.pdf?du=…&au=…).`)}>
+            <Button icon="download" onClick={() => void s.exporterRapport()}>
               Exporter le rapport (PDF)
             </Button>
           )

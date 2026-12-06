@@ -41,10 +41,10 @@ export function Referents() {
   const [suppleant, setSuppleant] = useState(false);
   const [tente, setTente] = useState(false);
   const sansReferent = SERVICES_DESTINATAIRES.filter((x) => !s.referents.some((r) => r.service === x.service && !r.suppleant));
-  const ajouter = () => {
+  const ajouter = async () => {
     setTente(true);
     if (!/^\d+$/.test(uid) || !nom.trim()) return;
-    if (!s.ajouterReferent({ uid, nom: nom.trim(), groupe, service, suppleant })) return;
+    if (!(await s.ajouterReferent({ uid, nom: nom.trim(), groupe, service, suppleant }))) return;
     setUid("");
     setNom("");
     setTente(false);

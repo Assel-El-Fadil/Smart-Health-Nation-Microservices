@@ -106,13 +106,13 @@ export function RecommandationDetail() {
   const autorise =
     (s.espace === "REFERENT" && r.destinataire_type === "GROUPE" && r.service === s.referent?.service) ||
     (s.espace === "RSSI" && r.destinataire_type === "ETABLISSEMENT" && r.etablissement_id === s.compte?.etablissement_actif);
-  const agir = (statut: "CONFIRMEE" | "BLOQUEE") => {
+  const agir = async (statut: "CONFIRMEE" | "BLOQUEE") => {
     setTente(true);
     if (!commentaire.trim()) {
       s.toast("Le commentaire est obligatoire.", "error");
       return;
     }
-    if (!s.confirmerReco(r.id, statut, commentaire.trim())) return;
+    if (!(await s.confirmerReco(r.id, statut, commentaire.trim()))) return;
     setCommentaire("");
     setTente(false);
   };

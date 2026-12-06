@@ -1,6 +1,6 @@
 /** Fenêtres d'action (toutes tracées) et démo guidée. */
 import { useState } from "react";
-import { ANALYSTES, COMPTES, REGISTRE_IA } from "./data";
+import { COMPTES, REGISTRE_IA } from "./data";
 import {
   ECHEANCE_RECO_MIN,
   ETABLISSEMENTS,
@@ -111,8 +111,9 @@ function Actions({ fermer, children }: { fermer: () => void; children: React.Rea
 /** POST /incidents/{numero}/assignation : à soi-même ou à un autre analyste (tracé). */
 function Assigner({ fermer, numeros }: { fermer: () => void; numeros: string[] }) {
   const s = useStore();
-  const analystes = ANALYSTES();
-  const [uid, setUid] = useState(s.compte?.uid ?? analystes[0].uid);
+  // GET /analystes : comptes ANALYSTE_CERT actifs chez G1 (D23)
+  const analystes = s.analystes;
+  const [uid, setUid] = useState(s.compte?.uid ?? analystes[0]?.uid ?? "");
   const charge = (nom: string) => s.incidents.filter((i) => i.analyste === nom && i.statut !== "CLOS" && i.statut !== "FAUSSE_ALERTE").length;
   return (
     <Modal titre={numeros.length > 1 ? `Assigner ${numeros.length} incidents` : `Assigner ${numeros[0]}`} onClose={fermer}>
@@ -129,7 +130,7 @@ function Assigner({ fermer, numeros }: { fermer: () => void; numeros: string[] }
                 {a.uid === s.compte?.uid ? " (moi)" : ""}
               </Text>
               <Text className="muted">
-                uid {a.uid} · {a.fonction} · {charge(a.nom)} incident(s) en cours
+                uid {a.uid} · Analyste CERT · {charge(a.nom)} incident(s) en cours
               </Text>
             </div>
           </button>
@@ -137,7 +138,7 @@ function Assigner({ fermer, numeros }: { fermer: () => void; numeros: string[] }
       </div>
       <JsonBloc titre={`POST /incidents/${numeros[0]}/assignation`} valeur={{ analyste_uid: uid }} />
       <Actions fermer={fermer}>
-        <Button icon="user" onClick={() => s.assigner(numeros, uid) && fermer()}>
+        <Button icon="user" onClick={async () => (await s.assigner(numeros, uid)) && fermer()}>
           Assigner
         </Button>
       </Actions>
@@ -156,10 +157,10 @@ function Qualifier({ fermer }: { fermer: () => void }) {
   const [tente, setTente] = useState(false);
   const ia = REGISTRE_IA.find((x) => x.ia_id === iaId);
   const m2 = m2Applicable(type, gravite, iaId) && Boolean(ia?.certificat_id);
-  const valider = () => {
+  const valider = async () => {
     setTente(true);
     if (!justification.trim() || (type === "INCIDENT_IA" && !iaId)) return;
-    if (s.qualifier(i.numero, { type, gravite, ia_id: type === "INCIDENT_IA" ? iaId : undefined, perimetre, justification: justification.trim() })) fermer();
+    if (await s.qualifier(i.numero, { type, gravite, ia_id: type === "INCIDENT_IA" ? iaId : undefined, perimetre, justification: justification.trim() })) fermer();
   };
   return (
     <Modal titre={`Qualifier ${i.numero}`} onClose={fermer}>
@@ -213,10 +214,10 @@ function FausseAlerte({ fermer }: { fermer: () => void }) {
       <Actions fermer={fermer}>
         <Button
           variant="danger"
-          onClick={() => {
+          onClick={async () => {
             setTente(true);
             if (!j.trim()) return;
-            if (s.fausseAlerte(i.numero, j.trim())) fermer();
+            if (await s.fausseAlerte(i.numero, j.trim())) fermer();
           }}
         >
           Confirmer
@@ -240,10 +241,10 @@ function Recommander({ fermer }: { fermer: () => void }) {
   const referents = s.referents.filter((r) => r.service === service);
   const suggestions = SUGGESTIONS[i.type] ?? [];
   const erreurEcheance = !echeance ? "Échéance obligatoire." : new Date(echeance).getTime() <= Date.now() ? "L’échéance doit être dans le futur." : undefined;
-  const valider = () => {
+  const valider = async () => {
     setTente(true);
     if (!action.trim() || erreurEcheance) return;
-    const ok = s.ajouterReco(i.numero, {
+    const ok = await s.ajouterReco(i.numero, {
       destinataire_type: dt,
       ...(dt === "GROUPE" ? { groupe, service } : { etablissement_id: etab }),
       action: action.trim(),
@@ -362,12 +363,12 @@ function ModifierReco({ fermer, recoId, annuler }: { fermer: () => void; recoId:
       <Actions fermer={fermer}>
         <Button
           variant={annuler ? "danger" : "primary"}
-          onClick={() => {
+          onClick={async () => {
             setTente(true);
             if (annuler && !motif.trim()) return;
             const ok = annuler
-              ? s.modifierReco(r.id, { annuler: motif.trim() })
-              : s.modifierReco(r.id, { action: action.trim(), echeance: new Date(echeance).toISOString() });
+              ? await s.modifierReco(r.id, { annuler: motif.trim() })
+              : await s.modifierReco(r.id, { action: action.trim(), echeance: new Date(echeance).toISOString() });
             if (ok) fermer();
           }}
         >
@@ -416,10 +417,10 @@ function Cloturer({ fermer }: { fermer: () => void }) {
       <JsonBloc titre={`POST …/incidents/${i.numero}/cloture`} valeur={{ cause_racine: cause, mesures, lecons, notification_cndp: cndp, signalement_macert_national: macert }} />
       <Actions fermer={fermer}>
         <Button
-          onClick={() => {
+          onClick={async () => {
             setTente(true);
             if (!cause.trim() || !mesures.trim()) return;
-            if (s.cloturer(i.numero, { cause_racine: cause.trim(), mesures: mesures.trim(), lecons: lecons.trim(), notification_cndp: cndp, signalement_macert_national: macert })) fermer();
+            if (await s.cloturer(i.numero, { cause_racine: cause.trim(), mesures: mesures.trim(), lecons: lecons.trim(), notification_cndp: cndp, signalement_macert_national: macert })) fermer();
           }}
         >
           Clôturer

@@ -182,29 +182,33 @@ export function Shell({ children, dark = false }: { children: ReactNode; dark?: 
             Centre opérationnel national
           </div>
           <div className="top-actions">
-            <label className="role-switch">
-              <span>Démo : compte</span>
-              <select
-                value={compte.uid}
-                onChange={(e) => s.connecter(COMPTES.find((c) => c.uid === e.target.value)!)}
-              >
-                {COMPTES.map((c) => (
-                  <option value={c.uid} key={c.uid}>
-                    {c.nom} · {c.fonction}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={`role-switch ${s.simulationApi ? "simulation-active" : ""}`} title="Réponse simulée du prochain appel à l’API (consommée par cet appel)">
-              <span>Démo : prochain appel</span>
-              <select aria-label="Démo : réponse du prochain appel API" value={s.simulationApi} onChange={(e) => s.setSimulationApi(e.target.value as ModeApi)}>
-                {MODES_API.map((m) => (
-                  <option value={m.value} key={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!s.modeReel && (
+              <>
+                <label className="role-switch">
+                  <span>Démo : compte</span>
+                  <select
+                    value={compte.uid}
+                    onChange={(e) => s.connecter(COMPTES.find((c) => c.uid === e.target.value)!)}
+                  >
+                    {COMPTES.map((c) => (
+                      <option value={c.uid} key={c.uid}>
+                        {c.nom} · {c.fonction}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={`role-switch ${s.simulationApi ? "simulation-active" : ""}`} title="Réponse simulée du prochain appel à l’API (consommée par cet appel)">
+                  <span>Démo : prochain appel</span>
+                  <select aria-label="Démo : réponse du prochain appel API" value={s.simulationApi} onChange={(e) => s.setSimulationApi(e.target.value as ModeApi)}>
+                    {MODES_API.map((m) => (
+                      <option value={m.value} key={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             {s.espaces.length > 1 && (
               <label className="role-switch">
                 <span>Espace</span>

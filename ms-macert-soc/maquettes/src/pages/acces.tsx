@@ -25,7 +25,8 @@ export function Connexion() {
     window.setTimeout(() => s.connecter(c), 700);
   };
 
-  if (etape === "chargement")
+  // Mode réel : retour de G1 (échange du code PKCE, lecture de GET /moi) en cours
+  if (etape === "chargement" || (s.modeReel && s.chargement))
     return (
       <div className="auth-loading">
         <div className="loader" />
@@ -169,10 +170,16 @@ export function Connexion() {
             </Text>
           </div>
         )}
+        {s.erreurConnexion && (
+          <div className="notice notice-amber compact" role="alert">
+            <Icon name="alert" />
+            <Text>{s.erreurConnexion}</Text>
+          </div>
+        )}
         <Text className="login-copy">
           Connectez-vous avec votre identité professionnelle nationale pour accéder à votre espace.
         </Text>
-        <Button full icon="lock" onClick={() => setEtape("g1")}>
+        <Button full icon="lock" onClick={() => (s.modeReel ? s.seConnecterG1() : setEtape("g1"))}>
           Se connecter avec Smart Health ID
         </Button>
         <div className="divider">
@@ -189,10 +196,13 @@ export function Connexion() {
         </div>
       </Card>
       <DevNote title="Connexion déléguée (OAuth 2 · code d’autorisation + PKCE)">
-        Client public « platform-dev-client » de G1. Redirection vers {"{IDENTITY}"}/oauth2/authorize,
-        retour avec un code échangé contre un jeton RS256 (issuer http://localhost:8001, audience
-        platform-api). S3 vérifie la signature via /oauth2/jwks et lit les claims sub, uid, roles,
-        etablissements et etablissement_actif. Aucun endpoint S3 n’est appelé avant d’avoir le jeton.
+        Client public de G1 (VITE_G1_CLIENT_ID, « macert-soc » par défaut), PKCE S256 et sans secret.
+        Redirection vers {"{GATEWAY}"}/oauth2/authorize, retour sur /auth/callback avec un code échangé
+        contre un jeton RS256 (issuer http://localhost:8001, audience platform-api) et un jeton de
+        rafraîchissement à usage unique. S3 vérifie la signature via /oauth2/jwks et lit les claims sub,
+        uid, roles, etablissements et etablissement_actif ; GET /moi indique en plus si le compte est
+        référent. Aucun endpoint S3 n’est appelé avant d’avoir le jeton.
+        {s.modeReel ? " Mode réel actif (VITE_MODE_API=reel)." : " Mode maquette : comptes de démonstration."}
       </DevNote>
     </div>
   );
@@ -294,6 +304,7 @@ export function ErreurAction() {
             icon="refresh"
             onClick={() => {
               fermer();
+              void s.actualiser(); // mode réel : GET de la version à jour
               s.toast("Incident relu : version à jour chargée (GET).");
             }}
           >

@@ -104,10 +104,11 @@ public class IncidentsControleur {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant au,
             @RequestParam(required = false) String analyste,
             @RequestParam(name = "en_retard", required = false) Boolean enRetard,
+            @RequestParam(required = false) Boolean m2,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String sort) {
-        return incidents.lister(u, new FiltreIncidents(statut, gravite, type, etablissement, du, au, analyste, enRetard),
+        return incidents.lister(u, new FiltreIncidents(statut, gravite, type, etablissement, du, au, analyste, enRetard, m2),
                 page, size, sort);
     }
 

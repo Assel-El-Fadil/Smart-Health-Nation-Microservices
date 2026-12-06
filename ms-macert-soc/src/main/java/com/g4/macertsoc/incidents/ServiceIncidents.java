@@ -158,7 +158,12 @@ public class ServiceIncidents {
     @Transactional(readOnly = true)
     public PageReponse<IncidentResume> lister(UtilisateurCourant u, FiltreIncidents f, Integer page, Integer size,
                                               String tri) {
-        String etablissementImpose = cloisonnement.etablissementImpose(u).orElse(null);
+        // Supervision M2 de l'administration (lecture seule) : uniquement les incidents soumis à M2
+        boolean supervisionM2 = u.estAdministrateur() && !u.estAnalyste() && !u.estDeclarant();
+        if (supervisionM2 && !Boolean.TRUE.equals(f.m2())) {
+            throw ApiException.interdit("L'administration ne voit que les incidents soumis à M2 (m2=true).");
+        }
+        String etablissementImpose = supervisionM2 ? null : cloisonnement.etablissementImpose(u).orElse(null);
         if (etablissementImpose != null && aTexte(f.etablissement()) && !etablissementImpose.equals(f.etablissement())) {
             throw ApiException.interdit("Vous ne voyez que les incidents de votre établissement actif.");
         }
@@ -189,6 +194,10 @@ public class ServiceIncidents {
             }
             if (aTexte(f.analyste())) {
                 p.add(cb.equal(racine.get("analysteUid"), f.analyste().trim()));
+            }
+            if (f.m2() != null) {
+                Predicate m2 = cb.notEqual(racine.get("statutNotificationM2"), StatutNotificationM2.NON_APPLICABLE);
+                p.add(f.m2() ? m2 : cb.not(m2));
             }
             if (f.enRetard() != null) {
                 Predicate retard = cb.or(cb.isTrue(racine.get("enRetard")), cb.and(
@@ -367,7 +376,7 @@ public class ServiceIncidents {
 
     /** Filtres de {@code GET /incidents}. */
     public record FiltreIncidents(StatutIncident statut, Gravite gravite, TypeIncident type, String etablissement,
-                                  Instant du, Instant au, String analyste, Boolean enRetard) {
+                                  Instant du, Instant au, String analyste, Boolean enRetard, Boolean m2) {
     }
 
     static Sort tri(String tri) {

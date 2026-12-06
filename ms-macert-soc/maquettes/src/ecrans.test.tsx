@@ -71,7 +71,7 @@ describe("navigation", () => {
     fireEvent.click(screen.getByText("Suivant"));
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByText("Envoyer la déclaration"));
-    expect(screen.getByText("Votre incident a bien été déclaré")).toBeTruthy();
+    expect(await screen.findByText("Votre incident a bien été déclaré")).toBeTruthy();
     expect(screen.getByText("INC-2026-0602")).toBeTruthy();
   });
 

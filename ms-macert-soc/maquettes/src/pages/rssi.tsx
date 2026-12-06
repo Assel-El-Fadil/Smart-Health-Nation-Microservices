@@ -97,7 +97,7 @@ export function RssiHome() {
   );
 }
 
-type Fichier = { nom: string; taille_ko: number };
+type Fichier = { nom: string; taille_ko: number; fichier?: File };
 
 export function Declarer() {
   const s = useStore();
@@ -163,13 +163,13 @@ export function Declarer() {
         setErreurFichier(`« ${f.name} » dépasse ${PIECES_JOINTES.tailleMaxMo} Mo.`);
         continue;
       }
-      nouveaux.push({ nom: f.name, taille_ko: Math.max(1, Math.round(f.size / 1024)) });
+      nouveaux.push({ nom: f.name, taille_ko: Math.max(1, Math.round(f.size / 1024)), fichier: f });
     }
     setFichiers((x) => [...x, ...nouveaux].slice(0, PIECES_JOINTES.nombreMax));
     if (nouveaux.length) setErreurFichier("");
   };
 
-  const suivant = () => {
+  const suivant = async () => {
     setTente(true);
     if (!valide) {
       s.toast("Complétez les champs obligatoires.", "error");
@@ -180,7 +180,7 @@ export function Declarer() {
       setStep(step + 1);
       return;
     }
-    const numero = s.declarer({
+    const numero = await s.declarer({
       type: type as TypeIncident,
       titre,
       description,
@@ -594,7 +594,7 @@ export function IncidentRssi() {
             {!termine && (
               <>
                 <Field label="Votre message" placeholder="Écrire un message (sans donnée médicale)…" multiline value={message} onChange={setMessage} maxLength={2000} />
-                <Button variant="secondary" full icon="send" disabled={!message.trim()} onClick={() => { if (s.envoyerMessage(incident.numero, message.trim())) setMessage(""); }}>
+                <Button variant="secondary" full icon="send" disabled={!message.trim()} onClick={async () => { if (await s.envoyerMessage(incident.numero, message.trim())) setMessage(""); }}>
                   Envoyer le message
                 </Button>
               </>
@@ -611,7 +611,7 @@ export function IncidentRssi() {
             ))}
             {!termine && (
               <>
-                <input ref={input} type="file" hidden multiple onChange={(e) => e.target.files && s.ajouterPJ(incident.numero, Array.from(e.target.files).map((f) => ({ nom: f.name, taille_ko: Math.round(f.size / 1024) })))} />
+                <input ref={input} type="file" hidden multiple onChange={(e) => e.target.files && s.ajouterPJ(incident.numero, Array.from(e.target.files).map((f) => ({ nom: f.name, taille_ko: Math.round(f.size / 1024), fichier: f })))} />
                 <Button variant="ghost" icon="plus" onClick={() => input.current?.click()}>
                   Ajouter un fichier
                 </Button>

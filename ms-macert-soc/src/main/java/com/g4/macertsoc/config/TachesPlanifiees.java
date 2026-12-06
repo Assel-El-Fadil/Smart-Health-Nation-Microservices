@@ -1,5 +1,6 @@
 package com.g4.macertsoc.config;
 
+import com.g4.macertsoc.conservation.ServiceConservation;
 import com.g4.macertsoc.incidents.ServiceIncidents;
 import com.g4.macertsoc.m2.ServiceM2;
 import org.slf4j.Logger;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *     <li>T17 (F5) : drapeau « en retard » sur les incidents non qualifiés dans le délai, chaque minute ;</li>
  *     <li>T18 (§10.2) : envoi des notifications M2 en attente vers S2, toutes les 10 s.</li>
+ *     <li>T34 (§16) : purge des enquêtes M4 (1 an après la clôture) et des incidents terminés (5 ans), chaque nuit.</li>
  * </ul>
  * Les services sont appelés à travers leur proxy Spring : chaque passage a sa propre transaction.
  */
@@ -24,10 +26,12 @@ public class TachesPlanifiees {
 
     private final ServiceIncidents incidents;
     private final ServiceM2 m2;
+    private final ServiceConservation conservation;
 
-    public TachesPlanifiees(ServiceIncidents incidents, ServiceM2 m2) {
+    public TachesPlanifiees(ServiceIncidents incidents, ServiceM2 m2, ServiceConservation conservation) {
         this.incidents = incidents;
         this.m2 = m2;
+        this.conservation = conservation;
     }
 
     @Scheduled(fixedDelayString = "${macert.metier.retards-intervalle:PT1M}", initialDelayString = "PT20S")
@@ -45,6 +49,20 @@ public class TachesPlanifiees {
             m2.envoyerEnAttente();
         } catch (RuntimeException e) {
             log.error("Tâche d'envoi M2 en erreur : {}", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Chaque nuit à 3 h (UTC) ; les incidents sont supprimés par lots, chacun dans sa transaction. */
+    @Scheduled(cron = "${macert.metier.conservation-cron:0 0 3 * * *}", zone = "UTC")
+    public void appliquerConservation() {
+        try {
+            conservation.purgerAudits();
+            long lot;
+            do {
+                lot = conservation.purgerIncidents();
+            } while (lot == ServiceConservation.LOT);
+        } catch (RuntimeException e) {
+            log.error("Tâche de conservation en erreur : {}", e.getClass().getSimpleName());
         }
     }
 }

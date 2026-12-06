@@ -71,7 +71,9 @@ public class SecuriteConfig {
                 .authorizeHttpRequests(a -> a
                         // Incidents (§9.1)
                         .requestMatchers(POST, API + "/incidents").hasRole(DECLARANT_HOPITAL)
-                        .requestMatchers(GET, API + "/incidents", API + "/incidents/*").hasAnyRole(DECLARANT_HOPITAL, ANALYSTE_CERT)
+                        // Liste : aussi l'administration, pour la supervision M2 (m2=true imposé par le service)
+                        .requestMatchers(GET, API + "/incidents").hasAnyRole(DECLARANT_HOPITAL, ANALYSTE_CERT, SUPER_ADMIN)
+                        .requestMatchers(GET, API + "/incidents/*").hasAnyRole(DECLARANT_HOPITAL, ANALYSTE_CERT)
                         .requestMatchers(POST, API + "/incidents/*/assignation", API + "/incidents/*/qualification",
                                 API + "/incidents/*/fausse-alerte", API + "/incidents/*/cloture",
                                 API + "/incidents/*/recommandations", API + "/incidents/*/audits",
@@ -95,6 +97,8 @@ public class SecuriteConfig {
                         .requestMatchers(GET, API + "/evenements/*").hasAnyRole(ANALYSTE_CERT, SERVICE)
                         // Référentiels, indicateurs, administration
                         .requestMatchers(GET, API + "/referentiels").authenticated()
+                        // Profil du jeton pour le front (T29, ajout v2.4)
+                        .requestMatchers(GET, API + "/moi").authenticated()
                         // Fenêtre « Assigner » : analystes actifs lus chez G1 (D23, ajout v2.4)
                         .requestMatchers(GET, API + "/analystes").hasRole(ANALYSTE_CERT)
                         // Supervision du Health Data Hub (§9.9, D22) : scope de service, pas un rôle

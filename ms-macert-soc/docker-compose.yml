@@ -51,6 +51,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-macert}
       IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
       IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8001}
+      IDENTITY_BASE_URL: ${IDENTITY_BASE_URL:-http://host.docker.internal:8001}
       EUREKA_URL: ${EUREKA_URL:-http://host.docker.internal:8761/eureka/}
       MACERT_CLIENT_SECRET: ${MACERT_CLIENT_SECRET:-}
       MACERT_STUBS_ENABLED: ${MACERT_STUBS_ENABLED:-true}

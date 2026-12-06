@@ -18,8 +18,8 @@ spring:
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/macert_soc}
-    username: ${DB_USERNAME:macert}          # valeur de développement local uniquement
-    password: ${DB_PASSWORD:macert}          # valeur de développement local uniquement
+    username: ${DB_USERNAME}                 # §16 : identifiants par variables d'environnement uniquement
+    password: ${DB_PASSWORD}                 # (valeurs de développement : application-dev.yml)
 
   jpa:
     hibernate:
@@ -68,7 +68,7 @@ macert:
     id: ${MACERT_CLIENT_ID:ms-macert-soc}
     secret: ${MACERT_CLIENT_SECRET:}         # fourni par G1, jamais dans Git
   services:
-    identity-base-url: ${IDENTITY_ISSUER:http://localhost:8001}
+    identity-base-url: ${IDENTITY_BASE_URL:${IDENTITY_ISSUER:http://localhost:8001}}   # G1 joignable (jeton système, comptes)
     s1-base-url: ${S1_BASE_URL:http://localhost:8009}
     s2-base-url: ${S2_BASE_URL:http://localhost:8010}
     s4-base-url: ${S4_BASE_URL:http://localhost:8012}
@@ -77,6 +77,7 @@ macert:
     taches-planifiees: ${MACERT_TACHES_PLANIFIEES:true}   # retards F5 et envoi M2
     cache-stats: PT5M                        # GET /stats (§9.9)
     cache-comptes: PT5M                      # liste des analystes lue chez G1 (D23)
+    conservation-cron: ${MACERT_CONSERVATION_CRON:0 0 3 * * *}   # §16 : purge 5 ans / 1 an (T34), chaque nuit
 
 springdoc:
   api-docs:

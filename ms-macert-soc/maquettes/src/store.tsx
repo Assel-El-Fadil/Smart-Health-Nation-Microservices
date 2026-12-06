@@ -1,14 +1,20 @@
 /**
- * État de la maquette. Chaque action correspond à un endpoint de S3 (voir le commentaire
- * au-dessus de chaque fonction) et applique les mêmes règles que le serveur :
- * machine d'états (§9.7), M2 (§10.2), M4 (§9.4), regroupement des alertes (§11.5),
- * recommandations (§12). Dans le front définitif, ces fonctions deviennent des appels
- * `fetch` et l'état vient des réponses de l'API.
+ * État de l'application et actions (une par endpoint de S3). Deux implémentations, même interface :
+ *
+ *  - maquette (défaut) : données simulées (src/data.ts) et mêmes règles que le serveur : machine
+ *    d'états (§9.7), M2 (§10.2), M4 (§9.4), regroupement des alertes (§11.5), recommandations (§12) ;
+ *  - réel (VITE_MODE_API=reel, src/storeReel.tsx) : appels fetch vers S3 avec le jeton G1.
+ *
+ * Les actions renvoient une promesse : true (ou le numéro créé) si l'appel a réussi, false sinon
+ * (l'erreur est alors affichée par-dessus le formulaire, dont la saisie est conservée).
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Audit, Cloture, ErreurAffichee, Evenement, Incident, ModeApi, PieceJointe, Recommandation, Referent } from "./api";
 import { ERREURS, PREFIXE } from "./api";
+import { MODE_REEL } from "./client/config";
 import { ANALYSTES, COMPTES, REGISTRE_IA, accesM4Simules, creerDonnees, type Compte } from "./data";
+import { ACCUEIL, CHEMIN_PAGE, COMMUNES, PAGES } from "./navigation";
+import { useStoreReel } from "./storeReel";
 import {
   ECHEANCE_RECO_MIN,
   EVENEMENT_VERS_INCIDENT,
@@ -52,6 +58,9 @@ export type EtatGuide = { scenario: "A" | "B" | "C" | "D"; etape: number };
 /** Page à ouvrir juste après une connexion (démo guidée, liens). */
 export type Cible = { page: string; numero?: string; onglet?: string; recoId?: string };
 
+/** Fichier choisi par l'utilisateur ; `fichier` est envoyé en multipart en mode réel. */
+export type FichierJoint = { nom: string; taille_ko: number; fichier?: File };
+
 export type DeclarationInput = {
   type: TypeIncident;
   titre: string;
@@ -60,8 +69,11 @@ export type DeclarationInput = {
   gravite_estimee: Gravite;
   ia_id?: string;
   perimetre: string;
-  fichiers: { nom: string; taille_ko: number }[];
+  fichiers: FichierJoint[];
 };
+
+/** Analyste assignable (GET /analystes, comptes ANALYSTE_CERT actifs chez G1). */
+export type AnalysteAssignable = { uid: string; nom: string };
 
 export type QualificationInput = {
   type: TypeIncident;
@@ -124,7 +136,7 @@ export function incidentPourRegroupement(
   );
 }
 
-function useStoreValue() {
+function useStoreMaquette() {
   const [donnees, setDonnees] = useState<Donnees>(() => creerDonnees());
   const [compte, setCompte] = useState<Compte | null>(null);
   const [espace, setEspace] = useState<Espace>("ANALYSTE");
@@ -157,17 +169,6 @@ function useStoreValue() {
   const referentDe = (c: Compte | null) => donnees.referents.find((r) => r.uid === c?.uid);
   const referent = referentDe(compte);
   const espaces = compte ? espacesDuCompte(compte.roles, Boolean(referent)) : [];
-
-  /* ---------------- navigation ---------------- */
-
-  const PAGES: Record<Espace, string[]> = {
-    RSSI: ["rssi-home", "declarer", "confirmation", "mes-incidents", "incident-rssi", "mes-recommandations", "reco-detail", "indicateurs"],
-    ANALYSTE: ["soc", "file", "incident", "alertes", "suivi-recos", "indicateurs"],
-    REFERENT: ["mes-recommandations", "reco-detail"],
-    ADMIN: ["referents", "sources", "referentiels", "supervision-m2", "indicateurs"],
-  };
-  const COMMUNES = ["comprendre", "contrat-api", "design-system", "refuse"];
-  const ACCUEIL: Record<Espace, string> = { RSSI: "rssi-home", ANALYSTE: "soc", REFERENT: "mes-recommandations", ADMIN: "referents" };
 
   /* ---------------- appels simulés : chargement et erreurs (§8.4, §15) ---------------- */
 
@@ -212,22 +213,6 @@ function useStoreValue() {
       timers.current.push(window.setTimeout(() => setChargement(false), 1100));
     } else if (mode === "401") expirer();
     else setErreurPage(fabriquerErreur(mode, chemin));
-  };
-
-  /** GET appelé par chaque page (voir la note développeur de la page). */
-  const CHEMIN_PAGE: Record<string, string> = {
-    "rssi-home": "/indicateurs",
-    "mes-incidents": "/incidents",
-    "mes-recommandations": "/recommandations",
-    soc: "/indicateurs",
-    file: "/incidents?statut=DECLARE&sort=priorite",
-    alertes: "/evenements",
-    "suivi-recos": "/recommandations?en_retard=true",
-    indicateurs: "/indicateurs",
-    referents: "/admin/referents",
-    sources: "/admin/sources",
-    "supervision-m2": "/incidents?m2=true",
-    referentiels: "/referentiels",
   };
 
   /** Toute page hors du périmètre de l'espace mène à la page 403 (et serait tracée). */
@@ -319,7 +304,7 @@ function useStoreValue() {
   /* ---------------- actions (une par endpoint) ---------------- */
 
   /** POST /incidents */
-  const declarer = (input: DeclarationInput) => {
+  const declarer = async (input: DeclarationInput) => {
     if (echec("/incidents")) return undefined;
     const n = prochainNumero(donnees.incidents);
     const maintenant = Date.now();
@@ -368,7 +353,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/assignation · corps { "analyste_uid": "2215" } (absent = soi-même) */
-  const assigner = (numeros: string[], analysteUid = compte?.uid) => {
+  const assigner = async (numeros: string[], analysteUid = compte?.uid) => {
     if (echec(`/incidents/${numeros[0]}/assignation`)) return false;
     const a = ANALYSTES().find((x) => x.uid === analysteUid);
     const nom = a?.nom ?? auteur;
@@ -418,7 +403,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/qualification (+ lecture S1 et M2 si applicable) */
-  const qualifier = (n: string, q: QualificationInput) => {
+  const qualifier = async (n: string, q: QualificationInput) => {
     if (echec(`/incidents/${n}/qualification`)) return false;
     const ia = REGISTRE_IA.find((x) => x.ia_id === q.ia_id);
     const m2 = m2Applicable(q.type, q.gravite, q.ia_id) && Boolean(ia?.certificat_id);
@@ -453,7 +438,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/notifications-m2/renvoi */
-  const renvoyerM2 = (n: string) => {
+  const renvoyerM2 = async (n: string) => {
     if (echec(`/incidents/${n}/notifications-m2/renvoi`)) return;
     majIncident(n, (i) => ({
       ...i,
@@ -489,7 +474,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/fausse-alerte */
-  const fausseAlerte = (n: string, justification: string) => {
+  const fausseAlerte = async (n: string, justification: string) => {
     if (echec(`/incidents/${n}/fausse-alerte`)) return false;
     majIncident(n, (i) => ({
       ...i,
@@ -503,7 +488,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/recommandations */
-  const ajouterReco = (n: string, r: RecommandationInput) => {
+  const ajouterReco = async (n: string, r: RecommandationInput) => {
     if (echec(`/incidents/${n}/recommandations`)) return false;
     setDonnees((d) => {
       const inc = d.incidents.find((i) => i.numero === n)!;
@@ -538,7 +523,7 @@ function useStoreValue() {
   };
 
   /** PATCH /recommandations/{id} (échéance, action, ou statut ANNULEE) */
-  const modifierReco = (id: string, patch: Partial<Pick<Recommandation, "action" | "echeance">> & { annuler?: string }) => {
+  const modifierReco = async (id: string, patch: Partial<Pick<Recommandation, "action" | "echeance">> & { annuler?: string }) => {
     if (echec(`/recommandations/${id}`)) return false;
     setDonnees((d) => {
       const reco = d.recommandations.find((r) => r.id === id)!;
@@ -562,7 +547,7 @@ function useStoreValue() {
   };
 
   /** POST /recommandations/{id}/confirmation */
-  const confirmerReco = (id: string, statut: Extract<StatutRecommandation, "CONFIRMEE" | "BLOQUEE">, commentaire: string) => {
+  const confirmerReco = async (id: string, statut: Extract<StatutRecommandation, "CONFIRMEE" | "BLOQUEE">, commentaire: string) => {
     if (echec(`/recommandations/${id}/confirmation`)) return false;
     setDonnees((d) => {
       const reco = d.recommandations.find((r) => r.id === id)!;
@@ -584,7 +569,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/cloture */
-  const cloturer = (n: string, c: Cloture) => {
+  const cloturer = async (n: string, c: Cloture) => {
     if (echec(`/incidents/${n}/cloture`)) return false;
     majIncident(n, (i) => ({
       ...i,
@@ -602,7 +587,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/messages */
-  const envoyerMessage = (n: string, texte: string) => {
+  const envoyerMessage = async (n: string, texte: string) => {
     if (echec(`/incidents/${n}/messages`)) return false;
     majIncident(n, (i) => ({
       ...i,
@@ -612,7 +597,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/pieces-jointes */
-  const ajouterPJ = (n: string, fichiers: { nom: string; taille_ko: number }[]) => {
+  const ajouterPJ = async (n: string, fichiers: FichierJoint[]) => {
     if (echec(`/incidents/${n}/pieces-jointes`)) return false;
     majIncident(n, (i) => ({
       ...i,
@@ -634,7 +619,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/audits (M4 vers S4) */
-  const lancerAudit = (n: string, a: AuditInput, scenario: "ok" | "vide" | "panne") =>
+  const lancerAudit = (n: string, a: AuditInput, scenario: "ok" | "vide" | "panne"): Promise<Audit | "504" | null> =>
     new Promise<Audit | "504">((resolve) => {
       window.setTimeout(() => {
         if (scenario === "panne") {
@@ -719,7 +704,7 @@ function useStoreValue() {
   };
 
   /** DELETE /incidents/{numero}/evenements/{id} : l'alerte détachée ouvre un nouvel incident. */
-  const detacher = (n: string, evtId: string) => {
+  const detacher = async (n: string, evtId: string) => {
     if (echec(`/incidents/${n}/evenements/${evtId}`)) return;
     const evt = donnees.evenements.find((e) => e.evenement_id === evtId)!;
     const nouveau = prochainNumero(donnees.incidents);
@@ -761,7 +746,7 @@ function useStoreValue() {
   };
 
   /** POST /incidents/{numero}/evenements/{id} */
-  const rattacher = (n: string, evtId: string) => {
+  const rattacher = async (n: string, evtId: string) => {
     if (echec(`/incidents/${n}/evenements/${evtId}`)) return false;
     const evt = donnees.evenements.find((e) => e.evenement_id === evtId)!;
     setDonnees((d) => ({
@@ -780,20 +765,20 @@ function useStoreValue() {
   };
 
   /** POST / DELETE /admin/referents */
-  const ajouterReferent = (r: Referent) => {
+  const ajouterReferent = async (r: Referent) => {
     if (echec("/admin/referents")) return false;
     setDonnees((d) => ({ ...d, referents: [...d.referents.filter((x) => x.uid !== r.uid), r] }));
     toast(`Référent ${r.nom} enregistré pour ${r.service}.`);
     return true;
   };
-  const supprimerReferent = (uid: string) => {
+  const supprimerReferent = async (uid: string) => {
     if (echec(`/admin/referents/${uid}`)) return;
     setDonnees((d) => ({ ...d, referents: d.referents.filter((x) => x.uid !== uid) }));
     toast("Référent retiré.");
   };
 
   /** PUT /admin/sources/{service} */
-  const basculerSource = (service: SourceService) => {
+  const basculerSource = async (service: SourceService) => {
     if (echec(`/admin/sources/${service}`)) return;
     setDonnees((d) => ({ ...d, sources: d.sources.map((s) => (s.service === service ? { ...s, active: !s.active } : s)) }));
   };
@@ -813,8 +798,31 @@ function useStoreValue() {
 
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
 
+  /** GET /pieces-jointes/{id} (le navigateur enregistre le fichier en mode réel). */
+  const telechargerPJ = async (p: PieceJointe) => {
+    toast(`Téléchargement de ${p.nom} (GET /pieces-jointes/${p.id}).`);
+  };
+
+  /** GET /indicateurs/rapport.pdf?du=&au= */
+  const exporterRapport = async () => {
+    toast(`Rapport PDF généré (GET ${PREFIXE}/indicateurs/rapport.pdf?du=…&au=…).`);
+  };
+
+  const analystes: AnalysteAssignable[] = ANALYSTES().map((a) => ({ uid: a.uid, nom: a.nom }));
+
   return {
     ...donnees,
+    /** false : maquette (données simulées, outils de démonstration visibles). */
+    modeReel: false as boolean,
+    /** Mode réel : message d'échec de la connexion G1 (retour refusé, state invalide). */
+    erreurConnexion: null as string | null,
+    /** Mode réel : redirection vers la page de connexion G1 (PKCE). */
+    seConnecterG1: () => {},
+    /** Mode réel : relit les listes de l'espace courant (le SOC le fait toutes les 10 s). */
+    actualiser: async () => {},
+    analystes,
+    telechargerPJ,
+    exporterRapport,
     compte,
     referent,
     espaces,
@@ -869,12 +877,23 @@ function useStoreValue() {
   };
 }
 
-export type Store = ReturnType<typeof useStoreValue>;
+export type Store = ReturnType<typeof useStoreMaquette>;
 const StoreContext = createContext<Store | null>(null);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const value = useStoreValue();
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+function ProviderMaquette({ children }: { children: ReactNode }) {
+  return <StoreContext.Provider value={useStoreMaquette()}>{children}</StoreContext.Provider>;
+}
+
+function ProviderReel({ children }: { children: ReactNode }) {
+  return <StoreContext.Provider value={useStoreReel()}>{children}</StoreContext.Provider>;
+}
+
+/**
+ * Mode choisi à la construction (VITE_MODE_API=reel) ; les tests peuvent le forcer. Deux composants
+ * distincts : l'ordre des hooks d'une instance ne change jamais.
+ */
+export function StoreProvider({ children, modeReel = MODE_REEL }: { children: ReactNode; modeReel?: boolean }) {
+  return modeReel ? <ProviderReel>{children}</ProviderReel> : <ProviderMaquette>{children}</ProviderMaquette>;
 }
 
 export function useStore() {

@@ -103,10 +103,33 @@ Sur chaque écran, la **note jaune** (bord droit, à survoler) donne :
 Les blocs sombres « `</>` » montrent la **requête JSON exacte** qui serait envoyée. La page « Contrat API »
 relie chaque endpoint aux écrans qui l'utilisent.
 
-Pour brancher le vrai service : `vite.config.ts` redirige déjà `/api/v1/macert` vers la gateway (`:8080`). Il
-reste à remplacer les fonctions de `store.tsx` par des appels avec le jeton G1 (`Authorization: Bearer`)
-et un `Idempotency-Key` sur chaque POST. Les écrans d'erreur sont déjà prêts : il suffit de remplir
-`erreurApi` (action) ou `erreurPage` (page) avec le corps d'erreur reçu.
+## Mode réel (branché sur S3)
+
+Les mêmes écrans fonctionnent sur le vrai service avec `VITE_MODE_API=reel` (fichier `.env.reel`).
+
+```bash
+npm run dev:reel      # http://localhost:5174, /api/v1/macert et /oauth2/token|revoke redirigés vers la gateway :8080
+npm run build:reel    # front définitif dans dist/
+```
+
+| Fichier | Rôle |
+|---|---|
+| `src/client/config.ts` | URL de l'API et de G1, client public, rafraîchissement du SOC (10 s) |
+| `src/client/auth.ts` | Connexion G1 : Authorization Code + PKCE S256, `state` vérifié, jeton rafraîchi et révoqué à la déconnexion (sessionStorage) |
+| `src/client/http.ts` | `Authorization: Bearer`, `X-Correlation-ID`, `Idempotency-Key` sur chaque POST (conservée si l'appel est rejoué après un 401), erreurs du §15, pagination |
+| `src/client/conversion.ts` | Réponses de S3 → types des écrans ; uid remplacés par les noms (`GET /analystes`) |
+| `src/storeReel.tsx` | Même interface que la maquette : chaque action appelle son endpoint, puis relit l'incident |
+
+Ce que le mode réel change à l'écran :
+- le profil vient de `GET /moi` (rôles, établissement actif, services dont le compte est référent) ;
+- les contrôles de démonstration (choix du compte, réponses simulées, scénario M4, alerte simulée) sont masqués ;
+- le tableau de bord SOC se relit toutes les 10 s et propose « Actualiser maintenant » ;
+- pièces jointes et rapport PDF sont téléchargés depuis S3.
+
+Prérequis côté G1 (à demander au groupe 1) :
+- un client public `macert-soc` (sans secret, PKCE obligatoire) ;
+- l'URL de retour exacte `http://localhost:5174/auth/callback` ;
+- l'origine `http://localhost:5174` autorisée par le CORS de la gateway.
 
 ## Écarts corrigés par rapport à la première maquette
 

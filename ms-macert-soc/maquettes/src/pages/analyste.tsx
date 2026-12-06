@@ -34,6 +34,17 @@ import { Badge, Button, Card, Deadline, Field, Icon, Pagination, SeverityBadge, 
 import { TAILLE_PAGE } from "../api";
 import { destinataire, enRetard } from "./recommandations";
 
+/** Preuve M4 jointe à l'incident : les accès renvoyés par S4, en CSV (aucune donnée médicale). */
+export function preuveCsv(audit: Audit) {
+  const lignes = [
+    "date;action;dossier_ref;etablissement_id;ip",
+    ...audit.acces.map((a) => [a.date, a.action, a.dossier_ref, a.etablissement_id, a.ip].map((v) => String(v ?? "").replace(/[;\n\r]/g, " ")).join(";")),
+  ];
+  const nom = `preuve-${audit.audit_id.toLowerCase()}-acces.csv`;
+  const fichier = new globalThis.File([lignes.join("\n")], nom, { type: "text/csv" });
+  return { nom, taille_ko: Math.max(1, Math.round(fichier.size / 1024)), fichier };
+}
+
 const groupeDe = (source: string) => (SOURCES as Record<string, { groupe: string }>)[source]?.groupe ?? "G4";
 
 /* ================================================================== */
@@ -81,14 +92,23 @@ export function Soc() {
         title="Tableau de bord SOC"
         subtitle={`Actualisé à ${heure(new Date(maintenant).toISOString())} · rafraîchissement automatique toutes les 10 s`}
         action={
-          <div className="head-actions">
-            <Button variant="secondary" icon="server" onClick={() => s.setModale({ type: "simuler-alerte" })}>
-              Simuler une alerte entrante
-            </Button>
-            <Button icon="plus" onClick={() => s.setModale({ type: "demo" })}>
-              Démo guidée
-            </Button>
-          </div>
+          s.modeReel ? (
+            // Mode réel : les listes sont relues toutes les 10 s par le store ; ce bouton force une lecture
+            <div className="head-actions">
+              <Button variant="secondary" icon="refresh" onClick={() => void s.actualiser()}>
+                Actualiser maintenant
+              </Button>
+            </div>
+          ) : (
+            <div className="head-actions">
+              <Button variant="secondary" icon="server" onClick={() => s.setModale({ type: "simuler-alerte" })}>
+                Simuler une alerte entrante
+              </Button>
+              <Button icon="plus" onClick={() => s.setModale({ type: "demo" })}>
+                Démo guidée
+              </Button>
+            </div>
+          )
         }
       />
       <div className="stats-grid five">
@@ -484,6 +504,7 @@ function OngletM4({ incident }: { incident: Incident }) {
     setErreur504(false);
     const r = await s.lancerAudit(incident.numero, { compte_uid: compte.trim(), debut: new Date(debut).toISOString(), fin: new Date(fin).toISOString(), motif: motif.trim() }, scenario);
     setEnCours(false);
+    if (!r) return; // erreur déjà affichée par-dessus le formulaire
     if (r === "504") {
       setErreur504(true);
       s.toast("S4 n’a pas répondu : 504 AUDIT_INDISPONIBLE.", "error");
@@ -508,14 +529,14 @@ function OngletM4({ incident }: { incident: Incident }) {
         <Field label="Début *" type="datetime-local" value={debut} onChange={setDebut} error={tente ? erreurs.periode : undefined} />
         <Field label="Fin *" type="datetime-local" value={fin} onChange={setFin} hint={`≤ ${M4_LIMITES.periodeMaxJours} jours · ${Math.max(0, Math.round(jours * 10) / 10)} j sélectionnés`} />
       </div>
-      <div className="demo-switches">
+      {!s.modeReel && <div className="demo-switches">
         <span className="muted">Réponse simulée de S4 :</span>
         {([["ok", "Accès trouvés"], ["vide", "Aucun accès"], ["panne", "S4 indisponible (504)"]] as const).map(([v, l]) => (
           <label className="demo-toggle" key={v}>
             <input type="radio" name="scenario-m4" checked={scenario === v} onChange={() => setScenario(v)} /> {l}
           </label>
         ))}
-      </div>
+      </div>}
       <div className="audit-strip">
         <Icon name="lock" />
         <span>
@@ -594,7 +615,7 @@ function ResultatAudit({ audit, page, setPage, numero }: { audit: Audit; page: n
         <Button
           variant="secondary"
           icon="file"
-          onClick={() => s.ajouterPJ(numero, [{ nom: `preuve-${audit.audit_id.toLowerCase()}-acces.csv`, taille_ko: Math.round(audit.nb_resultats * 0.09) + 1 }])}
+          onClick={() => s.ajouterPJ(numero, [preuveCsv(audit)])}
         >
           Joindre comme preuve (CSV)
         </Button>
@@ -659,10 +680,12 @@ function OngletM2({ incident }: { incident: Incident }) {
   const decision = incident.decisions_s2[incident.decisions_s2.length - 1];
   return (
     <div>
-      <label className="demo-toggle">
-        <input type="checkbox" checked={s.s2Indisponible} onChange={(e) => s.setS2Indisponible(e.target.checked)} />
-        <span>Démo : simuler S2 indisponible (les tentatives suivantes échoueront)</span>
-      </label>
+      {!s.modeReel && (
+        <label className="demo-toggle">
+          <input type="checkbox" checked={s.s2Indisponible} onChange={(e) => s.setS2Indisponible(e.target.checked)} />
+          <span>Démo : simuler S2 indisponible (les tentatives suivantes échoueront)</span>
+        </label>
+      )}
       <div className="delivery-steps">
         {etapes.map((e, i) => (
           <div className={e.fait ? "done" : ""} key={e.label}>
@@ -718,7 +741,7 @@ function OngletM2({ incident }: { incident: Incident }) {
           ))}
         </ol>
       )}
-      {m2.statut === "ACQUITTE" && (
+      {m2.statut === "ACQUITTE" && !s.modeReel && (
         <div className="chip-row">
           <span className="muted">Démo : simuler l’appel de S2 →</span>
           {DECISIONS_S2.map((d) => (
@@ -798,7 +821,7 @@ function OngletMessages({ incident }: { incident: Incident }) {
       {!termine && (
         <>
           <Field label="Message au RSSI" placeholder="Question, demande de précision…" multiline value={texte} onChange={setTexte} maxLength={2000} />
-          <Button icon="send" disabled={!texte.trim()} onClick={() => { if (s.envoyerMessage(incident.numero, texte.trim())) setTexte(""); }}>
+          <Button icon="send" disabled={!texte.trim()} onClick={async () => { if (await s.envoyerMessage(incident.numero, texte.trim())) setTexte(""); }}>
             Envoyer
           </Button>
         </>
@@ -838,7 +861,7 @@ function OngletPiecesJointes({ incident }: { incident: Incident }) {
                   <td>{p.ajoutee_par} · {dateCourte(p.ajoutee_le)}</td>
                   <td><code>{p.sha256}</code></td>
                   <td>
-                    <button type="button" className="icon-link" aria-label={`Télécharger ${p.nom}`} onClick={() => s.toast(`Téléchargement de ${p.nom} (GET /pieces-jointes/${p.id}).`)}>
+                    <button type="button" className="icon-link" aria-label={`Télécharger ${p.nom}`} onClick={() => s.telechargerPJ(p)}>
                       <Icon name="download" size={16} />
                     </button>
                   </td>
@@ -848,7 +871,7 @@ function OngletPiecesJointes({ incident }: { incident: Incident }) {
           </table>
         </div>
       )}
-      <input ref={input} type="file" hidden multiple onChange={(e) => e.target.files && s.ajouterPJ(incident.numero, Array.from(e.target.files).map((f) => ({ nom: f.name, taille_ko: Math.round(f.size / 1024) })))} />
+      <input ref={input} type="file" hidden multiple onChange={(e) => e.target.files && s.ajouterPJ(incident.numero, Array.from(e.target.files).map((f) => ({ nom: f.name, taille_ko: Math.round(f.size / 1024), fichier: f })))} />
       <Button variant="secondary" icon="plus" onClick={() => input.current?.click()}>
         Ajouter un fichier
       </Button>
@@ -880,9 +903,11 @@ export function Alertes() {
         title="Alertes entrantes"
         subtitle="Journal de la porte commune POST /evenements : chaque alerte est rattachée à un incident (créé ou existant)."
         action={
-          <Button variant="secondary" icon="server" onClick={() => s.setModale({ type: "simuler-alerte" })}>
-            Simuler une alerte entrante
-          </Button>
+          s.modeReel ? undefined : (
+            <Button variant="secondary" icon="server" onClick={() => s.setModale({ type: "simuler-alerte" })}>
+              Simuler une alerte entrante
+            </Button>
+          )
         }
       />
       <div className="filters">

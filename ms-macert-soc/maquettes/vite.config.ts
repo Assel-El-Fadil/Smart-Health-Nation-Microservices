@@ -2,9 +2,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-// En mode maquette, aucune requête n'est envoyée : les données sont simulées (src/data.ts).
-// Pour brancher le vrai service, VITE_MODE_API=reel et les appels /api/v1/macert passent
-// par la gateway G1 (port 8080), qui vérifie le jeton.
+// Mode maquette (défaut) : aucune requête, données simulées (src/data.ts).
+// Mode réel (VITE_MODE_API=reel) : les appels /api/v1/macert et l'échange du jeton (/oauth2/token,
+// /oauth2/revoke) passent par la gateway G1 (port 8080), qui transmet à S3 et à ms-identite-ins.
 const gateway = process.env.VITE_GATEWAY_URL || "http://localhost:8080";
 
 export default defineConfig({
@@ -13,6 +13,8 @@ export default defineConfig({
     port: 5174,
     proxy: {
       "/api/v1/macert": { target: gateway, changeOrigin: true },
+      "/oauth2/token": { target: gateway, changeOrigin: true },
+      "/oauth2/revoke": { target: gateway, changeOrigin: true },
     },
   },
   test: {

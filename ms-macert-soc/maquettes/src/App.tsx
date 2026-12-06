@@ -70,9 +70,9 @@ function Toast() {
   );
 }
 
-export default function App() {
+export default function App({ modeReel }: { modeReel?: boolean }) {
   return (
-    <StoreProvider>
+    <StoreProvider modeReel={modeReel}>
       <Routeur />
       <Modales />
       <ErreurAction />

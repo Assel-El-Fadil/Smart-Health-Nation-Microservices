@@ -23,7 +23,7 @@ Prérequis : JDK 21 et Docker. G1 (`ms-identite-ins`, port 8001) doit tourner po
 
 ```bash
 docker compose up -d          # PostgreSQL 16 (base macert_soc, utilisateur macert/macert)
-./mvnw spring-boot:run        # service sur http://localhost:8011, documentation sur /docs
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # service sur http://localhost:8011, documentation sur /docs
 ```
 
 Pour lancer aussi le service dans un conteneur : `docker compose --profile app up -d --build`.
