@@ -109,6 +109,9 @@ public class InvoiceGenerationService {
             .map(DischargeInvoiceLine::getLineTotal)
             .reduce(BigDecimal.ZERO, BigDecimal::add)
             .setScale(2, RoundingMode.HALF_UP);
+        if (totalAmount.precision() > 12) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVOICE_AMOUNT_INVALID", "Montant de facture trop élevé.");
+        }
 
         invoice.setTotalAmount(totalAmount);
 
@@ -193,6 +196,9 @@ public class InvoiceGenerationService {
     ) {
         BigDecimal normalizedUnit = unitPrice.setScale(2, RoundingMode.HALF_UP);
         BigDecimal lineTotal = normalizedUnit.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
+        if (normalizedUnit.signum() < 0 || normalizedUnit.precision() > 12 || lineTotal.precision() > 12) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVOICE_AMOUNT_INVALID", "Montant de facture invalide.");
+        }
 
         DischargeInvoiceLine line = new DischargeInvoiceLine();
         line.setItemCode(code);

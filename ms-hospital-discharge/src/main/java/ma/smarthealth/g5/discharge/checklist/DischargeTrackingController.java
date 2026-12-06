@@ -9,6 +9,7 @@ import ma.smarthealth.g5.discharge.dto.response.DischargeResponse;
 import ma.smarthealth.g5.discharge.dto.response.DischargeAdministrativeResponse;
 import ma.smarthealth.g5.discharge.exception.DischargeNotFoundException;
 import ma.smarthealth.g5.discharge.exception.DpiServiceUnavailableException;
+import ma.smarthealth.g5.discharge.exception.ApiException;
 import ma.smarthealth.g5.discharge.mapper.DischargeWorkflowMapper;
 import ma.smarthealth.g5.discharge.repository.DischargeWorkflowRepository;
 import ma.smarthealth.g5.discharge.security.CurrentUserProvider;
@@ -110,7 +111,11 @@ public class DischargeTrackingController {
                 var patient=client.getPatientByIns(w.getPatientIns());
                 if(patient==null || !w.getPatientIns().equals(patient.patientIns())) return new Context(null,encounter.department(),true,encounter);
                 return new Context((Objects.toString(patient.firstName(),"")+" "+Objects.toString(patient.lastName(),"")).trim(),encounter.department(),false,encounter);
-            } catch(RuntimeException e) { return new Context(null,encounter.department(),true,encounter); }
-        } catch(RuntimeException e) { return new Context(null,null,true,null); }
+            } catch(AccessDeniedException e) { throw e; }
+              catch(ApiException e) { if (e.getStatus()==HttpStatus.UNAUTHORIZED || e.getStatus()==HttpStatus.FORBIDDEN) throw e; return new Context(null,encounter.department(),true,encounter); }
+              catch(RuntimeException e) { return new Context(null,encounter.department(),true,encounter); }
+        } catch(AccessDeniedException e) { throw e; }
+          catch(ApiException e) { if (e.getStatus()==HttpStatus.UNAUTHORIZED || e.getStatus()==HttpStatus.FORBIDDEN) throw e; return new Context(null,null,true,null); }
+          catch(RuntimeException e) { return new Context(null,null,true,null); }
     }
 }

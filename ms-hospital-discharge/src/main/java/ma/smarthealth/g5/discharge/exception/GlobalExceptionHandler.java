@@ -14,6 +14,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -74,7 +76,8 @@ public class GlobalExceptionHandler {
         return validation(errors);
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, HandlerMethodValidationException.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, HandlerMethodValidationException.class,
+            MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
     public ProblemDetail invalidRequest(Exception exception) { return validation(List.of()); }
 
     @ExceptionHandler(ResponseStatusException.class)

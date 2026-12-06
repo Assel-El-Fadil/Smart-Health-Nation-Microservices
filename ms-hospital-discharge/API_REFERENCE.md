@@ -33,7 +33,7 @@ Les brouillons acceptent des champs incomplets ; leur finalisation applique les 
 | `GET /patients/{ins}` ; `GET /patients/{ins}/encounters` | Patient ou séjours administratifs, limités à l'établissement actif ; données via l'adaptateur DPI. |
 | `POST /encounters` | `{patientIns, encounterClass, doctorInpe, motif}` ; `201 EncounterSummaryDto` localement. L'adaptateur HTTP renvoie `501` : création G4 non confirmée. |
 | `GET /discharges?status=...` ; `GET /discharges/{id}` | Liste `DischargeSummaryDto` ou détail avec étapes, facture, événements et aperçu Kafka ; `dpiContextAvailable` signale un contexte incomplet. |
-| `POST /discharges/{id}/invoice` | Corps facultatif `{additionalItems:[{itemCode,label,category,quantity,unitPrice}]}` ; retourne la facture existante ou la génère après validation médicale. Les tarifs sont fictifs. |
+| `POST /discharges/{id}/invoice` | Corps facultatif `{additionalItems:[{itemCode,label,category,quantity,unitPrice}]}` ; retourne la facture existante ou la génère après validation médicale. Les lignes doivent être non nulles, avoir une quantité positive, un prix non négatif et des libellés compatibles avec les colonnes ; les montants supérieurs à la capacité de persistance sont refusés. Les tarifs sont fictifs. |
 | `GET /discharges/{id}/invoice` ; `GET /invoices` ; `GET /invoices/{invoiceId}` | `InvoiceResponseDto` ou liste. |
 | `GET /discharges/{id}/invoice/pdf` ; `GET /invoices/{invoiceId}/pdf` | Facture `application/pdf`. |
 | `POST /discharges/{id}/confirm-departure` | `DepartureConfirmationResponse` : départ enregistré et `COMPLETED` si G4 confirme, sinon `WAITING_G4_SYNC` et `g4SyncConfirmed=false`. Une répétition en attente tente à nouveau la synchronisation. |

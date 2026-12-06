@@ -1,4 +1,6 @@
 const API_BASE = '/api/reception';
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+const safeId = value => /^\d+$/.test(String(value)) ? String(value) : '';
 
 // Local-only simulation selector: the backend ignores this cookie outside the explicit local profile.
 const localHospital = new URLSearchParams(location.search).get('localHospital');
@@ -124,7 +126,7 @@ async function apiFetch(path, options = {}) {
 }
 
 function statusBadge(status) {
-    const text = labelOf(status);
+    const text = escapeHtml(labelOf(status));
     if (status === 'COMPLETED' || status === 'WAITING_DEPARTURE' || status === 'CREATED' || status === 'GENERATED' || status === 'NOT_APPLICABLE' || status === 'finished') {
         return `<span class="badge badge-mint">${text}</span>`;
     }
@@ -182,12 +184,12 @@ function renderDischargesTable(items) {
             <tbody>
                 ${items.map(d => `
                     <tr>
-                        <td><strong>#${d.id}</strong></td>
-                        <td><code>${d.patientIns}</code></td>
-                        <td><code>${d.encounterId}</code></td>
+                        <td><strong>#${escapeHtml(d.id)}</strong></td>
+                        <td><code>${escapeHtml(d.patientIns)}</code></td>
+                        <td><code>${escapeHtml(d.encounterId)}</code></td>
                         <td>${statusBadge(d.status)}</td>
-                        <td>${statusBadge(d.workflowInvoiceStatus || d.invoiceStatus)} ${d.invoiceId ? `· <strong>${d.invoiceId}</strong>` : ''}</td>
-                        <td><button class="btn-ghost" onclick="openDischargeDetail(${d.id})">Ouvrir</button></td>
+                        <td>${statusBadge(d.workflowInvoiceStatus || d.invoiceStatus)} ${d.invoiceId ? `· <strong>${escapeHtml(d.invoiceId)}</strong>` : ''}</td>
+                        <td><button class="btn-ghost" onclick="openDischargeDetail('${safeId(d.id)}')" ${safeId(d.id) ? '' : 'disabled'}>Ouvrir</button></td>
                     </tr>
                 `).join('')}
             </tbody>
@@ -226,10 +228,10 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
             <div class="panel">
                 <div class="panel-header">
                     <div>
-                        <h2>${patient.prenom} ${patient.nom}</h2>
-                        <p class="panel-sub">INS : <code>${patient.ins}</code> · Né(e) le ${patient.birthDate} · Sexe : ${patient.gender}</p>
+                        <h2>${escapeHtml(patient.prenom)} ${escapeHtml(patient.nom)}</h2>
+                        <p class="panel-sub">INS : <code>${escapeHtml(patient.ins)}</code> · Né(e) le ${escapeHtml(patient.birthDate)} · Sexe : ${escapeHtml(patient.gender)}</p>
                     </div>
-                    <span class="badge badge-slate">${labelOf(patient.dataSource)}</span>
+                    <span class="badge badge-slate">${escapeHtml(labelOf(patient.dataSource))}</span>
                 </div>
 
                 <table>
@@ -239,11 +241,11 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
                     <tbody>
                         ${encounters.length === 0 ? '<tr><td colspan="5">Aucune prise en charge trouvée.</td></tr>' : encounters.map(enc => `
                             <tr>
-                                <td><code>${enc.encounterId}</code></td>
-                                <td>${labelOf(enc.encounterClass)}</td>
+                                <td><code>${escapeHtml(enc.encounterId)}</code></td>
+                                <td>${escapeHtml(labelOf(enc.encounterClass))}</td>
                                 <td>${statusBadge(enc.status)}</td>
-                                <td>${enc.motif || '-'}</td>
-                                <td>${enc.doctorName || enc.doctorInpe || '-'}</td>
+                                <td>${escapeHtml(enc.motif || '-')}</td>
+                                <td>${escapeHtml(enc.doctorName || enc.doctorInpe || '-')}</td>
                             </tr>
                         `).join('')}
                     </tbody>
@@ -277,8 +279,8 @@ document.getElementById('new-encounter-form').addEventListener('submit', async (
         target.innerHTML = `
             <div class="sub-box">
                 <h3>Prise en charge enregistrée</h3>
-                <p>Référence : <code>${created.encounterId}</code> · Type : <strong>${labelOf(created.encounterClass)}</strong> · Statut : ${statusBadge(created.status)}</p>
-                <p>Patient : <code>${created.patientIns}</code> · Médecin : <code>${created.doctorInpe}</code> · Établissement : ${created.hospitalId}</p>
+                <p>Référence : <code>${escapeHtml(created.encounterId)}</code> · Type : <strong>${escapeHtml(labelOf(created.encounterClass))}</strong> · Statut : ${statusBadge(created.status)}</p>
+                <p>Patient : <code>${escapeHtml(created.patientIns)}</code> · Médecin : <code>${escapeHtml(created.doctorInpe)}</code> · Établissement : ${escapeHtml(created.hospitalId)}</p>
             </div>
         `;
     } catch (err) {
@@ -322,11 +324,11 @@ async function loadDischargeDetails(id) {
                 <div class="panel-header">
                     <div>
                         <button class="btn-ghost" onclick="backToDischargeList()">← Retour à la liste</button>
-                        <h2 style="margin-top:14px;">Dossier #${w.id} — ${d.patient ? `${d.patient.prenom} ${d.patient.nom}` : w.patientIns}</h2>
+                        <h2 style="margin-top:14px;">Dossier #${escapeHtml(w.id)} — ${escapeHtml(d.patient ? `${d.patient.prenom} ${d.patient.nom}` : w.patientIns)}</h2>
                         <div class="meta-pills">
-                            <span class="meta-pill">INS : <strong>${w.patientIns}</strong></span>
-                            <span class="meta-pill">Séjour : <strong>${w.encounterId}</strong></span>
-                            <span class="meta-pill">Établissement : <strong>${w.hospitalId}</strong></span>
+                            <span class="meta-pill">INS : <strong>${escapeHtml(w.patientIns)}</strong></span>
+                            <span class="meta-pill">Séjour : <strong>${escapeHtml(w.encounterId)}</strong></span>
+                            <span class="meta-pill">Établissement : <strong>${escapeHtml(w.hospitalId)}</strong></span>
                         </div>
                     </div>
                     <div>${statusBadge(w.status)}</div>
@@ -338,7 +340,7 @@ async function loadDischargeDetails(id) {
                         <h3>Validation médicale (lecture seule)</h3>
                         ${d.medicalSteps.map(s => `
                             <div class="step-row">
-                                <span class="step-name"><span class="step-dot"></span>${labelOf(s.stepType)}</span>
+                                <span class="step-name"><span class="step-dot"></span>${escapeHtml(labelOf(s.stepType))}</span>
                                 ${stepStatusBadge(s.status)}
                             </div>
                         `).join('')}
@@ -348,27 +350,27 @@ async function loadDischargeDetails(id) {
                         <h3>Facture de sortie</h3>
                         ${d.invoice ? `
                             <div style="display:flex;justify-content:space-between;align-items:center;">
-                                <strong>${d.invoice.invoiceNumber}</strong>
+                                <strong>${escapeHtml(d.invoice.invoiceNumber)}</strong>
                                 ${statusBadge(d.invoice.status)}
                             </div>
                             <div class="invoice-summary-box">
                                 <span class="invoice-total-label">Total à régler</span>
-                                <span class="invoice-total-amount">${d.invoice.totalAmount} ${d.invoice.currency}</span>
+                                <span class="invoice-total-amount">${escapeHtml(d.invoice.totalAmount)} ${escapeHtml(d.invoice.currency)}</span>
                             </div>
                             <div style="margin-bottom:12px;">
                                 ${d.invoice.lines.map(l => `
                                     <div class="step-row">
-                                        <span>${l.label} (x${l.quantity})</span>
-                                        <strong>${l.lineTotal} ${d.invoice.currency}</strong>
+                                        <span>${escapeHtml(l.label)} (x${escapeHtml(l.quantity)})</span>
+                                        <strong>${escapeHtml(l.lineTotal)} ${escapeHtml(d.invoice.currency)}</strong>
                                     </div>
                                 `).join('')}
                             </div>
-                            <a class="btn-blue" href="${API_BASE}/discharges/${w.id}/invoice/pdf" target="_blank" rel="noopener">
+                            <a class="btn-blue" href="${API_BASE}/discharges/${safeId(w.id)}/invoice/pdf" target="_blank" rel="noopener">
                                 Télécharger la facture PDF
                             </a>
                         ` : `
                             <p class="panel-sub" style="margin-bottom:14px;">Aucune facture générée pour ce dossier.</p>
-                            <button class="btn-navy" ${canBill ? '' : 'disabled'} onclick="generateInvoice(${w.id})">
+                            <button class="btn-navy" ${canBill && safeId(w.id) ? '' : 'disabled'} onclick="generateInvoice('${safeId(w.id)}')">
                                 Générer la facture de sortie
                             </button>
                         `}
@@ -379,10 +381,10 @@ async function loadDischargeDetails(id) {
                     <div>
                         <div class="callout-title">${w.status === 'WAITING_G4_SYNC' ? 'Synchronisation DPI en attente' : 'Confirmation du départ effectif'}</div>
                         <div class="callout-desc">
-                            ${w.departureConfirmedAt ? `Départ confirmé le ${new Date(w.departureConfirmedAt).toLocaleString('fr-FR')} par ${w.confirmedBy}` : 'Vérifiez la facture et confirmez la sortie physique du patient.'}
+                            ${w.departureConfirmedAt ? `Départ confirmé le ${escapeHtml(new Date(w.departureConfirmedAt).toLocaleString('fr-FR'))} par ${escapeHtml(w.confirmedBy)}` : 'Vérifiez la facture et confirmez la sortie physique du patient.'}
                         </div>
                     </div>
-                    <button class="btn-navy" ${canConfirm ? '' : 'disabled'} onclick="confirmDeparture(${w.id}, ${w.status === 'WAITING_G4_SYNC'})">
+                    <button class="btn-navy" ${canConfirm && safeId(w.id) ? '' : 'disabled'} onclick="confirmDeparture('${safeId(w.id)}', ${w.status === 'WAITING_G4_SYNC'})">
                         ${w.status === 'WAITING_G4_SYNC' ? 'Réessayer la synchronisation DPI' : 'Confirmer le départ effectif'}
                     </button>
                 </div>
@@ -397,10 +399,10 @@ async function loadDischargeDetails(id) {
                             <tbody>
                                 ${d.events.map(ev => `
                                     <tr>
-                                        <td><strong>${ev.eventType}</strong></td>
-                                        <td><code>${ev.actorId || '-'}</code></td>
-                                        <td>${ev.details || '-'}</td>
-                                        <td>${new Date(ev.createdAt).toLocaleString('fr-FR')}</td>
+                                        <td><strong>${escapeHtml(ev.eventType)}</strong></td>
+                                        <td><code>${escapeHtml(ev.actorId || '-')}</code></td>
+                                        <td>${escapeHtml(ev.details || '-')}</td>
+                                        <td>${escapeHtml(new Date(ev.createdAt).toLocaleString('fr-FR'))}</td>
                                     </tr>
                                 `).join('')}
                             </tbody>
@@ -468,10 +470,10 @@ async function loadInvoicesPage() {
                 <tbody>
                     ${unbilled.map(d => `
                         <tr>
-                            <td><strong>#${d.id}</strong></td>
-                            <td><code>${d.patientIns}</code></td>
-                            <td><code>${d.encounterId}</code></td>
-                            <td><button class="btn-navy" onclick="generateInvoice(${d.id}, true)">Générer la facture</button></td>
+                            <td><strong>#${escapeHtml(d.id)}</strong></td>
+                            <td><code>${escapeHtml(d.patientIns)}</code></td>
+                            <td><code>${escapeHtml(d.encounterId)}</code></td>
+                            <td><button class="btn-navy" onclick="generateInvoice('${safeId(d.id)}', true)" ${safeId(d.id) ? '' : 'disabled'}>Générer la facture</button></td>
                         </tr>
                     `).join('')}
                 </tbody>
@@ -486,12 +488,12 @@ async function loadInvoicesPage() {
                 <tbody>
                     ${invoices.map(inv => `
                         <tr>
-                            <td><strong>${inv.invoiceNumber}</strong></td>
-                            <td><code>${inv.patientIns}</code></td>
-                            <td><code>${inv.encounterId}</code></td>
-                            <td><strong>${inv.totalAmount} ${inv.currency}</strong></td>
+                            <td><strong>${escapeHtml(inv.invoiceNumber)}</strong></td>
+                            <td><code>${escapeHtml(inv.patientIns)}</code></td>
+                            <td><code>${escapeHtml(inv.encounterId)}</code></td>
+                            <td><strong>${escapeHtml(inv.totalAmount)} ${escapeHtml(inv.currency)}</strong></td>
                             <td>
-                                <a class="btn-blue" href="${API_BASE}/invoices/${inv.id}/pdf" target="_blank" rel="noopener">
+                                <a class="btn-blue" href="${API_BASE}/invoices/${safeId(inv.id)}/pdf" target="_blank" rel="noopener">
                                     Télécharger PDF
                                 </a>
                             </td>

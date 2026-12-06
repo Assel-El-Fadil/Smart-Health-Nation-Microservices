@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.client.HttpClientErrorException;
@@ -35,8 +36,12 @@ public class HttpG4DpiClient implements G4DpiClient {
     private final RestClient restClient;
 
     public HttpG4DpiClient(DischargeProperties properties) {
+        var requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(properties.getG4().getConnectTimeoutMs());
+        requestFactory.setReadTimeout(properties.getG4().getReadTimeoutMs());
         this.restClient = RestClient.builder()
             .baseUrl(properties.getG4().getBaseUrl())
+            .requestFactory(requestFactory)
             .build();
     }
 
@@ -59,6 +64,8 @@ public class HttpG4DpiClient implements G4DpiClient {
             ));
         } catch (HttpClientErrorException.NotFound ex) {
             return Optional.empty();
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden ex) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "G4_ACCESS_DENIED", "Accès au DPI refusé.");
         } catch (Exception ex) {
             log.warn("G4 patient lookup failed");
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "G4_UNAVAILABLE", "Service DPI G4 indisponible.");
@@ -83,6 +90,8 @@ public class HttpG4DpiClient implements G4DpiClient {
                 }
             }
             return result;
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden ex) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "G4_ACCESS_DENIED", "Accès au DPI refusé.");
         } catch (Exception ex) {
             log.warn("G4 encounter list failed");
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "G4_UNAVAILABLE", "Service DPI G4 indisponible.");

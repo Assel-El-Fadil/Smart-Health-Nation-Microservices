@@ -45,6 +45,6 @@ Configurer également les paramètres G1 et G4 ci-dessous. Retirer ensuite `Env:
 | `G4_DPI_BASE_URL` | URL de base de l'adaptateur HTTP historique, défaut `http://localhost:8012` ; routes non confirmées. |
 | `EUREKA_URL`, `EUREKA_PREFER_IP_ADDRESS`, `EUREKA_CLIENT_ENABLED` | Découverte Eureka ; le profil local désactive le client. |
 
-Les propriétés `discharge.billing.*`, `discharge.g4.*` et `discharge.kafka.*` sont configurables par les conventions Spring Boot. Les tarifs sont fictifs ; l'événement Kafka est un aperçu, pas une publication. Les délais `discharge.g4.connect-timeout-ms` et `read-timeout-ms` sont déclarés mais l'adaptateur HTTP actuel ne les applique pas explicitement.
+Les propriétés `discharge.billing.*`, `discharge.g4.*` et `discharge.kafka.*` sont configurables par les conventions Spring Boot. Les tarifs sont fictifs ; l'événement Kafka est un aperçu, pas une publication. L'adaptateur HTTP utilise les délais `discharge.g4.connect-timeout-ms` et `read-timeout-ms`.
 
 Pour les décisions ouvertes G1/G4 et la liste des contrats déjà constatés, consulter [API_REFERENCE.md](API_REFERENCE.md) et [SECURITE_G1.md](SECURITE_G1.md). Les documents de passation et audits sont historiques ; la référence actuelle fait foi.
