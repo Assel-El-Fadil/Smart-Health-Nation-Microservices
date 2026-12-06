@@ -88,6 +88,8 @@ public class AiSystemEntity {
     public String getAssignedAgentUid() { return assignedAgentUid; }
     public long getRowVersion() { return rowVersion; }
 
+    public void claim(String agentUid) { this.assignedAgentUid = agentUid; }
+
     public void updateDeclarationFields(String name, String versionLabel, String organization,
                                         boolean publicSector, String intendedUse, String trainingDataSource) {
         this.name = name;

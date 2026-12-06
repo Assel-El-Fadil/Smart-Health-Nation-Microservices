@@ -51,6 +51,11 @@ public class SecurityConfig {
                         .hasRole("CHERCHEUR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/ai-grc/ai-systems")
                         .hasRole("CHERCHEUR")
+                        .requestMatchers("/api/v1/ai-grc/ai-systems/queue")
+                        .hasRole("AGENT_AGENCE")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ai-grc/ai-systems/*/claim",
+                                "/api/v1/ai-grc/ai-systems/*/risk-classification/validate")
+                        .hasRole("AGENT_AGENCE")
                         .anyRequest().hasAnyRole("CHERCHEUR", "AGENT_AGENCE"))
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new PlatformJwtAuthenticationConverter()))

@@ -5,6 +5,9 @@ import com.g4.msaigrc.api.dto.DeclarationPatchRequest;
 import com.g4.msaigrc.api.dto.DeclarationRequest;
 import com.g4.msaigrc.api.dto.DeclarationWriteResponse;
 import com.g4.msaigrc.api.dto.PageResponse;
+import com.g4.msaigrc.api.dto.AgentQueueItemResponse;
+import com.g4.msaigrc.api.dto.ClassificationResponse;
+import com.g4.msaigrc.api.dto.ClassificationValidationRequest;
 import com.g4.msaigrc.config.CorrelationIdFilter;
 import com.g4.msaigrc.domain.TransitionActor;
 import com.g4.msaigrc.security.AuthenticatedActorResolver;
@@ -13,6 +16,7 @@ import com.g4.msaigrc.web.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -75,6 +79,36 @@ public class DeclarationController {
             throw new ApiException.BadRequest("VALIDATION_ERROR", "Le filtre owner doit être égal à me.");
         }
         return declarationService.listMine(jwt.getClaimAsString("uid"), page, size);
+    }
+
+    @GetMapping("/queue")
+    public Page<AgentQueueItemResponse> agentQueue(@RequestParam(defaultValue = "false") boolean mine,
+                                                   @RequestParam(defaultValue = "0") int page,
+                                                   @RequestParam(defaultValue = "20") int size) {
+        return declarationService.agentQueue(mine, page, size);
+    }
+
+    @PostMapping("/{id}/claim")
+    public AgentQueueItemResponse claim(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
+                                        HttpServletRequest request) {
+        return declarationService.claim(id, actor(jwt), correlationId(request));
+    }
+
+    @GetMapping("/{id}/risk-classification")
+    public ClassificationResponse classification(@PathVariable UUID id) {
+        return declarationService.getClassification(id);
+    }
+
+    @PostMapping("/{id}/risk-classification/validate")
+    public ClassificationResponse validate(@PathVariable UUID id,
+            @Valid @RequestBody ClassificationValidationRequest body, @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        return declarationService.validateClassification(id, body, actor(jwt), correlationId(request));
+    }
+
+    @GetMapping("/{id}/risk-class")
+    public ClassificationResponse riskClass(@PathVariable UUID id) {
+        return declarationService.getVisibleRiskClass(id);
     }
 
     private static TransitionActor actor(Jwt jwt) {

@@ -50,4 +50,12 @@ public class RiskClassificationEntity {
     public Instant getValidatedAt() { return validatedAt; }
     public String getJustification() { return justification; }
     public boolean isOverridden() { return overridden; }
+
+    public void validate(RiskClass riskClass, String agentUid, String justification) {
+        this.validatedClass = riskClass;
+        this.validatedByUid = agentUid;
+        this.validatedAt = Instant.now();
+        this.justification = justification;
+        this.overridden = riskClass != autoClass;
+    }
 }

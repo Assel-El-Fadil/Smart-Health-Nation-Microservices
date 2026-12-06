@@ -5,19 +5,26 @@ import com.g4.msaigrc.api.dto.DeclarationPatchRequest;
 import com.g4.msaigrc.api.dto.DeclarationRequest;
 import com.g4.msaigrc.api.dto.DeclarationWriteResponse;
 import com.g4.msaigrc.api.dto.PageResponse;
+import com.g4.msaigrc.api.dto.AgentQueueItemResponse;
+import com.g4.msaigrc.api.dto.ClassificationResponse;
+import com.g4.msaigrc.api.dto.ClassificationValidationRequest;
 import com.g4.msaigrc.api.dto.RiskQuestionnaireRequest;
 import com.g4.msaigrc.domain.AiSystemStatus;
 import com.g4.msaigrc.domain.TransitionActor;
+import com.g4.msaigrc.domain.RiskClass;
 import com.g4.msaigrc.persistence.entity.AiSystemEntity;
 import com.g4.msaigrc.persistence.entity.AuditEventEntity;
 import com.g4.msaigrc.persistence.entity.RiskQuestionnaireEntity;
+import com.g4.msaigrc.persistence.entity.RiskClassificationEntity;
 import com.g4.msaigrc.persistence.repository.AiSystemRepository;
 import com.g4.msaigrc.persistence.repository.AuditEventRepository;
 import com.g4.msaigrc.persistence.repository.RiskQuestionnaireRepository;
+import com.g4.msaigrc.persistence.repository.RiskClassificationRepository;
 import com.g4.msaigrc.security.OwnershipGuard;
 import com.g4.msaigrc.web.ApiException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,17 +42,23 @@ public class DeclarationService {
     private final AuditEventRepository auditEventRepository;
     private final DeclarationStateMachine stateMachine;
     private final OwnershipGuard ownershipGuard;
+    private final RiskClassificationRepository classificationRepository;
+    private final AutomaticRiskClassifier classifier;
 
     public DeclarationService(AiSystemRepository aiSystemRepository,
                               RiskQuestionnaireRepository questionnaireRepository,
                               AuditEventRepository auditEventRepository,
                               DeclarationStateMachine stateMachine,
-                              OwnershipGuard ownershipGuard) {
+                              OwnershipGuard ownershipGuard,
+                              RiskClassificationRepository classificationRepository,
+                              AutomaticRiskClassifier classifier) {
         this.aiSystemRepository = aiSystemRepository;
         this.questionnaireRepository = questionnaireRepository;
         this.auditEventRepository = auditEventRepository;
         this.stateMachine = stateMachine;
         this.ownershipGuard = ownershipGuard;
+        this.classificationRepository = classificationRepository;
+        this.classifier = classifier;
     }
 
     @Transactional
@@ -63,6 +76,9 @@ public class DeclarationService {
         List<String> missingFields = missingFields(declaration, questionnaireRepository.findById(aiId).orElse(null));
         if (!missingFields.isEmpty()) {
             declaration = stateMachine.transition(aiId, AiSystemStatus.INCOMPLETE, actor, correlationId);
+        } else {
+            declaration = stateMachine.transition(aiId, AiSystemStatus.PRE_CLASSIFIED, actor, correlationId);
+            savePreclassification(aiId);
         }
         return writeResponse(declaration, missingFields);
     }
@@ -119,6 +135,9 @@ public class DeclarationService {
         List<String> missingFields = missingFields(declaration, questionnaireRepository.findById(aiId).orElse(null));
         if (!missingFields.isEmpty()) {
             declaration = stateMachine.transition(aiId, AiSystemStatus.INCOMPLETE, actor, correlationId);
+        } else {
+            declaration = stateMachine.transition(aiId, AiSystemStatus.PRE_CLASSIFIED, actor, correlationId);
+            savePreclassification(aiId);
         }
         return writeResponse(declaration, missingFields);
     }
@@ -135,6 +154,97 @@ public class DeclarationService {
                 .map(DeclarationService::listItem)
                 .toList();
         return new PageResponse<>(content, declarations.getNumber(), declarations.getSize(), declarations.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AgentQueueItemResponse> agentQueue(boolean mine, int page, int size) {
+        validatePage(page, size);
+        String uid = ownershipGuard.currentUid();
+        Page<AiSystemEntity> rows = mine
+                ? aiSystemRepository.findAllByStatusAndAssignedAgentUid(AiSystemStatus.ASSIGNED, uid, PageRequest.of(page, size))
+                : aiSystemRepository.findAllByStatusIn(List.of(AiSystemStatus.PRE_CLASSIFIED, AiSystemStatus.ASSIGNED),
+                        PageRequest.of(page, size, Sort.by("declaredAt").ascending()));
+        return rows.map(ai -> queueItem(ai, classificationRepository.findByAiSystemId(ai.getId()).orElse(null)));
+    }
+
+    @Transactional
+    public AgentQueueItemResponse claim(UUID id, TransitionActor actor, String correlationId) {
+        AiSystemEntity ai = findForUpdate(id);
+        if (ai.getStatus() != AiSystemStatus.PRE_CLASSIFIED) {
+            throw new ApiException.Conflict("DECLARATION_STATE_INVALID", "Cette déclaration n'est plus disponible.");
+        }
+        ai = stateMachine.transition(id, AiSystemStatus.ASSIGNED, actor, correlationId);
+        ai.claim(actor.uid());
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "DECLARATION_CLAIMED",
+                AI_SYSTEM_ENTITY_TYPE, id, Map.of("agent_uid", actor.uid()), correlationId));
+        return queueItem(ai, classificationRepository.findByAiSystemId(id).orElse(null));
+    }
+
+    @Transactional
+    public ClassificationResponse validateClassification(UUID id, ClassificationValidationRequest request,
+                                                         TransitionActor actor, String correlationId) {
+        AiSystemEntity ai = findForUpdate(id);
+        if (ai.getStatus() != AiSystemStatus.ASSIGNED || !actor.uid().equals(ai.getAssignedAgentUid())) {
+            throw new ApiException.Conflict("DECLARATION_STATE_INVALID", "Cette déclaration ne vous est pas attribuée.");
+        }
+        RiskClassificationEntity classification = classificationRepository.findByAiSystemId(id)
+                .orElseThrow(() -> new ApiException.Conflict("RISK_CLASS_NOT_VALIDATED", "La pré-classification est introuvable."));
+        String justification = clean(request.justification());
+        if (request.riskClass() != classification.getAutoClass() && justification == null) {
+            throw new ApiException.BadRequest("VALIDATION_ERROR", "Une justification est obligatoire pour modifier la classe.");
+        }
+        classification.validate(request.riskClass(), actor.uid(), justification);
+        ai = stateMachine.transition(id, AiSystemStatus.CLASSIFIED, actor, correlationId);
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "RISK_CLASS_VALIDATED",
+                AI_SYSTEM_ENTITY_TYPE, id, Map.of("auto_class", classification.getAutoClass().name(),
+                "validated_class", request.riskClass().name(), "overridden", classification.isOverridden(),
+                "justification", justification == null ? "" : justification), correlationId));
+        return classificationResponse(ai, classification, true);
+    }
+
+    @Transactional(readOnly = true)
+    public ClassificationResponse getClassification(UUID id) {
+        AiSystemEntity ai = aiSystemRepository.findById(id)
+                .orElseThrow(() -> new ApiException.NotFound("AI_SYSTEM_NOT_FOUND", "Cette déclaration est introuvable."));
+        ownershipGuard.requireOwnerOrAgencyAgent(ai.getOwnerUid());
+        RiskClassificationEntity classification = classificationRepository.findByAiSystemId(id)
+                .orElseThrow(() -> new ApiException.Conflict("RISK_CLASS_NOT_VALIDATED", "La classification n'est pas disponible."));
+        boolean agent = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication()
+                .getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_AGENT_AGENCE"));
+        return classificationResponse(ai, classification, agent || classification.getValidatedClass() != null);
+    }
+
+    @Transactional(readOnly = true)
+    public ClassificationResponse getVisibleRiskClass(UUID id) {
+        AiSystemEntity ai = aiSystemRepository.findById(id)
+                .orElseThrow(() -> new ApiException.NotFound("AI_SYSTEM_NOT_FOUND", "Cette déclaration est introuvable."));
+        ownershipGuard.requireOwnerOrAgencyAgent(ai.getOwnerUid());
+        RiskClassificationEntity classification = classificationRepository.findByAiSystemId(id)
+                .orElseThrow(() -> new ApiException.Conflict("RISK_CLASS_NOT_VALIDATED", "La classe de risque n'a pas encore été validée."));
+        if (classification.getValidatedClass() == null) throw new ApiException.Conflict("RISK_CLASS_NOT_VALIDATED", "La classe de risque n'a pas encore été validée.");
+        return classificationResponse(ai, classification, false);
+    }
+
+    private void savePreclassification(UUID id) {
+        RiskQuestionnaireEntity answers = questionnaireRepository.findById(id).orElseThrow();
+        RiskClass risk = classifier.classify(new AutomaticRiskClassifier.Answers(answers.getInfluencesClinicalDecision(),
+                answers.getHumanOversight(), answers.getPatientImpact()));
+        classificationRepository.save(new RiskClassificationEntity(UUID.randomUUID(), id, risk));
+    }
+
+    private static ClassificationResponse classificationResponse(AiSystemEntity ai, RiskClassificationEntity c, boolean showAuto) {
+        return new ClassificationResponse(ai.getId(), ai.getStatus(), c.getValidatedClass(),
+                showAuto ? c.getAutoClass() : null, c.getValidatedClass() != null, c.isOverridden(),
+                c.getJustification(), c.getValidatedByUid(), c.getValidatedAt());
+    }
+
+    private static AgentQueueItemResponse queueItem(AiSystemEntity ai, RiskClassificationEntity c) {
+        return new AgentQueueItemResponse(ai.getId(), ai.getName(), ai.getOrganization(), ai.getStatus(),
+                c == null ? null : c.getAutoClass(), ai.getAssignedAgentUid(), ai.getSubmittedAt());
+    }
+
+    private static void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw new ApiException.BadRequest("VALIDATION_ERROR", "La pagination demandée est invalide.");
     }
 
     private AiSystemEntity findForUpdate(UUID aiId) {

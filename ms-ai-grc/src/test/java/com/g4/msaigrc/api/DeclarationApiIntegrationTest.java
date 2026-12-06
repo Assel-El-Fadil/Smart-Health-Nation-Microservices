@@ -93,7 +93,7 @@ class DeclarationApiIntegrationTest {
         MvcResult result = mvc.perform(post(BASE).with(researcher(researcherUid))
                         .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.status").value("PRE_CLASSIFIED"))
                 .andExpect(jsonPath("$.complete").value(true))
                 .andReturn();
         assertThat(objectMapper.readTree(result.getResponse().getContentAsString()).get("missingFields")).isEmpty();
@@ -117,12 +117,12 @@ class DeclarationApiIntegrationTest {
         mvc.perform(post(BASE + "/" + aiId + "/resubmit").with(researcher(researcherUid)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.aiId").value(aiId.toString()))
-                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.status").value("PRE_CLASSIFIED"))
                 .andExpect(jsonPath("$.complete").value(true));
 
         var persisted = aiSystemRepository.findById(aiId).orElseThrow();
         assertThat(persisted.getId()).isEqualTo(aiId);
-        assertThat(persisted.getStatus()).isEqualTo(AiSystemStatus.SUBMITTED);
+        assertThat(persisted.getStatus()).isEqualTo(AiSystemStatus.PRE_CLASSIFIED);
         assertThat(persisted.getSubmittedAt()).isAfterOrEqualTo(beforeResubmit);
         assertThat(persisted.getIncompleteDeadline()).isNull();
     }
@@ -184,6 +184,48 @@ class DeclarationApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void agentClaimsAndOverridesClassificationWhichBecomesVisibleToOwner() throws Exception {
+        MvcResult submitted = mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PRE_CLASSIFIED"))
+                .andReturn();
+        UUID aiId = responseAiId(submitted);
+        String agentUid = "agent-" + UUID.randomUUID();
+
+        mvc.perform(get(BASE + "/" + aiId + "/risk-classification").with(researcher(researcherUid)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.autoClass").doesNotExist())
+                .andExpect(jsonPath("$.riskClass").doesNotExist());
+        mvc.perform(get(BASE + "/" + aiId + "/risk-class").with(researcher(researcherUid)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RISK_CLASS_NOT_VALIDATED"));
+
+        MvcResult queue = mvc.perform(get(BASE + "/queue").with(agent(agentUid)))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(objectMapper.readTree(queue.getResponse().getContentAsString()).get("content").toString())
+                .contains(aiId.toString(), "MEDIUM");
+        mvc.perform(post(BASE + "/" + aiId + "/claim").with(agent(agentUid)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ASSIGNED"));
+        mvc.perform(post(BASE + "/" + aiId + "/risk-classification/validate").with(agent(agentUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"riskClass\":\"HIGH\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(BASE + "/" + aiId + "/risk-classification/validate").with(agent(agentUid))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"riskClass\":\"HIGH\",\"justification\":\"Agent review\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLASSIFIED"))
+                .andExpect(jsonPath("$.autoClass").value("MEDIUM"))
+                .andExpect(jsonPath("$.riskClass").value("HIGH"))
+                .andExpect(jsonPath("$.overridden").value(true));
+        mvc.perform(get(BASE + "/" + aiId + "/risk-class").with(researcher(researcherUid)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.riskClass").value("HIGH"))
+                .andExpect(jsonPath("$.autoClass").doesNotExist());
     }
 
     private RequestPostProcessor researcher(String uid) {
