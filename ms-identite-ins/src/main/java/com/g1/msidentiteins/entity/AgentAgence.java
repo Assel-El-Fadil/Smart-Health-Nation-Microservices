@@ -28,13 +28,16 @@ public class AgentAgence {
     @JoinColumn(name = "user_id")
     private User user;
 
+    /** Agency staff number, unique. */
     @Column(name = "matricule_agence", nullable = false, unique = true, length = 64)
     private String matriculeAgence;
 
+    /** Unit the agent works in (one at a time). */
     @Enumerated(EnumType.STRING)
     @Column(name = "unite_affectation", nullable = false, length = 32)
     private UniteAgence uniteAffectation;
 
+    /** Whether the assignment to that unit is active. */
     @Enumerated(EnumType.STRING)
     @Column(name = "statut_affectation", nullable = false, length = 16)
     private StatutAffectation statutAffectation;

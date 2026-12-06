@@ -9,6 +9,7 @@ import com.g1.msfacturationamo.payment.PaymentProcessingService;
 import com.g1.msfacturationamo.payment.PaymentTraceRepository;
 import com.g1.msfacturationamo.payment.ProcessedEventRepository;
 import com.g1.msfacturationamo.repository.FsePharmacyRepository;
+import com.g1.msfacturationamo.repository.FseConsultationRepository;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -69,9 +70,10 @@ public class KafkaInfrastructureConfiguration {
     @Bean
     PaymentProcessingService paymentProcessingService(
             FsePharmacyRepository fseRepository,
+            FseConsultationRepository consultationRepository,
             ProcessedEventRepository processedEventRepository,
             PaymentTraceRepository paymentTraceRepository) {
-        return new PaymentProcessingService(fseRepository, processedEventRepository, paymentTraceRepository);
+        return new PaymentProcessingService(fseRepository, consultationRepository, processedEventRepository, paymentTraceRepository);
     }
 
     @Bean

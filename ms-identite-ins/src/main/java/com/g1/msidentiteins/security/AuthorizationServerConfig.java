@@ -4,6 +4,7 @@ import com.g1.msidentiteins.config.IdentityProperties;
 import com.g1.msidentiteins.repository.UserRepository;
 import com.g1.msidentiteins.service.compte.AffectationEtablissementService;
 import com.g1.msidentiteins.service.compte.InpeService;
+import com.g1.msidentiteins.service.compte.PatientInsService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -79,7 +80,7 @@ public class AuthorizationServerConfig {
     @Bean
     OAuth2TokenCustomizer<JwtEncodingContext> accessTokenCustomizer(IdentityProperties properties, UserRepository users,
                                                                     AffectationEtablissementService affectations,
-                                                                    InpeService inpe) {
-        return new AccessTokenCustomizer(properties.audience(), users, affectations, inpe);
+                                                                    InpeService inpe, PatientInsService patientIns) {
+        return new AccessTokenCustomizer(properties.audience(), users, affectations, inpe, patientIns);
     }
 }

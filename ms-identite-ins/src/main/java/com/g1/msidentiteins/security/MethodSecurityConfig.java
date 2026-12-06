@@ -19,6 +19,9 @@ public class MethodSecurityConfig {
     public static final String CAN_MANAGE_ACCOUNTS =
             "hasAuthority('SCOPE_" + ACCOUNT_MANAGEMENT_SCOPE + "') or hasRole('SUPER_ADMIN')";
 
+    /** Expression used on the patient account endpoints: account managers, plus receptionists (hospital desk). */
+    public static final String CAN_MANAGE_PATIENT_ACCOUNTS = CAN_MANAGE_ACCOUNTS + " or hasRole('RECEPTIONNISTE')";
+
     /** Expression used on the super-admin account endpoints: SUPER_ADMIN users only, never a client scope. */
     public static final String IS_SUPER_ADMIN = "hasRole('SUPER_ADMIN')";
 }

@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
@@ -149,7 +150,8 @@ public class PostFseConsultationService {
             eventPublisher.publish(new FseValidatedEvent(
                     row.getFseId(), row.getIns(), row.getConsultationId(), row.getCorrelationId(),
                     row.getInpePraticien(), row.getDateConsultation(), row.getMontantFacture(), "CONSULTATION",
-                    result.baseTnr(), row.getCodeNgap()));
+                    result.baseTnr(), row.getCodeNgap(), List.of(row.getCodeNgap()),
+                    result.partAmoRembourse()));
         }
         return toResponse(row, false);
     }
