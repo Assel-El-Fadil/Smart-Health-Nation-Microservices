@@ -30,9 +30,11 @@ public class Medecin {
     @Column(nullable = false, unique = true, length = 16, updatable = false)
     private String inpe;
 
+    /** Registration number with the Ordre des médecins; optional, unique when set. */
     @Column(name = "numero_ordre", unique = true, length = 32)
     private String numeroOrdre;
 
+    /** Medical speciality (free text, e.g. Cardiologie). */
     @Column(name = "specialite", nullable = false, length = 120)
     private String specialite;
 

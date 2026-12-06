@@ -28,13 +28,16 @@ public class AnalysteCert {
     @JoinColumn(name = "user_id")
     private User user;
 
+    /** CERT staff number, unique. */
     @Column(name = "matricule_cert", nullable = false, unique = true, length = 64)
     private String matriculeCert;
 
+    /** CERT team the analyst belongs to. */
     @Enumerated(EnumType.STRING)
     @Column(name = "equipe_affectation", nullable = false, length = 32)
     private EquipeCert equipeAffectation;
 
+    /** Whether the assignment to that team is active. */
     @Enumerated(EnumType.STRING)
     @Column(name = "statut_affectation", nullable = false, length = 16)
     private StatutAffectation statutAffectation;

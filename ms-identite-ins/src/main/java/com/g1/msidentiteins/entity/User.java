@@ -23,8 +23,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Login account, common to every role except {@link Role#PATIENT} (patients are identified by the
- * INS in the LOT 3 MPI, see {@link Patient}). Role-specific data lives in a separate table sharing
+ * Login account, common to every role. A patient's identity itself stays in the LOT 3 MPI
+ * ({@link Patient}); a PATIENT account is linked to it by {@link ComptePatient}. Role-specific data lives in a separate table sharing
  * this primary key (composition, not JPA inheritance); roles without extra data are just this row.
  * <p>
  * {@code id} is the account's unique identifier, meant to be carried in tokens and creation
@@ -39,9 +39,11 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Family name. */
     @Column(nullable = false, length = 80)
     private String nom;
 
+    /** First name. */
     @Column(nullable = false, length = 80)
     private String prenom;
 
@@ -57,28 +59,35 @@ public class User {
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
+    /** Phone number in international form (e.g. +212612345678); optional, meant for SMS one-time passwords later. */
     @Column(length = 32)
     private String telephone;
 
+    /** The account's roles ({@code user_roles}). Loaded with the account. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 32)
     private Set<Role> roles = new HashSet<>();
 
+    /** ACTIF, or INACTIF once deactivated (soft delete: an inactive account cannot log in). */
     @Enumerated(EnumType.STRING)
     @Column(name = "statut_compte", nullable = false, length = 16)
     private StatutCompte statutCompte = StatutCompte.ACTIF;
 
+    /** Creation time (UTC), set automatically. */
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Last modification time (UTC), set automatically. */
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Who created the account: token subject of the caller, or {@code system} (bootstrap). */
     @Column(name = "created_by", length = 128, updatable = false)
     private String createdBy;
 
+    /** Who changed the account last (same convention as {@link #createdBy}). */
     @Column(name = "updated_by", length = 128)
     private String updatedBy;
 

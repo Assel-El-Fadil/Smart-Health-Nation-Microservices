@@ -149,7 +149,7 @@ spring:
               uri: ${IDENTITY_SERVICE_URI:lb://ms-identite-ins}
               order: 3
               predicates:
-                - Path=/api/v1/ins/**
+                - Path=/api/v1/ins/**,/api/v1/identite/stats
               metadata:
                 response-timeout: ${IDENTITY_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${IDENTITY_CONNECT_TIMEOUT_MS:1000}
@@ -185,7 +185,7 @@ spring:
             - id: ms-facturation-amo
               uri: ${FACTURATION_SERVICE_URI:lb://ms-facturation-amo}
               predicates:
-                - Path=/api/v1/fse/**
+                - Path=/api/v1/fse/**,/api/v1/amo/stats
               metadata:
                 response-timeout: ${FACTURATION_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${FACTURATION_CONNECT_TIMEOUT_MS:1000}
@@ -212,13 +212,14 @@ spring:
                       factor: ${RETRY_BACKOFF_FACTOR:2}
                       basedOnPreviousValue: false
             - id: ms-ia-fraude
-              uri: ${FRAUDE_SERVICE_URI:lb://ms-ia-fraude}
+              uri: ${FRAUDE_SERVICE_URI:http://localhost:8003}
               predicates:
-                - Path=/api/v1/fraude/**
+                - Path=/api/v1/fraude/**,/api/v1/fraud/analyze,/api/v1/fraud/cases,/api/v1/fraud/cases/**
               metadata:
                 response-timeout: ${FRAUDE_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${FRAUDE_CONNECT_TIMEOUT_MS:1000}
               filters:
+                - RewritePath=^/api/v1/fraude(?<suffix>/(?!stats$).*)$, /api/v1/fraud$\{suffix}
                 - name: CircuitBreaker
                   args:
                     name: ms-ia-fraude
@@ -303,7 +304,8 @@ eureka:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: true
-    instance-id: ${spring.application.name}:${spring.cloud.client.ip-address}:${server.port}
+    # Shown in the Eureka dashboard: the advertised IP (EUREKA_INSTANCE_IP_ADDRESS, set in Docker) or the detected one.
+    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP_ADDRESS:${spring.cloud.client.ip-address}}:${server.port}
 
 platform:
   cors:
@@ -427,3 +429,5 @@ logging:
     # "com.g1.apigateway.ratelimit"; set this to ERROR to see the underlying exceptions.
     com.g1.apigateway.resilience.FailOpenAwareRedisRateLimiter: ${LOG_LEVEL_REDIS_RATE_LIMITER:OFF}
     com.g1.apigateway.ratelimit: WARN
+    # One line per request with its correlation id (CorrelationIdWebFilter); OFF to disable.
+    com.g1.apigateway.access: ${LOG_LEVEL_ACCESS:INFO}

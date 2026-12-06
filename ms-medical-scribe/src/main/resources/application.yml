@@ -1,0 +1,38 @@
+server:
+  port: 8015
+spring:
+  application:
+    name: ms-medical-scribe
+  datasource:
+    url: ${SCRIBE_DB_URL:jdbc:mysql://localhost:3306/scribe_db}
+    username: ${SCRIBE_DB_USER}
+    password: ${SCRIBE_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    baseline-on-migrate: false
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+      file-size-threshold: 21MB
+scribe:
+  draft-ttl-hours: 24
+  mock-g4-failure: false
+  pdf:
+    logo-path: ${SCRIBE_PDF_LOGO_PATH:classpath:/branding/logo-maroc-smart-health-nation.png}
+    establishment: ${SCRIBE_PDF_ESTABLISHMENT:}
+    medical-service: ${SCRIBE_PDF_MEDICAL_SERVICE:}
+  ai:
+    mode: ${SCRIBE_AI_MODE:mock}
+    api-key: ${GROQ_API_KEY:}
+    base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+    speech-model: ${GROQ_SPEECH_MODEL:whisper-large-v3}
+    report-model: ${GROQ_REPORT_MODEL:openai/gpt-oss-120b}
+    timeout-seconds: ${GROQ_TIMEOUT_SECONDS:60}
+    max-attempts: ${GROQ_MAX_ATTEMPTS:2}
+    backoff-millis: ${GROQ_BACKOFF_MILLIS:500}
+    max-audio-bytes: ${SCRIBE_MAX_AUDIO_BYTES:20971520}
+    max-audio-seconds: ${SCRIBE_MAX_AUDIO_SECONDS:1800}
