@@ -3,6 +3,7 @@
 Le compte rendu médical de sortie, son stockage temporaire local et ses endpoints sont décrits dans [DISCHARGE_REPORT.md](DISCHARGE_REPORT.md).
 L'ordonnance de sortie et ses deux scénarios sont décrits dans [DISCHARGE_PRESCRIPTION.md](DISCHARGE_PRESCRIPTION.md).
 Les consignes de sortie et le suivi sont décrits dans [DISCHARGE_INSTRUCTIONS.md](DISCHARGE_INSTRUCTIONS.md).
+La progression et l'éligibilité médicale calculées sont décrites dans [DISCHARGE_CHECKLIST.md](DISCHARGE_CHECKLIST.md).
 
 | Information | Valeur |
 | :--- | :--- |

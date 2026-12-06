@@ -40,7 +40,7 @@ public class DischargePrescriptionService {
     private void event(DischargeWorkflow w,String type,String actor) { var e=new DischargeEvent(); e.setDischarge(w); e.setEventType(type); e.setActorId(actor); events.save(e); }
     private static boolean blank(String v) { return v==null || v.isBlank(); }
     private ApiException invalid(String text) { return new ApiException(HttpStatus.BAD_REQUEST,"PRESCRIPTION_INVALID",text); }
-    private void validateComplete(PrescriptionDraftRequest d) {
+    public void validateComplete(PrescriptionDraftRequest d) {
         if (!Boolean.TRUE.equals(d.prescriptionRequired()) || d.medications()==null || d.medications().isEmpty()) throw invalid("Ajoutez au moins un médicament.");
         var ids = new java.util.HashSet<String>();
         for (var m:d.medications()) {
@@ -48,6 +48,11 @@ public class DischargePrescriptionService {
             if (blank(m.medicationName()) || blank(m.dosage()) || blank(m.dose()) || blank(m.frequency()) || blank(m.route()) || blank(m.duration()))
                 throw invalid("Renseignez le médicament, dosage, quantité par prise, fréquence, voie et durée.");
         }
+    }
+    public void validateNotApplicable(PrescriptionDraftRequest d) {
+        if (d == null || !Boolean.FALSE.equals(d.prescriptionRequired()) || blank(d.justification())
+                || (d.medications()!=null && !d.medications().isEmpty()))
+            throw invalid("Une justification sans médicament actif est requise.");
     }
     private DischargeWorkflow locked(long id, ma.smarthealth.g5.discharge.security.CurrentUserContext user) {
         var w=workflows.findLockedById(id).orElseThrow(DischargeNotFoundException::new);

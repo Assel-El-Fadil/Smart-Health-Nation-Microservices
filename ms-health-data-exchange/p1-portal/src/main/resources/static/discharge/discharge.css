@@ -52,6 +52,10 @@
 #d-prescription-meds > label, #d-prescription-none > label { display:block; margin:14px 0 6px; }
 #d-followup-yes > label, #d-followup-no > label { display:block; margin:14px 0 6px; }
 #d-followup-date { border:1px solid #cbdbe4; border-radius:8px; padding:10px; font:inherit; }
+.d-readiness-body { padding:20px 28px; color:#315b6b; }
+.d-readiness-body ul { margin:10px 0 0; padding-left:20px; }
+.d-readiness-body .d-link { margin:0 0 0 8px; }
+.d-check-error { color:#a64242 !important; }
 .d-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; margin-bottom:28px; }
 .d-stat { min-height:136px; display:flex; align-items:center; gap:16px; padding:22px; border:1px solid #d8e4eb; background:#fff; border-radius:16px; box-shadow:0 2px 5px #17384c0b; }
 .d-stat-icon { flex:0 0 57px; width:57px; height:57px; border-radius:13px; display:grid; place-items:center; }

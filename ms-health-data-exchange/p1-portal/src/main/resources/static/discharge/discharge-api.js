@@ -12,6 +12,13 @@
     const reports = new Map();
     const prescriptions = new Map();
     const instructions = new Map();
+    const labels = { REPORT:"Compte rendu de sortie", PRESCRIPTION:"Ordonnance de sortie", INSTRUCTIONS:"Consignes de sortie", MEDICAL_DECISION:"Décision médicale" };
+    const simulatedChecklist = row => {
+      const prerequisites=row.steps.map(s=>{const satisfied=s.status==="COMPLETED" || (s.stepType==="PRESCRIPTION" && s.status==="NOT_APPLICABLE");const draftExists=s.stepType==="REPORT"?reports.has(String(row.workflow.id)):s.stepType==="PRESCRIPTION"?prescriptions.has(String(row.workflow.id)):s.stepType==="INSTRUCTIONS"?instructions.has(String(row.workflow.id)):false;return {stepType:s.stepType,label:labels[s.stepType],stepStatus:s.status,result:satisfied?"SATISFIED":"PENDING",satisfied,editable:true,draftExists};});
+      const count=prerequisites.filter(p=>p.satisfied).length;
+      const blockingReasons=prerequisites.filter(p=>!p.satisfied && p.stepType!=="MEDICAL_DECISION").map(p=>({code:p.stepType+"_INCOMPLETE",message:p.label+" à compléter.",stepType:p.stepType,anomaly:false}));
+      return {dischargeId:row.workflow.id,workflowStatus:row.workflow.status,progressPercentage:count*25,totalSteps:4,satisfiedSteps:count,readyForMedicalDecision:!row.blocked && !blockingReasons.length,blocked:!!row.blocked,prerequisites,blockingReasons,simulated:true};
+    };
     let rows = [
       fixture(1, "Sara El Idrissi", "ENC-TNG-2025-0842", "PREPARING", ["PENDING", "COMPLETED", "PENDING", "COMPLETED"]),
       fixture(2, "Imane Chraïbi", "ENC-TNG-2025-0828", "WAITING_DEPARTURE", ["COMPLETED", "NOT_APPLICABLE", "COMPLETED", "COMPLETED"]),
@@ -20,9 +27,10 @@
     ];
     return {
       mode: "mock",
-      async getMyDischarges() { return rows.map(({ workflow, steps, name, blocked }) => ({ workflow, steps, name, blocked })); },
+      async getMyDischarges() { return rows.map(row => {const c=simulatedChecklist(row);return {workflow:row.workflow,steps:row.steps,name:row.name,blocked:row.blocked,summary:{progressPercentage:c.progressPercentage,missingSteps:c.prerequisites.filter(p=>!p.satisfied).map(p=>p.label),blocked:row.blocked,verificationComplete:false}};}); },
       async getDischargeById(id) { const row = rows.find(item => String(item.workflow.id) === String(id)); if (!row) throw new Error("NOT_FOUND"); return row; },
       async getDischargeContext(id) { return (await this.getDischargeById(id)).context; },
+      async getChecklist(id) { return simulatedChecklist(await this.getDischargeById(id)); },
       async getReport(id) { const row = await this.getDischargeById(id); return reports.get(String(id)) || { context: row.context, content: {}, draftExists: false, completed: false, editable: true }; },
       async saveReport(id, content) { const report = await this.getReport(id); const row = await this.getDischargeById(id); row.steps.find(s => s.stepType === "REPORT").status = "PENDING"; const next = { ...report, content, draftExists: true, completed: false, updatedAt: new Date().toISOString() }; reports.set(String(id), next); return next; },
       async completeReport(id) { const report = await this.getReport(id); for (const key of ["admissionReason", "mainDiagnosis", "clinicalEvolution", "dischargeCondition", "conclusion"]) if (!report.content[key]?.trim()) throw new Error("Renseignez les champs obligatoires."); const row = await this.getDischargeById(id); row.steps.find(s => s.stepType === "REPORT").status = "COMPLETED"; const next = { ...report, completed: true }; reports.set(String(id), next); return next; },
@@ -47,9 +55,10 @@
     if (mode !== "api" && mode !== "local") throw new Error("Mode de sortie non configuré.");
     return {
       mode,
-      async getMyDischarges() { const page = await request("/discharge/my?size=100"); return page.content.map(workflow => ({ workflow, steps: null })); },
+      async getMyDischarges() { const page = await request("/discharge/my/summary?size=100"); return page.content.map(row => ({ workflow:row.workflow, summary:row.summary, blocked:row.summary.blocked === true })); },
       getDischargeById(id) { return request(`/discharge/${encodeURIComponent(id)}`); },
       getDischargeContext(id) { return request(`/discharge/${encodeURIComponent(id)}/context`); },
+      getChecklist(id) { return request(`/discharge/${encodeURIComponent(id)}/checklist`); },
       getReport(id) { return request(`/discharge/${encodeURIComponent(id)}/report`); },
       saveReport(id, content) { return request(`/discharge/${encodeURIComponent(id)}/report`, { method: "PUT", body: JSON.stringify(content) }); },
       completeReport(id) { return request(`/discharge/${encodeURIComponent(id)}/report/complete`, { method: "POST" }); },

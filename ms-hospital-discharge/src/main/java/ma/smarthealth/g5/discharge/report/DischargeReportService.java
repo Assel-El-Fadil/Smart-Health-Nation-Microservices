@@ -53,7 +53,7 @@ public class DischargeReportService {
         DischargeEvent event = new DischargeEvent(); event.setDischarge(w); event.setEventType(type); event.setActorId(actor); events.save(event);
     }
     private static boolean missing(String s) { return s == null || s.isBlank(); }
-    private void validateComplete(DischargeReportRequest r) {
+    public void validateComplete(DischargeReportRequest r) {
         if (missing(r.admissionReason()) || missing(r.mainDiagnosis()) || missing(r.clinicalEvolution()) || missing(r.dischargeCondition()) || missing(r.conclusion()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "REPORT_INCOMPLETE", "Renseignez les champs obligatoires avant de terminer le compte rendu.");
     }

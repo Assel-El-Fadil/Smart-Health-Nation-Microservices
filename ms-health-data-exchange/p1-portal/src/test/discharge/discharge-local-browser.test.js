@@ -27,8 +27,8 @@ test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 },
     const backendPort = process.env.DISCHARGE_TEST_PORT || "8014";
     if (backendPort !== "8014") {
       assert.match(backendPort, /^\d{1,5}$/);
-      await send("Page.addScriptToEvaluateOnNewDocument", { source: `const originalFetch = window.fetch; window.fetch = (url, ...args) => originalFetch(typeof url === 'string' ? url.replace('localhost:8014/', 'localhost:${backendPort}/') : url, ...args);` });
     }
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `const originalFetch = window.fetch; window.fetch = (url, ...args) => { if (window.__failChecklist && typeof url === 'string' && url.includes('/checklist')) return Promise.reject(new Error('simulated network failure')); return originalFetch(typeof url === 'string' ? url.replace('localhost:8014/', 'localhost:${backendPort}/') : url, ...args); };` });
     await send("Page.navigate", { url: "http://127.0.0.1:4173/?dischargeMode=local" });
     await waitFor("!!document.querySelector('.d-table')");
     assert.ok(requests.some(url => url.includes(`localhost:${backendPort}/api/v1/discharge/my`)));
@@ -40,6 +40,8 @@ test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 },
     }
     await waitFor("!!document.querySelector('.d-steps')");
     assert.equal(await evalJs("document.querySelectorAll('.d-step').length"), 4);
+    assert.match(await evalJs("document.querySelector('.d-card-title strong').textContent"), /0%/);
+    assert.match(await evalJs("document.querySelector('.d-readiness').textContent"), /à compléter/);
     assert.match(await evalJs("document.querySelector('.d-summary').textContent"), /TEST-INS-001/);
     assert.ok(requests.some(url => new RegExp(`localhost:${backendPort}/api/v1/discharge/\\d+/context`).test(url)));
     await evalJs("document.querySelector('[data-action=report]').click()");
@@ -103,6 +105,21 @@ test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 },
     await waitFor("!!document.querySelector('.d-steps')");
     assert.match(await evalJs("document.querySelector('.d-card-title strong').textContent"), /75%/);
     assert.match(await evalJs("document.querySelectorAll('.d-step')[2].textContent"), /Terminé/);
+    assert.match(await evalJs("document.querySelector('.d-readiness').textContent"), /prêt pour la décision médicale/);
+    await evalJs("document.querySelector('[data-action=report]').click()");
+    await waitFor("!!document.querySelector('#d-report-form')");
+    await evalJs("document.querySelector('[name=conclusion]').value='Conclusion modifiée'; document.querySelector('[data-action=report-save]').click()");
+    await waitFor("document.querySelector('.d-report-message')?.textContent.includes('enregistré')");
+    await evalJs("document.querySelector('[data-action=report-back]').click()");
+    await waitFor("!!document.querySelector('.d-steps')");
+    assert.match(await evalJs("document.querySelector('.d-card-title strong').textContent"), /50%/);
+    assert.doesNotMatch(await evalJs("document.querySelector('.d-readiness').textContent"), /prêt pour la décision médicale/);
+    await evalJs("document.querySelector('[data-action=report]').click()");
+    await waitFor("!!document.querySelector('#d-report-form')");
+    await evalJs("document.querySelector('[data-action=report-complete]').click()");
+    await waitFor("!!document.querySelector('.d-steps')");
+    assert.match(await evalJs("document.querySelector('.d-card-title strong').textContent"), /75%/);
+    assert.match(await evalJs("document.querySelector('.d-readiness').textContent"), /prêt pour la décision médicale/);
     await evalJs("document.querySelector('[data-action=instructions]').click()");
     await waitFor("!!document.querySelector('#d-instructions-form')");
     await evalJs("document.querySelector('[name=followUpRequired][value=no]').click(); document.querySelector('[data-action=instructions-complete]').click()");
@@ -120,9 +137,17 @@ test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 },
     assert.match(await evalJs("document.querySelector('.d-card-title strong').textContent"), /50%/);
     assert.equal(await evalJs("document.querySelectorAll('.d-step')[3].querySelector('button').disabled"),true);
     assert.equal(await evalJs("[...document.querySelectorAll('button')].find(x => x.textContent.includes('Valider la sortie médicale')).disabled"),true);
+    await evalJs("window.__failChecklist=true; document.querySelector('[data-action=instructions]').click()");
+    await waitFor("!!document.querySelector('#d-instructions-form')");
+    await evalJs("document.querySelector('[data-action=instructions-back]').click()");
+    await waitFor("document.querySelector('.d-alert')?.textContent.includes('Checklist indisponible')");
+    assert.doesNotMatch(await evalJs("document.body.innerText"), /Tous les prérequis médicaux sont satisfaits/);
+    await evalJs("window.__failChecklist=false");
     await evalJs("document.querySelector('[data-action=list]').click()");
     await waitFor("!!document.querySelector('.d-table')");
     assert.equal(await evalJs("[...document.querySelectorAll('.d-table tbody tr')].some(x => x.textContent.includes('ENC-001'))"), true);
+    assert.match(await evalJs("[...document.querySelectorAll('.d-table tbody tr')].find(x => x.textContent.includes('ENC-001')).textContent"), /50%/);
+    assert.match(await evalJs("[...document.querySelectorAll('.d-table tbody tr')].find(x => x.textContent.includes('ENC-001')).textContent"), /Consignes de sortie/);
     assert.deepEqual(errors, []);
   } finally { if (socket) socket.close(); chrome.kill(); }
 });

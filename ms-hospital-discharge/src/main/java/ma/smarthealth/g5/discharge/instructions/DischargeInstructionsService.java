@@ -49,6 +49,9 @@ public class DischargeInstructionsService {
     private static boolean blank(String s) { return s==null || s.isBlank(); }
     private ApiException invalid(String message) { return new ApiException(HttpStatus.BAD_REQUEST,"INSTRUCTIONS_INVALID",message); }
     private void validateConsistency(InstructionsDraftRequest r, DischargeContextResponse context) {
+        validateConsistency(r,context,LocalDate.now(ZoneOffset.UTC));
+    }
+    private void validateConsistency(InstructionsDraftRequest r, DischargeContextResponse context, LocalDate referenceDate) {
         if(Boolean.FALSE.equals(r.followUpRequired()) && (!blank(r.followUpDepartment()) || !blank(r.followUpProvider())
                 || r.followUpDate()!=null || !blank(r.followUpInstructions()) || !blank(r.followUpExaminations()) || !blank(r.additionalInstructions())))
             throw invalid("Les informations de suivi doivent être vides si aucun suivi spécifique n'est nécessaire.");
@@ -56,12 +59,15 @@ public class DischargeInstructionsService {
             throw invalid("La justification d'absence de suivi est incompatible avec un suivi nécessaire.");
         if(r.followUpDate()!=null) {
             var admission=context.encounter().admissionDate();
-            if(r.followUpDate().isBefore(LocalDate.now(ZoneOffset.UTC)) || (admission!=null && r.followUpDate().isBefore(admission.atZone(ZoneOffset.UTC).toLocalDate())))
+            if(r.followUpDate().isBefore(referenceDate) || (admission!=null && r.followUpDate().isBefore(admission.atZone(ZoneOffset.UTC).toLocalDate())))
                 throw invalid("La date indicative ne peut pas précéder aujourd'hui ou l'admission.");
         }
     }
-    private void validateComplete(InstructionsDraftRequest r,DischargeContextResponse context) {
-        validateConsistency(r,context);
+    public void validateComplete(InstructionsDraftRequest r,DischargeContextResponse context) {
+        validateCompleteAt(r,context,LocalDate.now(ZoneOffset.UTC));
+    }
+    public void validateCompleteAt(InstructionsDraftRequest r,DischargeContextResponse context,LocalDate referenceDate) {
+        validateConsistency(r,context,referenceDate);
         if(blank(r.generalRecommendations()) || blank(r.warningSigns()) || blank(r.complicationAction()) || r.followUpRequired()==null)
             throw invalid("Renseignez les consignes générales, signes d'alerte, conduite à tenir et décision de suivi.");
         if(Boolean.TRUE.equals(r.followUpRequired()) && (blank(r.followUpDepartment()) || (r.followUpDate()==null && blank(r.followUpInstructions()))))
