@@ -28,7 +28,7 @@ public class OwnershipGuard {
         requireOwner(ownerUid);
     }
 
-    private static String currentUid() {
+    public String currentUid() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
             return jwtAuthentication.getToken().getClaimAsString("uid");

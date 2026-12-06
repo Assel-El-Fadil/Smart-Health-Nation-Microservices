@@ -1,0 +1,216 @@
+package com.g4.msaigrc.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g4.msaigrc.domain.AiSystemStatus;
+import com.g4.msaigrc.persistence.repository.AiSystemRepository;
+import com.g4.msaigrc.persistence.repository.AuditEventRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "eureka.client.enabled=false")
+@AutoConfigureMockMvc
+@Testcontainers
+class DeclarationApiIntegrationTest {
+    private static final String BASE = "/api/v1/ai-grc/ai-systems";
+
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16");
+
+    @DynamicPropertySource
+    static void configurePostgres(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private ObjectMapper objectMapper;
+    @Autowired
+    private AiSystemRepository aiSystemRepository;
+    @Autowired
+    private AuditEventRepository auditEventRepository;
+
+    private String researcherUid;
+
+    @BeforeEach
+    void setResearcherUid() {
+        researcherUid = "researcher-" + UUID.randomUUID();
+    }
+
+    @Test
+    void incompleteSubmissionReceivesStableIdAndMissingFieldList() throws Exception {
+        MvcResult result = mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"publicSector\":true}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("INCOMPLETE"))
+                .andExpect(jsonPath("$.complete").value(false))
+                .andExpect(jsonPath("$.incompleteDeadline").isNotEmpty())
+                .andReturn();
+
+        assertThat(objectMapper.readTree(result.getResponse().getContentAsString()).get("missingFields"))
+                .isEqualTo(objectMapper.valueToTree(List.of(
+                        "name", "organization", "intendedUse", "questionnaire.influencesClinicalDecision",
+                        "questionnaire.humanOversight", "questionnaire.patientImpact")));
+
+        UUID aiId = responseAiId(result);
+        var declaration = aiSystemRepository.findById(aiId).orElseThrow();
+        assertThat(declaration.getOwnerUid()).isEqualTo(researcherUid);
+        assertThat(declaration.getStatus()).isEqualTo(AiSystemStatus.INCOMPLETE);
+        assertThat(auditEventRepository.findAllByEntityTypeAndEntityIdOrderByOccurredAtAsc("AI_SYSTEM", aiId))
+                .hasSize(2);
+    }
+
+    @Test
+    void completeSubmissionIsStoredAsSubmitted() throws Exception {
+        MvcResult result = mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.complete").value(true))
+                .andReturn();
+        assertThat(objectMapper.readTree(result.getResponse().getContentAsString()).get("missingFields")).isEmpty();
+    }
+
+    @Test
+    void patchAndResubmitCompleteTheSameDeclarationId() throws Exception {
+        MvcResult submitted = mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"publicSector\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID aiId = responseAiId(submitted);
+
+        mvc.perform(patch(BASE + "/" + aiId).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content(completePatchBody()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INCOMPLETE"))
+                .andExpect(jsonPath("$.complete").value(true));
+
+        Instant beforeResubmit = aiSystemRepository.findById(aiId).orElseThrow().getSubmittedAt();
+        mvc.perform(post(BASE + "/" + aiId + "/resubmit").with(researcher(researcherUid)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.aiId").value(aiId.toString()))
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.complete").value(true));
+
+        var persisted = aiSystemRepository.findById(aiId).orElseThrow();
+        assertThat(persisted.getId()).isEqualTo(aiId);
+        assertThat(persisted.getStatus()).isEqualTo(AiSystemStatus.SUBMITTED);
+        assertThat(persisted.getSubmittedAt()).isAfterOrEqualTo(beforeResubmit);
+        assertThat(persisted.getIncompleteDeadline()).isNull();
+    }
+
+    @Test
+    void stillIncompleteResubmissionKeepsSameIdAndStartsNewDeadline() throws Exception {
+        MvcResult submitted = mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"publicSector\":false}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID aiId = responseAiId(submitted);
+        Instant oldDeadline = aiSystemRepository.findById(aiId).orElseThrow().getIncompleteDeadline();
+
+        mvc.perform(post(BASE + "/" + aiId + "/resubmit").with(researcher(researcherUid)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.aiId").value(aiId.toString()))
+                .andExpect(jsonPath("$.status").value("INCOMPLETE"))
+                .andExpect(jsonPath("$.complete").value(false));
+
+        var persisted = aiSystemRepository.findById(aiId).orElseThrow();
+        assertThat(persisted.getId()).isEqualTo(aiId);
+        assertThat(persisted.getStatus()).isEqualTo(AiSystemStatus.INCOMPLETE);
+        assertThat(persisted.getIncompleteDeadline()).isAfter(oldDeadline);
+        assertThat(auditEventRepository.findAllByEntityTypeAndEntityIdOrderByOccurredAtAsc("AI_SYSTEM", aiId))
+                .hasSize(4);
+    }
+
+    @Test
+    void researcherListAndPatchAreRestrictedToTheOwner() throws Exception {
+        MvcResult mine = mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID mineId = responseAiId(mine);
+        String otherUid = "researcher-" + UUID.randomUUID();
+        MvcResult other = mvc.perform(post(BASE).with(researcher(otherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID otherId = responseAiId(other);
+
+        mvc.perform(get(BASE).with(researcher(researcherUid)).param("owner", "me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].aiId").value(mineId.toString()));
+
+        mvc.perform(patch(BASE + "/" + otherId).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Intrusion\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("AI_SYSTEM_NOT_FOUND"));
+
+        mvc.perform(get(BASE).with(researcher(researcherUid)).param("owner", otherUid))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void agencyAgentCannotSubmitResearcherDeclaration() throws Exception {
+        mvc.perform(post(BASE).with(agent("agent-" + UUID.randomUUID()))
+                        .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    private RequestPostProcessor researcher(String uid) {
+        return jwt().jwt(token -> token.claim("uid", uid).claim("roles", List.of("CHERCHEUR")))
+                .authorities(new SimpleGrantedAuthority("ROLE_CHERCHEUR"));
+    }
+
+    private RequestPostProcessor agent(String uid) {
+        return jwt().jwt(token -> token.claim("uid", uid).claim("roles", List.of("AGENT_AGENCE")))
+                .authorities(new SimpleGrantedAuthority("ROLE_AGENT_AGENCE"));
+    }
+
+    private UUID responseAiId(MvcResult result) throws Exception {
+        JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
+        return UUID.fromString(response.get("aiId").asText());
+    }
+
+    private static String completeBody() {
+        return "{\"name\":\"RadioAssist\",\"version\":\"1.2.0\",\"organization\":\"Lab X\","
+                + "\"publicSector\":true,\"intendedUse\":\"Support radiology review\","
+                + "\"trainingDataSource\":\"Fictional dataset\",\"questionnaire\":{"
+                + "\"influencesClinicalDecision\":true,\"humanOversight\":true,\"patientImpact\":\"LOW\"}}";
+    }
+
+    private static String completePatchBody() {
+        return "{\"name\":\"RadioAssist\",\"organization\":\"Lab X\","
+                + "\"intendedUse\":\"Support radiology review\",\"questionnaire\":{"
+                + "\"influencesClinicalDecision\":true,\"humanOversight\":true,\"patientImpact\":\"LOW\"}}";
+    }
+}

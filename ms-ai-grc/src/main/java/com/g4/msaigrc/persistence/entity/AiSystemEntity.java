@@ -20,15 +20,15 @@ public class AiSystemEntity {
     private UUID id;
     @Column(name = "owner_uid", nullable = false, length = 128)
     private String ownerUid;
-    @Column(nullable = false, length = 200)
+    @Column(length = 200)
     private String name;
     @Column(name = "version_label", length = 200)
     private String versionLabel;
-    @Column(nullable = false, length = 200)
+    @Column(length = 200)
     private String organization;
     @Column(name = "public_sector", nullable = false)
     private boolean publicSector;
-    @Column(name = "intended_use", nullable = false, columnDefinition = "text")
+    @Column(name = "intended_use", columnDefinition = "text")
     private String intendedUse;
     @Column(name = "training_data_source", columnDefinition = "text")
     private String trainingDataSource;
@@ -87,6 +87,16 @@ public class AiSystemEntity {
     public String getRejectionReason() { return rejectionReason; }
     public String getAssignedAgentUid() { return assignedAgentUid; }
     public long getRowVersion() { return rowVersion; }
+
+    public void updateDeclarationFields(String name, String versionLabel, String organization,
+                                        boolean publicSector, String intendedUse, String trainingDataSource) {
+        this.name = name;
+        this.versionLabel = versionLabel;
+        this.organization = organization;
+        this.publicSector = publicSector;
+        this.intendedUse = intendedUse;
+        this.trainingDataSource = trainingDataSource;
+    }
 
     public void transitionTo(AiSystemStatus nextStatus, int declarationDeadlineDays) {
         this.status = nextStatus;

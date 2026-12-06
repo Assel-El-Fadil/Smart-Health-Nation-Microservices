@@ -38,4 +38,10 @@ public class RiskQuestionnaireEntity {
     public Boolean getInfluencesClinicalDecision() { return influencesClinicalDecision; }
     public Boolean getHumanOversight() { return humanOversight; }
     public PatientImpact getPatientImpact() { return patientImpact; }
+
+    public void updateAnswers(Boolean influencesClinicalDecision, Boolean humanOversight, PatientImpact patientImpact) {
+        this.influencesClinicalDecision = influencesClinicalDecision;
+        this.humanOversight = humanOversight;
+        this.patientImpact = patientImpact;
+    }
 }

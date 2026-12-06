@@ -1,0 +1,212 @@
+package com.g4.msaigrc.service;
+
+import com.g4.msaigrc.api.dto.DeclarationListItemResponse;
+import com.g4.msaigrc.api.dto.DeclarationPatchRequest;
+import com.g4.msaigrc.api.dto.DeclarationRequest;
+import com.g4.msaigrc.api.dto.DeclarationWriteResponse;
+import com.g4.msaigrc.api.dto.PageResponse;
+import com.g4.msaigrc.api.dto.RiskQuestionnaireRequest;
+import com.g4.msaigrc.domain.AiSystemStatus;
+import com.g4.msaigrc.domain.TransitionActor;
+import com.g4.msaigrc.persistence.entity.AiSystemEntity;
+import com.g4.msaigrc.persistence.entity.AuditEventEntity;
+import com.g4.msaigrc.persistence.entity.RiskQuestionnaireEntity;
+import com.g4.msaigrc.persistence.repository.AiSystemRepository;
+import com.g4.msaigrc.persistence.repository.AuditEventRepository;
+import com.g4.msaigrc.persistence.repository.RiskQuestionnaireRepository;
+import com.g4.msaigrc.security.OwnershipGuard;
+import com.g4.msaigrc.web.ApiException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+public class DeclarationService {
+    private static final String AI_SYSTEM_ENTITY_TYPE = "AI_SYSTEM";
+
+    private final AiSystemRepository aiSystemRepository;
+    private final RiskQuestionnaireRepository questionnaireRepository;
+    private final AuditEventRepository auditEventRepository;
+    private final DeclarationStateMachine stateMachine;
+    private final OwnershipGuard ownershipGuard;
+
+    public DeclarationService(AiSystemRepository aiSystemRepository,
+                              RiskQuestionnaireRepository questionnaireRepository,
+                              AuditEventRepository auditEventRepository,
+                              DeclarationStateMachine stateMachine,
+                              OwnershipGuard ownershipGuard) {
+        this.aiSystemRepository = aiSystemRepository;
+        this.questionnaireRepository = questionnaireRepository;
+        this.auditEventRepository = auditEventRepository;
+        this.stateMachine = stateMachine;
+        this.ownershipGuard = ownershipGuard;
+    }
+
+    @Transactional
+    public DeclarationWriteResponse submit(DeclarationRequest request, TransitionActor actor, String correlationId) {
+        UUID aiId = UUID.randomUUID();
+        RiskQuestionnaireRequest answers = request.questionnaire();
+        AiSystemEntity declaration = new AiSystemEntity(aiId, actor.uid(), clean(request.name()), clean(request.version()),
+                clean(request.organization()), Boolean.TRUE.equals(request.publicSector()), clean(request.intendedUse()),
+                clean(request.trainingDataSource()), AiSystemStatus.SUBMITTED);
+        aiSystemRepository.saveAndFlush(declaration);
+        questionnaireRepository.saveAndFlush(questionnaire(aiId, answers));
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "DECLARATION_CREATED",
+                AI_SYSTEM_ENTITY_TYPE, aiId, Map.of("status", AiSystemStatus.SUBMITTED.name()), correlationId));
+
+        List<String> missingFields = missingFields(declaration, questionnaireRepository.findById(aiId).orElse(null));
+        if (!missingFields.isEmpty()) {
+            declaration = stateMachine.transition(aiId, AiSystemStatus.INCOMPLETE, actor, correlationId);
+        }
+        return writeResponse(declaration, missingFields);
+    }
+
+    @Transactional
+    public DeclarationWriteResponse patch(UUID aiId, DeclarationPatchRequest patch,
+                                          TransitionActor actor, String correlationId) {
+        AiSystemEntity declaration = findForUpdate(aiId);
+        ownershipGuard.requireOwner(declaration.getOwnerUid());
+        requireEditable(declaration);
+
+        List<String> changedFields = new ArrayList<>();
+        String name = patch.name() == null ? declaration.getName() : clean(patch.name());
+        String version = patch.version() == null ? declaration.getVersionLabel() : clean(patch.version());
+        String organization = patch.organization() == null ? declaration.getOrganization() : clean(patch.organization());
+        boolean publicSector = patch.publicSector() == null ? declaration.isPublicSector() : patch.publicSector();
+        String intendedUse = patch.intendedUse() == null ? declaration.getIntendedUse() : clean(patch.intendedUse());
+        String trainingDataSource = patch.trainingDataSource() == null
+                ? declaration.getTrainingDataSource() : clean(patch.trainingDataSource());
+        if (patch.name() != null) changedFields.add("name");
+        if (patch.version() != null) changedFields.add("version");
+        if (patch.organization() != null) changedFields.add("organization");
+        if (patch.publicSector() != null) changedFields.add("publicSector");
+        if (patch.intendedUse() != null) changedFields.add("intendedUse");
+        if (patch.trainingDataSource() != null) changedFields.add("trainingDataSource");
+        declaration.updateDeclarationFields(name, version, organization, publicSector, intendedUse, trainingDataSource);
+
+        RiskQuestionnaireEntity questionnaire = questionnaireRepository.findById(aiId).orElse(null);
+        questionnaire = patchQuestionnaire(aiId, questionnaire, patch.questionnaire(), changedFields);
+        if (questionnaire != null && !questionnaireRepository.existsById(aiId)) {
+            questionnaireRepository.save(questionnaire);
+        }
+
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "DECLARATION_UPDATED",
+                AI_SYSTEM_ENTITY_TYPE, aiId, Map.of("changed_fields", List.copyOf(changedFields)), correlationId));
+
+        List<String> missingFields = missingFields(declaration, questionnaire);
+        if (declaration.getStatus() == AiSystemStatus.SUBMITTED && !missingFields.isEmpty()) {
+            declaration = stateMachine.transition(aiId, AiSystemStatus.INCOMPLETE, actor, correlationId);
+        }
+        return writeResponse(declaration, missingFields);
+    }
+
+    @Transactional
+    public DeclarationWriteResponse resubmit(UUID aiId, TransitionActor actor, String correlationId) {
+        AiSystemEntity declaration = findForUpdate(aiId);
+        ownershipGuard.requireOwner(declaration.getOwnerUid());
+        if (declaration.getStatus() != AiSystemStatus.INCOMPLETE) {
+            throw new ApiException.Conflict("DECLARATION_STATE_INVALID",
+                    "Seule une déclaration incomplète peut être soumise à nouveau.");
+        }
+
+        declaration = stateMachine.transition(aiId, AiSystemStatus.SUBMITTED, actor, correlationId);
+        List<String> missingFields = missingFields(declaration, questionnaireRepository.findById(aiId).orElse(null));
+        if (!missingFields.isEmpty()) {
+            declaration = stateMachine.transition(aiId, AiSystemStatus.INCOMPLETE, actor, correlationId);
+        }
+        return writeResponse(declaration, missingFields);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<DeclarationListItemResponse> listMine(String ownerUid, int page, int size) {
+        ownershipGuard.requireOwner(ownerUid);
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException.BadRequest("VALIDATION_ERROR", "La pagination demandée est invalide.");
+        }
+        Page<AiSystemEntity> declarations = aiSystemRepository
+                .findAllByOwnerUidOrderByDeclaredAtDesc(ownerUid, PageRequest.of(page, size));
+        List<DeclarationListItemResponse> content = declarations.getContent().stream()
+                .map(DeclarationService::listItem)
+                .toList();
+        return new PageResponse<>(content, declarations.getNumber(), declarations.getSize(), declarations.getTotalElements());
+    }
+
+    private AiSystemEntity findForUpdate(UUID aiId) {
+        return aiSystemRepository.findByIdForUpdate(aiId)
+                .orElseThrow(() -> new ApiException.NotFound("AI_SYSTEM_NOT_FOUND", "Cette déclaration est introuvable."));
+    }
+
+    private static void requireEditable(AiSystemEntity declaration) {
+        if (declaration.getStatus() != AiSystemStatus.SUBMITTED && declaration.getStatus() != AiSystemStatus.INCOMPLETE) {
+            throw new ApiException.Conflict("DECLARATION_STATE_INVALID",
+                    "Cette déclaration ne peut plus être modifiée.");
+        }
+    }
+
+    private RiskQuestionnaireEntity patchQuestionnaire(UUID aiId, RiskQuestionnaireEntity current,
+                                                      RiskQuestionnaireRequest patch, List<String> changedFields) {
+        if (patch == null) return current;
+        Boolean clinicalDecision = patch.influencesClinicalDecision() != null
+                ? patch.influencesClinicalDecision() : current == null ? null : current.getInfluencesClinicalDecision();
+        Boolean humanOversight = patch.humanOversight() != null
+                ? patch.humanOversight() : current == null ? null : current.getHumanOversight();
+        var impact = patch.patientImpact() != null ? patch.patientImpact() : current == null ? null : current.getPatientImpact();
+        if (patch.influencesClinicalDecision() != null) changedFields.add("questionnaire.influencesClinicalDecision");
+        if (patch.humanOversight() != null) changedFields.add("questionnaire.humanOversight");
+        if (patch.patientImpact() != null) changedFields.add("questionnaire.patientImpact");
+        if (current == null) return new RiskQuestionnaireEntity(aiId, clinicalDecision, humanOversight, impact);
+        current.updateAnswers(clinicalDecision, humanOversight, impact);
+        return current;
+    }
+
+    private static RiskQuestionnaireEntity questionnaire(UUID aiId, RiskQuestionnaireRequest answers) {
+        if (answers == null) return new RiskQuestionnaireEntity(aiId, null, null, null);
+        return new RiskQuestionnaireEntity(aiId, answers.influencesClinicalDecision(),
+                answers.humanOversight(), answers.patientImpact());
+    }
+
+    private static List<String> missingFields(AiSystemEntity declaration, RiskQuestionnaireEntity questionnaire) {
+        List<String> missing = new ArrayList<>();
+        if (blank(declaration.getName())) missing.add("name");
+        if (blank(declaration.getOrganization())) missing.add("organization");
+        if (blank(declaration.getIntendedUse())) missing.add("intendedUse");
+        if (questionnaire == null || questionnaire.getInfluencesClinicalDecision() == null) {
+            missing.add("questionnaire.influencesClinicalDecision");
+        }
+        if (questionnaire == null || questionnaire.getHumanOversight() == null) {
+            missing.add("questionnaire.humanOversight");
+        }
+        if (questionnaire == null || questionnaire.getPatientImpact() == null) {
+            missing.add("questionnaire.patientImpact");
+        }
+        return List.copyOf(missing);
+    }
+
+    private static DeclarationWriteResponse writeResponse(AiSystemEntity declaration, List<String> missingFields) {
+        return new DeclarationWriteResponse(declaration.getId(), declaration.getStatus(), missingFields.isEmpty(),
+                missingFields, declaration.getIncompleteDeadline());
+    }
+
+    private static DeclarationListItemResponse listItem(AiSystemEntity declaration) {
+        return new DeclarationListItemResponse(declaration.getId(), declaration.getName(),
+                declaration.getVersionLabel(), declaration.getOrganization(), declaration.isPublicSector(),
+                declaration.getStatus(), declaration.getDeclaredAt(), declaration.getSubmittedAt(),
+                declaration.getIncompleteDeadline());
+    }
+
+    private static String clean(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+}

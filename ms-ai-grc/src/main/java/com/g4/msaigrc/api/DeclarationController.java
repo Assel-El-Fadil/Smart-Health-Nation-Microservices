@@ -1,0 +1,89 @@
+package com.g4.msaigrc.api;
+
+import com.g4.msaigrc.api.dto.DeclarationListItemResponse;
+import com.g4.msaigrc.api.dto.DeclarationPatchRequest;
+import com.g4.msaigrc.api.dto.DeclarationRequest;
+import com.g4.msaigrc.api.dto.DeclarationWriteResponse;
+import com.g4.msaigrc.api.dto.PageResponse;
+import com.g4.msaigrc.config.CorrelationIdFilter;
+import com.g4.msaigrc.domain.TransitionActor;
+import com.g4.msaigrc.security.AuthenticatedActorResolver;
+import com.g4.msaigrc.service.DeclarationService;
+import com.g4.msaigrc.web.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import java.net.URI;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/ai-grc/ai-systems")
+public class DeclarationController {
+    private final DeclarationService declarationService;
+
+    public DeclarationController(DeclarationService declarationService) {
+        this.declarationService = declarationService;
+    }
+
+    @PostMapping
+    public ResponseEntity<DeclarationWriteResponse> submit(
+            @Valid @RequestBody DeclarationRequest request,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest servletRequest) {
+        DeclarationWriteResponse response = declarationService.submit(request, actor(jwt), correlationId(servletRequest));
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
+                .buildAndExpand(response.aiId()).toUri();
+        return ResponseEntity.created(location).body(response);
+    }
+
+    @PatchMapping("/{id}")
+    public DeclarationWriteResponse patch(
+            @PathVariable UUID id,
+            @Valid @RequestBody DeclarationPatchRequest request,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest servletRequest) {
+        return declarationService.patch(id, request, actor(jwt), correlationId(servletRequest));
+    }
+
+    @PostMapping("/{id}/resubmit")
+    public DeclarationWriteResponse resubmit(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest servletRequest) {
+        return declarationService.resubmit(id, actor(jwt), correlationId(servletRequest));
+    }
+
+    @GetMapping
+    public PageResponse<DeclarationListItemResponse> listMine(
+            @RequestParam(defaultValue = "me") String owner,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        if (!"me".equals(owner)) {
+            throw new ApiException.BadRequest("VALIDATION_ERROR", "Le filtre owner doit être égal à me.");
+        }
+        return declarationService.listMine(jwt.getClaimAsString("uid"), page, size);
+    }
+
+    private static TransitionActor actor(Jwt jwt) {
+        return AuthenticatedActorResolver.from(jwt);
+    }
+
+    private static String correlationId(HttpServletRequest request) {
+        Object value = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
+        if (value instanceof String correlationId) return correlationId;
+        throw new IllegalStateException("Correlation ID filter did not set a request id.");
+    }
+}
