@@ -1,6 +1,8 @@
 package com.g3.msrecherche.service;
 
-import com.g3.msrecherche.client.EntrepotOmopClient;
+import com.g3.msrecherche.dto.CohortStatsResponse;
+import com.g3.msrecherche.exception.IntegrationUnavailableException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -9,14 +11,26 @@ import org.springframework.transaction.annotation.Transactional;
  * Responsable : Personne 3.
  */
 @Service
-@Transactional(readOnly = true)
+@Transactional
 public class CohorteService {
 
-    private final EntrepotOmopClient entrepotOmopClient;
+    private final ProjectAccessService projectAccessService;
+    private final AuditService auditService;
 
-    public CohorteService(EntrepotOmopClient entrepotOmopClient) {
-        this.entrepotOmopClient = entrepotOmopClient;
+    public CohorteService(ProjectAccessService projectAccessService, AuditService auditService) {
+        this.projectAccessService = projectAccessService;
+        this.auditService = auditService;
     }
 
-    // TODO Personne 3 : statistiquesCohorte
+    public CohortStatsResponse statistiquesCohorte(Long projectId, Authentication authentication) {
+        projectAccessService.requireAcceptedProject(projectId, authentication);
+        auditService.tracer(
+                authentication,
+                "CONSULTATION_STATISTIQUES_COHORTE",
+                "projet:" + projectId,
+                "Consultation demandée; source cohorte indisponible.");
+        throw new IntegrationUnavailableException(
+                "Le contrat de statistiques par cohorte n'est pas encore exposé par ms-entrepot-omop. "
+                        + "L'endpoint /stats existant fournit uniquement des volumes globaux par table.");
+    }
 }

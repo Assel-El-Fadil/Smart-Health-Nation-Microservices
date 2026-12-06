@@ -1,7 +1,11 @@
 package com.g3.msrecherche.controller;
 
 import com.g3.msrecherche.service.RegistreService;
+import com.g3.msrecherche.dto.RegistryResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,5 +23,12 @@ public class RegistreController {
 
     public RegistreController(RegistreService service) {
         this.service = service;
+    }
+
+    @GetMapping("/{pathologie}")
+    public RegistryResponse consulter(
+            @PathVariable String pathologie,
+            Authentication authentication) {
+        return service.consulterRegistre(pathologie, authentication);
     }
 }
