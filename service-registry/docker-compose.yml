@@ -1,0 +1,24 @@
+# service-registry (Eureka) as deployed on the Proxmox host 192.168.1.10 (next to the api-gateway).
+#   cp .env.example .env    # then adjust the values
+#   docker compose up -d --build
+# See DEPLOYMENT.md. Start it FIRST: ms-identite-ins and the api-gateway register here.
+
+name: service-registry
+
+services:
+  service-registry:
+    build: .
+    image: smart-health/service-registry:${IMAGE_TAG:-latest}
+    container_name: service-registry
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      # Same port inside and outside: the URL other hosts use is http://<this host>:8761/eureka/
+      - "8761:8761"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

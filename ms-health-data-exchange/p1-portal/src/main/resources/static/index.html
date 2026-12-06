@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f8fc">
+  <title>G5 | Espace professionnel</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Accueil Smart Health Nation">
+        <span class="brand-mark">+</span>
+        <span><strong>SMART HEALTH</strong><small>MAROC · ESPACE G5</small></span>
+      </a>
+      <div id="session-actions" class="session-actions hidden">
+        <span class="secure-label"><span class="secure-dot"></span> Session sécurisée</span>
+        <button id="logout-button" class="button button-quiet" type="button">Déconnexion</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="login-view" class="login-layout">
+        <div class="welcome-panel">
+          <div class="eyebrow"><span class="eyebrow-line"></span> PORTAIL PROFESSIONNEL</div>
+          <h1>Le dossier de soin,<br><em>au bon endroit.</em></h1>
+          <p>Consultez les informations autorisées du DPI et coordonnez les parcours de soin depuis un espace professionnel unique.</p>
+          <div class="welcome-note">
+            <span class="note-icon">i</span>
+            <span>Les données cliniques restent hébergées par le DPI G4. Le portail G5 ne les conserve pas.</span>
+          </div>
+        </div>
+        <div class="login-card">
+          <div class="card-heading">
+            <span class="card-icon">↗</span>
+            <div><h2>Connexion professionnelle</h2><p>Accédez à votre espace de travail</p></div>
+          </div>
+          <div id="auth-mode-banner" class="mode-banner" role="status">Vérification du mode d’authentification…</div>
+          <label for="demo-account">Compte de démonstration</label>
+          <select id="demo-account" class="field">
+            <option value="doctor-demo">Médecin — Dr Amine Démo</option>
+            <option value="receptionist-demo">Réceptionniste — Salma Réception</option>
+          </select>
+          <div id="g1-hospital-login">
+            <label for="g1-active-hospital">Établissement G1 (si plusieurs affectations)</label>
+            <input id="g1-active-hospital" class="field" autocomplete="organization" placeholder="Ex. CHU_RABAT">
+          </div>
+          <button id="login-button" class="button button-primary button-wide" type="button">Entrer dans l’espace <span>→</span></button>
+          <p id="login-error" class="error-message" role="alert"></p>
+          <div class="login-foot"><span class="lock-icon">◇</span> Accès réservé aux professionnels de santé</div>
+        </div>
+      </section>
+
+      <section id="workspace-view" class="workspace hidden">
+        <div class="workspace-heading">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> ESPACE MÉDECIN · MES PATIENTS</div>
+            <h1>Bonjour, <span id="user-name">professionnel</span></h1>
+            <p class="muted">Recherchez un patient à partir de son INS. L’accès clinique est contrôlé par le DPI.</p>
+          </div>
+          <div class="hospital-picker">
+            <label for="hospital-select">Établissement actif</label>
+            <select id="hospital-select" class="field"></select>
+            <span id="user-role" class="role-badge"></span>
+            <button id="open-exchange-list" class="button button-quiet" type="button">Mes demandes de partage</button>
+          </div>
+        </div>
+
+        <form id="search-form" class="search-panel">
+          <div class="search-copy"><span class="search-icon">⌕</span><div><strong>Rechercher un patient</strong><small>La recherche est transmise au DPI G4.</small></div></div>
+          <label class="sr-only" for="ins-input">Identifiant national de santé</label>
+          <input id="ins-input" class="field search-input" name="ins" autocomplete="off" placeholder="Saisir l’INS du patient" minlength="3" maxlength="64" required>
+          <button class="button button-primary" type="submit">Rechercher <span>→</span></button>
+        </form>
+
+        <div id="notice" class="notice hidden" role="status"></div>
+        <section id="search-results" class="results-panel hidden" aria-live="polite"></section>
+        <section id="exchange-view" class="exchange-view hidden" aria-live="polite"></section>
+        <section id="patient-view" class="patient-view hidden"></section>
+        <section id="encounter-view" class="encounter-view hidden"></section>
+      </section>
+    </main>
+    <footer><span>MAROC SMART HEALTH NATION</span><span>G5 · Interopérabilité & parcours hospitalier</span></footer>
+  </div>
+</body>
+</html>

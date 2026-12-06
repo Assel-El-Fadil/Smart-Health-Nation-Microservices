@@ -31,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
@@ -103,9 +104,9 @@ public class PostFsePharmacyService {
         if (existing.isPresent()) {
             return replay(existing.get(), payloadHash);
         }
-        if (prescriptionVerificationPort == null || fraudCheckPort == null) {
+        if (prescriptionVerificationPort == null) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PHARMACIE_INDISPONIBLE",
-                    "Les contrôles externes du parcours pharmacie sont indisponibles.");
+                    "La vérification de l’ordonnance est indisponible.");
         }
 
         String mode = liquidationPort instanceof StubLiquidationPort ? MODE_STUB : MODE_REAL;
@@ -141,11 +142,13 @@ public class PostFsePharmacyService {
             throw unprocessable(ExceptionCodes.CONSENTEMENT_REFUSE, "Consentement refusé.");
         }
 
-        FraudDecision fraud = fraudCheckPort.check(new FraudCheckCommand(
-                ins, request.codeProduit(), request.montantFacture(), request.inpePharmacien()));
-        if (fraud != null && FRAUDE_REJETE.equalsIgnoreCase(fraud.decision())) {
-            store.reject(id, ExceptionCodes.FRAUDE_REJETEE);
-            throw unprocessable(ExceptionCodes.FRAUDE_REJETEE, "Fraude rejetée.");
+        if (fraudCheckPort != null) {
+            FraudDecision fraud = fraudCheckPort.check(new FraudCheckCommand(
+                    ins, request.codeProduit(), request.montantFacture(), request.inpePharmacien()));
+            if (fraud != null && FRAUDE_REJETE.equalsIgnoreCase(fraud.decision())) {
+                store.reject(id, ExceptionCodes.FRAUDE_REJETEE);
+                throw unprocessable(ExceptionCodes.FRAUDE_REJETEE, "Fraude rejetée.");
+            }
         }
 
         LiquidationResult liquidation = liquidate(request, ins, eligibility, id);
@@ -217,7 +220,9 @@ public class PostFsePharmacyService {
             eventPublisher.publish(new FseValidatedEvent(
                     stored.getFseId(), ins, stored.getDispensationId(), correlationId,
                     stored.getInpePharmacien(), stored.getDateDispensation(),
-                    stored.getMontantFacture(), "PHARMACY", liquidation.baseTnr(), liquidation.codeNgap()));
+                    stored.getMontantFacture(), "PHARMACY", liquidation.baseTnr(), liquidation.codeNgap(),
+                    liquidation.codeNgap() == null ? List.of() : List.of(liquidation.codeNgap()),
+                    liquidation.partAmoRembourse()));
         });
     }
 

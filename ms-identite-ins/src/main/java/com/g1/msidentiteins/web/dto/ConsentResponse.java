@@ -5,6 +5,7 @@ import com.g1.msidentiteins.entity.ConsentSource;
 
 import java.time.Instant;
 
+/** A patient's consent ({@code GET/PUT /api/v1/ins/{ins}/consent}). */
 public record ConsentResponse(
         String ins,
         @JsonProperty("care_allowed") boolean careAllowed,

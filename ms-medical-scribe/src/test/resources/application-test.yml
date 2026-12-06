@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:scribe;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+scribe:
+  mock-g4-failure: false
+  ai:
+    mode: mock

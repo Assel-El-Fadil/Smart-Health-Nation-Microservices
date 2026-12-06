@@ -42,6 +42,7 @@ class G1BusinessRoutesResilienceIntegrationTest {
     private static final String FSE_GET = "/api/v1/fse/sample";
     private static final String FSE_POST = "/api/v1/fse/pharmacy";
     private static final String FRAUDE_GET = "/api/v1/fraude/status";
+    private static final String SCORER_POST = "/api/v1/fraud/analyze";
     private static final String FRAUDE_POST = "/api/v1/fraude/analyze";
 
     private static final WireMockServer FACTURATION = startWireMock();
@@ -144,7 +145,7 @@ class G1BusinessRoutesResilienceIntegrationTest {
 
     @Test
     void fraudeBreakerOpensOnDownstream500AndPostIsNeverRetried() {
-        FRAUDE.stubFor(post(urlEqualTo(FRAUDE_POST)).willReturn(aResponse().withStatus(500)));
+        FRAUDE.stubFor(post(urlEqualTo(SCORER_POST)).willReturn(aResponse().withStatus(500)));
 
         for (int i = 0; i < 4; i++) {
             expectFallback(
@@ -153,22 +154,22 @@ class G1BusinessRoutesResilienceIntegrationTest {
                     FRAUDE_POST);
         }
         assertThat(fraudeBreaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
-        FRAUDE.verify(4, postRequestedFor(urlEqualTo(FRAUDE_POST)));
+        FRAUDE.verify(4, postRequestedFor(urlEqualTo(SCORER_POST)));
 
         expectFallback(
                 client.mutateWith(mockJwt()).get().uri(FRAUDE_GET).exchange(),
                 "ms-ia-fraude",
                 FRAUDE_GET);
-        FRAUDE.verify(0, getRequestedFor(urlEqualTo(FRAUDE_GET)));
+        FRAUDE.verify(0, getRequestedFor(urlEqualTo("/api/v1/fraud/status")));
 
         // Non-idempotent POST on 503 is never retried when breaker is closed.
         fraudeBreaker.reset();
-        FRAUDE.stubFor(post(urlEqualTo(FRAUDE_POST)).willReturn(aResponse().withStatus(503)));
+        FRAUDE.stubFor(post(urlEqualTo(SCORER_POST)).willReturn(aResponse().withStatus(503)));
         expectFallback(
                 client.mutateWith(mockJwt()).post().uri(FRAUDE_POST).exchange(),
                 "ms-ia-fraude",
                 FRAUDE_POST);
-        FRAUDE.verify(5, postRequestedFor(urlEqualTo(FRAUDE_POST)));
+        FRAUDE.verify(5, postRequestedFor(urlEqualTo(SCORER_POST)));
     }
 
     @Test

@@ -86,7 +86,7 @@ Les blocs ajoutés dans [`application.yml`](../src/main/resources/application.ym
 | Route ID | URI (`lb://` par défaut) | Timeouts tentative | Circuit Breaker & TimeLimiter | Retry |
 |---|---|---|---|---|
 | `ms-facturation-amo` | `${FACTURATION_SERVICE_URI:lb://ms-facturation-amo}` | `connect: 1000 ms`, `response: 3000 ms` | Instance `ms-facturation-amo` (`TimeLimiter: 10 s`, fallback `/fallback/ms-facturation-amo`) | `GET`, `HEAD` (2 retries, backoff `100ms`/`500ms` ×2) |
-| `ms-ia-fraude` | `${FRAUDE_SERVICE_URI:lb://ms-ia-fraude}` | `connect: 1000 ms`, `response: 3000 ms` | Instance `ms-ia-fraude` (`TimeLimiter: 10 s`, fallback `/fallback/ms-ia-fraude`) | `GET`, `HEAD` (2 retries, backoff `100ms`/`500ms` ×2) |
+| `ms-ia-fraude` | `${FRAUDE_SERVICE_URI:http://localhost:8003}` | `connect: 1000 ms`, `response: 3000 ms` | Instance `ms-ia-fraude` (`TimeLimiter: 10 s`, fallback `/fallback/ms-ia-fraude`) | `GET`, `HEAD` (2 retries, backoff `100ms`/`500ms` ×2) |
 
 ### 3.2 Alignement des timeouts
 
@@ -204,7 +204,7 @@ Le contrôleur générique [`FallbackController`](../src/main/java/com/g1/apigat
 | `FACTURATION_SERVICE_URI` | `lb://ms-facturation-amo` | URI cible de la route `ms-facturation-amo` |
 | `FACTURATION_CONNECT_TIMEOUT_MS` | `1000` | Timeout connexion par tentative (ms) |
 | `FACTURATION_RESPONSE_TIMEOUT_MS` | `3000` | Timeout réponse par tentative (ms) |
-| `FRAUDE_SERVICE_URI` | `lb://ms-ia-fraude` | URI cible de la route `ms-ia-fraude` |
+| `FRAUDE_SERVICE_URI` | `http://localhost:8003` | URI cible de la route `ms-ia-fraude` |
 | `FRAUDE_CONNECT_TIMEOUT_MS` | `1000` | Timeout connexion par tentative (ms) |
 | `FRAUDE_RESPONSE_TIMEOUT_MS` | `3000` | Timeout réponse par tentative (ms) |
 | `DOWNSTREAM_HEALTH_TIMEOUT` | `1500ms` | Timeout par sonde `/health` |

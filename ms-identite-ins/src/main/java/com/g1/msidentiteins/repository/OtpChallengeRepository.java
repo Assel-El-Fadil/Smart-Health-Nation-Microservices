@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
+/** Pending one-time passwords, one per account (keyed by {@code user_id}). */
 public interface OtpChallengeRepository extends JpaRepository<OtpChallenge, Long> {
 
     /** Locks the row so concurrent verifications of one code cannot both count as the same attempt. */
