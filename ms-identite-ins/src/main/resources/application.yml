@@ -143,5 +143,11 @@ info:
     description: OAuth2 Authorization Server (identity infrastructure)
 
 logging:
+  # Prints the request's correlation id (MDC "correlationId", set by CorrelationIdFilter) on every log
+  # line, e.g. "... [ms-identite-ins] [nio-8001-exec-1] [cid=3f6c1e0a-...] c.g1...: message".
+  pattern:
+    correlation: "[cid=%X{correlationId:-}] "
   level:
     root: INFO
+    # One line per request with its correlation id (CorrelationIdFilter); OFF to disable.
+    com.g1.msidentiteins.access: ${LOG_LEVEL_ACCESS:INFO}

@@ -81,7 +81,7 @@ Package layout:
 | `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS` | `587` / *(unset)* / *(unset)* / `true` | SMTP port, login (auth enabled when a username is set; password never logged) and STARTTLS (required when `true`). |
 | `OTP_MAIL_FROM` / `OTP_MAIL_SUBJECT` | `no-reply@smart-health.local` / `Votre code de connexion Smart Health` | Sender and subject of the OTP e-mail. |
 | `OTP_LENGTH` / `OTP_TTL` | `6` / `5m` | Digits of the code; how long it stays valid. |
-| `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN` | `5` / `60s` | Wrong codes allowed before the code is discarded; minimum delay between two codes for one account. |
+| `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN` | `5` / `60s` | Wrong codes allowed before the code is refused (it stays refused until a new one is sent); minimum delay between two codes for one account, also after a lockout. |
 | `OTP_LOG_CODES` | `false`; dev: `true` | **Dev only.** Without `SMTP_HOST`, write the code to the log (`WARN [DEV] One-time password ...`). Never enable in production. |
 | `SEED_CLIENTS` | `false` (dev: `true`) | Create the two OAuth2 clients below at startup if they don't exist. Outside `dev`, the secrets and the redirect URI below have **no default** and startup fails if one is missing. |
 | **seeded OAuth2 clients** (dev profile, or `SEED_CLIENTS=true`) | | |
@@ -186,7 +186,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -u platform-dev-client:wrong -d grant_t
 
 A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7519 allows this, and Spring resource servers treat it as a one-element list.
 
-**Automated tests.** `./mvnw clean verify` runs **226 tests** (46 of them need MySQL).
+**Automated tests.** `./mvnw clean verify` runs **227 tests** (46 of them need MySQL).
 
 | Test class | Needs DB | Covers |
 |---|---|---|
@@ -194,7 +194,7 @@ A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7
 | `ComptesIntegrationTest` (9) | **yes** | Account API over HTTP on the real schema: lifecycle with affectations and soft delete, receptionist single active affectation, declarant service rule, mandate dates (service + CHECK constraint), role injection ignored, scope / role required, super admin bootstrap and rules, one person with several roles (role added by CIN, conflicts, removing one role deletes only its data, unique CIN), seeded INPE identical in `medecin` and `pharmacien`, ADMIN_PHARMACIE / ANALYSTE_FRAUDE / AGENT_AMO accounts. |
 | `LoginAndTokenIntegrationTest` (9) | **yes** | Other groups' machine clients get tokens with their own scope only; real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`); patient account created from an INS, patient login with the `ins` claim (merge followed), doctor who is also a patient (`inpe` + `ins`). |
 | `Lot3EndpointsIntegrationTest` (7), `MatchApiIntegrationTest` (6), `PatientRepositoryMatchingTest` (5) | **yes** | LOT 3 patient/consent/lifecycle endpoints and LOT 2 identity matching on MySQL; a patient-only token reads only its own identity (no other INS, no CNIE lookup, no matching). |
-| `OtpServiceTest` (7) | no | Code sent and stored hashed, single use, discarded after max attempts, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
+| `OtpServiceTest` (8) | no | Code sent and stored hashed, single use, refused after max attempts, the resend cooldown still applying after that lockout, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
 | `MultiRoleAccountTest` (10) | no | Role added to the account of an existing CIN, same e-mail required, role twice, deactivated account, admin accounts exclusive, e-mail conflicts, role removal vs last role, CIN change conflicts. |
 | `AffectationAndSimpleAccountRulesTest` (24), `RoleServicesTest` (12), `PharmacienServiceTest` (3), `ComptePatientServiceTest` (6) | no | Per-role affectation rules and role services with mocked repositories; seeded INPE of pharmaciens; patient accounts (identity rules, merge chain, receptionist limits). |
 | `ClientSeedingSwitchTest` (4) | no | OAuth2 clients seeded only with `identity.seed-clients=true`, startup refused without secrets, both clients created when configured, other groups' machine clients created only when their secret is set. |
@@ -221,11 +221,11 @@ If neither is available, those 46 tests are reported as **skipped**, not passed.
 - **Endpoints:** `/api/**` is stateless with JWT only. SAS endpoints enforce client authentication where the spec requires it. Form login keeps Spring Security's CSRF protection.
 - **Dev-only:** the `dev` profile (ephemeral key, seeded `platform-dev-client` / `dev-secret`), the DB defaults `identity`/`identity`, the compose credentials, the `http://` URLs, and the test keystore. Outside `dev`, clients are seeded **only** with `SEED_CLIENTS=true` and explicit secrets (no defaults, startup fails otherwise).
 - **Login:** CIN + one-time password for every role except `SUPER_ADMIN` (e-mail + password, bcrypt). Only ACTIF accounts can log in; deactivated accounts' refresh tokens stop working (checked at every token issuance).
-- **One-time passwords:** random 6-digit codes from `SecureRandom`, stored only as a bcrypt hash, one pending code per account, valid 5 min, single use, discarded after 5 wrong attempts, at most one new code per minute per account. The answer to "send a code" is identical whether or not the CIN exists, and the CIN is kept in the server session between the two steps (never taken from the code form). CSRF protection applies to both steps.
+- **One-time passwords:** random 6-digit codes from `SecureRandom`, stored only as a bcrypt hash, one pending code per account, valid 5 min, single use, refused after 5 wrong attempts, at most one new code per minute per account (a lockout does not reset that delay, so at most 5 guesses per minute). The answer to "send a code" is identical whether or not the CIN exists, and the CIN is kept in the server session between the two steps (never taken from the code form). CSRF protection applies to both steps.
 - **Account management** (`/api/v1/ins/comptes/**`) requires a `SUPER_ADMIN` user token or the scope `comptes.gestion` (method security). In dev only the seeded back-office client has the scope. `/comptes/super-admins` accepts `SUPER_ADMIN` users only, so a machine client can never create an administrator. `/comptes/patients` also accepts `RECEPTIONNISTE` users, who may change only accounts whose sole role is PATIENT.
 - **Patient tokens:** a token whose only role is PATIENT may read `GET /api/v1/ins/{ins}` and the consent of its own `ins` only; `/by-cnie/**` and `POST /match` answer 403. Professionals keep their access, including a person who is both patient and professional.
 - **Super admin bootstrap:** never promotes an existing account of another role (startup fails instead), never overwrites the password of an active super admin, and the last active super admin cannot be deactivated (`422 DERNIER_SUPER_ADMIN`). Recovery when no administrator is left: set `SUPER_ADMIN_*` and restart (an inactive super admin with that e-mail is reactivated with the new password).
-- **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client.
+- **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client. Every log line written during a request carries it (`[cid=…]`), including one access line per request (`com.g1.msidentiteins.access`: method, path without query string, status, duration; `/actuator/**` excluded; `LOG_LEVEL_ACCESS=OFF` disables it).
 
 ## 9. Production TODOs
 
