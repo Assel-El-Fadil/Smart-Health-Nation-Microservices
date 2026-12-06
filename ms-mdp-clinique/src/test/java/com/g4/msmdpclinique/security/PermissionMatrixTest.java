@@ -3,8 +3,18 @@ package com.g4.msmdpclinique.security;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ALLERGY_CREATE;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ALLERGY_READ;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.AUDIT_READ;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.CLINICAL_READ;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_READ;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.EVERYTHING_READ;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.FILES_READ;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.MEDICATION_REQUEST_READ;
+import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.PATIENT_READ;
 import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.COMPOSITION_CREATE;
 import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_ASSIGN_DOCTOR;
 import static com.g4.msmdpclinique.security.PermissionMatrix.Operation.ENCOUNTER_CREATE;
@@ -41,6 +51,25 @@ class PermissionMatrixTest {
                         .as(operation + " " + role).isEqualTo(role.equals("MEDECIN"));
             }
         }
+    }
+
+    @Test
+    void readPermissionsFollowTheReferenceMatrix() {
+        Map<PermissionMatrix.Operation, Set<String>> expected = Map.of(
+                PATIENT_READ, Set.of("MEDECIN", "RECEPTIONNISTE", "PATIENT", "PHARMACIEN"),
+                EVERYTHING_READ, Set.of("MEDECIN", "PATIENT"),
+                ENCOUNTER_READ, Set.of("MEDECIN", "RECEPTIONNISTE", "PATIENT"),
+                ALLERGY_READ, Set.of("MEDECIN", "PATIENT", "PHARMACIEN"),
+                MEDICATION_REQUEST_READ, Set.of("MEDECIN", "PATIENT", "PHARMACIEN"),
+                CLINICAL_READ, Set.of("MEDECIN", "PATIENT"),
+                FILES_READ, Set.of("MEDECIN", "PATIENT"),
+                AUDIT_READ, Set.of("ANALYSTE_CERT"));
+        expected.forEach((operation, allowed) -> {
+            for (String role : List.of("RECEPTIONNISTE", "MEDECIN", "PHARMACIEN", "PATIENT", "ANALYSTE_CERT")) {
+                assertThat(PermissionMatrix.allows(operation, role))
+                        .as(operation + " " + role).isEqualTo(allowed.contains(role));
+            }
+        });
     }
 
     @Test

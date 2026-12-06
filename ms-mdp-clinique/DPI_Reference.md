@@ -195,18 +195,19 @@ L'exécutant est par défaut `consultation.doctor`.
 | Sous-champ | Type | Obligatoire | Description |
 |---|---|---|---|
 | `id` | string | ✅ | Identifiant stable attribué par S4 (ex. `disp-pres108-01`) |
+| `identifier` | string | ✅ | Identifiant unique de la dispensation, attribué par G2 (ex. `40a97a7a-482b-4d83-89a4-2bb2cd69305c-1`). Sert à ignorer un message Kafka livré deux fois (§4.6). |
 | `pharmacien.inpe` | string | ✅ | INPE du pharmacien |
 | `pharmacien.nom` | string | ❌ | Nom du pharmacien (optionnel — G2 n'envoie que les références) |
 | `pharmacie.id` | string | ✅ | Identifiant du référentiel partagé (ex. `PHARM-TET-012`) |
 | `pharmacie.nom` | string | ❌ | Nom de la pharmacie (optionnel — G2 n'envoie que les références) |
 | `whenHandedOver` | dateTime | ✅ | Date/heure de la remise au patient |
 | `quantity` | number | ✅ | Quantité effectivement remise |
-| `medicament` | string | ❌ | Médicament effectivement délivré (DCI + dosage) — **peut différer du prescrit** ; rempli depuis G2, à défaut repris de la prescription liée. Exposé en `MedicationDispense.medicationCodeableConcept` (obligatoire FHIR R4) |
-| `atc_code` | string | ❌ | Code ATC du médicament délivré, si disponible |
-| `daysSupply` | integer | ❌ | Nombre de jours de traitement couverts |
-| `status` | code | ✅ | `preparation` \| `in-progress` \| `completed` \| `declined` |
+| `medicament` | string | ✅ | Médicament effectivement délivré (DCI + dosage) — **peut différer du prescrit** ; fourni par G2 dans l'événement (§4.6). Exposé en `MedicationDispense.medicationCodeableConcept` (obligatoire FHIR R4) |
+| `atc_code` | string | ✅ | Code ATC du médicament délivré, fourni par G2 |
+| `daysSupply` | integer | ✅ | Nombre de jours de traitement couverts (entier > 0), fourni par G2 |
+| `status` | code | ✅ | `preparation` \| `in-progress` \| `completed` \| `declined`. Fixé à `completed` par S4 : l'événement de G2 signale une remise effectuée. |
 
-**Permission d'écriture** : le pharmacien (via Groupe B) ne peut écrire **que** dans `consultation.prescriptions[*].dispensations[]`. Toute autre modification d'une Consultation est refusée. Enforcement en middleware API, avec journalisation AuditEvent de chaque écriture scopée.
+**Permission d'écriture** : seule la dispensation est écrite à partir de G2, et **uniquement** dans `consultation.prescriptions[*].dispensations[]`. Depuis la décision du 6 décembre 2026, cette écriture se fait par un événement Kafka (§4.6), non par un appel REST : S4 ne modifie que ce tableau, et journalise chaque dispensation dans AuditEvent.
 
 #### 2.2.7 `compte_rendu` (compte rendu structuré de la consultation)
 
@@ -294,7 +295,7 @@ Bien que le stockage interne soit dénormalisé, l'API que S4 expose aux autres 
 
 **Consommateurs de l'API HTTP (externes)** :
 - Groupe E `ms-health-data-exchange`, `ms-medical-scribe`, `ms-hospital-discharge`, UI Réception / Médecin — lectures FHIR GET (voir §4.2)
-- Groupe B `ms-pharmacy-sentinel` — lecture scopée des prescriptions actives (GET) + écriture dispensation (POST)
+- Groupe B `ms-pharmacy-sentinel` — lecture scopée des prescriptions actives (GET) ; la dispensation nous arrive par événement Kafka (§4.6)
 - Nous-mêmes — interface patient en lecture seule, interface d'administration
 
 **Flux Kafka** :
@@ -361,11 +362,12 @@ Toutes les routes HTTP exposées via la gateway sous le préfixe `/fhir/v1/mdp/*
 | `POST /fhir/Composition` | Enregistre un compte rendu validé | Médecin, G5 Medical Scribe, G5 Discharge |
 | `POST /fhir/DocumentReference` | Référence un document attaché (après upload du binaire via `POST /files`) | Médecin, G5 Exchange, G5 Medical Scribe |
 | `POST /fhir/MedicationRequest` | Enregistre une prescription (consultation ou sortie) | Médecin, G5 Discharge |
-| `POST /fhir/MedicationDispense` | Enregistre une dispensation en pharmacie | G2 Pharmacy Sentinel uniquement |
 | `POST /fhir/Observation` | Enregistre une observation clinique ou biologique | Médecin, G5 Medical Scribe, G5 Exchange (résultats labo entrants) |
 | `POST /fhir/AllergyIntolerance` | Enregistre une allergie | Médecin, G5 Medical Scribe |
 
 « Médecin » désigne un jeton utilisateur portant le rôle `MEDECIN`, transmis par G5 : les droits sont ceux de ce jeton (§4.3). La réception n'écrit aucun contenu clinique.
+
+Il n'existe pas de `POST /fhir/MedicationDispense` : S4 écrit la dispensation à la réception d'un événement Kafka de G2 (§4.6).
 
 #### Fichiers attachés
 
@@ -389,7 +391,7 @@ Pour les utilisateurs humains, la matrice utilise directement les valeurs de la 
 | **Médecin** (`MEDECIN`) | Toutes les ressources d'un patient avec lequel il a un `Encounter` actif ou passé | `Composition`, `Observation`, `AllergyIntolerance`, `MedicationRequest`, `DocumentReference` ; `PATCH Encounter` (statut, period.end) |
 | **Réception** (`RECEPTIONNISTE`) | `Patient` (recherche par INS), `Encounter` (lecture métadonnées), `Practitioner` (liste) | `POST Encounter`, `PATCH Encounter` (association médecin uniquement) |
 | **Patient** (`PATIENT`) | Ses propres ressources (`Patient/$everything` restreint à son INS) — **lecture seule** | aucune |
-| **Pharmacien** (`PHARMACIEN`, via G2) | `MedicationRequest` actives par INS + `Patient` minimal + `AllergyIntolerance` | `POST MedicationDispense` liée à la `MedicationRequest` d'origine uniquement |
+| **Pharmacien** (`PHARMACIEN`, via G2) | `MedicationRequest` actives par INS + `Patient` minimal + `AllergyIntolerance` | aucune écriture REST : la dispensation arrive par événement Kafka, liée à la `MedicationRequest` d'origine (§4.6) |
 | **Système G5 Medical Scribe** | `Encounter`, `Patient` du contexte transmis | `POST Composition`, `POST Observation`, `POST DocumentReference` ; `PATCH Encounter.status` |
 | **Système G5 Discharge** | `Encounter`, `Observation`, `DiagnosticReport`, `DocumentReference` du patient | `POST Composition` (compte rendu de sortie), `POST MedicationRequest` (sortie), `PATCH Encounter` (`status=finished`) |
 | **Système G5 Exchange** | Toutes les ressources du patient si contexte autorisé (patient + médecin + établissement + motif) | `POST Observation`, `POST DocumentReference` (résultats labo entrants) |
@@ -431,6 +433,44 @@ Toute opération d'écriture passant la matrice est enregistrée avec `AuditEven
 **Idempotence** : chaque message doit porter un identifiant stable (`encounter_id` + version ou timestamp de dernière modification) pour permettre à S4 de détecter et ignorer les relectures.
 
 **Format du payload** : dossier complet du patient (document Patient + Consultations liées), JSON. Format à aligner avec G5 et G1 au moment de la convention de nommage du topic.
+
+### 4.6 Topic C — entrant depuis Groupe B (G2 Pharmacy Sentinel)
+
+**Topic Kafka détenu par G2** (décision du 6 décembre 2026, acceptée par G2 et G1). Nom à finaliser (candidat `g2.dispensation.completed`). La dispensation n'est plus écrite par REST : quand le pharmacien a remis le médicament, G2 publie un événement. S4 le consomme pour remplir `prescriptions[].dispensations[]` ; `ms-facturation-amo` (G1) le consomme de son côté pour la facturation.
+
+**Producteur** : G2. **Consommateurs** : S4 + G1, consommation indépendante. **Clé de message recommandée** : l'identifiant de la prescription, pour que les dispensations d'une même prescription soient traitées dans l'ordre.
+
+**Format** : une ressource FHIR R4 `MedicationDispense` en JSON, celle que G2 construit déjà. Si G1 impose une enveloppe commune, S4 s'adapte, à condition que les valeurs ci-dessous y figurent.
+
+**Champs obligatoires** (les neuf, sinon le message est rejeté) :
+
+| Information | Chemin dans le `MedicationDispense` | Stocké dans |
+|---|---|---|
+| Identifiant unique de la dispensation | `identifier[0].value` | `dispensations[].identifier` |
+| Prescription délivrée | `authorizingPrescription[0].reference`, forme `MedicationRequest/pres-108` : l'`id` renvoyé par notre `GET MedicationRequest` | retrouve la prescription |
+| Pharmacien | `performer[0].actor.reference`, forme `Practitioner/{inpe}` | `pharmacien.inpe` |
+| Pharmacie | `performer[0].onBehalfOf.reference`, forme `Organization/{id}` (ex. `PHARM-TET-012`) | `pharmacie.id` |
+| Date et heure de remise | `whenHandedOver`, ISO-8601 avec fuseau (ou `Z`) | `whenHandedOver` |
+| Quantité remise | `quantity.value`, nombre strictement positif | `quantity` |
+| Médicament réellement délivré (même s'il est identique au prescrit) | `medicationCodeableConcept.text`, non vide | `medicament` |
+| Code ATC du médicament délivré | `medicationCodeableConcept.coding[0].code`, non vide (format non vérifié) | `atc_code` |
+| Jours de traitement couverts | `daysSupply.value`, nombre entier strictement positif | `daysSupply` |
+
+Tout le reste du message est ignoré (`status`, `subject`, noms, unités, système du code ATC…). Le patient est celui de la prescription. S4 attribue `id` (`disp-pres108-01`) et fixe `status` à `completed`.
+
+**Ce que S4 ne contrôle pas** : l'état de la prescription, le nombre de renouvellements, la quantité par rapport au prescrit, les dates de validité (les services implémentés ne les suivent pas), le format de l'INPE (conservé tel quel, non vide), l'existence de la pharmacie.
+
+**Traitement côté S4** :
+1. Lire les neuf champs obligatoires.
+2. Retrouver la consultation qui porte la prescription (`prescriptions.id`).
+3. Ignorer le message si cet `identifier` est déjà enregistré (relecture).
+4. Ajouter la dispensation, atomiquement, dans `dispensations[]` de cette prescription et nulle part ailleurs.
+5. Journaliser dans AuditEvent : `action=C`, `outcome=0`, agent `type=system` / `identity=groupe-b.pharmacy-sentinel` / `inpe` du pharmacien (déclaratif, tiré du message) / `role=PHARMACIEN`, `scope=dispensation.write`, `reason=dispensation_recorded`.
+6. Si le patient a `research_consent.granted == true`, publier le dossier mis à jour sur le Topic A (§4.4).
+
+**Rejet** : seulement dans trois cas : message illisible ou qui n'est pas un `MedicationDispense` ; un des neuf champs obligatoires absent ou inutilisable ; prescription inconnue de S4. Le message part alors sur un topic de rebut (`<topic>.dlq`) et un AuditEvent `outcome=4` est écrit (`invalid_event` ou `prescription_not_found`).
+
+**Contrôle d'accès** : le topic est écrit par G2 uniquement. L'autorisation côté broker reste à définir par l'équipe infrastructure. Sans jeton par message, le pharmacien n'est identifié que par l'`inpe` déclaré dans l'événement.
 
 ---
 
@@ -769,6 +809,12 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 | 4 | Résolution INS ↔ `patientId` interne : S4 accepte les deux dans les routes `?patient={patientId}`. Convention d'appel à documenter côté clients (G5, G2). | À documenter |
 | 5 | Format du contexte autorisé pour G5 Exchange sur les appels FHIR GET (patient + médecin + établissement + motif). Nécessaire pour appliquer la matrice §4.3. | À spécifier avec G5 |
 | 6 | Précédence multi-rôle dans `AuditEvent.agent.role` quand un utilisateur cumule plusieurs rôles : convention retenue = rôle lié à `etablissement_actif` du JWT | À formaliser dans l'implémentation |
+| 7 | Recherche patient par CIN pour G2 : G2 enverrait le CIN directement à S4 au lieu de passer par G1 (`/api/v1/ins/match`) pour obtenir l'INS. Chez nous `cin` est facultatif et non unique ; G2 doit de toute façon interroger G1 pour les droits AMO. Si G1 en a besoin ou l'a déjà implémenté, on ne le fait pas. | **En attente de confirmation de G1** ; rien n'est implémenté |
+| 8 | Nom définitif du Topic C (`g2.dispensation.completed` proposé), clé de message, rebut `<topic>.dlq` et autorisation côté broker (§4.6) | À convenir avec G2 et G1 |
+
+### Points résolus le 6 décembre 2026
+
+- **Écriture des dispensations** : par événement Kafka de G2 (Topic C, §4.6), consommé indépendamment par S4 et G1, et non par `POST MedicationDispense`. Champs minimaux fixés en §4.6.
 
 ### Points résolus depuis la v2.3
 
@@ -786,7 +832,7 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 - **Rétention AuditEvent (CNDP)** : hors scope école.
 - **Ressource compte-rendu** : n'est plus un sujet FHIR — stocké comme champ `consultation.compte_rendu` et transporté via Topic B (dossier complet).
 - **Référentiel Practitioner** : G1 confirme l'ajout de la colonne `inpe` sur `medecin`/`pharmacien`, l'ajout de la claim `inpe` au JWT, et l'exposition dans `GET /api/v1/practitioners?hospitalId={id}`.
-- **Permission d'écriture granulaire** sur les dispensations : traitée par la matrice §4.3 (rôle `Pharmacien` cantonné à l'écriture `MedicationDispense` liée à une prescription d'origine).
+- **Permission d'écriture granulaire** sur les dispensations : S4 n'écrit que dans la prescription d'origine (depuis le 6 décembre 2026, à la réception d'un événement Kafka, §4.6).
 
 ---
 

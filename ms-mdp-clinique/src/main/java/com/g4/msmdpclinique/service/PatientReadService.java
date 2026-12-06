@@ -18,9 +18,12 @@ public class PatientReadService {
     }
 
     public Patient getByIdOrIns(String idOrIns) {
-        return patients.findById(idOrIns)
-                .or(() -> patients.findByIns(idOrIns))
+        return findByIdOrIns(idOrIns)
                 .orElseThrow(() -> new NotFoundException("Patient introuvable : " + idOrIns));
+    }
+
+    public Optional<Patient> findByIdOrIns(String idOrIns) {
+        return patients.findById(idOrIns).or(() -> patients.findByIns(idOrIns));
     }
 
     public Optional<Patient> findByIns(String ins) {

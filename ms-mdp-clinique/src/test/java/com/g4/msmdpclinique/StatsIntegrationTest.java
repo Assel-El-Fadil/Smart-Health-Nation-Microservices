@@ -65,14 +65,16 @@ class StatsIntegrationTest {
 
     @Test
     void returnsTheEnvelopeWithTheThreeCounts() throws Exception {
-        // Distinct totals, so that no count can pass for another: 4 consultations, 3 documents, 2 refusals.
+        // Distinct totals, so that no count can pass for another: 4 consultations, 3 documents, 2 refused writes.
         consultations.insert(consultation("cons-001", 2));
         consultations.insert(consultation("cons-002", 1));
         consultations.insert(consultation("cons-003", 0));
         consultations.insert(consultation("cons-004", null));
-        audits.insert(audit("aud-001", "4"));
-        audits.insert(audit("aud-002", "4"));
-        audits.insert(audit("aud-003", "0"));
+        audits.insert(audit("aud-001", "C", "4"));
+        audits.insert(audit("aud-002", "U", "4"));
+        audits.insert(audit("aud-003", "C", "0"));
+        // A refused read (a file download, someone else's dossier) is not a refused écriture.
+        audits.insert(audit("aud-004", "R", "4"));
 
         JsonNode body = fetch();
 
@@ -175,9 +177,9 @@ class StatsIntegrationTest {
                 null, null, null, null, null, null, attached);
     }
 
-    private static AuditEvent audit(String id, String outcome) {
-        return new AuditEvent(id, "C", Instant.now(), outcome,
-                new AuditEvent.Agent("human", "uid:1", "MEDECIN", "127.0.0.1"),
+    private static AuditEvent audit(String id, String action, String outcome) {
+        return new AuditEvent(id, action, Instant.now(), outcome,
+                new AuditEvent.Agent("human", "1", null, "MEDECIN", "127.0.0.1", null),
                 new AuditEvent.EntityRef("Consultation", null, "pat-001"), "encounter.write", "permission_denied");
     }
 }

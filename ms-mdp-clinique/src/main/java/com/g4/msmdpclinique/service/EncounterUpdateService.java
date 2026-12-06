@@ -96,7 +96,7 @@ public class EncounterUpdateService {
         // the status must still be the one the decision above was taken on.
         Criteria stillAllowed = Criteria.where("_id").is(current.id()).and("status").is(current.status());
         if (!association) {
-            stillAllowed = stillAllowed.and("doctor.inpe").is(caller.identity());
+            stillAllowed = stillAllowed.and("doctor.inpe").is(caller.inpe());
         }
         Consultation updated = mongo.findAndModify(Query.query(stillAllowed), change,
                 FindAndModifyOptions.options().returnNew(true), Consultation.class);
@@ -142,9 +142,8 @@ public class EncounterUpdateService {
         return change;
     }
 
-    /** {@code identity} is the token's {@code inpe} claim when it has a valid one. */
     private static boolean isAssignedDoctor(Consultation consultation, AuthenticatedUser caller) {
-        return consultation.doctor() != null && caller.identity().equals(consultation.doctor().inpe());
+        return consultation.doctor() != null && caller.isPractitioner(consultation.doctor().inpe());
     }
 
     private void refused(AuthenticatedUser caller, String role, AuditEvent.EntityRef entity, String reason) {

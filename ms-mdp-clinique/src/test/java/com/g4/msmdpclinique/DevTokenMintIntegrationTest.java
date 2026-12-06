@@ -16,6 +16,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** A really signed token goes through decoding, role conversion and the matrix. */
@@ -57,6 +58,40 @@ class DevTokenMintIntegrationTest {
         stats(mintFrom("{\"scopes\":[\"stats.read\"]}"), status().isOk());
         stats(mintFrom("{\"scopes\":[\"comptes.gestion\"]}"), status().isForbidden());
         stats(mint("MEDECIN"), status().isForbidden());
+    }
+
+    /** The claim names the read rules depend on, through a really signed token. */
+    @Test
+    void patientAndS3ClaimsOpenExactlyTheirOwnReads() throws Exception {
+        String patient = mintFrom("{\"uid\":\"7\",\"roles\":[\"PATIENT\"],\"ins\":\"INS-0000000001\"}");
+        read("/fhir/v1/mdp/Patient/pat-001/$everything", patient, status().isOk());
+        String stranger = mintFrom("{\"uid\":\"8\",\"roles\":[\"PATIENT\"],\"ins\":\"INS-0000000002\"}");
+        read("/fhir/v1/mdp/Patient/pat-001/$everything", stranger, status().isForbidden());
+
+        String journal = "/fhir/v1/mdp/AuditEvent?agent=7&date=ge2026-01-01&date=le2099-12-31";
+        String s3 = mintFrom("{\"sub\":\"ms-macert-soc\"}");
+        read(journal, s3, status().isOk());
+        read("/fhir/v1/mdp/Patient/pat-001", s3, status().isForbidden());
+        read(journal, mintFrom("{\"sub\":\"ms-health-data-exchange\"}"), status().isForbidden());
+    }
+
+    @Test
+    void theActiveEstablishmentClaimReachesTheJournal() throws Exception {
+        String reception = mintFrom("{\"uid\":\"314\",\"roles\":[\"RECEPTIONNISTE\"],"
+                + "\"etablissement_actif\":\"CHU_TETOUAN\"}");
+        read("/fhir/v1/mdp/Patient/pat-001", reception, status().isOk());
+
+        String analyst = mintFrom("{\"uid\":\"1\",\"roles\":[\"ANALYSTE_CERT\"]}");
+        mvc.perform(get("/fhir/v1/mdp/AuditEvent?agent=314&date=ge2026-01-01&date=le2099-12-31")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + analyst))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU_TETOUAN"))
+                .andExpect(jsonPath("$.entry[0].resource.agent[0].who.identifier.value").value("314"));
+    }
+
+    private void read(String path, String token, org.springframework.test.web.servlet.ResultMatcher expected)
+            throws Exception {
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(expected);
     }
 
     private String mint(String role) throws Exception {

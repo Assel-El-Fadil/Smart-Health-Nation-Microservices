@@ -1,6 +1,7 @@
 package com.g4.msmdpclinique.web;
 
 import com.g4.msmdpclinique.fhir.mapper.AuditEventMapper;
+import com.g4.msmdpclinique.fhir.search.DateRangeFilter;
 import com.g4.msmdpclinique.service.AuditEventSearchService;
 import com.g4.msmdpclinique.web.dto.fhir.FhirBundle;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +29,7 @@ public class AuditEventReadController {
             @RequestParam(value = "date", required = false) List<String> date,
             @RequestParam(value = "_count", required = false) Integer count,
             @RequestParam(value = "_page", required = false) Integer page) {
+        requireAgentAndWindow(agent, date);
         AuditEventSearchService.Page result = searchService.search(agent, date, count, page);
         var events = result.items().stream()
                 .map(auditEventMapper::toFhir)
@@ -52,5 +54,15 @@ public class AuditEventReadController {
         }
 
         return FhirBundle.searchset(events, result.total(), links);
+    }
+
+    /** DPI_Reference.md §4.3: the journal is read by account and time window, never in bulk. */
+    private static void requireAgentAndWindow(String agent, List<String> date) {
+        DateRangeFilter range = DateRangeFilter.parse(date);
+        boolean from = range.fromInclusive() != null || range.fromExclusive() != null;
+        boolean to = range.toInclusive() != null || range.toExclusive() != null;
+        if (agent == null || agent.isBlank() || !from || !to) {
+            throw new BadRequestException("Les paramètres agent et date (ge et le) sont obligatoires.");
+        }
     }
 }

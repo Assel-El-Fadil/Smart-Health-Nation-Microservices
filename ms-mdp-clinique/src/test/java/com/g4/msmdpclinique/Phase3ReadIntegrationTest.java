@@ -213,17 +213,17 @@ class Phase3ReadIntegrationTest {
     @Test
     void searchesAuditEventsByAgentAndDateRange() throws Exception {
         audits.insert(new AuditEvent("aud-100", "R", Instant.parse("2026-11-15T10:00:00Z"), "0",
-                new AuditEvent.Agent("human", "uid:42", "MEDECIN", "10.0.0.1"),
+                new AuditEvent.Agent("human", "42", "INPE000000001", "MEDECIN", "10.0.0.1", "CHU_TETOUAN"),
                 new AuditEvent.EntityRef("Patient", "pat-001", "pat-001"), "patient.read", "consultation"));
         audits.insert(new AuditEvent("aud-101", "R", Instant.parse("2026-12-01T10:00:00Z"), "4",
-                new AuditEvent.Agent("human", "uid:42", "MEDECIN", "10.0.0.1"),
+                new AuditEvent.Agent("human", "42", "INPE000000001", "MEDECIN", "10.0.0.1", "CHU_TETOUAN"),
                 new AuditEvent.EntityRef("Patient", "pat-001", "pat-001"), "patient.read", "denied"));
         audits.insert(new AuditEvent("aud-102", "R", Instant.parse("2026-11-20T10:00:00Z"), "0",
-                new AuditEvent.Agent("human", "uid:99", "PHARMACIEN", "10.0.0.2"),
+                new AuditEvent.Agent("human", "99", null, "PHARMACIEN", "10.0.0.2", null),
                 new AuditEvent.EntityRef("Patient", "pat-001", "pat-001"), "prescriptions.active", "dispensation"));
 
         mvc.perform(get("/fhir/v1/mdp/AuditEvent")
-                        .param("agent", "uid:42")
+                        .param("agent", "42")
                         .param("date", "ge2026-11-01")
                         .param("date", "le2026-12-31")
                         .param("_count", "1")
@@ -233,7 +233,8 @@ class Phase3ReadIntegrationTest {
                 .andExpect(jsonPath("$.link[0].relation").value("next"))
                 .andExpect(jsonPath("$.entry.length()").value(1))
                 .andExpect(jsonPath("$.entry[0].resource.id").value("aud-101"))
-                .andExpect(jsonPath("$.entry[0].resource.agent[0].who.identifier.value").value("uid:42"))
+                .andExpect(jsonPath("$.entry[0].resource.agent[0].who.identifier.value").value("42"))
+                .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU_TETOUAN"))
                 .andExpect(jsonPath("$.entry[0].resource.agent[0].network.address").value("10.0.0.1"))
                 .andExpect(jsonPath("$.entry[0].resource.entity[0].what.reference").value("Patient/pat-001"));
     }
@@ -258,7 +259,16 @@ class Phase3ReadIntegrationTest {
         assertThat(audits.findAll().get(1).outcome()).isEqualTo("4");
     }
 
+    /** The doctor treats Salma (cons-042) and the patient is Salma: reads are limited to that. */
     private static JwtRequestPostProcessor userToken(String role) {
-        return jwt().jwt(token -> token.subject("user-42").claim("uid", 42L).claim("roles", List.of(role)));
+        return jwt().jwt(token -> {
+            token.subject("user-42").claim("uid", 42L).claim("roles", List.of(role));
+            if ("MEDECIN".equals(role)) {
+                token.claim("inpe", "INPE000000001");
+            }
+            if ("PATIENT".equals(role)) {
+                token.claim("ins", "INS-0000000001");
+            }
+        });
     }
 }

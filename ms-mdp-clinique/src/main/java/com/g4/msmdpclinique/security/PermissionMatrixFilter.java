@@ -112,7 +112,7 @@ public class PermissionMatrixFilter extends OncePerRequestFilter {
             audit.record(write.action(), AuditEventService.OUTCOME_REFUSED, caller, caller.firstRole(), entity,
                     write.scope(), "permission_denied");
         } catch (RuntimeException e) {
-            log.error("Could not audit a refused {} write by {}", write.resource(), caller.identity(), e);
+            log.error("Could not audit a refused {} write by {}", write.resource(), caller.auditIdentity(), e);
         }
         deny(request, response, write.refusal());
     }

@@ -63,8 +63,9 @@ public class AllergyWriteService {
                 throw write.refused(patient.id(), "permission_denied",
                         new ForbiddenException("Votre rôle ne permet pas cette écriture."));
             }
-            if (!consultations.existsByPatientIdAndDoctorInpeAndStatusNot(patient.id(), caller.identity(),
-                    "cancelled")) {
+            // The null check matters: querying for a null inpe would match consultations with no doctor.
+            if (caller.inpe() == null || !consultations.existsByPatientIdAndDoctorInpeAndStatusNot(
+                    patient.id(), caller.inpe(), "cancelled")) {
                 throw write.refused(patient.id(), "no_prior_encounter",
                         new ForbiddenException("Aucune consultation avec ce patient."));
             }

@@ -1,5 +1,6 @@
 package com.g4.msmdpclinique.dev;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -40,7 +41,9 @@ public class DevTokenController {
         this.audience = audience;
     }
 
-    public record TokenRequest(String uid, List<String> roles, String inpe, List<String> scopes) {
+    /** {@code sub} is for a service token: send it alone, without {@code uid} or {@code roles}. */
+    public record TokenRequest(String uid, List<String> roles, String inpe, List<String> scopes, String ins,
+                               @JsonProperty("etablissement_actif") String etablissementActif, String sub) {
     }
 
     @PostMapping("/dev/mint-token")
@@ -49,12 +52,14 @@ public class DevTokenController {
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .audience(audience)
-                .subject("dev-user-" + request.uid() + "@localhost")
+                .subject(request.sub() != null ? request.sub() : "dev-user-" + request.uid() + "@localhost")
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plus(LIFETIME)))
                 .claim("uid", request.uid())
                 .claim("roles", request.roles())
                 .claim("inpe", request.inpe())
+                .claim("ins", request.ins())
+                .claim("etablissement_actif", request.etablissementActif())
                 // A list, as ms-identite-ins (Spring Authorization Server) emits it.
                 .claim("scope", request.scopes());
         SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),

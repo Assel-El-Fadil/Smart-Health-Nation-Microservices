@@ -103,8 +103,8 @@ class EncounterPatchIntegrationTest {
                 .extracting(AuditEvent::action, AuditEvent::outcome, AuditEvent::reason,
                         event -> event.agent().role(), event -> event.agent().identity())
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("U", "0", "doctor_assigned", "RECEPTIONNISTE", "uid:42"),
-                        org.assertj.core.groups.Tuple.tuple("U", "0", "encounter_updated", "MEDECIN", DOCTOR));
+                        org.assertj.core.groups.Tuple.tuple("U", "0", "doctor_assigned", "RECEPTIONNISTE", "42"),
+                        org.assertj.core.groups.Tuple.tuple("U", "0", "encounter_updated", "MEDECIN", "9"));
         assertThat(audits.findAll()).allSatisfy(event -> assertThat(event.entity())
                 .isEqualTo(new AuditEvent.EntityRef("Consultation", "cons-001", "pat-001")));
     }

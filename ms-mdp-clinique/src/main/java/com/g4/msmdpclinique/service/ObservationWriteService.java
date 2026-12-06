@@ -66,7 +66,7 @@ public class ObservationWriteService {
                 refused(caller, auditRole, current.patientId(), "permission_denied");
                 throw new ForbiddenException("Votre rôle ne permet pas d'ajouter une observation.");
             }
-            if (current.doctor() == null || !caller.identity().equals(current.doctor().inpe())) {
+            if (current.doctor() == null || !caller.isPractitioner(current.doctor().inpe())) {
                 refused(caller, auditRole, current.patientId(), "permission_denied");
                 throw new ForbiddenException("Seul le médecin associé à la consultation peut y écrire.");
             }
@@ -99,7 +99,7 @@ public class ObservationWriteService {
     private boolean append(Consultation current, Consultation.Observation observation, AuthenticatedUser caller) {
         Criteria stillAllowed = Criteria.where("_id").is(current.id())
                 .and("status").is(current.status())
-                .and("doctor.inpe").is(caller.identity())
+                .and("doctor.inpe").is(caller.inpe())
                 .and("observations.id").ne(observation.id());
         return mongo.updateFirst(Query.query(stillAllowed), new Update().push("observations", observation),
                 Consultation.class).getModifiedCount() == 1;

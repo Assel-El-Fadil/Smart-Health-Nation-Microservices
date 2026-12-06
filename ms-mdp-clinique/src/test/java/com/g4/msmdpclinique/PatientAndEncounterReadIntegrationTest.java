@@ -148,7 +148,13 @@ class PatientAndEncounterReadIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /** The doctor is the one of the seeded cons-042: a doctor only reads patients they have seen. */
     private static JwtRequestPostProcessor userToken(String role) {
-        return jwt().jwt(token -> token.subject("user-42").claim("uid", 42L).claim("roles", List.of(role)));
+        return jwt().jwt(token -> {
+            token.subject("user-42").claim("uid", 42L).claim("roles", List.of(role));
+            if ("MEDECIN".equals(role)) {
+                token.claim("inpe", "INPE000000001");
+            }
+        });
     }
 }

@@ -58,7 +58,7 @@ final class ClinicalWrite {
             throw refused(current.patientId(), "permission_denied",
                     new ForbiddenException("Votre rôle ne permet pas cette écriture."));
         }
-        if (current.doctor() == null || !caller.identity().equals(current.doctor().inpe())) {
+        if (current.doctor() == null || !caller.isPractitioner(current.doctor().inpe())) {
             throw refused(current.patientId(), "permission_denied",
                     new ForbiddenException("Seul le médecin associé à la consultation peut y écrire."));
         }

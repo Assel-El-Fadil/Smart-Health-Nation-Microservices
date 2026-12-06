@@ -57,7 +57,7 @@ public class MedicationRequestWriteService {
         Consultation.Prescription prescription = null;
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             Consultation current = write.requireWritableConsultation(consultations, consultationId, patientId);
-            if (requester != null && !requester.equals(caller.identity())) {
+            if (requester != null && !caller.isPractitioner(requester)) {
                 throw write.refused(current.patientId(), "requester_mismatch",
                         new BadRequestException("requester doit être le médecin associé à la consultation."));
             }
@@ -67,7 +67,7 @@ public class MedicationRequestWriteService {
             }
             Criteria stillAllowed = Criteria.where("_id").is(current.id())
                     .and("status").is(current.status())
-                    .and("doctor.inpe").is(caller.identity());
+                    .and("doctor.inpe").is(caller.inpe());
             if (mongo.updateFirst(Query.query(stillAllowed), new Update().push("prescriptions", prescription),
                     Consultation.class).getModifiedCount() == 1) {
                 write.succeeded(AuditEventService.ACTION_CREATE, prescription.id(), current.patientId(),

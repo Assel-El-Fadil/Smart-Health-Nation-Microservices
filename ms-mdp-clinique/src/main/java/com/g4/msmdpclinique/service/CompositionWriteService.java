@@ -50,7 +50,7 @@ public class CompositionWriteService {
 
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             Consultation current = write.requireWritableConsultation(consultations, consultationId, patientId);
-            if (!caller.identity().equals(report.validatedBy().inpe())) {
+            if (!caller.isPractitioner(report.validatedBy().inpe())) {
                 throw write.refused(current.patientId(), "author_mismatch",
                         new BadRequestException("author doit être le médecin associé à la consultation."));
             }
@@ -73,7 +73,7 @@ public class CompositionWriteService {
     private boolean first(Consultation current, Consultation.CompteRendu report, AuthenticatedUser caller) {
         Criteria stillAllowed = Criteria.where("_id").is(current.id())
                 .and("status").ne("cancelled")
-                .and("doctor.inpe").is(caller.identity())
+                .and("doctor.inpe").is(caller.inpe())
                 .and("compteRendu").is(null);
         return mongo.updateFirst(Query.query(stillAllowed), new Update().set("compteRendu", report),
                 Consultation.class).getModifiedCount() == 1;
@@ -90,7 +90,7 @@ public class CompositionWriteService {
 
         Document stillAllowed = new Document("_id", current.id())
                 .append("status", new Document("$ne", "cancelled"))
-                .append("doctor.inpe", caller.identity())
+                .append("doctor.inpe", caller.inpe())
                 .append("compte_rendu", new Document("$ne", null));
         Document archived = new Document("$concatArrays", List.of(
                 new Document("$ifNull", List.of("$" + HISTORY, List.of())),

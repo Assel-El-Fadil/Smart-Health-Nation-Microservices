@@ -87,7 +87,7 @@ class EncounterCreateIntegrationTest {
             assertThat(event.id()).isEqualTo("aud-001");
             assertThat(event.action()).isEqualTo("C");
             assertThat(event.outcome()).isEqualTo("0");
-            assertThat(event.agent().identity()).isEqualTo("uid:42");
+            assertThat(event.agent().identity()).isEqualTo("42");
             assertThat(event.agent().role()).isEqualTo("RECEPTIONNISTE");
             assertThat(event.entity())
                     .isEqualTo(new AuditEvent.EntityRef("Consultation", "cons-043", "pat-001"));

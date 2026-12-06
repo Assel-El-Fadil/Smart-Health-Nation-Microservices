@@ -31,7 +31,8 @@ public class AuditEventService {
                 action,
                 Instant.now(),
                 outcome,
-                new AuditEvent.Agent(caller.type(), caller.identity(), role, caller.network()),
+                new AuditEvent.Agent(caller.type(), caller.auditIdentity(), caller.inpe(), role, caller.network(),
+                        caller.etablissement()),
                 entity,
                 scope,
                 reason));

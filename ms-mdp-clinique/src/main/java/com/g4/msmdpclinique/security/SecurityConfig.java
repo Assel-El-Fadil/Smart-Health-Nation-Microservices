@@ -1,7 +1,9 @@
 package com.g4.msmdpclinique.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g4.msmdpclinique.repository.ConsultationRepository;
 import com.g4.msmdpclinique.service.AuditEventService;
+import com.g4.msmdpclinique.service.PatientReadService;
 import com.g4.msmdpclinique.web.ApiErrors;
 import com.g4.msmdpclinique.web.ErrorCodes;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,7 +47,8 @@ public class SecurityConfig {
     @Bean
     @Order(2)
     SecurityFilterChain fhirSecurityFilterChain(HttpSecurity http, ObjectMapper objectMapper,
-                                                AuditEventService audit) throws Exception {
+                                                AuditEventService audit, PatientReadService patients,
+                                                ConsultationRepository consultations) throws Exception {
         AuthenticationEntryPoint entryPoint = jsonEntryPoint(objectMapper);
         AccessDeniedHandler deniedHandler = jsonAccessDeniedHandler(objectMapper);
         http
@@ -54,7 +57,10 @@ public class SecurityConfig {
                         // Every method, so that HEAD (served by the GET handler) is gated too.
                         .requestMatchers("/fhir/v1/mdp/stats").hasAuthority(STATS_READ_AUTHORITY)
                         .anyRequest().authenticated())
+                // Writes, then reads: each filter only looks at its own methods.
                 .addFilterAfter(new PermissionMatrixFilter(audit, objectMapper), AuthorizationFilter.class)
+                .addFilterAfter(new ReadPermissionFilter(patients, consultations, audit, objectMapper),
+                        AuthorizationFilter.class)
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new PlatformJwtAuthenticationConverter()))
                         .authenticationEntryPoint(entryPoint)

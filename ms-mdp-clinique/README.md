@@ -15,14 +15,15 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 
 | Disponible | Pas encore disponible |
 | :--- | :--- |
-| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Contrôle de la matrice sur les lectures |
-| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | `POST DocumentReference` et `MedicationDispense` |
-| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) |  |
-| Lectures FHIR (`GET`) et `$everything` |  |
-| Matrice de permissions pour ces écritures, refus journalisés | Écritures par les services G5 en leur nom propre |
-| `AuditEvent` en succès et en refus | Fichiers (MinIO) et consentement recherche |
-| Modèle MongoDB et données de démonstration | Kafka (Topics A et B) |
-| `/health`, `/metrics`, `/docs` | Portail patient |
+| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | `POST DocumentReference` ; dispensations (événement Kafka de G2, prévu en phase 4) |
+| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Dépôt de fichiers (`POST /files`) |
+| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | Consentement recherche |
+| Lectures FHIR (`GET`) et `$everything`, filtrées par rôle et par patient | Écritures et lectures par les services G5 / G2 en leur nom propre |
+| Téléchargement des fichiers attachés (MinIO) | Kafka (Topics A et B) |
+| Matrice de permissions, refus journalisés | Portail patient |
+| `AuditEvent` (écritures, lectures sensibles, accès au dossier) et recherche forensique | |
+| Modèle MongoDB et données de démonstration | |
+| `/health`, `/metrics`, `/docs` | |
 | `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
 
 Le découpage par phase est dans [`implementation-plan.md`](implementation-plan.md).
@@ -42,6 +43,7 @@ curl http://localhost:8012/health
 | `http://localhost:8012/metrics` | Métriques Prometheus |
 | `http://localhost:8761` | Eureka local |
 | `http://localhost:8081` | Mongo Express (`admin` / `pass`, développement uniquement) |
+| `http://localhost:9001` | Console MinIO (`minioadmin` / `minioadmin`, développement uniquement) ; API sur `9000`, bucket `s4-dossiers` |
 | `localhost:27017` | MongoDB, base `mdp` |
 
 Arrêt, en conservant les données :
@@ -50,7 +52,9 @@ Arrêt, en conservant les données :
 docker compose down
 ```
 
-La pile locale ne contient ni `ms-identite-ins`, ni la gateway, ni Kafka, ni MinIO.
+La pile locale ne contient ni `ms-identite-ins`, ni la gateway, ni Kafka.
+
+L'image `minio/minio` n'est plus téléchargeable : la pile utilise la version de Chainguard (`cgr.dev/chainguard/minio`), figée par son empreinte. La signature de l'éditeur n'a pas été vérifiée : à réserver au développement local.
 
 ## 3. Authentification
 
@@ -58,13 +62,21 @@ Toutes les routes `/fhir/**` exigent un JWT RS256 (`aud` = `platform-api`), reva
 
 ### Jeton de développement
 
-Avec `MDP_DEV_TOKEN_MINT_ENABLED=true` (profil `dev` uniquement), `POST /dev/mint-token` signe un jeton local valable 15 minutes. Champs : `uid`, `roles`, `inpe` (facultatif) pour un utilisateur ; `scopes` pour un client machine.
+Avec `MDP_DEV_TOKEN_MINT_ENABLED=true` (profil `dev` uniquement), `POST /dev/mint-token` signe un jeton local valable 15 minutes. Champs : `uid`, `roles`, et selon le rôle `inpe` (médecin), `ins` (patient), `etablissement_actif` pour un utilisateur ; `scopes` ou `sub` (seul) pour un client machine.
 
 > ⚠️ Le point d'accès délivre n'importe quel rôle à n'importe qui. Tant qu'il est actif, les jetons de `ms-identite-ins` sont refusés. Ne jamais l'activer hors d'un poste de développement.
 
 ### Rôles
 
-La matrice utilise les valeurs de la claim `roles` telles que G1 les émet : `RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`. La matrice complète est dans [`DPI_Reference.md`](DPI_Reference.md) §4.3.
+La matrice utilise les valeurs de la claim `roles` telles que G1 les émet : `RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`. La matrice complète est dans [`DPI_Reference.md`](DPI_Reference.md) §4.3 ; son application aux lectures est détaillée dans [`conventions.md`](conventions.md) §3.
+
+| Lecteur | Peut lire |
+| :--- | :--- |
+| `MEDECIN` | Tout le dossier d'un patient qu'il suit (une consultation non annulée à son `inpe`) |
+| `RECEPTIONNISTE` | `Patient` et `Encounter` |
+| `PATIENT` | Son propre dossier (claim `ins`, que `ms-identite-ins` n'émet pas encore) |
+| `PHARMACIEN` | `MedicationRequest?status=active`, `AllergyIntolerance`, `Patient` réduit |
+| `ANALYSTE_CERT` ou service `ms-macert-soc` | `AuditEvent` uniquement |
 
 ## 4. Exemple : créer une consultation
 
@@ -222,6 +234,43 @@ curl -s "http://localhost:8012/fhir/v1/mdp/AllergyIntolerance?patient=pat-001" -
 
 Un compte rendu `amended` remplace le précédent, qui reste conservé dans `compte_rendu_history`. Une prescription n'est pas modifiée.
 
+### Lectures, journal d'audit et fichiers
+
+Après les exemples précédents (`cons-043` est associée au médecin `INPE000000042`). Les jetons expirent au bout de 15 minutes.
+
+```bash
+mint() {
+  curl -s -X POST http://localhost:8012/dev/mint-token -H 'content-type: application/json' -d "$1" \
+    | sed -E 's/.*"access_token":"([^"]+)".*/\1/'
+}
+DOCTOR=$(mint '{"uid":"9","roles":["MEDECIN"],"inpe":"INPE000000042","etablissement_actif":"CHU-TET-01"}')
+AUTRE=$(mint '{"uid":"10","roles":["MEDECIN"],"inpe":"INPE000000099"}')
+PATIENT=$(mint '{"uid":"7","roles":["PATIENT"],"ins":"INS-0000000001"}')
+PHARMACIEN=$(mint '{"uid":"8","roles":["PHARMACIEN"]}')
+CERT=$(mint '{"sub":"ms-macert-soc"}')
+BASE=http://localhost:8012/fhir/v1/mdp
+
+curl -i "$BASE/Patient/pat-001/\$everything" -H "authorization: Bearer $DOCTOR"          # 200
+curl -i "$BASE/Patient/pat-001/\$everything" -H "authorization: Bearer $AUTRE"           # 403, patient non suivi
+curl -i "$BASE/Patient/pat-001/\$everything" -H "authorization: Bearer $PATIENT"         # 200, son dossier
+curl -i "$BASE/MedicationRequest?patient=INS-0000000001&status=active" -H "authorization: Bearer $PHARMACIEN"  # 200
+curl -i "$BASE/Patient/pat-001" -H "authorization: Bearer $PHARMACIEN"                   # 200, sans CIN ni adresse
+curl -i "$BASE/Observation?patient=pat-001" -H "authorization: Bearer $PHARMACIEN"       # 403
+
+# Journal d'un compte (uid), sur une période : les deux sont obligatoires.
+curl -s "$BASE/AuditEvent?agent=9&date=ge2026-01-01&date=le2030-12-31" -H "authorization: Bearer $CERT"
+```
+
+Aucun dépôt de fichier n'existe encore dans l'API. Pour tester le téléchargement, placer à la main dans le bucket le fichier que référence la consultation de démonstration :
+
+```bash
+echo "Bilan de démonstration" | docker exec -i mdp-minio sh -c \
+  'mc alias set s4 http://localhost:9000 minioadmin minioadmin >/dev/null && mc pipe s4/s4-dossiers/patient-001/consult-042/bilan-sanguin.pdf'
+
+curl -i $BASE/files/patient-001/consult-042/bilan-sanguin.pdf -H "authorization: Bearer $PATIENT"     # 200
+curl -i $BASE/files/patient-001/consult-042/bilan-sanguin.pdf -H "authorization: Bearer $PHARMACIEN"  # 403
+```
+
 ### Supervision (`GET /fhir/v1/mdp/stats`)
 
 Appelé par le Health Data Hub (`ms-entrepot-omop`). Réservé au scope de service `stats.read` : un rôle utilisateur ne suffit pas. Ce scope reste à créer par G1 ; en attendant, utiliser un jeton de développement.
@@ -235,7 +284,7 @@ TOKEN=$(curl -s -X POST http://localhost:8012/dev/mint-token \
 curl -i http://localhost:8012/fhir/v1/mdp/stats -H "authorization: Bearer $TOKEN"
 ```
 
-Réponse `200` avec le scope, `403` sans le scope, `401` sans jeton. Le corps ne contient que des compteurs (consultations, documents attachés, écritures refusées) ; exemple dans [`doc/payloads/stats.json`](doc/payloads/stats.json).
+Réponse `200` avec le scope, `403` sans le scope, `401` sans jeton. Le corps ne contient que des compteurs (consultations, documents attachés, écritures refusées ; les lectures refusées ne sont pas comptées) ; exemple dans [`doc/payloads/stats.json`](doc/payloads/stats.json).
 
 ## 5. Données
 

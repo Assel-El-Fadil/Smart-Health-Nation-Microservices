@@ -19,7 +19,12 @@ public record AuditEvent(
         String scope,
         String reason) {
 
-    public record Agent(String type, String identity, String role, String network) {
+    /**
+     * {@code identity} is the G1 {@code uid} (the token subject for machines); {@code inpe} a secondary
+     * business id; {@code etablissement} the account's {@code etablissement_actif} at the time of access.
+     */
+    public record Agent(String type, String identity, String inpe, String role, String network,
+                        String etablissement) {
     }
 
     public record EntityRef(

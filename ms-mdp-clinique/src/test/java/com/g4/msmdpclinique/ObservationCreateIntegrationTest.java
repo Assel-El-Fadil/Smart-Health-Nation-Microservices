@@ -102,7 +102,8 @@ class ObservationCreateIntegrationTest {
             assertThat(event.scope()).isEqualTo("observation.write");
             assertThat(event.reason()).isEqualTo("observation_created");
             assertThat(event.agent().role()).isEqualTo("MEDECIN");
-            assertThat(event.agent().identity()).isEqualTo(DOCTOR);
+            assertThat(event.agent().identity()).isEqualTo("9");
+            assertThat(event.agent().inpe()).isEqualTo(DOCTOR);
             assertThat(event.entity())
                     .isEqualTo(new AuditEvent.EntityRef("Observation", "obs-cons002-01", "pat-001"));
         });

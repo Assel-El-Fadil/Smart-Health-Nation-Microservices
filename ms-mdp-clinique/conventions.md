@@ -1,7 +1,7 @@
 # S4 — Conventions internes `ms-mdp-clinique`
 
 > Shared reference between the 2 people working on S4. Anything not here is per-person judgment.
-> Last updated: 2026-12-05.
+> Last updated: 2026-12-06.
 
 ---
 
@@ -29,6 +29,7 @@ Plus one technical collection, `counters` (`_id` = counter name, `seq`): atomic 
 
 **Fields added to the model of `DPI_Reference.md`**:
 - `consultations.prescriptions[].dureeTraitement`: treatment duration in days → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration` (unit `d`).
+- `consultations.prescriptions[].dispensations[].identifier`: G2's unique id of the dispensation (idempotency key of the Topic C consumer, §6).
 - `consultations.compte_rendu_history[]`: earlier versions of `compte_rendu`, appended by each amendment, oldest first. Stored only: not mapped in the entity, not exposed by any read.
 
 **Embedding rules** (locked):
@@ -42,6 +43,7 @@ Plus one technical collection, `counters` (`_id` = counter name, `seq`): atomic 
 - `patients.ins` — unique
 - `consultations.patient_id`
 - `consultations.doctor.inpe`
+- `consultations.prescriptions.id` and `consultations.prescriptions.dispensations.identifier` — with the Topic C consumer (§6)
 - `audit_events.agent.identity + recorded` — compound (for S3 forensic query)
 - `audit_events.entity.patient_id + recorded` — compound
 
@@ -87,6 +89,21 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 
 **Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny. It only checks the routes it lists: **every new write route must be added there**, or any authenticated caller can reach it.
 
+**Claims we read**: `uid` (who the caller is, §4), `roles`, `inpe` (which practitioner: every doctor-match rule; ignored unless `^INPE\d{9}$`), `ins` (which patient: `PATIENT` accounts), `etablissement_actif`. `ins` is the claim name G1 declares (`PlatformRoles.INS_CLAIM`) but does not emit yet, so patient self-access only works with dev tokens for now.
+
+**Read side**: `ReadPermissionFilter`, same package, checks every `GET` / `HEAD` under `/fhir/` (`stats` excepted, see above). It is **closed by default**: a read route it does not list answers `403`, so every new read route must be added there.
+
+| Caller | May read | Which patient |
+|---|---|---|
+| `MEDECIN` | Patient, `$everything`, Encounter, all clinical resources, files | With at least one consultation of theirs that is not `cancelled` (`inpe` = `doctor.inpe`). `Encounter?practitioner=` only with their own `inpe` |
+| `RECEPTIONNISTE` | Patient, Encounter | Any |
+| `PATIENT` | Patient, `$everything`, Encounter, all clinical resources, files | Their own only (`ins` claim) |
+| `PHARMACIEN` | MedicationRequest with `status=active`, AllergyIntolerance, minimal Patient (INS, name, gender, birth date, `active`) | Any |
+| `ANALYSTE_CERT`, or `sub = ms-macert-soc` | AuditEvent | — |
+| Anyone else, machines included | nothing | — |
+
+With several roles the widest view that admits the request applies, in this order: `MEDECIN`, `RECEPTIONNISTE`, `PATIENT`, `PHARMACIEN`, `ANALYSTE_CERT`. A file belongs to the patients of the consultations that reference its `storage_key`; a file no consultation references is readable by nobody. A `MEDECIN` asking for an unknown patient gets `404` (`400` without a target); a `PATIENT` gets `403`.
+
 **Clinical content** (what happens inside a consultation): written by `MEDECIN` only, never by reception, and only by the consultation's assigned doctor (`inpe` = `doctor.inpe`). Allowed while the consultation is not `cancelled`, `finished` included (late results, amendments); `cancelled` → `409`. Writes are targeted atomic updates of the embedded entry, never a save of the whole document.
 
 **Changing what is already written** (decided, applies to the clinical writes still to build): the contract stays `POST` only, with no new `PATCH` / `PUT` routes for clinical content, and history is kept. A prescription is never edited: the old one is stopped and a new one issued. An allergy changes by its `status`. The visit report is amended (`status=amended`). Adding any such route later changes the shared API contract and is agreed with the other groups first.
@@ -113,6 +130,19 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 - `agent.identity` (agent key): the G1 **`uid`** — always in the JWT, stable, and the forensic search key for S3 M4. Supersedes the earlier `inpe`-preferred rule (`inpe` is absent for reception/patient/analyst, so it can't be the universal key). `inpe` is kept as an optional secondary business id where present; machine callers use the token `sub`.
 - `agent.network`: the TCP peer address; `X-Forwarded-For` is not trusted yet.
 - `agent.etablissement`: `etablissement_actif` from the JWT, captured on every event → exposed as FHIR `source.site` (M4). Empty for roles without it (pharmacist, patient, machine).
+- Reads: `action=R`, one event per request, written by `ReadPermissionFilter` (the file download by `FileReadController`). The event is stored before the response leaves; if it cannot be stored the read fails. Only a `2xx` is logged as a success.
+
+| Read | `reason` | `scope` | `entity` |
+|---|---|---|---|
+| `PATIENT`, any route | `patient_self_read` | per resource | as below |
+| `PHARMACIEN`, any route | `pharmacy_read` | per resource; `prescriptions.active` for MedicationRequest | as below |
+| AuditEvent search | `forensic_search` | `audit.read` | `resource=Agent`, `id` = the account searched |
+| Other roles: Patient search, Patient, `$everything`, Encounter list | `patient_search`, `patient_read`, `everything_read`, `encounter_list_read` | `patient.read` / `encounter.read` | the patient |
+| Other roles: one Encounter or clinical resource | not logged | — | — |
+| File download | `file_download` | `files.read` | `resource=DocumentReference`, `id` = `storage_key` |
+| Any refused read | `permission_denied`, `outcome=4` | per resource | the target when known |
+
+- `agent.inpe` is stored when present; the FHIR `AuditEvent` exposes only `uid` as `agent.who`. Events written before 2026-12-06 keep the old `agent.identity` form (INPE for doctors, `uid:<n>` for others) and are not migrated.
 - Refused Encounter create: `action=C`, `outcome=4`, `entity.resource=Consultation`, `entity.id=null`, `entity.patient_id` from `subject.reference` when well-formed, `scope=encounter.write`, `reason=permission_denied` or `patient_not_found`. Success: same with `outcome=0`, the new id, `reason=encounter_created`.
 - `Consultation.doctor` is empty at create and set by a later PATCH (DPI_Reference §2.2 marks it mandatory: to be reworded together).
 - `PATCH Encounter`: `action=U`, `scope=encounter.write`. Success (`outcome=0`): `doctor_assigned` or `encounter_updated`. Refused (`outcome=4`): `permission_denied`, `encounter_not_found`, `forbidden_field`, `invalid_status_transition`. Badly formed bodies (`400`) are not audited, as for create.
@@ -122,6 +152,8 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 - `POST Composition`: `scope=composition.write`, `entity.resource=Composition`, `entity.id=comp-…`. Success: `action=C` `composition_created`, or `action=U` `composition_amended`. Refused: the `POST Observation` reasons, plus `author_mismatch` and `report_already_exists`.
 - `POST MedicationRequest`: `action=C`, `scope=medicationrequest.write`, `entity.resource=MedicationRequest`. Success: `medicationrequest_created`. Refused: the `POST Observation` reasons, plus `requester_mismatch`.
 - `POST AllergyIntolerance`: `action=C`, `scope=allergy.write`, `entity.resource=AllergyIntolerance`. Success: `allergy_created`. Refused: `permission_denied`, `patient_not_found` (`entity.patient_id` = the reference as sent), `no_prior_encounter`, `concurrent_update`.
+
+- Topic C dispensation (consumer, not a REST call): `action=C`, agent `type=system`, `identity=groupe-b.pharmacy-sentinel`, `inpe` = the pharmacist's, from the message (declared, not verified), `role=PHARMACIEN`, `scope=dispensation.write`, `entity.resource=MedicationDispense`, `entity.id=disp-…`, `entity.patient_id` from the prescription. Success: `dispensation_recorded`. Rejected (`outcome=4`, `entity.id=null`): `invalid_event`, `prescription_not_found`. A replayed message writes nothing.
 
 **Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the permission filter (refusals) and from write-path controllers (successes). AuditEvent **is its own collection** — never embedded.
 
@@ -152,7 +184,9 @@ Messages in French.
 
 **Correlation header**: `X-Correlation-ID`. Generate a UUID if the incoming request doesn't carry one. Propagate to Kafka messages and MinIO calls. Echo back in responses.
 
-**Idempotency**: writes that may be replayed (Topic B upserts, `POST MedicationDispense`) accept an `Idempotency-Key` header. Store the key on the created entity and return `200 OK` on replay instead of `201 Created`.
+**AuditEvent search** (`GET /fhir/v1/mdp/AuditEvent`): `agent` and a date window (`date=ge…` and `date=le…`) are mandatory (`400` otherwise); the journal is never read in bulk.
+
+**Idempotency**: the Kafka consumers (Topics B and C) detect a replay from the message's own identifier (§6). The REST writes have no idempotency key yet (see the POST sections below).
 
 **JSON style**: FHIR routes return FHIR R4 standard JSON (camelCase per spec). Non-FHIR endpoints (consent toggle, file upload response, `GET /fhir/v1/mdp/stats`) return snake_case bodies.
 
@@ -177,7 +211,7 @@ Messages in French.
 - AllergyIntolerance: `patient.reference` takes the S4 id or the INS. `verificationStatus` is ignored.
 - No idempotency key: a request sent twice creates two entries (a second Composition is refused unless `amended`).
 
-**Supervision stats** (`GET /fhir/v1/mdp/stats`): non-FHIR, under our gateway route since that is the only one the gateway forwards (no path rewriting). Returns G3's fixed envelope — `source`, `genere_le`, `elements[]` (each `code`, `libelle`, `donnees`, optional `affichage`). Operational counts only, **never PII** (no name, INS, or dossier id): G3 computes clinical stats from the Topic A dossiers, not from here. Scope-gated (`stats.read`, see §3). Published in `/docs` OpenAPI with a payload sample.
+**Supervision stats** (`GET /fhir/v1/mdp/stats`): non-FHIR, under our gateway route since that is the only one the gateway forwards (no path rewriting). Returns G3's fixed envelope — `source`, `genere_le`, `elements[]` (each `code`, `libelle`, `donnees`, optional `affichage`). `ecritures_refusees` counts refused writes only (`outcome=4`, action `C` or `U`), not refused reads. Operational counts only, **never PII** (no name, INS, or dossier id): G3 computes clinical stats from the Topic A dossiers, not from here. Scope-gated (`stats.read`, see §3). Published in `/docs` OpenAPI with a payload sample.
 
 ---
 
@@ -202,6 +236,15 @@ Messages in French.
 - Idempotence key: `encounter_id + version` (or `last_modified`) — S4 stores the last seen value per encounter and skips replays
 - On consume: upsert Patient + Consultation docs → log AuditEvent (`system`, `groupe-e.<service>`) → if consent granted, publish Topic A
 
+### Topic C — inbound from G2 (dispensation)
+
+Decided 6 Dec 2026 with G2 and G1: the pharmacist's sale is a Kafka event, not a `POST MedicationDispense`. Full contract in `DPI_Reference.md` §4.6.
+- Name: TBD with G2 (candidate `g2.dispensation.completed`). Producer: G2. Consumers: S4 + `ms-facturation-amo` (G1), independent. Recommended key: the prescription id, so one prescription's dispensations are handled in order.
+- Payload: a FHIR R4 `MedicationDispense` JSON. S4 reads **nine required values**: `identifier[0].value`, `authorizingPrescription[0].reference` (`MedicationRequest/pres-NNN`), `performer[0].actor.reference` (`Practitioner/{inpe}`), `performer[0].onBehalfOf.reference` (`Organization/{id}`), `whenHandedOver`, `quantity.value` (> 0), `medicationCodeableConcept.text` (non-blank), `medicationCodeableConcept.coding[0].code` (ATC, non-blank, format not checked), `daysSupply.value` (whole number > 0). Everything else is ignored.
+- Checks: none beyond the above. Prescription status, repeat count, quantity against the prescribed one, validity dates and the INPE format are **not** checked (the implemented services do not track them); the `inpe` is stored as received.
+- On consume: find the consultation by `prescriptions.id` → skip if the `identifier` is already stored → atomic push into that prescription's `dispensations[]` only (`id` = `disp-presNNN-NN` assigned by S4, `status=completed`) → AuditEvent (§4) → if consent granted, publish Topic A.
+- Rejected (unreadable, a required value missing, unknown prescription): to `<topic>.dlq` plus an `outcome=4` event. Nothing else is rejected.
+
 ---
 
 ## 7. MinIO
@@ -211,6 +254,7 @@ Messages in French.
 - Access: only via S4 — no signed URLs, no public URLs. `GET /fhir/v1/mdp/files/{storage_key}` streams bytes server-side after JWT + matrix check.
 - Env: `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`
 - Each file read and write writes an AuditEvent.
+- Local stack: `minio` plus a one-shot `minio-init` that creates the bucket. `minio/minio` can no longer be pulled, so the image is Chainguard's build of its maintained fork (`cgr.dev/chainguard/minio`, pinned by digest, publisher signature not verified). Local development only: the deployment image is still to be chosen. The same image provides `mc`.
 
 ---
 

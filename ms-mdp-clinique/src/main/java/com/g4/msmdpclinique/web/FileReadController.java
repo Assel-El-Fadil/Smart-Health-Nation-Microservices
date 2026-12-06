@@ -3,6 +3,7 @@ package com.g4.msmdpclinique.web;
 import com.g4.msmdpclinique.entity.AuditEvent;
 import com.g4.msmdpclinique.integration.minio.MinioStorageService;
 import com.g4.msmdpclinique.security.PermissionMatrix;
+import com.g4.msmdpclinique.security.ReadPermissionFilter;
 import com.g4.msmdpclinique.service.AuditEventService;
 import com.g4.msmdpclinique.service.AuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,7 +17,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Streams attached binaries from MinIO after JWT + matrix check (conventions.md §7). */
+import java.util.Objects;
+
+/** Streams attached binaries from MinIO (conventions.md §7). Ownership: {@code ReadPermissionFilter}. */
 @RestController
 public class FileReadController {
 
@@ -48,8 +51,10 @@ public class FileReadController {
         }
 
         MinioStorageService.StoredFile file = storage.open(storageKey);
-        audit.record(AuditEventService.ACTION_READ, AuditEventService.OUTCOME_SUCCESS, caller, grantedRole,
-                new AuditEvent.EntityRef("DocumentReference", storageKey, null), "files.read", "file_download");
+        audit.record(AuditEventService.ACTION_READ, AuditEventService.OUTCOME_SUCCESS, caller,
+                Objects.requireNonNullElse(ReadPermissionFilter.grantedRole(request), grantedRole),
+                new AuditEvent.EntityRef("DocumentReference", storageKey, ReadPermissionFilter.patientId(request)),
+                "files.read", "file_download");
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))

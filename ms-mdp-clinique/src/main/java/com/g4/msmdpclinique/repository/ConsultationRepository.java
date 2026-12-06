@@ -12,4 +12,7 @@ public interface ConsultationRepository extends MongoRepository<Consultation, St
     List<Consultation> findByDoctorInpe(String inpe);
 
     boolean existsByPatientIdAndDoctorInpeAndStatusNot(String patientId, String inpe, String status);
+
+    /** The consultations holding an attached file: how a storage key is traced to its patient. */
+    List<Consultation> findByAttachedDocumentsStorageKey(String storageKey);
 }

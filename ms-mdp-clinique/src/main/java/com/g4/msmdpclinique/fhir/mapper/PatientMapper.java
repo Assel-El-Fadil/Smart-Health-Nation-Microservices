@@ -54,6 +54,16 @@ public class PatientMapper {
                 addresses);
     }
 
+    /** What a pharmacist needs to identify the person (DPI_Reference.md §4.3): no CIN, contact or address. */
+    public FhirPatient toFhirMinimal(Patient patient) {
+        FhirPatient full = toFhir(patient);
+        List<FhirPatient.Identifier> ins = hasText(patient.ins())
+                ? List.of(new FhirPatient.Identifier("official", "urn:ma:ins", patient.ins()))
+                : null;
+        return new FhirPatient("Patient", full.id(), ins, full.active(), full.name(), null, full.gender(),
+                full.birthDate(), null);
+    }
+
     private static String mapGender(String gender) {
         if (gender == null) {
             return "unknown";

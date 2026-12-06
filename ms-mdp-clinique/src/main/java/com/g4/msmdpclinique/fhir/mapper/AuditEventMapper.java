@@ -50,7 +50,8 @@ public class AuditEventMapper {
                 FhirMappingSupport.formatInstant(event.recorded()),
                 event.outcome(),
                 fhirAgent == null ? null : List.of(fhirAgent),
-                null,
+                agent == null || agent.etablissement() == null ? null
+                        : new FhirAuditEvent.Source(agent.etablissement()),
                 fhirEntity == null ? null : List.of(fhirEntity));
     }
 }

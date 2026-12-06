@@ -159,7 +159,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
 
-**Status** (2026-12-05): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor), `POST Observation`, `POST Composition`, `POST MedicationRequest` (assigned doctor) and `POST AllergyIntolerance` (doctor who has seen the patient) are built ✅. Remaining: `DocumentReference`, `MedicationDispense`, `POST /files`, consent, and full read-side matrix enforcement.
+**Status** (2026-12-06): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor), `POST Observation`, `POST Composition`, `POST MedicationRequest` (assigned doctor) and `POST AllergyIntolerance` (doctor who has seen the patient) are built ✅, as are the read side of the matrix for user roles and `ms-macert-soc` (`ReadPermissionFilter`), read auditing, `uid` as the audit agent key and a local MinIO ✅. Remaining: `DocumentReference`, `POST /files`, consent, and the G5 / G2 service scopes (their reads are refused until then). The dispensation write moved to Phase 4a (Kafka Topic C, decided 6 Dec 2026).
 
 Open on `POST Observation`:
 - A wrong observation cannot be marked as such: the model has no `status`, so the correction sits beside the original. Adding one is a schema change, to agree with Person 1.
@@ -178,7 +178,7 @@ Open on `POST Observation`:
 - First smoke integration with G5 Exchange & G2 Pharmacy Sentinel teams — share endpoint URLs + sample responses
 
 **Person 2 — writes out to full catalog + matrix**
-- Remaining writes: `POST DocumentReference`, `POST MedicationDispense` (✅ `PATCH Encounter` for user roles, ✅ `POST Observation`, ✅ `POST Composition`, ✅ `POST MedicationRequest`, ✅ `POST AllergyIntolerance`)
+- Remaining writes: `POST DocumentReference` (✅ `PATCH Encounter` for user roles, ✅ `POST Observation`, ✅ `POST Composition`, ✅ `POST MedicationRequest`, ✅ `POST AllergyIntolerance`)
   - ✅ Schema add on `prescriptions[]` (Topic A bundle follows the read mapper): `dureeTraitement` (treatment duration in days, doctor-entered) → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration`; carry it through `POST MedicationRequest`, the read mapper, and the Topic A bundle (schema change → ping Person 1)
 - `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT subject = INS)
 - `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key`
@@ -189,9 +189,9 @@ Open on `POST Observation`:
   - Analyste CERT → only AuditEvent search
   - Machine caller `sub=ms-macert-soc` (S3 M4) → `GET AuditEvent` only — service-token branch, not a user role
 - AuditEvent writing on all writes + all scoped reads + all MinIO accesses; **plus minimal read-logging** (one `R` per dossier access) for M4 + anomaly detection; every event carries `uid` (agent key) and `etablissement_actif` (→ `source.site`)
-- `POST MedicationDispense`: idempotency keyed on the dispensation `identifier` (G2's business id, via `If-None-Exist`); `pharmacien.nom` / `pharmacie.nom` relaxed to optional (G2 sends references only)
+- ~~`POST MedicationDispense`~~ → replaced by the Topic C consumer (Phase 4a). `pharmacien.nom` / `pharmacie.nom` stay optional (G2 sends references only)
 - ✅ `GET /fhir/v1/mdp/stats` — supervision endpoint for G3's Hub (`ms-entrepot-omop`), hourly pull. Non-FHIR, snake_case, G3's fixed envelope (`source` = `dpi`, `genere_le`, `elements[]`). **Operational counts only, no PII** (G3 derives clinical stats from the Topic A dossiers themselves). Elements: `consultations_total`, `documents_crees_total` (attached documents), `ecritures_refusees` (`AuditEvent outcome=4`). Gated on service scope `stats.read` (machine caller = the Hub's client), not a user role. In `/docs` OpenAPI, sample in `doc/payloads/stats.json`.
-  - To handle when refused reads start being audited: `ecritures_refusees` counts every `outcome=4`, so it must then filter on write actions.
+  - ✅ `ecritures_refusees` counts refused writes only (action `C` or `U`), now that refused reads are audited.
   - Open: a refused `/stats` call is not audited, although `conventions.md` §4 asks for every refusal to be.
 
 **Not the same as Kafka Topic A.** Topic A ships the patient dossiers (record-level, consent-gated); `/stats` ships only our service's operational numbers. Both stay.
@@ -210,7 +210,7 @@ Open on `POST Observation`:
 
 ### Phase 4a — Kafka (Person 2)
 
-**Goal**: dossier updates flow in from G5 and out to G3, both idempotent, both audited.
+**Goal**: dossier updates flow in from G5 and G2 and out to G3, all idempotent, all audited.
 
 - Add Kafka broker to our local `docker-compose.yml` (single broker, KRaft)
 - **Topic B consumer**: `g5.dossier.updated` (final name TBD with G5)
@@ -219,6 +219,13 @@ Open on `POST Observation`:
   - Log AuditEvent (`system`, `groupe-e.<service>`)
   - Idempotence: skip if `encounter_id + version` already seen
   - If `patient.research_consent.granted == true`, trigger Topic A publish
+- **Topic C consumer** (dispensation from G2; name TBD, candidate `g2.dispensation.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6)
+  - Read the nine required values from the FHIR `MedicationDispense`; ignore the rest
+  - Find the consultation by `prescriptions.id`; skip a replayed `identifier`
+  - Atomic push into that prescription's `dispensations[]` (S4 assigns `id`, fixes `status=completed`)
+  - AuditEvent `dispensation_recorded` (agent: system `groupe-b.pharmacy-sentinel`); reject only unreadable messages, a missing required value or an unknown prescription, to `<topic>.dlq` with an `outcome=4` event
+  - Add the indexes `prescriptions.id` and `prescriptions.dispensations.identifier`; trigger Topic A if consent granted
+  - Person 1: the `MedicationDispense` read mapper should expose the new `identifier`
 - **Topic A producer**: `g4.dossier.research-consented`
   - Payload: the patient's full dossier as a **FHIR R4 Bundle** — reuse Person 1's `EverythingService`/mappers (the `$everything` serialization, extended with `Organization` + `DiagnosticReport`); do not re-serialize in the producer
   - `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`
@@ -230,6 +237,7 @@ Open on `POST Observation`:
 
 **Done when**
 - A mock Topic B message merges into Mongo cleanly, including a replay
+- A mock Topic C message adds one dispensation to the right prescription, a replay adds nothing, and an unknown prescription lands in the dead-letter topic
 - A write on a consented patient publishes a Topic A message visible in a local consumer
 
 ### Phase 4b — Portal + consent (Person 1)

@@ -36,8 +36,10 @@ public class StatsService {
         return new StatsResponse(SOURCE, Instant.now().truncatedTo(ChronoUnit.SECONDS), List.of(
                 element("consultations_total", "Consultations enregistrées", consultations.count()),
                 element("documents_crees_total", "Documents créés", attachedDocuments()),
-                element("ecritures_refusees", "Écritures refusées",
-                        audits.countByOutcome(AuditEventService.OUTCOME_REFUSED))));
+                // Writes only: refused reads and downloads are audited too, but are not écritures.
+                element("ecritures_refusees", "Écritures refusées", audits.countByOutcomeAndActionIn(
+                        AuditEventService.OUTCOME_REFUSED,
+                        List.of(AuditEventService.ACTION_CREATE, AuditEventService.ACTION_UPDATE)))));
     }
 
     /** Entries of {@code attached_documents[]} across all consultations, counted by the database. */
