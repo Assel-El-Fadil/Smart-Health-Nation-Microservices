@@ -26,7 +26,9 @@ Comportement :
   `statut_liquidation = EN_ATTENTE_LIQUIDATION`, quatre montants à `null`, `mode = STUB`, aucun
   événement émis. Aucun appel réel à `ms-ia-fraude` : `FraudCheckPort` est un point d'extension.
 * **REAL** : `statut_fse = VALIDEE`, `statut_liquidation` et montants fournis par `LiquidationPort`
-  (Membre 6), `mode = REAL`. Les montants ne sont calculés que si un port réel est injecté.
+  (Membre 6), `mode = REAL`. L’adaptateur d’ordonnance est requis. Le contrôle de fraude
+  synchrone est facultatif. Avec Kafka activé, le lot 5 analyse l’événement
+  `fse.validee` publié après la liquidation.
 
 Idempotence : clé = `Idempotency-Key` ou `dispensation_id`, avec empreinte SHA-256 du payload.
 Création et rejeu répondent 200 (`idempotent` false puis true) ; une même clé avec un payload
@@ -36,7 +38,8 @@ Erreurs (corps `{ "code", "message" }`) : 400 `VALIDATION_ERROR` (JSON illisible
 remappé vers ce code, bien que `MALFORMED_REQUEST` soit défini), 401 `UNAUTHENTICATED`,
 403 `FORBIDDEN`, 404 `INS_INCONNU`, 409 `CONFLIT_IDEMPOTENCE`, 422 `PRESCRIPTION_INVALIDE` /
 `DROITS_FERMES` / `CONSENTEMENT_REFUSE` / `FRAUDE_REJETEE`, 502 `INS_SERVICE_INDISPONIBLE`,
-504 `INS_SERVICE_TIMEOUT`, 503 `LIQUIDATION_INDISPONIBLE`, 500 `ERREUR_INTERNE`.
+504 `INS_SERVICE_TIMEOUT`, 503 `LIQUIDATION_INDISPONIBLE` ou `PHARMACIE_INDISPONIBLE`
+(adaptateur d’ordonnance absent), 500 `ERREUR_INTERNE`.
 
 Le socle `/fse/**` est partagé avec le Membre 1 (`/fse/consultation`, authentifié sans
 restriction de rôle) et le Membre 6 (liquidation) : les matchers de `SecurityConfig` restent

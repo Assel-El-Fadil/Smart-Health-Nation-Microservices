@@ -13,13 +13,23 @@ from typing import Generator
 
 import psycopg
 
-from app.config import get_database_url
+from app.config import get_collecte_database_url, get_database_url
 
 
 @contextmanager
 def get_connection() -> Generator[psycopg.Connection, None, None]:
     """Connexion en écriture : les transactions sont gérées par l'appelant."""
     conn = psycopg.connect(get_database_url())
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+@contextmanager
+def get_collecte_connection() -> Generator[psycopg.Connection, None, None]:
+    """Connexion en écriture avec le rôle collecte_hdh."""
+    conn = psycopg.connect(get_collecte_database_url())
     try:
         yield conn
     finally:

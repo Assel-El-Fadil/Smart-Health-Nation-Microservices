@@ -2,7 +2,7 @@ import os
 import psycopg
 import pytest
 from app.quality import rules
-from app.quality.report import build_report
+from app.quality.report import build_report, enregistrer_rapports, lire_derniers_rapports
 from app.quality.stats import build_stats
 
 TEST_DB = os.environ.get("TEST_DATABASE_URL",
@@ -68,3 +68,49 @@ def test_stats_compte_les_lignes(conn):
     conn.execute("INSERT INTO person VALUES (1,'P-1',8507),(2,'P-2',8532)")
     stats = build_stats(conn, regions=[S])
     assert stats[S]["person"] == 2
+
+
+def _creer_table_rapport_qualite(conn):
+    conn.execute("""
+        CREATE TEMP TABLE rapport_qualite (
+            id bigserial PRIMARY KEY,
+            date timestamptz NOT NULL DEFAULT now(),
+            region text NOT NULL,
+            table_cible text NOT NULL,
+            regle text NOT NULL,
+            nb_lignes bigint NOT NULL,
+            nb_anomalies bigint NOT NULL,
+            bloquant boolean NOT NULL DEFAULT false
+        )
+    """)
+
+
+def test_enregistrer_rapports_insere_dans_table(conn):
+    _creer_table_rapport_qualite(conn)
+    conn.execute("INSERT INTO person VALUES (1,'P-1',8507),(2,'P-2',123)")
+    enregistrer_rapports(regions=[S], conn=conn, schema_admin=S)
+    rows = conn.execute(
+        "SELECT region, table_cible, regle, nb_lignes, nb_anomalies FROM rapport_qualite ORDER BY id"
+    ).fetchall()
+    assert len(rows) == len(rules.RULES)
+    codage = next(r for r in rows if r[2] == "codage_sexe")
+    assert codage == (S, "person", "codage_sexe", 2, 1)
+
+
+def test_deux_calculs_successifs_conservent_les_deux_series(conn):
+    _creer_table_rapport_qualite(conn)
+    conn.execute("INSERT INTO person VALUES (1,'P-1',8507)")
+    enregistrer_rapports(regions=[S], conn=conn, schema_admin=S)
+
+    conn.execute("INSERT INTO person VALUES (2,'P-2',999)")
+    enregistrer_rapports(regions=[S], conn=conn, schema_admin=S)
+
+    nb_total, nb_lots = conn.execute(
+        "SELECT COUNT(*), COUNT(DISTINCT date) FROM rapport_qualite"
+    ).fetchone()
+    assert nb_total == 2 * len(rules.RULES)
+    assert nb_lots == 2
+
+    derniers = lire_derniers_rapports(conn, regions=[S], schema_admin=S)
+    codage = next(r for r in derniers if r["rule"] == "codage_sexe")
+    assert codage["total"] == 2 and codage["defects"] == 1

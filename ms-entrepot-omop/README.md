@@ -217,3 +217,11 @@ psql "$DATABASE_URL" -f db/02_roles_readonly.sql
 | Contenu des `MedicationDispense`                                                 | G2, G4    |
 | Nom et format du message d'opposition ; liste complète pour la resynchronisation | G5        |
 | Ajout de `procedure_occurrence` (6e table)                                       | équipe G3 |
+
+## 12. Initialisation de la supervision sur une base existante
+
+Les scripts montés dans `/docker-entrypoint-initdb.d/` ne s'exécutent qu'au premier démarrage sur un volume PostgreSQL vide. Pour appliquer la structure de supervision (`dwh`, `admin`, rôle `collecte_hdh`) sur une base déjà initialisée :
+
+```bash
+docker compose exec data-hub-postgres sh /docker-entrypoint-initdb.d/01_supervision_dwh.sh
+```

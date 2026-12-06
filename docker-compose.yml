@@ -1,6 +1,171 @@
-version: '3.8'
-
+x-fraude-runtime: &fraude-runtime
+  build:
+    context: .
+    dockerfile: ms-ia-fraude/Dockerfile
+  environment:
+    FRAUDE_DATABASE_URL: "host=postgres-fraude port=5432 dbname=db_ia_fraude user=fraude"
+    IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8001}
+    IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
+    JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
+    PGPASSWORD: ${FRAUDE_POSTGRES_PASSWORD:-fraude-dev}
+    KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+    USE_MOCK_EXTERNAL: ${USE_MOCK_EXTERNAL:-true}
+    FRAUDE_G4_BASE_URL: ${FRAUDE_G4_BASE_URL:-}
+    FRAUDE_G5_BASE_URL: ${FRAUDE_G5_BASE_URL:-}
+    FRAUDE_G4_TOKEN: ${FRAUDE_G4_TOKEN:-}
+    FRAUDE_G5_TOKEN: ${FRAUDE_G5_TOKEN:-}
+    FRAUDE_G4_NGAP_VERIFIE: ${FRAUDE_G4_NGAP_VERIFIE:-false}
+    FRAUDE_INPE_BASE_URL: ${FRAUDE_INPE_BASE_URL:-}
+    FRAUDE_INPE_TOKEN: ${FRAUDE_INPE_TOKEN:-}
+    FRAUDE_INPE_PATH: ${FRAUDE_INPE_PATH:-}
+    FRAUDE_AMO_BASE_URL: ${FRAUDE_AMO_BASE_URL:-http://ms-facturation-amo:8002}
+  networks:
+    - smart-health-net
+    
 services:
+  mysql:
+    image: mysql:8.0
+    container_name: smart-health-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-local}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-change-me-local}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - smart-health-net
+
+  ms-health-data-exchange:
+    build: ./ms-health-data-exchange/p1-portal
+    container_name: ms-health-data-exchange
+    ports:
+      - "${MS_HEALTH_DATA_EXCHANGE_PORT:-8013}:8013"
+    environment:
+      SERVER_PORT: 8013
+      DATABASE_URL: jdbc:mysql://mysql:3306/exchange_db?useUnicode=true&serverTimezone=UTC
+      DATABASE_USERNAME: ${DATABASE_USERNAME:-root}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-${MYSQL_ROOT_PASSWORD:-change-me-local}}
+      APP_AUTH_MODE: ${APP_AUTH_MODE:-mock}
+      APP_AUTH_MOCK_SECRET: ${APP_AUTH_MOCK_SECRET:-local-only-demo-secret-change-before-deployment}
+      APP_G4_MODE: ${APP_G4_MODE:-mock}
+      G4_BASE_URL: ${G4_BASE_URL:-http://host.docker.internal:8080/fhir/v1/mdp}
+      G1_ISSUER_URI: ${G1_ISSUER_URI:-http://localhost:8001}
+      G1_JWKS_URI: ${G1_JWKS_URI:-http://host.docker.internal:8001/oauth2/jwks}
+      G1_AUDIENCE: ${G1_AUDIENCE:-platform-api}
+      G1_AUTHORIZATION_ENDPOINT: ${G1_AUTHORIZATION_ENDPOINT:-http://localhost:8080/oauth2/authorize}
+      G1_TOKEN_ENDPOINT: ${G1_TOKEN_ENDPOINT:-http://host.docker.internal:8001/oauth2/token}
+      G1_CLIENT_ID: ${G1_CLIENT_ID:-}
+      G1_CLIENT_SECRET: ${G1_CLIENT_SECRET:-}
+      G1_REDIRECT_URI: ${G1_REDIRECT_URI:-http://localhost:8013/oauth2/callback}
+      APP_EXCHANGE_HOSPITAL_IDS: ${APP_EXCHANGE_HOSPITAL_IDS:-}
+      APP_EXCHANGE_DOCUMENT_CATEGORIES: ${APP_EXCHANGE_DOCUMENT_CATEGORIES:-}
+      APP_EXCHANGE_MOCK_DECISION: ${APP_EXCHANGE_MOCK_DECISION:-AWAITING_AUTHORIZATION}
+      APP_EXCHANGE_EXPIRY_HOURS: ${APP_EXCHANGE_EXPIRY_HOURS:-72}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - smart-health-net
+      
+  postgres-fraude:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: db_ia_fraude
+      POSTGRES_USER: fraude
+      POSTGRES_PASSWORD: ${FRAUDE_POSTGRES_PASSWORD:-fraude-dev}
+    volumes:
+      - fraude-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fraude", "-d", "db_ia_fraude"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - smart-health-net
+
+  fraude-db-init:
+    image: postgres:16
+    depends_on:
+      postgres-fraude:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${FRAUDE_POSTGRES_PASSWORD:-fraude-dev}
+    volumes:
+      - ./ms-ia-fraude/schema_historique.sql:/schema_historique.sql:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-h", "postgres-fraude", "-U", "fraude", "-d", "db_ia_fraude", "-f", "/schema_historique.sql"]
+    networks:
+      - smart-health-net
+
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+    volumes:
+      - kafka-broker-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+    networks:
+      - smart-health-net
+
+  kafka-fraude-init:
+    image: apache/kafka:4.4.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in fse.validee fraude.alerte paiement.ordonne; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
+    networks:
+      - smart-health-net
+
+  ms-ia-fraude:
+    <<: *fraude-runtime
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      fraude-db-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${MS_IA_FRAUDE_PORT:-8003}:8003"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8003/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ms-ia-fraude-kafka:
+    <<: *fraude-runtime
+    depends_on:
+      fraude-db-init:
+        condition: service_completed_successfully
+      kafka-fraude-init:
+        condition: service_completed_successfully
+    command: ["python", "ms-ia-fraude/kafka_worker.py"]
 
 # Groupe 1 : Identité Nationale de Santé (INS)
 # ms-identite-ins:
@@ -26,20 +191,6 @@ services:
 #   networks:
 #     - smart-health-net
 #
-# Groupe 1 : Détection de Fraude & Anomalies AMO (IA)
-# ms-ia-fraude:
-#   build: ./ms-ia-fraude
-#   container_name: ms-ia-fraude
-#   ports:
-#     - "8003:8003"
-#   env_file:
-#     - .env
-#   depends_on:
-#     - ms-identite-ins
-#     - ms-facturation-amo
-#   networks:
-#     - smart-health-net
-
   # Groupe 2 : Veille Sanitaire & Citoyens
   # ms-pharmacy-sentinel:
   #   build: ./ms-pharmacy-sentinel
@@ -67,11 +218,19 @@ services:
       POSTGRES_USER: ${DATA_HUB_POSTGRES_USER}
       POSTGRES_PASSWORD: ${DATA_HUB_POSTGRES_PASSWORD}
       POSTGRES_DB: ${DATA_HUB_POSTGRES_DB}
+      # Mot de passe du rôle collecte_hdh (supervision : schémas dwh et admin).
+      COLLECTE_HDH_PASSWORD: ${DATA_HUB_COLLECTE_PASSWORD}
+      # Mot de passe du rôle ms_recherche_ro (lecture seule des vues recherche_vues).
+      RECHERCHE_RO_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
+    # Port publié pour le développement local uniquement : à retirer en production.
     ports:
       - "${DATA_HUB_POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - data-hub-pgdata:/var/lib/postgresql/data
+      # Scripts d'initialisation, exécutés dans l'ordre de leur nom (00 → 01 → 10), sur un volume vide.
       - ./ms-entrepot-omop/db/omop_schema.sql:/docker-entrypoint-initdb.d/00_omop_schema.sql:ro
+      - ./ms-entrepot-omop/db/01_supervision_dwh.sh:/docker-entrypoint-initdb.d/01_supervision_dwh.sh:ro
+      - ./ms-entrepot-omop/db/init/10_recherche_vues.sh:/docker-entrypoint-initdb.d/10_recherche_vues.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -86,33 +245,77 @@ services:
     ports:
       - "8006:8006"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: ${DATA_HUB_DATABASE_URL}
+      COLLECTE_DATABASE_URL: postgresql://collecte_hdh:${DATA_HUB_COLLECTE_PASSWORD}@data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB}
       PSEUDONYM_KEY: ${DATA_HUB_PSEUDONYM_KEY}
       INS_FHIR_SYSTEM: ${DATA_HUB_INS_FHIR_SYSTEM:-urn:ma:ins}
+      SOURCES_STATS: ${DATA_HUB_SOURCES_STATS:-}
+      HUB_TOKEN_URL: ${DATA_HUB_HUB_TOKEN_URL:-}
+      HUB_CLIENT_ID: ${DATA_HUB_HUB_CLIENT_ID:-}
+      HUB_CLIENT_SECRET: ${DATA_HUB_HUB_CLIENT_SECRET:-}
+      STATS_SCOPE: ${DATA_HUB_STATS_SCOPE:-stats.read}
+      COLLECTE_TIMEOUT_CONNEXION_S: ${DATA_HUB_COLLECTE_TIMEOUT_CONNEXION_S:-5}
+      COLLECTE_TIMEOUT_LECTURE_S: ${DATA_HUB_COLLECTE_TIMEOUT_LECTURE_S:-10}
+      COLLECTE_TAILLE_MAX_OCTETS: ${DATA_HUB_COLLECTE_TAILLE_MAX_OCTETS:-1048576}
+      COLLECTE_INTERVALLE_MIN: ${DATA_HUB_COLLECTE_INTERVALLE_MIN:-60}
+      SUPERVISION_AUTH_MODE: ${DATA_HUB_SUPERVISION_AUTH_MODE:-dev}
     depends_on:
       data-hub-postgres:
         condition: service_healthy
     networks:
       - smart-health-net
 
-  # À décommenter quand ms-recherche et ms-ia-complications auront leur Dockerfile.
-  # ms-recherche:
-  #   build: ./ms-recherche
-  #   container_name: ms-recherche
-  #   ports:
-  #     - "8007:8007"
-  #   env_file:
-  #     - .env
-  #   environment:
-  #     DATABASE_URL: ${DATA_HUB_DATABASE_URL}
-  #   depends_on:
-  #     data-hub-postgres:
-  #       condition: service_healthy
-  #   networks:
-  #     - smart-health-net
-  #
+  # Base dédiée à ms-recherche (projets, décisions du comité, audit), séparée de
+  # data-hub-postgres. Variables RECHERCHE_* du .env racine. Port hôte 5433
+  # (5432 est pris par data-hub-postgres). Tables créées par Flyway au démarrage.
+  recherche-postgres:
+    image: postgres:16
+    container_name: recherche-postgres
+    environment:
+      POSTGRES_DB: ${RECHERCHE_POSTGRES_DB:-recherche_db}
+      POSTGRES_USER: ${RECHERCHE_POSTGRES_USER:-recherche}
+      POSTGRES_PASSWORD: ${RECHERCHE_POSTGRES_PASSWORD:-recherche-dev}
+    ports:
+      - "${RECHERCHE_POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - recherche-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smart-health-net
+
+  ms-recherche:
+    build: ./ms-recherche
+    container_name: ms-recherche
+    ports:
+      - "${MS_RECHERCHE_PORT:-8007}:8007"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Dans le réseau Docker, la base est joignable par son nom de service.
+      RECHERCHE_DB_URL: "jdbc:postgresql://recherche-postgres:5432/${RECHERCHE_POSTGRES_DB:-recherche_db}"
+      RECHERCHE_POSTGRES_USER: ${RECHERCHE_POSTGRES_USER:-recherche}
+      RECHERCHE_POSTGRES_PASSWORD: ${RECHERCHE_POSTGRES_PASSWORD:-recherche-dev}
+      # Entrepôt OMOP : lecture directe des vues recherche_vues, rôle en lecture seule.
+      ENTREPOT_DB_URL: "jdbc:postgresql://data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB}"
+      ENTREPOT_DB_USER: ms_recherche_ro
+      ENTREPOT_DB_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
+    depends_on:
+      recherche-postgres:
+        condition: service_healthy
+      data-hub-postgres:
+        condition: service_healthy
+    networks:
+      - smart-health-net
+
+  # À décommenter quand ms-ia-complications aura son Dockerfile.
   # ms-ia-complications:
   #   build: ./ms-ia-complications
   #   container_name: ms-ia-complications
@@ -191,4 +394,8 @@ networks:
     driver: bridge
 
 volumes:
+  mysql_data:
   data-hub-pgdata:
+  recherche-pgdata:
+  fraude-postgres-data:
+  kafka-broker-data:

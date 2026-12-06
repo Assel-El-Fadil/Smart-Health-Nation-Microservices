@@ -11,11 +11,11 @@ Identity service of the Smart Health Nation platform. At this stage it is **only
 - Persists registered clients, authorizations and consents in **MySQL** through the JDBC services, and **HTTP sessions** through Spring Session JDBC, so replicas can share state.
 - Manages its schema with **Flyway** only (`ddl-auto: validate`).
 - Registers with Eureka as `MS-IDENTITE-INS`.
-- Manages **user accounts** for every role except PATIENT (`/api/v1/ins/comptes/**`), one account per person (unique **CIN**) holding one or more roles, **login** by CIN + one-time password (e-mail + password for `SUPER_ADMIN` only) and tokens carrying `roles`, `uid`, `email`, `inpe` (médecins and pharmaciens), `etablissements`, `etablissement_actif` (see [11](#11-accounts-login-and-token-claims)).
+- Manages **user accounts** for every role, patients included (`/api/v1/ins/comptes/**`), one account per person (unique **CIN**) holding one or more roles, **login** by CIN + one-time password (e-mail + password for `SUPER_ADMIN` only) and tokens carrying `roles`, `uid`, `email`, `inpe` (médecins and pharmaciens), `ins` (patients), `etablissements`, `etablissement_actif` (see [11](#11-accounts-login-and-token-claims)).
 - Returns **one uniform JSON format for every error** (see [12](#12-error-format)).
 
 **What it deliberately does not do (yet)**
-- **No patient login yet:** patients are identified by the INS (LOT 3 MPI) and have no account in `users`; the `ins` token claim is a TODO.
+- **Patient login:** a patient's identity stays in the LOT 3 MPI; a SUPER_ADMIN or a receptionist creates their login account from the INS (`/comptes/patients`), and they log in with CIN + one-time password like everyone else. A token with only the PATIENT role sees only its own identity on the LOT 2/3 endpoints.
 - It doesn't route traffic or protect other services. The gateway and each business service validate tokens themselves.
 
 ## 2. Place in the architecture
@@ -81,7 +81,7 @@ Package layout:
 | `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS` | `587` / *(unset)* / *(unset)* / `true` | SMTP port, login (auth enabled when a username is set; password never logged) and STARTTLS (required when `true`). |
 | `OTP_MAIL_FROM` / `OTP_MAIL_SUBJECT` | `no-reply@smart-health.local` / `Votre code de connexion Smart Health` | Sender and subject of the OTP e-mail. |
 | `OTP_LENGTH` / `OTP_TTL` | `6` / `5m` | Digits of the code; how long it stays valid. |
-| `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN` | `5` / `60s` | Wrong codes allowed before the code is discarded; minimum delay between two codes for one account. |
+| `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN` | `5` / `60s` | Wrong codes allowed before the code is refused (it stays refused until a new one is sent); minimum delay between two codes for one account, also after a lockout. |
 | `OTP_LOG_CODES` | `false`; dev: `true` | **Dev only.** Without `SMTP_HOST`, write the code to the log (`WARN [DEV] One-time password ...`). Never enable in production. |
 | `SEED_CLIENTS` | `false` (dev: `true`) | Create the two OAuth2 clients below at startup if they don't exist. Outside `dev`, the secrets and the redirect URI below have **no default** and startup fails if one is missing. |
 | **seeded OAuth2 clients** (dev profile, or `SEED_CLIENTS=true`) | | |
@@ -92,6 +92,13 @@ Package layout:
 | `DEV_BACKOFFICE_CLIENT_ID` | `platform-backoffice` | Seeded back-office client (`client_credentials`, scope `comptes.gestion`). |
 | `DEV_BACKOFFICE_CLIENT_SECRET` | dev: `backoffice-secret`; otherwise required | Its secret. |
 | `DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Its access-token lifetime. |
+| **other groups' machine clients** (seeded like the clients above, each only if its secret is set) | | |
+| `ENTREPOT_CLIENT_ID` / `ENTREPOT_CLIENT_SECRET` | `entrepot-omop` / dev: `entrepot-secret`; otherwise empty = not created | G3 data warehouse, scope `stats.read` (reads the groups' statistics through the gateway). |
+| `DPI_INGEST_CLIENT_ID` / `DPI_INGEST_CLIENT_SECRET` | `dpi-ingest` / dev: `dpi-ingest-secret`; otherwise empty = not created | G4 DPI, scope `entrepot.ingest` (pushes FHIR bundles to ms-entrepot-omop). |
+| `MDP_CLINIQUE_CLIENT_ID` / `MDP_CLINIQUE_CLIENT_SECRET` | `ms-mdp-clinique` / dev: `mdp-clinique-secret`; otherwise empty = not created | ms-mdp-clinique as an alert source, no scope: ms-macert-soc checks `sub = ms-mdp-clinique`. |
+| `ENTREPOT_CLIENT_ACCESS_TOKEN_TTL`, `DPI_INGEST_CLIENT_ACCESS_TOKEN_TTL`, `MDP_CLINIQUE_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Their access-token lifetimes. |
+| **groups' frontend login clients** (each only if it has a redirect URI) | | |
+| `SENTINEL_CLIENT_ID` / `SENTINEL_REDIRECT_URIS` | `pharmacy-sentinel` / dev: `http://localhost:5173/auth/callback`; otherwise empty = not created | Pharmacy Sentinel (React), **public** client: authorization code + PKCE S256, no secret, rotated refresh tokens (`SENTINEL_REFRESH_TOKEN_TTL`, default `8h`). Comma-separated exact return URLs. |
 | **docker-compose.yml** | | |
 | `MYSQL_DATABASE` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` | `identity_db` / `root-dev-only` / `3306` | MySQL container (bound to `127.0.0.1`). It also uses `DB_USERNAME` and `DB_PASSWORD`. Deployment values: [.env.example](.env.example). |
 | **integration test** | | |
@@ -126,7 +133,7 @@ docker compose up -d mysql                # MySQL 8.4 only, db identity_db, user
 ./mvnw clean package && SPRING_PROFILES_ACTIVE=dev java -jar target/ms-identite-ins-0.0.1-SNAPSHOT.jar
 ```
 
-Flyway applies `V1` to `V7` on first start. The log then shows a WARN about the **ephemeral** signing key and `Seeded OAuth2 client 'platform-dev-client'`.
+Flyway applies `V1` to `V8` on first start. The log then shows a WARN about the **ephemeral** signing key and `Seeded OAuth2 client 'platform-dev-client'`.
 
 Running **without** `dev` requires a real key:
 
@@ -181,21 +188,22 @@ curl -s -o /dev/null -w "%{http_code}\n" -u platform-dev-client:wrong -d grant_t
 
 A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7519 allows this, and Spring resource servers treat it as a one-element list.
 
-**Automated tests.** `./mvnw clean verify` runs **206 tests** (41 of them need MySQL).
+**Automated tests.** `./mvnw clean verify` runs **228 tests** (47 of them need MySQL).
 
 | Test class | Needs DB | Covers |
 |---|---|---|
 | `AuthorizationServerIntegrationTest` (9) | **yes** | Flyway migrations applied, dev client seeded with a `{bcrypt}` secret, `client_credentials` token (`iss`, `aud`, `kid`, 15 min TTL, persisted), wrong secret → 401, JWKS without private parts, discovery issuer, ping 200/401, HTML authorize → 302 `/login`, public health. |
 | `ComptesIntegrationTest` (9) | **yes** | Account API over HTTP on the real schema: lifecycle with affectations and soft delete, receptionist single active affectation, declarant service rule, mandate dates (service + CHECK constraint), role injection ignored, scope / role required, super admin bootstrap and rules, one person with several roles (role added by CIN, conflicts, removing one role deletes only its data, unique CIN), seeded INPE identical in `medecin` and `pharmacien`, ADMIN_PHARMACIE / ANALYSTE_FRAUDE / AGENT_AMO accounts. |
-| `LoginAndTokenIntegrationTest` (6) | **yes** | Real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`). |
-| `Lot3EndpointsIntegrationTest` (6), `MatchApiIntegrationTest` (6), `PatientRepositoryMatchingTest` (5) | **yes** | LOT 3 patient/consent/lifecycle endpoints and LOT 2 identity matching on MySQL. |
-| `OtpServiceTest` (7) | no | Code sent and stored hashed, single use, discarded after max attempts, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
+| `LoginAndTokenIntegrationTest` (10) | **yes** | Other groups' machine clients get tokens with their own scope only; public frontend client (`pharmacy-sentinel`): PKCE login without secret, refresh with `client_id` only and rotation (old refresh token refused, another client refused), revocation on logout, unknown return URL and missing PKCE refused; confidential client refresh reflecting a removed role; real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`); patient account created from an INS, patient login with the `ins` claim (merge followed), doctor who is also a patient (`inpe` + `ins`). |
+| `Lot3EndpointsIntegrationTest` (7), `MatchApiIntegrationTest` (6), `PatientRepositoryMatchingTest` (5) | **yes** | LOT 3 patient/consent/lifecycle endpoints and LOT 2 identity matching on MySQL; a patient-only token reads only its own identity (no other INS, no CNIE lookup, no matching). |
+| `OtpServiceTest` (8) | no | Code sent and stored hashed, single use, refused after max attempts, the resend cooldown still applying after that lockout, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
 | `MultiRoleAccountTest` (10) | no | Role added to the account of an existing CIN, same e-mail required, role twice, deactivated account, admin accounts exclusive, e-mail conflicts, role removal vs last role, CIN change conflicts. |
-| `AffectationAndSimpleAccountRulesTest` (24), `RoleServicesTest` (12), `PharmacienServiceTest` (3) | no | Per-role affectation rules and role services with mocked repositories; seeded INPE of pharmaciens. |
-| `ClientSeedingSwitchTest` (3) | no | OAuth2 clients seeded only with `identity.seed-clients=true`, startup refused without secrets, both clients created when configured. |
+| `AffectationAndSimpleAccountRulesTest` (24), `RoleServicesTest` (12), `PharmacienServiceTest` (3), `ComptePatientServiceTest` (6) | no | Per-role affectation rules and role services with mocked repositories; seeded INPE of pharmaciens; patient accounts (identity rules, merge chain, receptionist limits). |
+| `ClientSeedingSwitchTest` (4) | no | OAuth2 clients seeded only with `identity.seed-clients=true`, startup refused without secrets, both clients created when configured, other groups' machine clients created only when their secret is set. |
+| `IdentityStatsDatabaseTest` (1), `StatsControllerTest` (5) | DB: **yes** / no | `GET /api/v1/identite/stats` (statistics read by the warehouse). |
 | `SuperAdminServiceTest` (4), `SuperAdminBootstrapTest` (7) | no | Last active super admin protected; startup bootstrap (create, skip, reactivate, never promote another role, configuration errors). |
-| `AccessTokenCustomizerTest` (10), `AccountUserDetailsServiceTest` (6) | no | Token claims (audience, roles from the account, `inpe`, établissements of all affectation roles, établissement selection); password login limited to `SUPER_ADMIN`. |
-| `ComptesControllersWebTest` (9), `SuperAdminControllerWebTest` (5), `ErrorHandlingWebTest` (12) | no | Paths, authorization (scope / `SUPER_ADMIN`), validation and the uniform error format. |
+| `AccessTokenCustomizerTest` (11), `AccountUserDetailsServiceTest` (6) | no | Token claims (audience, roles from the account, `inpe`, `ins`, établissements of all affectation roles, établissement selection); password login limited to `SUPER_ADMIN`. |
+| `ComptesControllersWebTest` (11), `SuperAdminControllerWebTest` (5), `ErrorHandlingWebTest` (12) | no | Paths, authorization (scope / `SUPER_ADMIN` / receptionist for patient accounts), validation and the uniform error format. |
 | `CompteMappersTest` (5), `SigningKeysTest` (6), match tests (28), `MatchControllerTest` (7), `PatientControllerLot2Test` (7) | no | Mappers (no password in responses), signing key loading, matching algorithm and LOT 2 controllers. |
 
 The database tests use **Testcontainers MySQL** when Docker is available. Without Docker, set `IT_DB_URL`/`IT_DB_USERNAME`/`IT_DB_PASSWORD` to run them against an existing database, e.g.
@@ -205,7 +213,7 @@ IT_DB_URL='jdbc:mysql://localhost:3306/identity_it?preserveInstants=true&connect
 IT_DB_USERNAME=identity IT_DB_PASSWORD=identity ./mvnw clean verify
 ```
 
-If neither is available, those 41 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
+If neither is available, those 47 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
 
 ## 8. Security notes
 
@@ -215,10 +223,11 @@ If neither is available, those 41 tests are reported as **skipped**, not passed.
 - **Endpoints:** `/api/**` is stateless with JWT only. SAS endpoints enforce client authentication where the spec requires it. Form login keeps Spring Security's CSRF protection.
 - **Dev-only:** the `dev` profile (ephemeral key, seeded `platform-dev-client` / `dev-secret`), the DB defaults `identity`/`identity`, the compose credentials, the `http://` URLs, and the test keystore. Outside `dev`, clients are seeded **only** with `SEED_CLIENTS=true` and explicit secrets (no defaults, startup fails otherwise).
 - **Login:** CIN + one-time password for every role except `SUPER_ADMIN` (e-mail + password, bcrypt). Only ACTIF accounts can log in; deactivated accounts' refresh tokens stop working (checked at every token issuance).
-- **One-time passwords:** random 6-digit codes from `SecureRandom`, stored only as a bcrypt hash, one pending code per account, valid 5 min, single use, discarded after 5 wrong attempts, at most one new code per minute per account. The answer to "send a code" is identical whether or not the CIN exists, and the CIN is kept in the server session between the two steps (never taken from the code form). CSRF protection applies to both steps.
-- **Account management** (`/api/v1/ins/comptes/**`) requires a `SUPER_ADMIN` user token or the scope `comptes.gestion` (method security). In dev only the seeded back-office client has the scope. `/comptes/super-admins` accepts `SUPER_ADMIN` users only, so a machine client can never create an administrator.
+- **One-time passwords:** random 6-digit codes from `SecureRandom`, stored only as a bcrypt hash, one pending code per account, valid 5 min, single use, refused after 5 wrong attempts, at most one new code per minute per account (a lockout does not reset that delay, so at most 5 guesses per minute). The answer to "send a code" is identical whether or not the CIN exists, and the CIN is kept in the server session between the two steps (never taken from the code form). CSRF protection applies to both steps.
+- **Account management** (`/api/v1/ins/comptes/**`) requires a `SUPER_ADMIN` user token or the scope `comptes.gestion` (method security). In dev only the seeded back-office client has the scope. `/comptes/super-admins` accepts `SUPER_ADMIN` users only, so a machine client can never create an administrator. `/comptes/patients` also accepts `RECEPTIONNISTE` users, who may change only accounts whose sole role is PATIENT.
+- **Patient tokens:** a token whose only role is PATIENT may read `GET /api/v1/ins/{ins}` and the consent of its own `ins` only; `/by-cnie/**` and `POST /match` answer 403. Professionals keep their access, including a person who is both patient and professional.
 - **Super admin bootstrap:** never promotes an existing account of another role (startup fails instead), never overwrites the password of an active super admin, and the last active super admin cannot be deactivated (`422 DERNIER_SUPER_ADMIN`). Recovery when no administrator is left: set `SUPER_ADMIN_*` and restart (an inactive super admin with that e-mail is reactivated with the new password).
-- **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client.
+- **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client. Every log line written during a request carries it (`[cid=…]`), including one access line per request (`com.g1.msidentiteins.access`: method, path without query string, status, duration; `/actuator/**` excluded; `LOG_LEVEL_ACCESS=OFF` disables it).
 
 ## 9. Production TODOs
 
@@ -239,11 +248,10 @@ If neither is available, those 41 tests are reported as **skipped**, not passed.
 ## 10. Extension points
 
 **Extending the domain**
-1. **Schema:** add Flyway migrations starting at **`V8__...`** in `src/main/resources/db/migration` (`V1` to `V7` are taken; never edit an applied migration). JPA entities must match because `ddl-auto` is `validate`.
+1. **Schema:** add Flyway migrations starting at **`V9__...`** in `src/main/resources/db/migration` (`V1` to `V8` are taken; never edit an applied migration). JPA entities must match because `ddl-auto` is `validate`.
 2. **Errors:** throw the typed exceptions of `com.g1.msidentiteins.web` (`BadRequestException`, `ForbiddenException`, `NotFoundException`, `ConflictException`, `BusinessRuleException`) with a stable business code. The status follows from the type and the advice renders the uniform format.
-3. **Patient accounts / `ins` claim:** see the `TODO(account-domain)` in [`AccessTokenCustomizer`](src/main/java/com/g1/msidentiteins/security/AccessTokenCustomizer.java).
-4. **Login UI:** replace the default login page with a custom one via `.formLogin(form -> form.loginPage("/login"))`, and keep it reachable through the gateway's `/login` route.
-5. **REST endpoints:** put account-domain APIs under **`/api/v1/ins/**`**, the gateway's prefix for this service (platform routing convention, forwarded without rewriting). The `/api/**` resource-server chain already protects them with JWT.
+3. **Login UI:** replace the default login page with a custom one via `.formLogin(form -> form.loginPage("/login"))`, and keep it reachable through the gateway's `/login` route.
+4. **REST endpoints:** put account-domain APIs under **`/api/v1/ins/**`**, the gateway's prefix for this service (platform routing convention, forwarded without rewriting). The `/api/**` resource-server chain already protects them with JWT.
 
 **How business services validate tokens.** Each service validates the forwarded JWT itself, with the same three values as the gateway:
 
@@ -270,13 +278,14 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 
 ## 11. Accounts, login and token claims
 
-**Accounts** (every role except PATIENT) are managed under `/api/v1/ins/comptes/**`, one resource per role (e.g. `/medecins`, `/receptionnistes`, `/chercheurs`, `/super-admins`). Who may call them:
+**Accounts** (every role) are managed under `/api/v1/ins/comptes/**`, one resource per role (e.g. `/medecins`, `/receptionnistes`, `/chercheurs`, `/super-admins`). Who may call them:
 
-| Caller | Ordinary accounts | `/comptes/super-admins` |
-|---|---|---|
-| `SUPER_ADMIN` user (logged in, `roles: ["SUPER_ADMIN"]`) | yes | yes |
-| Machine client with scope **`comptes.gestion`** (dev: `platform-backoffice`) | yes | **no** (403) |
-| Any other token | 403 | 403 |
+| Caller | Ordinary accounts | `/comptes/patients` | `/comptes/super-admins` |
+|---|---|---|---|
+| `SUPER_ADMIN` user (logged in, `roles: ["SUPER_ADMIN"]`) | yes | yes | yes |
+| Machine client with scope **`comptes.gestion`** (dev: `platform-backoffice`) | yes | yes | **no** (403) |
+| `RECEPTIONNISTE` user | 403 | yes (changes only patient-only accounts) | 403 |
+| Any other token | 403 | 403 | 403 |
 
 **Roles** (token claim `roles`; the exact strings other services check):
 
@@ -295,15 +304,36 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 | `ANALYSTE_FRAUDE` | `/analystes-fraude` | none (AMO fraud analyst; ms-ia-fraude decides what they see) |
 | `AGENT_AMO` | `/agents-amo` | none (health-insurance agent, CNSS / CNOPS) |
 | `SUPER_ADMIN` | `/super-admins` | password (administrator-only account) |
-| `PATIENT` | none: patients are identities of the MPI (`/api/v1/ins/{ins}`), not accounts | |
+| `PATIENT` | `/patients` | link to the MPI identity (`compte_patient`); name and CIN copied from the identity |
 
 **One person, one account, several roles.** An account is identified by its **CIN** (unique, stored upper case) and holds one or more roles (`user_roles`). Creating an account on a role endpoint with a CIN that already has an account **adds that role** to it (same `id`): its e-mail must match the existing one (`409 EMAIL_DIFFERENT_POUR_CE_CIN`), it must not already have the role (`409 ROLE_DEJA_ATTRIBUE`) and must be active (`422 COMPTE_INACTIF`); its other fields are kept. `DELETE /comptes/<role>/{id}` removes only that role and its data (role table row, that role's affectations); if it was the last role, the whole account is deactivated instead. Responses carry `cin` and `roles` (a list), and affectations belong to one role. No password: these accounts log in with CIN + one-time password.
 
 **INPE (médecins and pharmaciens).** Every MEDECIN and PHARMACIEN account gets an INPE (identifiant national du professionnel de santé) **generated by the service** when the role is created: `INPE` + the account id on 9 digits (e.g. `INPE000000042`). School project: a seeded value, never sent in requests and never verified. It is stored in `medecin.inpe` and in the `pharmacien` table (V7; one person with both roles has the same INPE in both), returned in the responses (`"inpe"`, next to `"compte"`) and carried in the token claim `inpe`. `/comptes/pharmaciens` responses are therefore `{"compte": {...}, "inpe": "..."}` like the other role resources; its requests are unchanged.
 
+**Patients (`PATIENT`).** The identity stays in the MPI (`patient` table, `/api/v1/ins/{ins}`); the login account is created from it with `POST /api/v1/ins/comptes/patients` `{"ins": "...", "email": "...", "telephone": "..."}` by a SUPER_ADMIN, the back-office client or a receptionist. Name and CIN are copied from the identity (its CNIE), so the account always matches it. Rules: the identity must exist (`404 IDENTITE_INTROUVABLE`), must not be merged (`422 IDENTITE_FUSIONNEE`, use the surviving INS), must have a CNIE (`422 IDENTITE_SANS_CNIE`, e.g. a provisional identity), and can have only one account (`409 IDENTITE_DEJA_LIEE`). If the person already has an account (a doctor, say), the PATIENT role is added to it. Updates change e-mail and phone only; a receptionist cannot change an account that has other roles (`403 COMPTE_RESERVE_ADMINISTRATEUR`). Responses are `{"compte": {...}, "ins": "..."}`; the patient then logs in with CIN + one-time password and gets the `ins` claim.
+
 **Super admin (`SUPER_ADMIN`).** The platform administrator: an administrator-only account (no other role, no établissement, CIN optional) that logs in with **e-mail + password** and gets `roles: ["SUPER_ADMIN"]`. The first one is created at startup from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` when no active super admin exists (in dev: `superadmin@smart-health.local` / `superadmin-dev-secret`). It can then create more super admins (`POST /api/v1/ins/comptes/super-admins`); the last active one cannot be deactivated.
 
 **Downstream services** protect their own management endpoints by checking the role in the token, e.g. Spring: `@PreAuthorize("hasRole('SUPER_ADMIN')")` after mapping the `roles` claim to `ROLE_*` authorities (FastAPI / NestJS: `"SUPER_ADMIN" in claims["roles"]`). ms-identite-ins does not decide what a super admin may do in other services; each service owns that rule.
+
+**Other groups' machine clients.** Services that call the platform without a logged-in user get their own `client_credentials` client, created at startup from `identity.service-clients` (application.yml) when its secret is set in `.env`; the `client_id` and secret are given to the group privately. Their tokens carry `scope` and `aud: platform-api`, no `roles`:
+
+| Client | Scope | Used by | Checked by |
+|---|---|---|---|
+| `entrepot-omop` | `stats.read` | G3 data warehouse, to read the groups' statistics | the gateway on `/api/v1/identite/stats`, `/api/v1/amo/stats`, `/api/v1/fraude/stats` |
+| `dpi-ingest` | `entrepot.ingest` | G4 DPI, to push FHIR bundles to `POST /api/v1/entrepot/ingest/fhir` | ms-entrepot-omop |
+| `ms-mdp-clinique` | *(none)* | ms-mdp-clinique, to send security alerts to `POST /api/v1/macert/evenements` | ms-macert-soc, on `sub = ms-mdp-clinique` (a client_credentials token's `sub` is its `client_id`) |
+
+Token: `POST http://<gateway>/oauth2/token` with HTTP Basic `client_id:client_secret` and `grant_type=client_credentials&scope=<scope>`. A scope the client was not given is refused (`400 invalid_scope`). To add a client, add an entry under `identity.service-clients` and its secret variable. At every start, existing clients are brought in line with the configuration (new secret, scopes, return URLs, lifetimes); nothing changes when the configuration is unchanged.
+
+**Groups' frontend login clients.** A group frontend where people log in gets its own login client from `identity.frontend-clients` (application.yml), created when it has at least one return URL:
+
+| Client | Type | Return URL (dev) |
+|---|---|---|
+| `platform-dev-client` | confidential (secret, refresh tokens) | `DEV_CLIENT_REDIRECT_URI` |
+| `pharmacy-sentinel` | **public**: the React app exchanges the code and refreshes the token itself, PKCE S256, no secret | `http://localhost:5173/auth/callback` |
+
+Flow for a public client: `GET <gateway>/oauth2/authorize?response_type=code&client_id=pharmacy-sentinel&scope=openid&redirect_uri=<return URL>&state=<random>&code_challenge=<S256 of the verifier>&code_challenge_method=S256`, user logs in (CIN + e-mail code), the browser comes back to `<return URL>?code=...&state=...`, then `POST <gateway>/oauth2/token` (form: `grant_type=authorization_code`, `client_id`, `code`, `redirect_uri`, `code_verifier`; no Authorization header). The response also carries a `refresh_token`. Before the access token expires (15 min), the app sends `POST <gateway>/oauth2/token` with `grant_type=refresh_token`, `client_id`, `refresh_token` (no secret) and gets a new access token **and a new refresh token**: each refresh token works once (rotation) and expires after 8 h without use, so an active user stays logged in. A deactivated account cannot refresh. On logout, `POST <gateway>/oauth2/revoke` with `client_id`, `token=<refresh token>`, `token_type_hint=refresh_token`. Keep the refresh token in memory or `sessionStorage`, never in a URL or log. Spring Authorization Server does not give public clients refresh tokens by default; `RotatingRefreshTokenGenerator` and `PublicClientRefreshAuthentication` enable it for these two requests only. The frontend's origin must be in the gateway's `CORS_ALLOWED_ORIGINS` (default includes `http://localhost:5173`). The return URL must match exactly; to add a frontend, add an entry under `identity.frontend-clients`.
 
 Machine-to-machine example with the dev back-office client:
 
@@ -336,7 +366,8 @@ GET /oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=ope
 | `uid` | Account id (`users.id`, as a string): the unique identifier other services (e.g. ms-recherche) link to |
 | `email` | Account e-mail |
 | `inpe` | MEDECIN / PHARMACIEN accounts only: the seeded INPE (see the INPE paragraph above); absent for other roles |
-| `roles` | **Every** role of the account, in a stable order, e.g. `["MEDECIN","PHARMACIEN"]` or `["SUPER_ADMIN"]`; current at each issuance (a refresh reflects added or removed roles). Frontends personalise the interface from this list. |
+| `ins` | PATIENT accounts only: the INS of the patient's MPI identity. If that identity was merged, the surviving INS (resolved at each issuance). The other groups use it to find the patient's data. |
+| `roles` | **Every** role of the account, in a stable order, e.g. `["MEDECIN","PHARMACIEN"]`, `["PATIENT"]` or `["SUPER_ADMIN"]` (role enum order, so `["PATIENT","MEDECIN"]` for a doctor who is also a patient: check membership, never `roles[0]`); current at each issuance (a refresh reflects added or removed roles). Frontends personalise the interface from this list. |
 | `etablissements` | Accounts with a MEDECIN / DECLARANT_HOPITAL / RECEPTIONNISTE role: authorised établissements (ACTIVE affectations of all those roles, no duplicates) |
 | `etablissement_actif` | The requested `etablissement_id`, or the only authorised établissement; absent if there are several and none was chosen |
 | `iss`, `aud` | Issuer and `platform-api` |

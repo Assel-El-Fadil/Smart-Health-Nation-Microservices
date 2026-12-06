@@ -1,0 +1,13 @@
+# Développement local uniquement (SPRING_PROFILES_ACTIVE=dev).
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+
+recherche:
+  seed:
+    # Projets de démo insérés au démarrage si la table projet est vide (DevDataSeeder).
+    enabled: ${SEED_DEMO:true}
+
+logging:
+  level:
+    com.g3.msrecherche: DEBUG

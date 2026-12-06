@@ -39,7 +39,10 @@ class AccessTokenCustomizerTest {
     private final AffectationEtablissementService affectations = mock(AffectationEtablissementService.class);
     private final com.g1.msidentiteins.service.compte.InpeService inpe =
             mock(com.g1.msidentiteins.service.compte.InpeService.class);
-    private final AccessTokenCustomizer customizer = new AccessTokenCustomizer("platform-api", users, affectations, inpe);
+    private final com.g1.msidentiteins.service.compte.PatientInsService patientIns =
+            mock(com.g1.msidentiteins.service.compte.PatientInsService.class);
+    private final AccessTokenCustomizer customizer =
+            new AccessTokenCustomizer("platform-api", users, affectations, inpe, patientIns);
 
     // ------------------------------------------------------------------ audience / token types
 
@@ -187,6 +190,21 @@ class AccessTokenCustomizerTest {
         assertThat(claims.getClaimAsStringList("roles")).containsExactly("MEDECIN", "PHARMACIEN");
         assertThat(claims.getClaimAsStringList("etablissements")).containsExactly("CHU_RABAT");
         assertThat(claims.getClaimAsString("etablissement_actif")).isEqualTo("CHU_RABAT");
+    }
+
+    @Test
+    void patientAccountGetsTheInsClaimAndNoProfessionalClaims() {
+        User account = account(12, Role.PATIENT, StatutCompte.ACTIF);
+        account.setEmail("patient@example.ma");
+        when(users.findByEmailIgnoreCase("patient@example.ma")).thenReturn(Optional.of(account));
+        when(patientIns.of(account)).thenReturn(Optional.of("INS-MA-2026-00000012"));
+
+        JwtClaimsSet claims = customizeFor(user("patient@example.ma", "ROLE_PATIENT"), null);
+
+        assertThat(claims.getClaimAsStringList("roles")).containsExactly("PATIENT");
+        assertThat(claims.getClaimAsString("ins")).isEqualTo("INS-MA-2026-00000012");
+        assertThat(claims.getClaimAsString("uid")).isEqualTo("12");
+        assertThat(claims.getClaims()).doesNotContainKeys("inpe", "etablissements", "etablissement_actif");
     }
 
     private static Authentication user(String email, String... authorities) {
