@@ -41,7 +41,7 @@ public class TestSetReader {
     public List<Row> read(TestSet testSet) {
         try (InputStream in = storage.openVerified(Bucket.TEST_SETS, testSet.getStorageKey(), testSet.getSha256())) {
             String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            if (text.startsWith("﻿")) text = text.substring(1);     // UTF-8 byte order mark
+            if (text.startsWith("\uFEFF")) text = text.substring(1);     // UTF-8 byte order mark
             text = text.stripLeading();
             if (text.startsWith("PK")) {
                 throw new EvaluationRunException("ZIP test sets cannot be evaluated automatically; use a CSV or JSON test set.");
@@ -63,7 +63,7 @@ public class TestSetReader {
             Map<String, Object> features = new LinkedHashMap<>();
             JsonNode f = node.get("features");
             if (f != null && f.isObject()) {
-                f.fields().forEachRemaining(e -> features.put(e.getKey(), mapper.convertValue(e.getValue(), Object.class)));
+                f.properties().forEach(e -> features.put(e.getKey(), mapper.convertValue(e.getValue(), Object.class)));
             }
             rows.add(new Row(id, label, features));
         }

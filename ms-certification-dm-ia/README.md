@@ -140,9 +140,10 @@ missing, returned and forwarded to S1 and S3.
 | GET | `/stats` | **service scope** `stats.read` | Health Data Hub supervision |
 | GET | `/actuator/health`, `/actuator/prometheus`, `/docs` | public / internal | |
 
-Runnable collections: [`http/s2-handover.http`](http/s2-handover.http) (Person 1 flow) and
+Runnable collections: [`http/s2-handover.http`](http/s2-handover.http) (Person 1 flow),
 [`http/s2-evaluation-decision.http`](http/s2-evaluation-decision.http) (Person 2 flow: evaluation, decision,
-registry, M2, suspension, stats).
+registry, M2, suspension, stats), and [`http/s2-handover.postman_collection.json`](http/s2-handover.postman_collection.json)
+(Postman v2.1 collection covering the full end-to-end flow).
 
 ---
 
