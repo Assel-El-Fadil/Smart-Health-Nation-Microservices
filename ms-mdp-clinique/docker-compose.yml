@@ -145,6 +145,12 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-s4-dossiers}
+      # Abnormal-access alerts to S3: nothing is sent until the secret is set (dev secret: mdp-clinique-secret).
+      MDP_MACERT_ENABLED: ${MDP_MACERT_ENABLED:-true}
+      MACERT_EVENTS_URL: ${MACERT_EVENTS_URL:-http://api-gateway:8080/api/v1/macert/evenements}
+      IDENTITY_TOKEN_URI: ${IDENTITY_TOKEN_URI:-http://api-gateway:8080/oauth2/token}
+      S4_SERVICE_CLIENT_ID: ${S4_SERVICE_CLIENT_ID:-ms-mdp-clinique}
+      S4_SERVICE_CLIENT_SECRET: ${S4_SERVICE_CLIENT_SECRET:-}
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE:-http://service-registry:8761/eureka/}
     depends_on:
       mongo:

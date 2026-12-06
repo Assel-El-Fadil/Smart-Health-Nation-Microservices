@@ -258,14 +258,14 @@ Open on `POST Observation`:
 
 **Goal**: S4 reports abnormal access to the S3 maCERT common gate.
 
-- `integration/macert` outbound client → `POST /api/v1/macert/evenements` (via gateway)
-- `client_credentials` token (`sub=ms-mdp-clinique`, audience `platform-api`) — depends on G1 minting our client
-- Detect `ACCES_ANORMAL` from the read log: ≥50 dossiers/h, or ≥10 between 00:00–05:00, per account
-- Outbox + non-blocking retry (1 min / 5 min / 15 min, then hourly for 24 h, same key); stable `Idempotency-Key`; anti-avalanche ≤1/min per account+type; payload carries **no PII**
+- [x] `integration/macert` outbound client → `POST /api/v1/macert/evenements` (via gateway)
+- [x] `client_credentials` token (`sub=ms-mdp-clinique`, audience `platform-api`) — depends on G1 minting our client
+- [x] Detect `ACCES_ANORMAL` from the read log: ≥50 distinct dossiers/h, or ≥10 between 00:00–05:00 (`Africa/Casablanca`), per account
+- [x] Outbox + non-blocking retry (1 min / 5 min / 15 min, then hourly for 24 h, same key); stable `Idempotency-Key`; anti-avalanche (here: one alert per account per hour); payload carries **no PII**
 - **Deferred**: `ACCES_HORS_ETABLISSEMENT` (documented TODO)
 
 **Done when**
-- A simulated access burst produces one `ACCES_ANORMAL` alert accepted by S3 (or a local stub), idempotent on resend
+- [x] A simulated access burst produces one `ACCES_ANORMAL` alert accepted by S3 (or a local stub), idempotent on resend — against stubs only: S3's `POST /evenements` is not built yet, so no real end-to-end
 
 ### Converges to Phase 5
 4a, 4b and 4c must be done before Phase 5 starts.

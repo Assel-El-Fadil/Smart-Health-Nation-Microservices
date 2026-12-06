@@ -12,7 +12,9 @@
 - `consultations`
 - `audit_events`
 
-Plus one technical collection, `counters` (`_id` = counter name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN` / `pres-NNN`, initialised from the highest id already stored. `pres-NNN` is global across consultations (counter `prescriptions`). Not part of the data model.
+Plus two technical collections, not part of the data model:
+- `counters` (`_id` = counter name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN` / `pres-NNN`, initialised from the highest id already stored. `pres-NNN` is global across consultations (counter `prescriptions`). Not part of the data model.
+- `macert_alerts` (`_id` = the `Idempotency-Key`): the outbox of alerts for S3 (§3): `compte_uid`, `type`, `rule` (`DAY`/`NIGHT`), `created_at`, `payload` (the exact JSON sent, kept so a resend is byte-identical), `status` (`PENDING`/`SENT`/`FAILED`), `attempts`, `next_attempt_at`, `last_error`. Operational, **not** an AuditEvent: the alert is about the read log, not an access to a dossier.
 
 **IDs** — string, following the reference convention (`pat-001`, `cons-042`, `aud-001`). Mongo `_id` **is** this string directly — no ObjectId, no separate field. Matches FHIR references 1-to-1 (`Patient/pat-001`).
 
@@ -46,6 +48,7 @@ Plus one technical collection, `counters` (`_id` = counter name, `seq`): atomic 
 - `consultations.prescriptions.id` and `consultations.prescriptions.dispensations.identifier` — with the Topic C consumer (§6)
 - `audit_events.agent.identity + recorded` — compound (for S3 forensic query)
 - `audit_events.entity.patient_id + recorded` — compound
+- `audit_events.recorded` — descending, for the abnormal-access scan (§3), which reads every account's recent events
 
 Field names follow DPI_Reference §2 exactly. No renaming.
 
@@ -84,6 +87,8 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10). The supervision endpoint `GET /fhir/v1/mdp/stats` is one such case: it is gated on the service scope `stats.read` (G3's Hub client), not on a user role. The S3 forensic read (`GET AuditEvent`, M4) is another: gated on the service identity `sub = ms-macert-soc` (no scope), `AuditEvent` only.
 
 **Outbound service token** (when *we* call another service — currently S3's alert gate, Phase 4c): S4 authenticates as the `client_credentials` client **`ms-mdp-clinique`** (G1-minted Dec 5; `aud=platform-api`, no scope, `sub=ms-mdp-clinique`). Fetch a token from `IDENTITY_TOKEN_URI` with HTTP Basic `ms-mdp-clinique:<secret>` + `grant_type=client_credentials`. Tokens live **15 min** — request a fresh one on expiry, don't cache longer. Secret via env, never in Git.
+
+**Abnormal-access alerts (built, Phase 4c).** `AbnormalAccessDetector` runs every 60 s over the read log (`audit_events`: `action=R`, `outcome=0`, `agent.type=human`, a patient on the entity; the forensic search and refused reads do not count). One account is reported with `ACCES_ANORMAL` (`cible=COMPTE`, `gravite_estimee=GRAVE`) when it opened **≥ 50 distinct patients in the last hour**, or **≥ 10 distinct patients since 00:00 local time while it is between 00:00 and 05:00 in `Africa/Casablanca`**. The same patient read again counts once. At most one alert per account in an hour (the cooldown also covers the other rule). The alert goes in the outbox `macert_alerts`, and `MacertAlertSender` posts it every 30 s: `Idempotency-Key` = the alert id (`mdp-ACCES_ANORMAL-<uid>-<epoch second>`), same body on every resend, retries after 1 min, 5 min, 15 min, then hourly, until 24 h; `400`/`403`/`409` and other refusals are final; a `401` fetches a new token once. The body holds the account `uid`, the establishment when all its reads agree on one, a count in the description and up to 20 audit-event ids as evidence — **no patient data**. Nothing runs until `S4_SERVICE_CLIENT_SECRET` is set (`MDP_MACERT_ENABLED=false` turns it off for good).
 
 **Who calls vs. who is authorized**: G5 forwards the requests. When it forwards a user's token (`RECEPTIONNISTE`, `MEDECIN`), the matrix applies to that user's claims. G5 acting as a system needs service scopes, which are not defined yet.
 
@@ -345,6 +350,7 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `S4_SERVICE_CLIENT_ID` | `ms-mdp-clinique` | our `client_credentials` id for outbound calls |
 | `S4_SERVICE_CLIENT_SECRET` | *(required)* | client secret; dev `mdp-clinique-secret`, prod sent privately by G1, never in Git |
 | `MACERT_EVENTS_URL` | `http://api-gateway:8080/api/v1/macert/evenements` | S3 common gate for `ACCES_ANORMAL` alerts (Phase 4c) |
+| `MDP_MACERT_ENABLED` | `true` | Alert detection and delivery run only when this is `true` **and** `S4_SERVICE_CLIENT_SECRET` is set. Thresholds, windows, cooldown and timeouts are the `mdp.macert.*` settings (`MacertProperties`) |
 
 `MDP_*` entries in the root `.env.example` are a G1-coordinated add, not our file. The gateway host in `IDENTITY_TOKEN_URI` / `MACERT_EVENTS_URL` uses compose DNS by default; the Proxmox deployment IP (e.g. `192.168.1.10:8080`) is environment-specific.
 

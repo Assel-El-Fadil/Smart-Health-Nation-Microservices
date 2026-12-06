@@ -39,5 +39,7 @@ public class MongoIndexInitializer implements ApplicationRunner {
                 new Index().on("agent.identity", Direction.ASC).on("recorded", Direction.DESC));
         mongo.indexOps(AuditEvent.class).ensureIndex(
                 new Index().on("entity.patient_id", Direction.ASC).on("recorded", Direction.DESC));
+        // The abnormal-access scan (S3 alerts) reads every recent event, whoever the account.
+        mongo.indexOps(AuditEvent.class).ensureIndex(new Index().on("recorded", Direction.DESC));
     }
 }

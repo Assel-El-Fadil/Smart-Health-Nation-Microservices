@@ -42,6 +42,13 @@ mdp:
     access-key: ${MINIO_ACCESS_KEY}
     secret-key: ${MINIO_SECRET_KEY}
     bucket: ${MINIO_BUCKET:s4-dossiers}
+  # Abnormal-access alerts to S3 / maCERT. On by default, but nothing runs until the client secret is set.
+  macert:
+    enabled: ${MDP_MACERT_ENABLED:true}
+    events-url: ${MACERT_EVENTS_URL:http://api-gateway:8080/api/v1/macert/evenements}
+    token-uri: ${IDENTITY_TOKEN_URI:http://api-gateway:8080/oauth2/token}
+    client-id: ${S4_SERVICE_CLIENT_ID:ms-mdp-clinique}
+    client-secret: ${S4_SERVICE_CLIENT_SECRET:}
   seed:
     enabled: false
 

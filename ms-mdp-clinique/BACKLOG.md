@@ -30,6 +30,16 @@ Two follow-ups left by it:
 - The `MedicationDispense` read mapper (Person 1) should expose the new stored `identifier`, and prefer the stored `medicament` / `atc_code` over the prescription's (`MedicationDispenseMapper` has a TODO for it).
 - The seed dispensation `disp-pres108-01` has no `identifier`, `medicament` or `atc_code`, which §4.2 marks required. Harmless (it is stored before the Topic C fields and excluded from the identifier index), but it does not follow the contract.
 
+## S3 alerts: left to settle
+
+The abnormal-access alerts are built (`conventions.md` §3) and tested against stubs: S3's `POST /api/v1/macert/evenements` does not exist yet, so nothing has been accepted by the real S3. Once it does, run one real burst and check the stored `macert_alerts` row turns `SENT`.
+
+Follow-ups left by it:
+- `ACCES_HORS_ETABLISSEMENT` is not built (documented TODO).
+- The establishment: S3's reference uses G1's codes (e.g. `CHU_TETOUAN`); we send the `etablissement_actif` the token carried. The seed uses `CHU-TET-01`. Align with S3 and G1.
+- The count includes every human role: a busy pharmacist or a reception desk opening 50 dossiers in an hour raises an alert. Say if some roles should be left out.
+- The `next` link of our `AuditEvent` search is relative (`AuditEventReadController`, Person 1) while S3's forensic client follows it as given: a search of more than 100 events fails on its second page. Tell Person 1 and S3.
+
 ## Topic A: left to settle
 
 The producer is built (`conventions.md` §6). Still to agree with G3 and G1: the final topic name, the message key (INS) and broker access for G3's consumer (`DPI_Reference.md` §6, point 2). Until then the name is the setting `KAFKA_TOPIC_A` (default `g4.dossier.research-consented`), and the shared broker creates no topic by itself.
