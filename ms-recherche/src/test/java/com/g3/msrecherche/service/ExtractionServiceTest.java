@@ -48,7 +48,7 @@ class ExtractionServiceTest {
 
     private ExtractionService service() {
         RechercheProperties properties = new RechercheProperties(
-                new RechercheProperties.Entrepot(LIMITE), new RechercheProperties.Confidentialite(10), null);
+                new RechercheProperties.Entrepot(LIMITE), null);
         return new ExtractionService(accesProjet, new RequeteOmopBuilder(), entrepot, extractionRepository, properties);
     }
 
