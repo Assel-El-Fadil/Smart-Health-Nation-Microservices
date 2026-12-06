@@ -72,7 +72,8 @@ class DossierReviewServiceTest {
             return cb.doInTransaction(mock(TransactionStatus.class));
         });
         service = new DossierService(
-                s1, dossiers, documents, complements, auditEvents, audit, tx, new ComplementProperties(15, 3));
+                s1, dossiers, documents, complements, auditEvents, audit, tx, new ComplementProperties(15, 3),
+                mock(com.g4.mscertificationdmia.persistence.DecisionRepository.class));
     }
 
     @Test

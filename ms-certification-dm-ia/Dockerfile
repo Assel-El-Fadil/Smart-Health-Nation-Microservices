@@ -12,5 +12,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
 USER s2
 WORKDIR /app
 COPY --from=build /build/target/*.jar /app/app.jar
-EXPOSE 8080
+EXPOSE 8010
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

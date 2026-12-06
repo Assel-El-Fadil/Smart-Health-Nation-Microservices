@@ -3,9 +3,13 @@ package com.g4.mscertificationdmia.domain;
 import com.g4.mscertificationdmia.api.ApiException;
 import com.g4.mscertificationdmia.integration.S1AiSystem;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -70,10 +74,76 @@ public class CertificationDossier {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "previous_dossier_id")
+    private UUID previousDossierId;
+
+    @Column(name = "recert_entry_id")
+    private UUID recertEntryId;
+
+    @Column(name = "recert_due_date")
+    private LocalDate recertDueDate;
+
+    /** Option B: the researcher's prediction endpoint (validated against SSRF rules when registered). */
+    @Column(name = "prediction_endpoint_url")
+    private String predictionEndpointUrl;
+
+    /** Option B metadata: encrypted API key, who registered it and when. Never returned by the API. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "prediction_endpoint_meta")
+    private Map<String, Object> predictionEndpointMeta;
+
     @Version
     private long version;
 
     protected CertificationDossier() {}
+
+    /**
+     * Re-certification dossier (spec 4.3): created directly in IN_EVALUATION by the scheduler (or manually),
+     * linked to the previous dossier and to the registry entry. No call to S1 here: the snapshot is copied from
+     * the previous dossier; the evaluator re-reads S1 with their own token when creating the evaluation.
+     */
+    public static CertificationDossier recertificationFor(RegistryEntry entry, CertificationDossier previous,
+                                                          LocalDate dueDate) {
+        var d = new CertificationDossier();
+        d.type = DossierType.RECERTIFICATION;
+        d.aiId = entry.getAiId();
+        d.aiVersion = previous.aiVersion;
+        d.ownerUid = previous.ownerUid;
+        d.status = DossierStatus.IN_EVALUATION;
+        d.riskClassSnapshot = previous.riskClassSnapshot;
+        d.aiNameSnapshot = previous.aiNameSnapshot;
+        d.organizationSnapshot = previous.organizationSnapshot;
+        d.publicSector = previous.publicSector;
+        d.certificationRequired = previous.certificationRequired;
+        d.s1ReadAt = previous.s1ReadAt;            // time of the last real read of S1
+        d.previousDossierId = previous.id;
+        d.recertEntryId = entry.getId();
+        d.recertDueDate = dueDate;
+        d.predictionEndpointUrl = previous.predictionEndpointUrl;
+        d.predictionEndpointMeta = previous.predictionEndpointMeta;
+        d.submittedAt = Instant.now();             // the instruction starts now
+        return d;
+    }
+
+    /** M1 re-read before evaluating a re-certification dossier. */
+    public void refreshSnapshot(S1AiSystem ai, RiskClass riskClass) {
+        this.aiVersion = ai.version();
+        this.riskClassSnapshot = riskClass;
+        this.aiNameSnapshot = ai.name();
+        this.organizationSnapshot = ai.organization();
+        this.publicSector = ai.publicSector();
+        this.certificationRequired = ai.certificationRequired();
+        this.s1ReadAt = Instant.now();
+    }
+
+    /** Option B. Allowed while the dossier is still being instructed (not after the report). */
+    public void registerPredictionEndpoint(String url, Map<String, Object> meta) {
+        if (status.isTerminal() || status == DossierStatus.EVALUATED) {
+            throw new DossierStateException("The prediction endpoint can no longer be changed in state " + status + ".");
+        }
+        this.predictionEndpointUrl = url;
+        this.predictionEndpointMeta = meta;
+    }
 
     /** Copies the S1 snapshot. certificationRequired is display only and never blocks anything. */
     public static CertificationDossier draftFrom(S1AiSystem ai, RiskClass riskClass, String ownerUid) {
@@ -161,5 +231,10 @@ public class CertificationDossier {
     public String getAssignedEvaluatorUid() { return assignedEvaluatorUid; }
     public int getComplementRound() { return complementRound; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public UUID getPreviousDossierId() { return previousDossierId; }
+    public UUID getRecertEntryId() { return recertEntryId; }
+    public LocalDate getRecertDueDate() { return recertDueDate; }
+    public String getPredictionEndpointUrl() { return predictionEndpointUrl; }
+    public Map<String, Object> getPredictionEndpointMeta() { return predictionEndpointMeta; }
     public long getVersion() { return version; }
 }

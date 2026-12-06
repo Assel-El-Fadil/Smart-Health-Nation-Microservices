@@ -18,6 +18,8 @@ import com.g4.mscertificationdmia.domain.DocType;
 import com.g4.mscertificationdmia.domain.DossierCompleteness;
 import com.g4.mscertificationdmia.persistence.DocumentRepository;
 import com.g4.mscertificationdmia.persistence.DossierSpecifications;
+import com.g4.mscertificationdmia.persistence.DecisionRepository;
+import com.g4.mscertificationdmia.domain.Decision;
 import com.g4.mscertificationdmia.security.CurrentUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,7 +51,14 @@ public class DossierService {
 
     /** A dossier with its documents, complement requests, and state timeline. */
     public record DossierDetail(CertificationDossier dossier, List<DossierDocument> documents,
-                                List<ComplementRequest> complementRequests, List<AuditEvent> history) {}
+                                List<ComplementRequest> complementRequests, List<AuditEvent> history,
+                                List<Decision> decisions) {
+
+        public DossierDetail(CertificationDossier dossier, List<DossierDocument> documents,
+                             List<ComplementRequest> complementRequests, List<AuditEvent> history) {
+            this(dossier, documents, complementRequests, history, List.of());
+        }
+    }
 
     private final S1Client s1;
     private final DossierRepository dossiers;
@@ -59,10 +68,13 @@ public class DossierService {
     private final AuditService audit;
     private final TransactionTemplate tx;
     private final ComplementProperties complementProps;
+    private final DecisionRepository decisions;
 
     public DossierService(S1Client s1, DossierRepository dossiers, DocumentRepository documents,
                           ComplementRequestRepository complements, AuditEventRepository auditEvents,
-                          AuditService audit, TransactionTemplate tx, ComplementProperties complementProps) {
+                          AuditService audit, TransactionTemplate tx, ComplementProperties complementProps,
+                          DecisionRepository decisions) {
+        this.decisions = decisions;
         this.s1 = s1;
         this.dossiers = dossiers;
         this.documents = documents;
@@ -139,7 +151,8 @@ public class DossierService {
         List<ComplementRequest> complementList = complements.findByDossierIdOrderByRoundAsc(id);
         List<AuditEvent> history =
                 auditEvents.findByEntityTypeAndEntityIdOrderByIdAsc("DOSSIER", id.toString());
-        return new DossierDetail(dossier, activeDocs, complementList, history);
+        return new DossierDetail(dossier, activeDocs, complementList, history,
+                decisions.findByDossierIdOrderByVersionNoAsc(id));
     }
 
     /** The researcher's own dossiers, newest first. This is the call Groupe A's dashboard uses. */

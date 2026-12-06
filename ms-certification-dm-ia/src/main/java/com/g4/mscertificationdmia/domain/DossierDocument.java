@@ -67,6 +67,26 @@ public class DossierDocument implements Persistable<UUID> {
         return d;
     }
 
+    /**
+     * Re-certification (spec 4.3 step 2): the previous dossier's documents carry over. The new row points to the
+     * same stored object; the previous dossier is final, so its documents can no longer be deleted.
+     */
+    public static DossierDocument carryOver(DossierDocument source, UUID newDossierId) {
+        var d = new DossierDocument();
+        d.id = UUID.randomUUID();
+        d.dossierId = newDossierId;
+        d.docType = source.docType;
+        d.fileName = source.fileName;
+        d.contentType = source.contentType;
+        d.sizeBytes = source.sizeBytes;
+        d.sha256 = source.sha256;
+        d.storageKey = source.storageKey;
+        d.uploadedByUid = source.uploadedByUid;
+        d.uploadedAt = source.uploadedAt;
+        d.newEntity = true;
+        return d;
+    }
+
     public void markDeleted() {
         this.deletedAt = Instant.now();
     }
