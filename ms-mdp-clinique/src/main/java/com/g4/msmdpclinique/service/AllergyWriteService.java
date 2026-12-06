@@ -31,15 +31,17 @@ public class AllergyWriteService {
     private final ConsultationRepository consultations;
     private final MongoOperations mongo;
     private final AuditEventService audit;
+    private final DossierPublicationService dossierPublication;
 
     public AllergyWriteService(AllergyIntoleranceMapper mapper, PatientReadService patients,
                                ConsultationRepository consultations, MongoOperations mongo,
-                               AuditEventService audit) {
+                               AuditEventService audit, DossierPublicationService dossierPublication) {
         this.mapper = mapper;
         this.patients = patients;
         this.consultations = consultations;
         this.mongo = mongo;
         this.audit = audit;
+        this.dossierPublication = dossierPublication;
     }
 
     public record Recorded(Patient.Allergy allergy, String patientId) {
@@ -75,6 +77,7 @@ public class AllergyWriteService {
             if (mongo.updateFirst(Query.query(idFree), new Update().push("allergies", allergy), Patient.class)
                     .getModifiedCount() == 1) {
                 write.succeeded(AuditEventService.ACTION_CREATE, allergy.id(), patient.id(), "allergy_created");
+                dossierPublication.publishIfConsented(patient.id());
                 return new Recorded(allergy, patient.id());
             }
         }

@@ -31,7 +31,7 @@ public class MedicationRequestWriteController {
               "dosageInstruction": [ { "text": "1 comprimé par jour le matin" } ],
               "dispenseRequest": { "validityPeriod": { "start": "2026-12-05", "end": "2027-03-05" },
                 "numberOfRepeatsAllowed": 2, "quantity": { "value": 30, "unit": "comprimé" },
-                "expectedSupplyDuration": { "value": 30, "unit": "d" } } }
+                "expectedSupplyDuration": { "value": 30, "unit": "jours" } } }
             """;
 
     private final MedicationRequestWriteService service;

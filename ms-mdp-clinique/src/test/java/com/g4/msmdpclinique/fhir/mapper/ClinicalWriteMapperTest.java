@@ -67,6 +67,19 @@ class ClinicalWriteMapperTest {
     }
 
     @Test
+    void theTreatmentDurationIsReadInEitherSpellingAndAlwaysWrittenInJours() throws Exception {
+        for (String unit : List.of("d", "jours")) {
+            Consultation.Prescription prescription = prescriptions.fromFhir(json.readValue(
+                    PRESCRIPTION.replace("\"unit\":\"d\"", "\"unit\":\"" + unit + "\""), FhirMedicationRequest.class));
+            assertThat(prescription.dureeTraitement()).as(unit).isEqualTo(7);
+
+            FhirMedicationRequest read = prescriptions.toFhir(prescription, "pat-001", "cons-001", null, null);
+            assertThat(read.dispenseRequest().expectedSupplyDuration().value()).isEqualTo(7.0);
+            assertThat(read.dispenseRequest().expectedSupplyDuration().unit()).isEqualTo("jours");
+        }
+    }
+
+    @Test
     void aPrescriptionIsRefusedRatherThanSilentlyAltered() {
         // Another unit or a fraction would change the stored number of days.
         refused(PRESCRIPTION.replace("\"unit\":\"d\"", "\"unit\":\"wk\""), FhirMedicationRequest.class);

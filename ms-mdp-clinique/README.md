@@ -19,13 +19,14 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Dépôt de fichiers (`POST /files`) |
 | `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | Consentement recherche |
 | Lectures FHIR (`GET`) et `$everything`, filtrées par rôle et par patient | Écritures et lectures par les services G5 / G2 en leur nom propre |
-| Téléchargement des fichiers attachés (MinIO) | Kafka (Topics A et B) |
+| Téléchargement des fichiers attachés (MinIO) | Kafka Topic B (consommation des dossiers de G5) |
 | Matrice de permissions, refus journalisés | Portail patient |
 | `AuditEvent` (écritures, lectures sensibles, accès au dossier) et recherche forensique | |
 | Modèle MongoDB et données de démonstration | |
 | `/health`, `/metrics`, `/docs` | |
 | `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
 | Dispensations : consommation du Topic C (événement Kafka de G2), rejets sur `<topic>.dlq` | |
+| Topic A : publication du dossier complet (Bundle FHIR, clé = INS) à chaque écriture sur un patient ayant consenti à la recherche | |
 
 Le découpage par phase est dans [`implementation-plan.md`](implementation-plan.md).
 
@@ -53,7 +54,7 @@ Arrêt, en conservant les données :
 docker compose down
 ```
 
-La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic C (`g2.dispensation.completed`) et son topic de rebut (`g2.dispensation.completed.dlq`), car le broker ne crée pas de topic tout seul.
+La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic A (`g4.dossier.research-consented`), le Topic C (`g2.dispensation.completed`) et son topic de rebut (`g2.dispensation.completed.dlq`), car le broker ne crée pas de topic tout seul.
 
 L'image `minio/minio` n'est plus téléchargeable : la pile utilise la version de Chainguard (`cgr.dev/chainguard/minio`), figée par son empreinte. La signature de l'éditeur n'a pas été vérifiée : à réserver au développement local.
 
@@ -205,7 +206,7 @@ curl -i -X POST http://localhost:8012/fhir/v1/mdp/MedicationRequest \
   "dosageInstruction": [ { "text": "1 comprimé par jour" } ],
   "dispenseRequest": { "validityPeriod": { "start": "2026-12-05", "end": "2027-03-05" },
     "numberOfRepeatsAllowed": 2, "quantity": { "value": 30, "unit": "comprimé" },
-    "expectedSupplyDuration": { "value": 30, "unit": "d" } }
+    "expectedSupplyDuration": { "value": 30, "unit": "jours" } }
 }
 JSON
 

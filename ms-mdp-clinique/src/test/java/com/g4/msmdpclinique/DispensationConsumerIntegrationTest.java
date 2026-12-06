@@ -51,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -69,12 +70,14 @@ import static org.mockito.Mockito.verify;
         "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}"
 })
 @EmbeddedKafka(partitions = 1, topics = {
-        DispensationConsumerIntegrationTest.TOPIC, DispensationConsumerIntegrationTest.DEAD_LETTERS})
+        DispensationConsumerIntegrationTest.TOPIC, DispensationConsumerIntegrationTest.DEAD_LETTERS,
+        DispensationConsumerIntegrationTest.TOPIC_A})
 @Testcontainers
 class DispensationConsumerIntegrationTest {
 
     static final String TOPIC = "g2.dispensation.completed";
     static final String DEAD_LETTERS = "g2.dispensation.completed.dlq";
+    static final String TOPIC_A = "g4.dossier.research-consented";
     private static final Instant START = Instant.parse("2026-12-05T09:00:00Z");
     private static final Duration PATIENCE = Duration.ofSeconds(30);
 
@@ -276,23 +279,23 @@ class DispensationConsumerIntegrationTest {
         assertThat(deadLettersWithKey("flaky")).isEmpty();
     }
 
-    // --- research consent hook -----------------------------------------------------------------------------
+    // --- research consent: the dossier goes out on Topic A (content: TopicAProducerIntegrationTest) -------------
 
     @Test
-    void aConsentedPatientTriggersTheTopicAHook() {
+    void aConsentedPatientsDossierIsPublishedOnTopicA() {
         patients.save(patient(true));
 
         send("k1", message("g2-0001", "pres-108"));
 
-        verify(topicA, timeout(PATIENCE.toMillis())).publishDossier("pat-001");
+        verify(topicA, timeout(PATIENCE.toMillis())).send(eq("INS-001"), any());
     }
 
     @Test
-    void aPatientWithoutConsentDoesNot() {
+    void aPatientWithoutConsentIsNotPublished() {
         send("k1", message("g2-0001", "pres-108"));
 
         awaitAudits(1);
-        verify(topicA, never()).publishDossier(any());
+        verify(topicA, never()).send(any(), any());
     }
 
     // --- storage guarantees --------------------------------------------------------------------------------

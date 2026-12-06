@@ -219,21 +219,21 @@ Open on `POST Observation`:
   - Log AuditEvent (`system`, `groupe-e.<service>`)
   - Idempotence: skip if `encounter_id + version` already seen
   - If `patient.research_consent.granted == true`, trigger Topic A publish
-- ✅ **Topic C consumer** (dispensation from G2; name TBD, candidate `g2.dispensation.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6). Built, except the Topic A call, which is a no-op hook until the producer exists
+- ✅ **Topic C consumer** (dispensation from G2; name TBD, candidate `g2.dispensation.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6). Built, and it publishes on Topic A through `DossierPublicationService`
   - Read the nine required values from the FHIR `MedicationDispense`; ignore the rest
   - Find the consultation by `prescriptions.id`; skip a replayed `identifier`
   - Atomic push into that prescription's `dispensations[]` (S4 assigns `id`, fixes `status=completed`)
   - AuditEvent `dispensation_recorded` (agent: system `groupe-b.pharmacy-sentinel`); reject only unreadable messages, a missing required value or an unknown prescription, to `<topic>.dlq` with an `outcome=4` event
   - Add the indexes `prescriptions.id` and `prescriptions.dispensations.identifier`; trigger Topic A if consent granted
   - Person 1: the `MedicationDispense` read mapper should expose the new `identifier`
-- **Topic A producer**: `g4.dossier.research-consented`
+- ✅ **Topic A producer**: `g4.dossier.research-consented`. Built for the write paths we own (MedicationRequest, AllergyIntolerance, Composition, Observation, Topic C dispensation) as `DossierPublicationService` → `TopicAProducer`; the Topic B consumer still has to call it
   - Payload: the patient's full dossier as a **FHIR R4 Bundle** — reuse Person 1's `EverythingService`/mappers (the `$everything` serialization, extended with `Organization` + `DiagnosticReport`); do not re-serialize in the producer
   - `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`
   - Exclude: attached-file binaries (`DocumentReference` only), AuditEvent, consent field
   - Key: patient INS
   - Trigger: every durable write on a consented patient (from write endpoints + from Topic B consume)
-  - ⚠️ **Depends on Person 1's FHIR read side** (mappers + `EverythingService`, incl. the `Organization`/`DiagnosticReport` extension) — Topic A can't finish before the Phase 3 reads land
-- Hook the trigger into every write path in `web/` + the Topic B consumer
+  - ✅ Person 1's FHIR read side (`EverythingService`, incl. `Organization`/`DiagnosticReport`) is in, and the producer reuses it
+- ✅ Trigger hooked into every write path we own; still to hook: the Topic B consumer
 
 **Done when**
 - A mock Topic B message merges into Mongo cleanly, including a replay

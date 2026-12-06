@@ -30,15 +30,17 @@ public class MedicationRequestWriteService {
     private final MongoOperations mongo;
     private final SequenceService sequences;
     private final AuditEventService audit;
+    private final DossierPublicationService dossierPublication;
 
     public MedicationRequestWriteService(MedicationRequestMapper mapper, ConsultationRepository consultations,
                                          MongoOperations mongo, SequenceService sequences,
-                                         AuditEventService audit) {
+                                         AuditEventService audit, DossierPublicationService dossierPublication) {
         this.mapper = mapper;
         this.consultations = consultations;
         this.mongo = mongo;
         this.sequences = sequences;
         this.audit = audit;
+        this.dossierPublication = dossierPublication;
     }
 
     public record Recorded(Consultation.Prescription prescription, Consultation consultation) {
@@ -72,6 +74,7 @@ public class MedicationRequestWriteService {
                     Consultation.class).getModifiedCount() == 1) {
                 write.succeeded(AuditEventService.ACTION_CREATE, prescription.id(), current.patientId(),
                         "medicationrequest_created");
+                dossierPublication.publishIfConsented(current.patientId());
                 return new Recorded(prescription, current);
             }
         }

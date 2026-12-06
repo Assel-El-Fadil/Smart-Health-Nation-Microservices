@@ -100,7 +100,7 @@ public class MedicationRequestMapper {
                 days(dispense.expectedSupplyDuration()), repeats, start, end, request.status(), List.of());
     }
 
-    /** Stored as a number of days, so another unit would silently change the duration. */
+    /** Stored as a number of days, so another unit would silently change the duration. Both « jours » and « d » are read. */
     private static Integer days(FhirTypes.Quantity duration) {
         if (duration == null) {
             return null;
@@ -109,7 +109,7 @@ public class MedicationRequestMapper {
         if (!positive(value) || value != Math.rint(value) || value > Integer.MAX_VALUE
                 || duration.unit() != null && !DAY_UNITS.contains(duration.unit())) {
             throw new BadRequestException(
-                    "dispenseRequest.expectedSupplyDuration doit être un nombre entier de jours (unité « d »).");
+                    "dispenseRequest.expectedSupplyDuration doit être un nombre entier de jours (unité « jours » ou « d »).");
         }
         return value.intValue();
     }
@@ -138,10 +138,10 @@ public class MedicationRequestMapper {
                 ? new FhirTypes.Quantity(prescription.quantite(), prescription.unite())
                 : null;
 
-        // Days, as the UCUM code.
+        // Days, written "jours" as in topic-a-fhir-bundle.md and the MedicationDispense daysSupply.
         FhirTypes.Quantity expectedSupplyDuration = prescription.dureeTraitement() == null
                 ? null
-                : new FhirTypes.Quantity(prescription.dureeTraitement().doubleValue(), "d");
+                : new FhirTypes.Quantity(prescription.dureeTraitement().doubleValue(), "jours");
 
         FhirMedicationRequest.DispenseRequest dispenseRequest =
                 (validity != null || prescription.repeats() != null || qty != null || expectedSupplyDuration != null)

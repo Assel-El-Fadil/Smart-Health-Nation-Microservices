@@ -2,10 +2,6 @@
 
 Items noted for later (`implementation-plan.md` §11, rule 6).
 
-## Topic A: treatment duration unit
-
-`topic-a-fhir-bundle.md` shows `expectedSupplyDuration` with unit `"jours"`. The service returns `"d"` (UCUM) and accepts both on input. Align the example before G3 builds against it. Check the `daysSupply` example in the same file too.
-
 ## Read access for other services
 
 G5 (Scribe, Discharge, Exchange) and G2 acting as a system get `403` on every read: no service scopes are defined yet (`DPI_Reference.md` §4.3). Agree the scopes with G1, then add them to `ReadPermissionFilter`.
@@ -30,8 +26,16 @@ Proposed 6 Dec 2026: G2 would send the CIN straight to S4 instead of asking G1 (
 
 The consumer is built (`conventions.md` §6). Still to agree with G2 and G1: the final topic name, the message key, the dead-letter topic `<topic>.dlq` and broker access for G2's producer (`DPI_Reference.md` §6, point 8). Until then the name is the setting `KAFKA_TOPIC_C` (default `g2.dispensation.completed`), and the broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count) on the shared broker.
 
-Three follow-ups left by it:
+Two follow-ups left by it:
 - The `MedicationDispense` read mapper (Person 1) should expose the new stored `identifier`, and prefer the stored `medicament` / `atc_code` over the prescription's (`MedicationDispenseMapper` has a TODO for it).
 - The seed dispensation `disp-pres108-01` has no `identifier`, `medicament` or `atc_code`, which §4.2 marks required. Harmless (it is stored before the Topic C fields and excluded from the identifier index), but it does not follow the contract.
-- The "if consent, publish Topic A" step is a no-op hook (`TopicAProducer`) until the Topic A producer exists.
+
+## Topic A: left to settle
+
+The producer is built (`conventions.md` §6). Still to agree with G3 and G1: the final topic name, the message key (INS) and broker access for G3's consumer (`DPI_Reference.md` §6, point 2). Until then the name is the setting `KAFKA_TOPIC_A` (default `g4.dossier.research-consented`), and the shared broker creates no topic by itself.
+
+Follow-ups left by it:
+- **No outbox**: a publish that fails (broker away) is logged and dropped, then made up for by the patient's next durable change. If G3 needs every change delivered, add a transactional outbox.
+- The bundle is assembled on the thread of the write. Move it to an async executor if dossiers grow large enough to slow the API.
+- The Topic B consumer (not built) must call `DossierPublicationService.publishIfConsented` after its upsert.
 

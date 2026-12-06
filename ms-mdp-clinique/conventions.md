@@ -28,7 +28,7 @@ Plus one technical collection, `counters` (`_id` = counter name, `seq`): atomic 
 - `DiagnosticReport` (aggregate of lab observations + lab documents, one per consultation): `diag-cons042`
 
 **Fields added to the model of `DPI_Reference.md`**:
-- `consultations.prescriptions[].dureeTraitement`: treatment duration in days → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration` (unit `d`).
+- `consultations.prescriptions[].dureeTraitement`: treatment duration in days → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration` (written with unit `jours`, like `MedicationDispense.daysSupply`; `d` is also accepted on input).
 - `consultations.prescriptions[].dispensations[].identifier`: G2's unique id of the dispensation (idempotency key of the Topic C consumer, §6).
 - `consultations.compte_rendu_history[]`: earlier versions of `compte_rendu`, appended by each amendment, oldest first. Stored only: not mapped in the entity, not exposed by any read.
 
@@ -227,6 +227,9 @@ Messages in French.
 - Payload: the patient's full dossier as a **FHIR R4 Bundle** (JSON) — the same serialization as `GET …/$everything`, extended with `Organization` + `DiagnosticReport`; `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`. Built by reusing the read-side `EverythingService`/mappers, **not** re-serialized in the producer — so the producer depends on Person 1's read side. (FHIR chosen at G3's request + teacher ask; reverses the earlier internal-JSON decision.)
 - **Excluded**: attached-file binaries (`DocumentReference` only, no bytes), `AuditEvent`, `research_consent` (implicit by presence)
 - Trigger: any durable change on a patient with `research_consent.granted == true`
+- Built (`DossierPublicationService.publishIfConsented(patientId)` → `TopicAProducer`): the topic is `mdp.kafka.topics.outbound-a` (`KAFKA_TOPIC_A`). Called once the write is stored and audited, by the services of the five write paths we own today: `POST MedicationRequest`, `AllergyIntolerance`, `Composition`, `Observation`, and a Topic C dispensation. The Topic B consumer will call it the same way. It reads the patient, stops unless consent is granted, assembles the bundle with `EverythingService.assemble`, serializes it with the application's `ObjectMapper` (byte for byte what `$everything` returns) and sends it keyed by the INS (the S4 id, with a warning, for a patient who has none). Refused writes and failed writes publish nothing.
+- Best effort, no outbox: the write is already stored, so a failure (broker away, assembly error) is only logged and never reaches the caller; the next durable change publishes the then-current dossier. The bundle is assembled on the thread of the write. A withdrawn consent stops later messages and recalls none (DPI_Reference §4.4). Not audited on its own: the write that triggered it is.
+- Local broker: `kafka-init` creates the topic. The shared broker creates none, so someone must create it there.
 
 ### Topic B — inbound from G5
 - Name: TBD with G5 (candidate `g5.dossier.updated`)
@@ -245,7 +248,7 @@ Decided 6 Dec 2026 with G2 and G1: the pharmacist's sale is a Kafka event, not a
 - On consume: find the consultation by `prescriptions.id` → skip if the `identifier` is already stored → atomic push into that prescription's `dispensations[]` only (`id` = `disp-presNNN-NN` assigned by S4, `status=completed`) → AuditEvent (§4) → if consent granted, publish Topic A.
 - Rejected (unreadable, a required value missing, unknown prescription): to `<topic>.dlq` plus an `outcome=4` event. Nothing else is rejected.
 - Built (`DispensationConsumer` → `DispensationService`, mapper `DispensationEventMapper`): the topic is `mdp.kafka.topics.inbound-c` (`KAFKA_TOPIC_C`, default `g2.dispensation.completed`), consumer group `ms-mdp-clinique`, offsets from `earliest`. `KafkaConfig` sets one `DefaultErrorHandler` for every listener: a `DispensationRejected` goes at once to `<topic>.dlq` (same partition, so the DLQ needs at least as many partitions as the topic); any other failure (MongoDB away...) is retried 3 times, 1 s apart, then also dead-lettered. The audit event of a refusal is written before the message is dead-lettered. A replay is spotted by a lookup of the `identifier` over every prescription, then guarded by the atomic update itself (`$push` only while neither the identifier nor the new `disp-` id is stored), so two copies of a message handled at once store one. The unique partial index on `prescriptions.dispensations.identifier` stops a second consultation from holding the same identifier; it cannot stop two entries inside one document, which the update condition does.
-- Topic A hook: after a stored dispensation on a patient whose `research_consent.granted` is true, `TopicAProducer.publishDossier(patientId)` is called. It is a no-op until the producer is built.
+- Topic A: after a stored dispensation, `DossierPublicationService.publishIfConsented(patientId)` is called (see Topic A above). A replayed or rejected message publishes nothing.
 
 ---
 

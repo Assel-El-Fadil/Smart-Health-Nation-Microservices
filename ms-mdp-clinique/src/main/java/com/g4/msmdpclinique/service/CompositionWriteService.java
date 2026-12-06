@@ -31,13 +31,16 @@ public class CompositionWriteService {
     private final ConsultationRepository consultations;
     private final MongoOperations mongo;
     private final AuditEventService audit;
+    private final DossierPublicationService dossierPublication;
 
     public CompositionWriteService(CompositionMapper mapper, ConsultationRepository consultations,
-                                   MongoOperations mongo, AuditEventService audit) {
+                                   MongoOperations mongo, AuditEventService audit,
+                                   DossierPublicationService dossierPublication) {
         this.mapper = mapper;
         this.consultations = consultations;
         this.mongo = mongo;
         this.audit = audit;
+        this.dossierPublication = dossierPublication;
     }
 
     /** The caller has already passed {@code PermissionMatrixFilter}. Returns the consultation as written. */
@@ -63,6 +66,7 @@ public class CompositionWriteService {
                 write.succeeded(amendment ? AuditEventService.ACTION_UPDATE : AuditEventService.ACTION_CREATE,
                         CompositionMapper.idOf(current.id()), current.patientId(),
                         amendment ? "composition_amended" : "composition_created");
+                dossierPublication.publishIfConsented(current.patientId());
                 return current.withCompteRendu(report);
             }
         }

@@ -2,12 +2,9 @@ package com.g4.msmdpclinique.service;
 
 import com.g4.msmdpclinique.entity.AuditEvent;
 import com.g4.msmdpclinique.entity.Consultation;
-import com.g4.msmdpclinique.entity.Patient;
 import com.g4.msmdpclinique.fhir.mapper.DispensationEventMapper;
 import com.g4.msmdpclinique.integration.kafka.DispensationRejected;
-import com.g4.msmdpclinique.integration.kafka.TopicAProducer;
 import com.g4.msmdpclinique.repository.ConsultationRepository;
-import com.g4.msmdpclinique.repository.PatientRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -38,20 +35,18 @@ public class DispensationService {
 
     private final DispensationEventMapper mapper;
     private final ConsultationRepository consultations;
-    private final PatientRepository patients;
     private final MongoOperations mongo;
     private final AuditEventService audit;
-    private final TopicAProducer topicA;
+    private final DossierPublicationService dossierPublication;
 
     public DispensationService(DispensationEventMapper mapper, ConsultationRepository consultations,
-                               PatientRepository patients, MongoOperations mongo, AuditEventService audit,
-                               TopicAProducer topicA) {
+                               MongoOperations mongo, AuditEventService audit,
+                               DossierPublicationService dossierPublication) {
         this.mapper = mapper;
         this.consultations = consultations;
-        this.patients = patients;
         this.mongo = mongo;
         this.audit = audit;
-        this.topicA = topicA;
+        this.dossierPublication = dossierPublication;
     }
 
     /**
@@ -136,10 +131,7 @@ public class DispensationService {
         audit.record(AuditEventService.ACTION_CREATE, AuditEventService.OUTCOME_SUCCESS, caller(event),
                 PHARMACIST_ROLE, new AuditEvent.EntityRef("MedicationDispense", dispensation.id(), patientId),
                 SCOPE, "dispensation_recorded");
-        patients.findById(patientId)
-                .map(Patient::researchConsent)
-                .filter(consent -> consent != null && consent.granted())
-                .ifPresent(consent -> topicA.publishDossier(patientId));
+        dossierPublication.publishIfConsented(patientId);
     }
 
     /** {@code event} is null when the message could not even be read. */

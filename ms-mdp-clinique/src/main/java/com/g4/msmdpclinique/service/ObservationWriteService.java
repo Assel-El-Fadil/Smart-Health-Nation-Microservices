@@ -33,13 +33,16 @@ public class ObservationWriteService {
     private final ConsultationRepository consultations;
     private final MongoOperations mongo;
     private final AuditEventService audit;
+    private final DossierPublicationService dossierPublication;
 
     public ObservationWriteService(ObservationMapper mapper, ConsultationRepository consultations,
-                                   MongoOperations mongo, AuditEventService audit) {
+                                   MongoOperations mongo, AuditEventService audit,
+                                   DossierPublicationService dossierPublication) {
         this.mapper = mapper;
         this.consultations = consultations;
         this.mongo = mongo;
         this.audit = audit;
+        this.dossierPublication = dossierPublication;
     }
 
     public record Recorded(Consultation.Observation observation, String consultationId, String patientId) {
@@ -85,6 +88,7 @@ public class ObservationWriteService {
                 audit.record(AuditEventService.ACTION_CREATE, AuditEventService.OUTCOME_SUCCESS, caller,
                         grantingRole, entity(observation.id(), current.patientId()),
                         "observation.write", "observation_created");
+                dossierPublication.publishIfConsented(current.patientId());
                 return new Recorded(observation, current.id(), current.patientId());
             }
         }

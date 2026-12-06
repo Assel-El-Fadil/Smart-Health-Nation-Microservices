@@ -1,21 +1,39 @@
 package com.g4.msmdpclinique.integration.kafka;
 
+import com.g4.msmdpclinique.config.MdpProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Topic A (DPI_Reference.md §4.4): the updated dossier of a patient who granted {@code research_consent}.
- * Placeholder: the write paths already call it, but nothing is published until the producer is built (BACKLOG
- * item 2, which needs the {@code $everything} bundle). Replace the body, not the callers.
+ * Topic A (DPI_Reference.md §4.4): the up-to-date dossier of a patient who granted {@code research_consent},
+ * for G3. We are its only producer. The message is the whole dossier as a FHIR Bundle (the payload of
+ * {@code $everything}), keyed by the patient's INS. Deciding what to send, and to whom, is
+ * {@code DossierPublicationService}; this class only puts it on the topic.
  */
 @Component
 public class TopicAProducer {
 
     private static final Logger log = LoggerFactory.getLogger(TopicAProducer.class);
 
-    /** Called after a durable write on a patient whose research consent is granted. */
-    public void publishDossier(String patientId) {
-        log.debug("Topic A not built yet: dossier of {} not published", patientId);
+    private final KafkaTemplate<String, String> template;
+    private final String topic;
+
+    public TopicAProducer(KafkaTemplate<String, String> template, MdpProperties properties) {
+        this.template = template;
+        this.topic = properties.kafka().topics().outboundA();
+    }
+
+    /** Asynchronous: returns once the message is handed to the producer; a failure to deliver is only logged. */
+    public void send(String key, String dossier) {
+        template.send(topic, key, dossier).whenComplete((result, failure) -> {
+            if (failure != null) {
+                log.warn("Dossier {} not published on {}: {}", key, topic, failure.toString());
+            } else {
+                log.debug("Dossier {} published on {} (partition {}, offset {})", key, topic,
+                        result.getRecordMetadata().partition(), result.getRecordMetadata().offset());
+            }
+        });
     }
 }

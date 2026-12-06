@@ -9,9 +9,15 @@ spring:
       uri: ${SPRING_DATA_MONGODB_URI:mongodb://mongo:27017/mdp}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    # Messages travel as JSON text: Topic C in, Topic A out, and the dead-letter copies.
     consumer:
       group-id: ms-mdp-clinique
       auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
   security:
     oauth2:
       resourceserver:

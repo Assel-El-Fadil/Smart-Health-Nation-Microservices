@@ -150,7 +150,7 @@ class ClinicalWritesIntegrationTest {
                 .andExpect(jsonPath("$.id").value("pres-109"))
                 .andExpect(jsonPath("$.requester.reference").value("Practitioner/" + DOCTOR))
                 .andExpect(jsonPath("$.dispenseRequest.expectedSupplyDuration.value").value(30.0))
-                .andExpect(jsonPath("$.dispenseRequest.expectedSupplyDuration.unit").value("d"));
+                .andExpect(jsonPath("$.dispenseRequest.expectedSupplyDuration.unit").value("jours"));
         // A finished consultation still takes a discharge prescription.
         send(PRESCRIPTION, doctor(DOCTOR), prescription("cons-001"))
                 .andExpect(status().isCreated())
@@ -167,7 +167,9 @@ class ClinicalWritesIntegrationTest {
         mvc.perform(get(PRESCRIPTION).param("patient", "pat-001").with(doctor(DOCTOR)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.entry[?(@.resource.id=='pres-109')].resource.dispenseRequest"
-                        + ".expectedSupplyDuration.value").value(30.0));
+                        + ".expectedSupplyDuration.value").value(30.0))
+                .andExpect(jsonPath("$.entry[?(@.resource.id=='pres-109')].resource.dispenseRequest"
+                        + ".expectedSupplyDuration.unit").value("jours"));
         assertThat(audits.findAll()).first().satisfies(event -> {
             assertThat(event.scope()).isEqualTo("medicationrequest.write");
             assertThat(event.reason()).isEqualTo("medicationrequest_created");
