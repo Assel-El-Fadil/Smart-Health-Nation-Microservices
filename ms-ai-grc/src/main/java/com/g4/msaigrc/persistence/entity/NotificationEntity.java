@@ -48,4 +48,5 @@ public class NotificationEntity {
     public String getMessage() { return message; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getReadAt() { return readAt; }
+    public void markRead() { if (readAt == null) readAt = Instant.now(); }
 }

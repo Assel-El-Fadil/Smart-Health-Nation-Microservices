@@ -17,6 +17,9 @@ import com.g4.msaigrc.api.dto.RejectionRequest;
 import com.g4.msaigrc.api.dto.RegistryItemResponse;
 import com.g4.msaigrc.api.dto.RegistryStatsResponse;
 import com.g4.msaigrc.api.dto.AiSystemLookupResponse;
+import com.g4.msaigrc.persistence.entity.NotificationEntity;
+import com.g4.msaigrc.domain.NotificationType;
+import com.g4.msaigrc.persistence.repository.NotificationRepository;
 import com.g4.msaigrc.api.dto.RiskQuestionnaireRequest;
 import com.g4.msaigrc.domain.AiSystemStatus;
 import com.g4.msaigrc.domain.TransitionActor;
@@ -63,6 +66,7 @@ public class DeclarationService {
     private final ImpactAnalysisRepository impactRepository;
     private final CndpOpinionPort cndpOpinionPort;
     private final RequirementRepository requirementRepository;
+    private final NotificationRepository notificationRepository;
 
     public DeclarationService(AiSystemRepository aiSystemRepository,
                               RiskQuestionnaireRepository questionnaireRepository,
@@ -71,7 +75,8 @@ public class DeclarationService {
                               OwnershipGuard ownershipGuard,
                               RiskClassificationRepository classificationRepository,
                               AutomaticRiskClassifier classifier, ImpactAnalysisRepository impactRepository,
-                              CndpOpinionPort cndpOpinionPort, RequirementRepository requirementRepository) {
+                              CndpOpinionPort cndpOpinionPort, RequirementRepository requirementRepository,
+                              NotificationRepository notificationRepository) {
         this.aiSystemRepository = aiSystemRepository;
         this.questionnaireRepository = questionnaireRepository;
         this.auditEventRepository = auditEventRepository;
@@ -82,6 +87,7 @@ public class DeclarationService {
         this.impactRepository = impactRepository;
         this.cndpOpinionPort = cndpOpinionPort;
         this.requirementRepository = requirementRepository;
+        this.notificationRepository = notificationRepository;
     }
 
     @Transactional
@@ -99,6 +105,8 @@ public class DeclarationService {
         List<String> missingFields = missingFields(declaration, questionnaireRepository.findById(aiId).orElse(null));
         if (!missingFields.isEmpty()) {
             declaration = stateMachine.transition(aiId, AiSystemStatus.INCOMPLETE, actor, correlationId);
+            notificationRepository.save(new NotificationEntity(UUID.randomUUID(), declaration.getOwnerUid(),
+                    NotificationType.INCOMPLETE_DECLARATION, aiId, "Déclaration incomplète. Champs manquants : " + String.join(", ", missingFields)));
         } else {
             declaration = stateMachine.transition(aiId, AiSystemStatus.PRE_CLASSIFIED, actor, correlationId);
             savePreclassification(aiId);
@@ -158,6 +166,8 @@ public class DeclarationService {
         List<String> missingFields = missingFields(declaration, questionnaireRepository.findById(aiId).orElse(null));
         if (!missingFields.isEmpty()) {
             declaration = stateMachine.transition(aiId, AiSystemStatus.INCOMPLETE, actor, correlationId);
+            notificationRepository.save(new NotificationEntity(UUID.randomUUID(), declaration.getOwnerUid(),
+                    NotificationType.INCOMPLETE_DECLARATION, aiId, "Déclaration toujours incomplète. Champs manquants : " + String.join(", ", missingFields)));
         } else {
             declaration = stateMachine.transition(aiId, AiSystemStatus.PRE_CLASSIFIED, actor, correlationId);
             savePreclassification(aiId);
@@ -321,6 +331,8 @@ public class DeclarationService {
         stateMachine.transition(id, AiSystemStatus.REJECTED, actor, correlationId);
         auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "DECLARATION_REJECTED", AI_SYSTEM_ENTITY_TYPE, id,
                 Map.of("reason", request.reason().trim()), correlationId));
+        notificationRepository.save(new NotificationEntity(UUID.randomUUID(), ai.getOwnerUid(), NotificationType.REFUSAL, id,
+                "Votre déclaration a été refusée : " + request.reason().trim()));
     }
 
     @Transactional
@@ -334,6 +346,10 @@ public class DeclarationService {
             throw new ApiException.BusinessRule(HttpStatus.UNPROCESSABLE_ENTITY, "IMPACT_ANALYSIS_REQUIRED", "Une analyse avec avis CNDP est obligatoire pour une IA à haut risque.");
         stateMachine.transition(id, AiSystemStatus.REGISTERED, actor, correlationId);
         auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "DECLARATION_PUBLISHED", AI_SYSTEM_ENTITY_TYPE, id, Map.of(), correlationId));
+        notificationRepository.save(new NotificationEntity(UUID.randomUUID(), ai.getOwnerUid(), NotificationType.REGISTERED, id,
+                "Votre déclaration a été publiée dans le registre."));
+        notificationRepository.save(new NotificationEntity(UUID.randomUUID(), ai.getOwnerUid(), NotificationType.CERTIFICATION_INVITATION, id,
+                "Vous pouvez ouvrir un dossier de certification pour cette IA dans le service S2."));
     }
 
     @Transactional(readOnly = true)

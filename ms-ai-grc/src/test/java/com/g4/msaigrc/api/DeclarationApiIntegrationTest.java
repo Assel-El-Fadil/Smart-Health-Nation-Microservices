@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.g4.msaigrc.domain.AiSystemStatus;
 import com.g4.msaigrc.persistence.repository.AiSystemRepository;
 import com.g4.msaigrc.persistence.repository.AuditEventRepository;
+import com.g4.msaigrc.persistence.repository.NotificationRepository;
+import com.g4.msaigrc.service.DeclarationExpiryJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +59,9 @@ class DeclarationApiIntegrationTest {
     private AiSystemRepository aiSystemRepository;
     @Autowired
     private AuditEventRepository auditEventRepository;
+    @Autowired private NotificationRepository notificationRepository;
+    @Autowired private DeclarationExpiryJob expiryJob;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     private String researcherUid;
 
@@ -281,6 +286,36 @@ class DeclarationApiIntegrationTest {
                 .andExpect(status().isNotFound());
         mvc.perform(get(BASE + "/" + aiId).with(agent("agent-" + UUID.randomUUID())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.riskClass").doesNotExist());
+    }
+
+    @Test
+    void expiryAbandonsOnceAndCreatesOwnerNotification() throws Exception {
+        UUID id = responseAiId(mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"publicSector\":true}"))
+                .andExpect(status().isCreated()).andReturn());
+        jdbcTemplate.update("update ai_system set incomplete_deadline = now() - interval '1 minute' where id = ?", id);
+        expiryJob.expireDeclarations();
+        expiryJob.expireDeclarations();
+        assertThat(aiSystemRepository.findById(id).orElseThrow().getStatus()).isEqualTo(AiSystemStatus.ABANDONED);
+        assertThat(auditEventRepository.findAllByEntityTypeAndEntityIdOrderByOccurredAtAsc("AI_SYSTEM", id))
+                .extracting(e -> e.getAction()).contains("DECLARATION_EXPIRED");
+        assertThat(notificationRepository.findAllByRecipientUidOrderByCreatedAtDesc(researcherUid))
+                .filteredOn(n -> id.equals(n.getAiSystemId())).hasSize(2);
+    }
+
+    @Test
+    void notificationReadIsRestrictedToRecipient() throws Exception {
+        UUID id = responseAiId(mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"publicSector\":true}"))
+                .andExpect(status().isCreated()).andReturn());
+        var notification = notificationRepository.findAllByRecipientUidOrderByCreatedAtDesc(researcherUid).stream()
+                .filter(n -> id.equals(n.getAiSystemId())).findFirst().orElseThrow();
+        mvc.perform(get("/api/v1/ai-grc/notifications").with(researcher(researcherUid)).param("unread", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(notification.getId().toString()));
+        mvc.perform(post("/api/v1/ai-grc/notifications/" + notification.getId() + "/read").with(researcher("intruder")))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/ai-grc/notifications/" + notification.getId() + "/read").with(researcher(researcherUid)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.readAt").isNotEmpty());
     }
 
     private RequestPostProcessor researcher(String uid) {

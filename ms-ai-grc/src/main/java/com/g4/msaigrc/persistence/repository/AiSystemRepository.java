@@ -15,6 +15,7 @@ import java.util.Collection;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
 
 public interface AiSystemRepository extends JpaRepository<AiSystemEntity, UUID> {
     Page<AiSystemEntity> findAllByOwnerUidOrderByDeclaredAtDesc(String ownerUid, Pageable pageable);
@@ -22,6 +23,7 @@ public interface AiSystemRepository extends JpaRepository<AiSystemEntity, UUID> 
     Page<AiSystemEntity> findAllByStatusIn(java.util.Collection<AiSystemStatus> statuses, Pageable pageable);
     Page<AiSystemEntity> findAllByStatusAndAssignedAgentUid(AiSystemStatus status, String assignedAgentUid, Pageable pageable);
     Page<AiSystemEntity> findAllByStatus(AiSystemStatus status, Pageable pageable);
+    java.util.List<AiSystemEntity> findAllByStatusAndIncompleteDeadlineLessThanEqual(AiSystemStatus status, Instant deadline);
     @Query("select ai from AiSystemEntity ai left join RiskClassificationEntity rc on rc.aiSystemId = ai.id " +
             "where ai.status = :status and (:q is null or lower(ai.name) like lower(concat('%', :q, '%')) " +
             "or lower(ai.organization) like lower(concat('%', :q, '%'))) " +
