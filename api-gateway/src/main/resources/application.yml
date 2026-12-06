@@ -438,3 +438,5 @@ logging:
     # "com.g1.apigateway.ratelimit"; set this to ERROR to see the underlying exceptions.
     com.g1.apigateway.resilience.FailOpenAwareRedisRateLimiter: ${LOG_LEVEL_REDIS_RATE_LIMITER:OFF}
     com.g1.apigateway.ratelimit: WARN
+    # One line per request with its correlation id (CorrelationIdWebFilter); OFF to disable.
+    com.g1.apigateway.access: ${LOG_LEVEL_ACCESS:INFO}
