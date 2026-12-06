@@ -37,7 +37,12 @@ class AccessTokenCustomizerTest {
 
     private final UserRepository users = mock(UserRepository.class);
     private final AffectationEtablissementService affectations = mock(AffectationEtablissementService.class);
-    private final AccessTokenCustomizer customizer = new AccessTokenCustomizer("platform-api", users, affectations);
+    private final com.g1.msidentiteins.service.compte.InpeService inpe =
+            mock(com.g1.msidentiteins.service.compte.InpeService.class);
+    private final com.g1.msidentiteins.service.compte.PatientInsService patientIns =
+            mock(com.g1.msidentiteins.service.compte.PatientInsService.class);
+    private final AccessTokenCustomizer customizer =
+            new AccessTokenCustomizer("platform-api", users, affectations, inpe, patientIns);
 
     // ------------------------------------------------------------------ audience / token types
 
@@ -176,12 +181,30 @@ class AccessTokenCustomizerTest {
                 new com.g1.msidentiteins.web.dto.compte.AffectationResponse(1L, "CHU_RABAT", "Cardiologie",
                         com.g1.msidentiteins.entity.StatutAffectation.ACTIVE)));
 
+        when(inpe.of(account)).thenReturn(Optional.of("INPE000000009"));
+
         // the session principal is stale (logged in before MEDECIN was added): the account decides
         JwtClaimsSet claims = customizeFor(user("multi@example.ma", "ROLE_PHARMACIEN"), null);
+        assertThat(claims.getClaimAsString("inpe")).isEqualTo("INPE000000009");
 
         assertThat(claims.getClaimAsStringList("roles")).containsExactly("MEDECIN", "PHARMACIEN");
         assertThat(claims.getClaimAsStringList("etablissements")).containsExactly("CHU_RABAT");
         assertThat(claims.getClaimAsString("etablissement_actif")).isEqualTo("CHU_RABAT");
+    }
+
+    @Test
+    void patientAccountGetsTheInsClaimAndNoProfessionalClaims() {
+        User account = account(12, Role.PATIENT, StatutCompte.ACTIF);
+        account.setEmail("patient@example.ma");
+        when(users.findByEmailIgnoreCase("patient@example.ma")).thenReturn(Optional.of(account));
+        when(patientIns.of(account)).thenReturn(Optional.of("INS-MA-2026-00000012"));
+
+        JwtClaimsSet claims = customizeFor(user("patient@example.ma", "ROLE_PATIENT"), null);
+
+        assertThat(claims.getClaimAsStringList("roles")).containsExactly("PATIENT");
+        assertThat(claims.getClaimAsString("ins")).isEqualTo("INS-MA-2026-00000012");
+        assertThat(claims.getClaimAsString("uid")).isEqualTo("12");
+        assertThat(claims.getClaims()).doesNotContainKeys("inpe", "etablissements", "etablissement_actif");
     }
 
     private static Authentication user(String email, String... authorities) {

@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Accounts of the roles whose profile lives elsewhere or that have no extra data: CHERCHEUR and
- * COMITE_RECHERCHE (profile in ms-recherche), PHARMACIEN (profile owned by G3) and AGENT_AMO.
+ * COMITE_RECHERCHE (profile in ms-recherche), AGENT_AMO, ADMIN_PHARMACIE and ANALYSTE_FRAUDE.
  * Same CRUD as the role services, on {@code users} only. The role is a parameter fixed by each
  * controller, never taken from the request; roles with their own table or rules
  * ({@link AccountRoles#WITH_ROLE_TABLE}, RECEPTIONNISTE, PATIENT) are rejected.

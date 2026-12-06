@@ -17,10 +17,12 @@ public interface MedecinMapper {
 
     /** Role fields only; the {@code compte} block is mapped by {@link CompteMapper}. */
     @IgnoreRoleEntityKey
+    @Mapping(target = "inpe", ignore = true)
     Medecin toEntity(MedecinCreateRequest request);
 
     /** Partial update of the role fields: null request fields leave the entity unchanged. */
     @IgnoreRoleEntityKey
+    @Mapping(target = "inpe", ignore = true)
     void update(MedecinUpdateRequest request, @MappingTarget Medecin medecin);
 
     @Mapping(target = "compte", source = "medecin.user")

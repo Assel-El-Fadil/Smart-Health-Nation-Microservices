@@ -282,7 +282,8 @@ class PostFsePharmacyServiceTest {
     }
 
     @Test
-    void realModeValidatesCopiesAmountsAndPublishesEvent() {
+    void realModeValidatesCopiesAmountsAndPublishesEventWithoutSynchronousFraudPort() {
+        service = new ServiceBuilder().withoutFraudCheck().build();
         LiquidationResult result = new LiquidationResult(
                 "LIQUIDEE",
                 new BigDecimal("20.00"),
@@ -313,6 +314,8 @@ class PostFsePharmacyServiceTest {
         assertThat(event.getValue().baseTnr()).isEqualByComparingTo("20.00");
         assertThat(event.getValue().codeNgap()).isEqualTo("PHARM-300");
         assertThat(event.getValue().actesNgap()).containsExactly("PHARM-300");
+        assertThat(event.getValue().partAmoRemboursee()).isEqualByComparingTo("20.00");
+        verify(prescriptionVerificationPort).verify(request.prescriptionReference());
     }
 
     @Test
@@ -454,6 +457,12 @@ class PostFsePharmacyServiceTest {
     /** Builds the service with either the mocked REAL port or the safe STUB port. */
     private final class ServiceBuilder {
         private LiquidationPort port = liquidationPort;
+        private FraudCheckPort fraudPort = fraudCheckPort;
+
+        private ServiceBuilder withoutFraudCheck() {
+            fraudPort = null;
+            return this;
+        }
 
         private ServiceBuilder withLiquidationPort(LiquidationPort replacement) {
             this.port = replacement;
@@ -472,7 +481,7 @@ class PostFsePharmacyServiceTest {
             };
             return new PostFsePharmacyService(
                     repository, store, identityInsClient, prescriptionVerificationPort,
-                    Optional.of(consentCheckPort), fraudCheckPort, port, eventPublisher,
+                    Optional.of(consentCheckPort), fraudPort, port, eventPublisher,
                     mapper, objectMapper, "PHARMACY_SENTINEL", noOpTx);
         }
     }

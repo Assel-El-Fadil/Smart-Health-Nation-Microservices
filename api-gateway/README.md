@@ -100,6 +100,7 @@ Routes and all tuning values are in [`application.yml`](src/main/resources/appli
 | `SERVER_PORT` | `8080` | HTTP port. |
 | `SPRING_PROFILES_ACTIVE` | *(none)* | `dev` logs which route matched each request. |
 | `EUREKA_URL` | `http://localhost:8761/eureka/` | Eureka server(s), comma-separated. |
+| `EUREKA_INSTANCE_IP_ADDRESS` | *(detected)* | IP the gateway advertises in Eureka. **Set it in Docker** to the host's IP (the container IP is not reachable from other hosts). |
 | `IDENTITY_SERVICE_URI` | `lb://ms-identite-ins` | Route target for the identity service. Override with a direct URL only if Eureka isn't used. |
 | `IDENTITY_JWK_SET_URI` | `http://localhost:8001/oauth2/jwks` | JWKS of the identity service (direct URL, not `lb://`). |
 | `IDENTITY_ISSUER` | `http://localhost:8001` | Expected `iss`. Must equal the identity service's `IDENTITY_ISSUER`. |
@@ -143,11 +144,13 @@ Allowed CORS headers are `Authorization` and `Content-Type`. Allowed methods are
 
 ## 5. Running locally
 
-Prerequisites: JDK 21 and Redis 7 (`docker compose up -d` in this folder, or any Redis on `REDIS_HOST:REDIS_PORT`). `service-registry` and `ms-identite-ins` (profile `dev`) should be running; see their READMEs. Start order: **Redis, service-registry → ms-identite-ins → api-gateway**.
+**Deploying on Proxmox (Docker):** see [DEPLOYMENT.md](DEPLOYMENT.md). The [Dockerfile](Dockerfile) builds the image, [docker-compose.yml](docker-compose.yml) runs the gateway with its Redis, and [.env.example](.env.example) lists the deployment settings.
+
+Prerequisites: JDK 21 and Redis 7 (`docker compose up -d redis` in this folder, or any Redis on `REDIS_HOST:REDIS_PORT`). `service-registry` and `ms-identite-ins` (profile `dev`) should be running; see their READMEs. Start order: **Redis, service-registry → ms-identite-ins → api-gateway**.
 
 ```bash
 cd api-gateway
-docker compose up -d                                        # Redis 7 with healthcheck (REDIS_HOST_PORT if 6379 is taken)
+docker compose up -d redis                                  # Redis 7 only, with healthcheck (REDIS_HOST_PORT if 6379 is taken)
 ./mvnw spring-boot:run                                      # Windows: mvnw.cmd spring-boot:run
 # or
 ./mvnw clean package && java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
@@ -235,7 +238,7 @@ TEST_REDIS_HOST=localhost ./mvnw clean verify    # against a local Redis
 
 - **TLS:** HTTPS at the gateway, or at the load balancer in front of it, plus HSTS. Use HTTPS for `IDENTITY_JWK_SET_URI` and `IDENTITY_ISSUER`, and TLS to Redis.
 - **Proxy settings:** set `GATEWAY_TRUSTED_PROXIES` to the load balancer or ingress address range only, and `RATE_LIMIT_TRUSTED_PROXIES` to the number of proxies in front of the gateway.
-- **Observability:** distributed tracing (Micrometer Tracing + OTLP), metrics on a private management port, and access logs with correlation IDs.
+- **Observability:** distributed tracing (Micrometer Tracing + OTLP), and metrics on a private management port.
 - **Actuator:** keep only `health`/`info` public, or move management to a separate internal port.
 - **Eureka:** use authenticated or TLS registry URLs (see the service-registry README), and list several registry peers in `EUREKA_URL`.
 - Use Caffeine for the LoadBalancer cache (startup currently warns about the default cache).
@@ -380,7 +383,7 @@ X-Correlation-ID: 3f6c1e0a-...
 - **`ipKeyResolver`:** `ip:<client IP>`. By default this is the TCP peer's address. `X-Forwarded-For` is used **only** when `RATE_LIMIT_TRUSTED_PROXIES=n` (n > 0), with `XForwardedRemoteAddressResolver.maxTrustedIndex(n)`. That takes the address added by the outermost of your `n` proxies. With the default `0`, a forged header changes nothing (tested). Behind a load balancer that leaves the default, every client shares the load balancer's IP, so set `n` correctly in production.
 - **`userKeyResolver`:** `user:<JWT sub>`. It falls back to the client IP if there's no authenticated principal. On `identity-api` there always is one, because security runs first.
 
-**Redis.** Configure it with `REDIS_HOST`, `REDIS_PORT` and `REDIS_PASSWORD`. For local use, `docker compose up -d` starts Redis 7 with a healthcheck.
+**Redis.** Configure it with `REDIS_HOST`, `REDIS_PORT` and `REDIS_PASSWORD`. For local use, `docker compose up -d redis` starts Redis 7 with a healthcheck.
 
 **Fail-open (important).** If Redis is unreachable, `RedisRateLimiter` **allows every request**, and rate limiting is effectively off. That library default was kept on purpose: availability over strictness. It is made visible:
 - **WARN log:** `com.g1.apigateway.ratelimit … Rate limiter FAILING OPEN (route '…'): Redis is unreachable …`, at most every 30 s. The library's own per-request ERROR with stack trace is turned off; re-enable it with `LOG_LEVEL_REDIS_RATE_LIMITER=ERROR`.
@@ -399,7 +402,7 @@ All new variables are in section 4. The groups are:
 
 ### 11.7 Verifying it works
 
-You need Redis (`docker compose up -d`), MySQL, service-registry, ms-identite-ins (`dev`) and the gateway running.
+You need Redis (`docker compose up -d redis`), MySQL, service-registry, ms-identite-ins (`dev`) and the gateway running.
 
 ```bash
 # Rate limit: fire 20 token requests in parallel -> ~10-12 x 200, the rest 429
@@ -481,7 +484,7 @@ Errors **produced by the gateway itself** use the same JSON body as ms-identite-
 **Correlation id.** Every response carries `X-Correlation-ID`, and the body's `correlation_id` is the same value. A caller-supplied id is kept if it matches `[A-Za-z0-9._-]{1,64}` (otherwise a UUID is generated) and is forwarded downstream, so one id follows a request through the gateway and the service logs.
 
 **How it works** (package `web`):
-- `CorrelationIdWebFilter` (first filter): resolves the id, stores it on the exchange, adds it to the response and to the forwarded request.
+- `CorrelationIdWebFilter` (first filter): resolves the id, stores it on the exchange, adds it to the response and to the forwarded request, and writes one access line when the request completes: `GET /api/v1/ins/ping -> 200 (12 ms) correlation_id=…` (logger `com.g1.apigateway.access`, path without query string, `/actuator/**` excluded, `LOG_LEVEL_ACCESS=OFF` disables it). ms-identite-ins logs the same id on its lines (`[cid=…]`), so `docker logs … | grep <id>` finds the request on both sides.
 - `UniformErrorBodyWebFilter` (second filter): Spring Security's 401/403 handlers and the `RequestRateLimiter` complete with an empty body. This filter writes the JSON body in that case only (error status, nothing written, not committed, not `HEAD`), keeping the headers already set.
 - `GatewayErrorAttributes`: replaces Boot's default attributes, so exceptions handled by the WebFlux error handler (unrouted `404`, no-instance `503`, `500`) render the same keys.
 - `FallbackController`: builds the 503 directly.

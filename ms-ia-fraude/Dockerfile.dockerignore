@@ -1,0 +1,11 @@
+**
+!ms-ia-fraude/
+!ms-ia-fraude/*.py
+!ms-ia-fraude/requirements*.txt
+!doc/
+!doc/payloads/
+!doc/payloads/*.json
+!ms-ia-fraude/app/
+!ms-ia-fraude/app/**
+!ms-ia-fraude/demo.html
+!ms-ia-fraude/schema_historique.sql

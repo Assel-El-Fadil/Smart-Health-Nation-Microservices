@@ -9,15 +9,20 @@ import com.g1.msidentiteins.service.compte.AffectationEtablissementService;
 import com.g1.msidentiteins.service.compte.AgentAgenceService;
 import com.g1.msidentiteins.service.compte.AnalysteCertService;
 import com.g1.msidentiteins.service.compte.CompteSimpleService;
+import com.g1.msidentiteins.service.compte.ComptePatientService;
 import com.g1.msidentiteins.service.compte.DeclarantHopitalService;
 import com.g1.msidentiteins.service.compte.MedecinService;
 import com.g1.msidentiteins.service.compte.MembreComiteCertificationService;
+import com.g1.msidentiteins.service.compte.PharmacienService;
 import com.g1.msidentiteins.service.compte.ReceptionnisteService;
 import com.g1.msidentiteins.web.dto.compte.AffectationResponse;
 import com.g1.msidentiteins.web.dto.compte.CompteCreateRequest;
+import com.g1.msidentiteins.web.dto.compte.ComptePatientCreateRequest;
+import com.g1.msidentiteins.web.dto.compte.ComptePatientResponse;
 import com.g1.msidentiteins.web.dto.compte.CompteResponse;
 import com.g1.msidentiteins.web.dto.compte.MedecinCreateRequest;
 import com.g1.msidentiteins.web.dto.compte.MedecinResponse;
+import com.g1.msidentiteins.web.dto.compte.PharmacienResponse;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,12 +62,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {
         AgentAgenceController.class, MembreComiteCertificationController.class, AnalysteCertController.class,
         MedecinController.class, DeclarantHopitalController.class, ReceptionnisteController.class,
-        ChercheurController.class, MembreComiteRechercheController.class, PharmacienController.class})
+        ChercheurController.class, MembreComiteRechercheController.class, PharmacienController.class,
+        AdminPharmacieController.class, AnalysteFraudeController.class, AgentAmoController.class,
+        ComptePatientController.class})
 @Import({ResourceServerConfig.class, MethodSecurityConfig.class})
 class ComptesControllersWebTest {
 
     private static final String MEDECINS = "/api/v1/ins/comptes/medecins";
     private static final String CHERCHEURS = "/api/v1/ins/comptes/chercheurs";
+    private static final String PATIENTS = "/api/v1/ins/comptes/patients";
 
     @Autowired
     private MockMvc mvc;
@@ -75,7 +83,9 @@ class ComptesControllersWebTest {
     @MockitoBean private DeclarantHopitalService declarantHopitalService;
     @MockitoBean private ReceptionnisteService receptionnisteService;
     @MockitoBean private CompteSimpleService compteSimpleService;
+    @MockitoBean private PharmacienService pharmacienService;
     @MockitoBean private AffectationEtablissementService affectationService;
+    @MockitoBean private ComptePatientService comptePatientService;
 
     private static RequestPostProcessor manager() {
         return jwt().authorities(new SimpleGrantedAuthority("SCOPE_" + MethodSecurityConfig.ACCOUNT_MANAGEMENT_SCOPE));
@@ -100,6 +110,43 @@ class ComptesControllersWebTest {
                         .contentType(MediaType.APPLICATION_JSON).content(compteJson("role-only@example.ma")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(medecinService, compteSimpleService);
+    }
+
+    @Test
+    void receptionistAndManagersCanCreatePatientAccountsButNotOtherAccounts() throws Exception {
+        when(comptePatientService.create(any())).thenReturn(
+                new ComptePatientResponse(compteResponse(3L, Role.PATIENT), "INS-MA-0003"));
+        String body = """
+                {"ins": "INS-MA-0003", "email": "p@example.ma"}
+                """;
+        RequestPostProcessor receptionist = jwt().authorities(new SimpleGrantedAuthority("ROLE_RECEPTIONNISTE"));
+
+        mvc.perform(post(PATIENTS).with(receptionist).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", org.hamcrest.Matchers.endsWith(PATIENTS + "/3")))
+                .andExpect(jsonPath("$.ins").value("INS-MA-0003"))
+                .andExpect(jsonPath("$.compte.roles[0]").value("PATIENT"));
+        mvc.perform(post(PATIENTS).with(manager()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        ArgumentCaptor<ComptePatientCreateRequest> sent = ArgumentCaptor.forClass(ComptePatientCreateRequest.class);
+        verify(comptePatientService, org.mockito.Mockito.times(2)).create(sent.capture());
+        assertThat(sent.getValue().ins()).isEqualTo("INS-MA-0003");
+
+        // a receptionist manages patient accounts only
+        mvc.perform(get(MEDECINS + "/1").with(receptionist)).andExpect(status().isForbidden());
+        verifyNoInteractions(medecinService);
+    }
+
+    @Test
+    void doctorsAndPatientsCannotManagePatientAccounts() throws Exception {
+        for (String role : List.of("ROLE_MEDECIN", "ROLE_PATIENT")) {
+            mvc.perform(get(PATIENTS).with(jwt().authorities(new SimpleGrantedAuthority(role))))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(post(PATIENTS).with(manager()).contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"p@example.ma\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[0].field").value("ins"));
+        verifyNoInteractions(comptePatientService);
     }
 
     // ------------------------------------------------------------------ validation / error format
@@ -165,15 +212,32 @@ class ComptesControllersWebTest {
 
         mvc.perform(get("/api/v1/ins/comptes/membres-comite-recherche/1").with(manager()))
                 .andExpect(jsonPath("$.roles[0]").value("COMITE_RECHERCHE"));
-        mvc.perform(get("/api/v1/ins/comptes/pharmaciens/1").with(manager()))
-                .andExpect(jsonPath("$.roles[0]").value("PHARMACIEN"));
         verify(compteSimpleService).getById(Role.COMITE_RECHERCHE, 1L);
-        verify(compteSimpleService).getById(Role.PHARMACIEN, 1L);
+
+        mvc.perform(get("/api/v1/ins/comptes/admins-pharmacie/1").with(manager()))
+                .andExpect(jsonPath("$.roles[0]").value("ADMIN_PHARMACIE"));
+        mvc.perform(get("/api/v1/ins/comptes/analystes-fraude/1").with(manager()))
+                .andExpect(jsonPath("$.roles[0]").value("ANALYSTE_FRAUDE"));
+        verify(compteSimpleService).getById(Role.ADMIN_PHARMACIE, 1L);
+        verify(compteSimpleService).getById(Role.ANALYSTE_FRAUDE, 1L);
+        mvc.perform(get("/api/v1/ins/comptes/agents-amo/1").with(manager()))
+                .andExpect(jsonPath("$.roles[0]").value("AGENT_AMO"));
+        verify(compteSimpleService).getById(Role.AGENT_AMO, 1L);
+    }
+
+    @Test
+    void pharmacienResponseCarriesTheSeededInpe() throws Exception {
+        when(pharmacienService.getById(1L)).thenReturn(new PharmacienResponse(compteResponse(1L, Role.PHARMACIEN), "INPE000000001"));
+
+        mvc.perform(get("/api/v1/ins/comptes/pharmaciens/1").with(manager()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.compte.roles[0]").value("PHARMACIEN"))
+                .andExpect(jsonPath("$.inpe").value("INPE000000001"));
     }
 
     @Test
     void medecinCrudAndAffectationPaths() throws Exception {
-        MedecinResponse response = new MedecinResponse(compteResponse(7L, Role.MEDECIN), "ORD-7", "Cardiologie",
+        MedecinResponse response = new MedecinResponse(compteResponse(7L, Role.MEDECIN), "INPE000000007", "ORD-7", "Cardiologie",
                 List.of(new AffectationResponse(1L, "CHU_RABAT", "Cardiologie", StatutAffectation.ACTIVE)));
         when(medecinService.create(any(MedecinCreateRequest.class))).thenReturn(response);
         when(medecinService.getAll(any(Pageable.class)))

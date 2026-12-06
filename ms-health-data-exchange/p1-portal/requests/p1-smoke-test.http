@@ -1,0 +1,76 @@
+@baseUrl = http://localhost:8013
+@hospital = HOSPITAL-RABAT
+
+### Public frontend
+GET {{baseUrl}}/
+
+### Public auth configuration
+GET {{baseUrl}}/api/v1/auth/config
+
+### Login as the fictional doctor; saves the returned JWT as "token"
+POST {{baseUrl}}/api/v1/auth/mock-login
+Content-Type: application/json
+
+{
+  "demoUserId": "doctor-demo"
+}
+
+> {%
+  client.global.set("token", response.body.accessToken);
+%}
+
+### Current user and assigned hospitals
+GET {{baseUrl}}/api/v1/auth/me
+Authorization: Bearer {{token}}
+
+### Search the fictional patient (INS and G4 Patient id are distinct)
+GET {{baseUrl}}/api/v1/patients/search?ins=INS-DEMO-001
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Read patient identity
+GET {{baseUrl}}/api/v1/patients/INS-DEMO-001
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Read encounters
+GET {{baseUrl}}/api/v1/patients/INS-DEMO-001/encounters
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Read clinical summary
+GET {{baseUrl}}/api/v1/patients/INS-DEMO-001/clinical-summary
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Read an encounter (INS addresses the patient; patientReference is the G4 Patient id)
+GET {{baseUrl}}/api/v1/encounters/encounter-fhir-demo-501?patientIns=INS-DEMO-001&patientReference=patient-fhir-demo-1001
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Expected 403: the doctor is not assigned to this hospital
+GET {{baseUrl}}/api/v1/patients/search?ins=INS-DEMO-001
+Authorization: Bearer {{token}}
+X-Active-Hospital-Id: HOSPITAL-NOT-ASSIGNED
+
+### Login as the fictional receptionist
+POST {{baseUrl}}/api/v1/auth/mock-login
+Content-Type: application/json
+
+{
+  "demoUserId": "receptionist-demo"
+}
+
+> {%
+  client.global.set("receptionToken", response.body.accessToken);
+%}
+
+### Reception can search administrative identity
+GET {{baseUrl}}/api/v1/patients/search?ins=INS-DEMO-001
+Authorization: Bearer {{receptionToken}}
+X-Active-Hospital-Id: {{hospital}}
+
+### Expected 403: reception cannot open the clinical patient record
+GET {{baseUrl}}/api/v1/patients/INS-DEMO-001
+Authorization: Bearer {{receptionToken}}
+X-Active-Hospital-Id: {{hospital}}
