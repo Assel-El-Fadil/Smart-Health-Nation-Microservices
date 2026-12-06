@@ -1,6 +1,7 @@
 # ms-hospital-discharge
 
 Le compte rendu médical de sortie, son stockage temporaire local et ses endpoints sont décrits dans [DISCHARGE_REPORT.md](DISCHARGE_REPORT.md).
+L'ordonnance de sortie et ses deux scénarios sont décrits dans [DISCHARGE_PRESCRIPTION.md](DISCHARGE_PRESCRIPTION.md).
 
 | Information | Valeur |
 | :--- | :--- |

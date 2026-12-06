@@ -13,7 +13,7 @@ Ce document décrit les règles prévues. La politique de transition vérifie un
 
 ## Étapes et facturation
 
-Les quatre étapes sont `REPORT` (compte rendu validé), `PRESCRIPTION` (prescription validée si nécessaire), `MEDICAL_DECISION` (décision médicale de sortie) et `INSTRUCTIONS` (consignes expliquées ou remises). Leurs statuts sont `PENDING`, `COMPLETED` et `NOT_APPLICABLE` ; initialement `PENDING`. Seule `PRESCRIPTION` peut être déclarée `NOT_APPLICABLE` à ce stade, sur décision médicale. Cette règle n'est pas encore implémentée.
+Les quatre étapes sont `REPORT` (compte rendu validé), `PRESCRIPTION` (prescription validée si nécessaire), `MEDICAL_DECISION` (décision médicale de sortie) et `INSTRUCTIONS` (consignes expliquées ou remises). Leurs statuts sont `PENDING`, `COMPLETED` et `NOT_APPLICABLE` ; initialement `PENDING`. Seule `PRESCRIPTION` peut être déclarée `NOT_APPLICABLE` à ce stade, sur décision médicale justifiée ; voir `DISCHARGE_PRESCRIPTION.md`.
 
 La facturation a les statuts `NOT_CREATED` (initial), `CREATED` et `FAILED`. Elle relève de P4 ; aucune logique de facturation n'est implémentée ici.
 

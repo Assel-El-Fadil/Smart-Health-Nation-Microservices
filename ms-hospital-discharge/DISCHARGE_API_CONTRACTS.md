@@ -2,6 +2,8 @@
 
 Les contrats médicaux ne sont pas des profils FHIR définitifs et doivent être confirmés avec G4. Depuis l'étape 8, les brouillons de compte rendu sont stockés en mémoire uniquement dans le profil local ; le stockage réel et la publication restent à définir avec G4. Voir [DISCHARGE_REPORT.md](DISCHARGE_REPORT.md). Le contenu médical officiel appartient à G4 ; `discharge_db` contient uniquement les métadonnées du workflow. `details` ne doit contenir aucune donnée clinique, et l'accès aux événements doit être autorisé.
 
+Depuis l'étape 9, l'ordonnance et la décision de non-applicabilité utilisent également le stockage temporaire local ; les nouveaux contrats sont décrits dans [DISCHARGE_PRESCRIPTION.md](DISCHARGE_PRESCRIPTION.md). Le DTO G4 provisoire mentionné plus bas ne constitue pas le contrat REST de l'ordonnance de sortie.
+
 ## Création de sortie
 
 La consultation est disponible via `GET /api/v1/discharge/{id}`, `GET /api/v1/discharge/{id}/context` et `GET /api/v1/discharge/my?page=0&size=20` (taille maximale 100). Chaque opération exige le contexte médecin G1 ; les lectures sont limitées au médecin et à l'établissement actifs. Le contexte vérifie le workflow avant d'interroger G4 et ne retourne que les noms et l'INS patient, ainsi que le séjour. Les autorisations G1/G4 réelles restent à confirmer.

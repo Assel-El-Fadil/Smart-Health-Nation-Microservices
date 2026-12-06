@@ -10,6 +10,7 @@
   });
   function createDemoApi() {
     const reports = new Map();
+    const prescriptions = new Map();
     let rows = [
       fixture(1, "Sara El Idrissi", "ENC-TNG-2025-0842", "PREPARING", ["PENDING", "COMPLETED", "PENDING", "COMPLETED"]),
       fixture(2, "Imane Chraïbi", "ENC-TNG-2025-0828", "WAITING_DEPARTURE", ["COMPLETED", "NOT_APPLICABLE", "COMPLETED", "COMPLETED"]),
@@ -24,6 +25,10 @@
       async getReport(id) { const row = await this.getDischargeById(id); return reports.get(String(id)) || { context: row.context, content: {}, draftExists: false, completed: false, editable: true }; },
       async saveReport(id, content) { const report = await this.getReport(id); const row = await this.getDischargeById(id); row.steps.find(s => s.stepType === "REPORT").status = "PENDING"; const next = { ...report, content, draftExists: true, completed: false, updatedAt: new Date().toISOString() }; reports.set(String(id), next); return next; },
       async completeReport(id) { const report = await this.getReport(id); for (const key of ["admissionReason", "mainDiagnosis", "clinicalEvolution", "dischargeCondition", "conclusion"]) if (!report.content[key]?.trim()) throw new Error("Renseignez les champs obligatoires."); const row = await this.getDischargeById(id); row.steps.find(s => s.stepType === "REPORT").status = "COMPLETED"; const next = { ...report, completed: true }; reports.set(String(id), next); return next; },
+      async getPrescription(id) { const row = await this.getDischargeById(id); return prescriptions.get(String(id)) || { context: row.context, referenceTreatments: [], content: {medications: []}, draftExists: false, status: "PENDING", editable: true }; },
+      async savePrescription(id, content) { const old = await this.getPrescription(id), row = await this.getDischargeById(id); row.steps.find(s => s.stepType === "PRESCRIPTION").status = "PENDING"; const next = { ...old, content, draftExists: true, status: "PENDING" }; prescriptions.set(String(id),next); return next; },
+      async completePrescription(id) { const old = await this.getPrescription(id), row = await this.getDischargeById(id); if (!old.content.medications?.length) throw new Error("Ajoutez un médicament."); row.steps.find(s => s.stepType === "PRESCRIPTION").status = "COMPLETED"; const next = { ...old, status: "COMPLETED" }; prescriptions.set(String(id),next); return next; },
+      async prescriptionNotApplicable(id, justification) { if (!justification?.trim()) throw new Error("Une justification est requise."); const old = await this.getPrescription(id), row = await this.getDischargeById(id); row.steps.find(s => s.stepType === "PRESCRIPTION").status = "NOT_APPLICABLE"; const next = { ...old, content: {prescriptionRequired:false, medications:[], justification}, draftExists:true, status:"NOT_APPLICABLE" }; prescriptions.set(String(id),next); return next; },
       async createDischarge(encounterId) {
         if (rows.some(row => row.workflow.encounterId === encounterId)) throw new Error("ALREADY_EXISTS");
         if (encounterId !== "ENC-001") throw new Error("NOT_FOUND");
@@ -44,6 +49,10 @@
       getReport(id) { return request(`/discharge/${encodeURIComponent(id)}/report`); },
       saveReport(id, content) { return request(`/discharge/${encodeURIComponent(id)}/report`, { method: "PUT", body: JSON.stringify(content) }); },
       completeReport(id) { return request(`/discharge/${encodeURIComponent(id)}/report/complete`, { method: "POST" }); },
+      getPrescription(id) { return request(`/discharge/${encodeURIComponent(id)}/prescription`); },
+      savePrescription(id, content) { return request(`/discharge/${encodeURIComponent(id)}/prescription`, { method: "PUT", body: JSON.stringify(content) }); },
+      completePrescription(id) { return request(`/discharge/${encodeURIComponent(id)}/prescription/complete`, { method: "POST" }); },
+      prescriptionNotApplicable(id, justification, confirmReplacement) { return request(`/discharge/${encodeURIComponent(id)}/prescription/not-applicable`, { method: "POST", body: JSON.stringify({justification, confirmReplacement}) }); },
       createDischarge(encounterId) { return request("/discharge", { method: "POST", body: JSON.stringify({ encounterId }) }); }
     };
   }
