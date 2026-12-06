@@ -89,14 +89,27 @@ public record Consultation(
         }
     }
 
+    /**
+     * One dispensation, written by the Topic C consumer (DPI_Reference.md §4.6). {@code identifier} is G2's
+     * unique id of it, the replay key; {@code medicament} and {@code atcCode} are what was actually handed over.
+     */
     public record Dispensation(
             @Field("id") String id,
+            String identifier,
             Pharmacien pharmacien,
             Pharmacie pharmacie,
             Instant whenHandedOver,
             Double quantity,
+            String medicament,
+            @Field("atc_code") @JsonProperty("atc_code") String atcCode,
             Integer daysSupply,
             String status) {
+
+        /** A dispensation without the Topic C fields, as it was stored before them. */
+        public Dispensation(String id, Pharmacien pharmacien, Pharmacie pharmacie, Instant whenHandedOver,
+                            Double quantity, Integer daysSupply, String status) {
+            this(id, null, pharmacien, pharmacie, whenHandedOver, quantity, null, null, daysSupply, status);
+        }
     }
 
     public record Pharmacien(String inpe, String nom) {

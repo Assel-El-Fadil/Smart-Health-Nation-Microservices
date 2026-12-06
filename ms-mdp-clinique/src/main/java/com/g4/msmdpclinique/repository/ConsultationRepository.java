@@ -4,6 +4,7 @@ import com.g4.msmdpclinique.entity.Consultation;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ConsultationRepository extends MongoRepository<Consultation, String> {
 
@@ -12,6 +13,12 @@ public interface ConsultationRepository extends MongoRepository<Consultation, St
     List<Consultation> findByDoctorInpe(String inpe);
 
     boolean existsByPatientIdAndDoctorInpeAndStatusNot(String patientId, String inpe, String status);
+
+    /** The consultation holding a prescription: where a Topic C dispensation is written. */
+    Optional<Consultation> findFirstByPrescriptionsId(String prescriptionId);
+
+    /** The consultation holding a dispensation of that G2 identifier: how a replayed Topic C message is spotted. */
+    boolean existsByPrescriptionsDispensationsIdentifier(String identifier);
 
     /** The consultations holding an attached file: how a storage key is traced to its patient. */
     List<Consultation> findByAttachedDocumentsStorageKey(String storageKey);

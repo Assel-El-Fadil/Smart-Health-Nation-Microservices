@@ -212,14 +212,14 @@ Open on `POST Observation`:
 
 **Goal**: dossier updates flow in from G5 and G2 and out to G3, all idempotent, all audited.
 
-- Add Kafka broker to our local `docker-compose.yml` (single broker, KRaft)
+- ✅ Add Kafka broker to our local `docker-compose.yml` (single broker, KRaft, `apache/kafka:4.4.0` as in the root compose; `kafka-init` creates the Topic C topics)
 - **Topic B consumer**: `g5.dossier.updated` (final name TBD with G5)
   - Deserialize whole-dossier JSON
   - Upsert Patient doc + upsert each Consultation doc
   - Log AuditEvent (`system`, `groupe-e.<service>`)
   - Idempotence: skip if `encounter_id + version` already seen
   - If `patient.research_consent.granted == true`, trigger Topic A publish
-- **Topic C consumer** (dispensation from G2; name TBD, candidate `g2.dispensation.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6)
+- ✅ **Topic C consumer** (dispensation from G2; name TBD, candidate `g2.dispensation.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6). Built, except the Topic A call, which is a no-op hook until the producer exists
   - Read the nine required values from the FHIR `MedicationDispense`; ignore the rest
   - Find the consultation by `prescriptions.id`; skip a replayed `identifier`
   - Atomic push into that prescription's `dispensations[]` (S4 assigns `id`, fixes `status=completed`)

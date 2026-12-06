@@ -244,6 +244,8 @@ Decided 6 Dec 2026 with G2 and G1: the pharmacist's sale is a Kafka event, not a
 - Checks: none beyond the above. Prescription status, repeat count, quantity against the prescribed one, validity dates and the INPE format are **not** checked (the implemented services do not track them); the `inpe` is stored as received.
 - On consume: find the consultation by `prescriptions.id` → skip if the `identifier` is already stored → atomic push into that prescription's `dispensations[]` only (`id` = `disp-presNNN-NN` assigned by S4, `status=completed`) → AuditEvent (§4) → if consent granted, publish Topic A.
 - Rejected (unreadable, a required value missing, unknown prescription): to `<topic>.dlq` plus an `outcome=4` event. Nothing else is rejected.
+- Built (`DispensationConsumer` → `DispensationService`, mapper `DispensationEventMapper`): the topic is `mdp.kafka.topics.inbound-c` (`KAFKA_TOPIC_C`, default `g2.dispensation.completed`), consumer group `ms-mdp-clinique`, offsets from `earliest`. `KafkaConfig` sets one `DefaultErrorHandler` for every listener: a `DispensationRejected` goes at once to `<topic>.dlq` (same partition, so the DLQ needs at least as many partitions as the topic); any other failure (MongoDB away...) is retried 3 times, 1 s apart, then also dead-lettered. The audit event of a refusal is written before the message is dead-lettered. A replay is spotted by a lookup of the `identifier` over every prescription, then guarded by the atomic update itself (`$push` only while neither the identifier nor the new `disp-` id is stored), so two copies of a message handled at once store one. The unique partial index on `prescriptions.dispensations.identifier` stops a second consultation from holding the same identifier; it cannot stop two entries inside one document, which the update condition does.
+- Topic A hook: after a stored dispensation on a patient whose `research_consent.granted` is true, `TopicAProducer.publishDossier(patientId)` is called. It is a no-op until the producer is built.
 
 ---
 
@@ -271,7 +273,7 @@ src/main/java/com/g4/msmdpclinique/
     repository/     # Spring Data Mongo repositories
     security/       # JWT config, PermissionMatrix, PermissionMatrixFilter
     integration/
-        kafka/      # Topic A producer, Topic B consumer
+        kafka/      # Topic A producer, Topic B and Topic C consumers
         minio/      # MinIO client wrapper
     fhir/
         mapper/     # 1 class per FHIR resource
@@ -322,6 +324,7 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` | Local dev broker; override to root-compose broker for integration |
 | `KAFKA_TOPIC_A` | `g4.dossier.research-consented` | Outbound, we produce |
 | `KAFKA_TOPIC_B` | `g5.dossier.updated` | Inbound, we consume (final name TBD with G5) |
+| `KAFKA_TOPIC_C` | `g2.dispensation.completed` | Inbound dispensations from G2, we consume (final name TBD with G2); dead letters go to `<name>.dlq` |
 | `MINIO_ENDPOINT` | `http://minio:9000` | MinIO URL |
 | `MINIO_ACCESS_KEY` | *(required)* | — |
 | `MINIO_SECRET_KEY` | *(required)* | — |

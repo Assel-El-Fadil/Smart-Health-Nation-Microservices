@@ -9,6 +9,9 @@ spring:
       uri: ${SPRING_DATA_MONGODB_URI:mongodb://mongo:27017/mdp}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    consumer:
+      group-id: ms-mdp-clinique
+      auto-offset-reset: earliest
   security:
     oauth2:
       resourceserver:
@@ -22,6 +25,7 @@ mdp:
     topics:
       outbound-a: ${KAFKA_TOPIC_A:g4.dossier.research-consented}
       inbound-b: ${KAFKA_TOPIC_B:g5.dossier.updated}
+      inbound-c: ${KAFKA_TOPIC_C:g2.dispensation.completed}
   minio:
     endpoint: ${MINIO_ENDPOINT:http://minio:9000}
     access-key: ${MINIO_ACCESS_KEY}

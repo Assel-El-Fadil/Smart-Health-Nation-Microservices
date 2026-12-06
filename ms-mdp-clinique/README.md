@@ -15,7 +15,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 
 | Disponible | Pas encore disponible |
 | :--- | :--- |
-| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | `POST DocumentReference` ; dispensations (événement Kafka de G2, prévu en phase 4) |
+| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | `POST DocumentReference` |
 | `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Dépôt de fichiers (`POST /files`) |
 | `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | Consentement recherche |
 | Lectures FHIR (`GET`) et `$everything`, filtrées par rôle et par patient | Écritures et lectures par les services G5 / G2 en leur nom propre |
@@ -25,6 +25,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | Modèle MongoDB et données de démonstration | |
 | `/health`, `/metrics`, `/docs` | |
 | `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
+| Dispensations : consommation du Topic C (événement Kafka de G2), rejets sur `<topic>.dlq` | |
 
 Le découpage par phase est dans [`implementation-plan.md`](implementation-plan.md).
 
@@ -52,7 +53,7 @@ Arrêt, en conservant les données :
 docker compose down
 ```
 
-La pile locale ne contient ni `ms-identite-ins`, ni la gateway, ni Kafka.
+La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic C (`g2.dispensation.completed`) et son topic de rebut (`g2.dispensation.completed.dlq`), car le broker ne crée pas de topic tout seul.
 
 L'image `minio/minio` n'est plus téléchargeable : la pile utilise la version de Chainguard (`cgr.dev/chainguard/minio`), figée par son empreinte. La signature de l'éditeur n'a pas été vérifiée : à réserver au développement local.
 

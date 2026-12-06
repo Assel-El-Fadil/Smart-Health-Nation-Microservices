@@ -28,5 +28,10 @@ Proposed 6 Dec 2026: G2 would send the CIN straight to S4 instead of asking G1 (
 
 ## Topic C: left to settle
 
-Topic name, message key, dead-letter topic `<topic>.dlq` and broker access for G2's producer (`DPI_Reference.md` §6, point 8). The `MedicationDispense` read mapper (Person 1) should expose the new stored `identifier`. Phase 4a builds the consumer.
+The consumer is built (`conventions.md` §6). Still to agree with G2 and G1: the final topic name, the message key, the dead-letter topic `<topic>.dlq` and broker access for G2's producer (`DPI_Reference.md` §6, point 8). Until then the name is the setting `KAFKA_TOPIC_C` (default `g2.dispensation.completed`), and the broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count) on the shared broker.
+
+Three follow-ups left by it:
+- The `MedicationDispense` read mapper (Person 1) should expose the new stored `identifier`, and prefer the stored `medicament` / `atc_code` over the prescription's (`MedicationDispenseMapper` has a TODO for it).
+- The seed dispensation `disp-pres108-01` has no `identifier`, `medicament` or `atc_code`, which §4.2 marks required. Harmless (it is stored before the Topic C fields and excluded from the identifier index), but it does not follow the contract.
+- The "if consent, publish Topic A" step is a no-op hook (`TopicAProducer`) until the Topic A producer exists.
 

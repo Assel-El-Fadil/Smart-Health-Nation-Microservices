@@ -6,7 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record MdpProperties(Kafka kafka, Minio minio, Seed seed) {
 
     public record Kafka(Topics topics) {
-        public record Topics(String outboundA, String inboundB) {
+        /** {@code inboundC}: G2's dispensation topic; its dead-letter topic is {@code <inboundC>.dlq}. */
+        public record Topics(String outboundA, String inboundB, String inboundC) {
         }
     }
 
