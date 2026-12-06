@@ -18,16 +18,17 @@ Le gateway ne retire pas le préfixe : toutes les routes sont sous `/api/v1/rech
 
 ```
 ms-recherche/src/main/java/com/g3/msrecherche
-├── config/       SecurityConfig, CorsConfig, OpenApiConfig, RestClientConfig, RechercheProperties
+├── config/       SecurityConfig, CorsConfig, OpenApiConfig, EntrepotDataSourceConfig, RechercheProperties
 ├── security/     PlatformRole, PlatformJwtAuthenticationConverter (claim "roles" INS), CurrentUser
 ├── controller/   ProjetController (P1) · ComiteController (P2) · Cohorte/Extraction/Registre/AuditController (P3)
 ├── service/      ProjetService (P1) · ComiteService (P2) · Cohorte/Extraction/Registre/AuditService (P3)
-├── repository/   ProjetRepository, DecisionComiteRepository, JournalAuditRepository
+├── repository/   ProjetRepository, DecisionComiteRepository, JournalAuditRepository,
+│                 PerimetreRepository, EntrepotOmopRepository (entrepôt OMOP, lecture seule)
 ├── entity/       Projet, StatutProjet, DecisionComite, TypeDecision, JournalAudit
 ├── dto/          ErrorResponse · comite/ (P2) · un sous-package par fonctionnalité
 ├── mapper/       ComiteMapper (P2) : entités → DTO
-├── exception/    GlobalExceptionHandler, ResourceNotFoundException, BusinessException
-└── client/       EntrepotOmopClient (ms-entrepot-omop, 8006)
+├── requete/      RequeteOmopBuilder : périmètre → SQL paramétré sur les vues recherche_vues
+└── exception/    GlobalExceptionHandler, ResourceNotFoundException, BusinessException
 resources/db/migration   Flyway, schéma PostgreSQL "recherche"
 ```
 
@@ -43,8 +44,13 @@ recherche-ui/src
 ## Base de données
 
 ms-recherche a **sa propre base PostgreSQL** `recherche_db` (conteneur `recherche-postgres` du
-`docker-compose.yml` racine), séparée de `data-hub-postgres` (ms-entrepot-omop). Les données OMOP
-sont lues via l'API de ms-entrepot-omop (`EntrepotOmopClient`), jamais directement en base.
+`docker-compose.yml` racine), séparée de `data-hub-postgres` (ms-entrepot-omop).
+
+Les données OMOP sont lues **directement** dans `data-hub-postgres`, par une deuxième source de données
+(`EntrepotDataSourceConfig`, `EntrepotOmopRepository`) avec le rôle **`ms_recherche_ro`** : lecture seule,
+uniquement les vues du schéma `recherche_vues` (créées par `ms-entrepot-omop/db/init/10_recherche_vues.sh`).
+Variables : `ENTREPOT_DB_URL`, `ENTREPOT_DB_USER`, `ENTREPOT_DB_PASSWORD` (par défaut en local :
+`localhost:5432/hdh`, rôle `ms_recherche_ro`, mot de passe `DATA_HUB_RECHERCHE_RO_PASSWORD` du `.env` racine).
 
 Configuration : variables `RECHERCHE_POSTGRES_*` du `.env` **racine** (voir `.env.example` racine).
 Lancé depuis `ms-recherche/`, Spring Boot lit ce fichier automatiquement (`../.env`).

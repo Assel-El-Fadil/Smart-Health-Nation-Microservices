@@ -1,4 +1,5 @@
 // Types de l'espace Comité — miroir des DTO backend (com.g3.msrecherche.dto.comite).
+import type { PerimetreRecherche } from "./perimetre";
 import type { StatutProjet, TypeDecision } from "./projet";
 
 /** Ligne de la liste des demandes (DemandeResumeResponse). */
@@ -26,7 +27,10 @@ export interface DemandeDetail {
   titre: string;
   description: string;
   objectif: string | null;
+  /** Justification du périmètre, en texte libre. */
   perimetre: string | null;
+  /** Périmètre appliqué à l'entrepôt si le projet est accepté ; null s'il n'est pas renseigné. */
+  perimetreStructure: PerimetreRecherche | null;
   chercheurId: string;
   statut: StatutProjet;
   dateSoumission: string;

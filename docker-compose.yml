@@ -218,13 +218,19 @@ services:
       POSTGRES_USER: ${DATA_HUB_POSTGRES_USER}
       POSTGRES_PASSWORD: ${DATA_HUB_POSTGRES_PASSWORD}
       POSTGRES_DB: ${DATA_HUB_POSTGRES_DB}
+      # Mot de passe du rôle collecte_hdh (supervision : schémas dwh et admin).
       COLLECTE_HDH_PASSWORD: ${DATA_HUB_COLLECTE_PASSWORD}
+      # Mot de passe du rôle ms_recherche_ro (lecture seule des vues recherche_vues).
+      RECHERCHE_RO_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
+    # Port publié pour le développement local uniquement : à retirer en production.
     ports:
       - "${DATA_HUB_POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - data-hub-pgdata:/var/lib/postgresql/data
+      # Scripts d'initialisation, exécutés dans l'ordre de leur nom (00 → 01 → 10), sur un volume vide.
       - ./ms-entrepot-omop/db/omop_schema.sql:/docker-entrypoint-initdb.d/00_omop_schema.sql:ro
       - ./ms-entrepot-omop/db/01_supervision_dwh.sh:/docker-entrypoint-initdb.d/01_supervision_dwh.sh:ro
+      - ./ms-entrepot-omop/db/init/10_recherche_vues.sh:/docker-entrypoint-initdb.d/10_recherche_vues.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -243,8 +249,19 @@ services:
         required: false
     environment:
       DATABASE_URL: ${DATA_HUB_DATABASE_URL}
+      COLLECTE_DATABASE_URL: postgresql://collecte_hdh:${DATA_HUB_COLLECTE_PASSWORD}@data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB}
       PSEUDONYM_KEY: ${DATA_HUB_PSEUDONYM_KEY}
       INS_FHIR_SYSTEM: ${DATA_HUB_INS_FHIR_SYSTEM:-urn:ma:ins}
+      SOURCES_STATS: ${DATA_HUB_SOURCES_STATS:-}
+      HUB_TOKEN_URL: ${DATA_HUB_HUB_TOKEN_URL:-}
+      HUB_CLIENT_ID: ${DATA_HUB_HUB_CLIENT_ID:-}
+      HUB_CLIENT_SECRET: ${DATA_HUB_HUB_CLIENT_SECRET:-}
+      STATS_SCOPE: ${DATA_HUB_STATS_SCOPE:-stats.read}
+      COLLECTE_TIMEOUT_CONNEXION_S: ${DATA_HUB_COLLECTE_TIMEOUT_CONNEXION_S:-5}
+      COLLECTE_TIMEOUT_LECTURE_S: ${DATA_HUB_COLLECTE_TIMEOUT_LECTURE_S:-10}
+      COLLECTE_TAILLE_MAX_OCTETS: ${DATA_HUB_COLLECTE_TAILLE_MAX_OCTETS:-1048576}
+      COLLECTE_INTERVALLE_MIN: ${DATA_HUB_COLLECTE_INTERVALLE_MIN:-60}
+      SUPERVISION_AUTH_MODE: ${DATA_HUB_SUPERVISION_AUTH_MODE:-dev}
     depends_on:
       data-hub-postgres:
         condition: service_healthy
@@ -286,9 +303,14 @@ services:
       RECHERCHE_DB_URL: "jdbc:postgresql://recherche-postgres:5432/${RECHERCHE_POSTGRES_DB:-recherche_db}"
       RECHERCHE_POSTGRES_USER: ${RECHERCHE_POSTGRES_USER:-recherche}
       RECHERCHE_POSTGRES_PASSWORD: ${RECHERCHE_POSTGRES_PASSWORD:-recherche-dev}
-      ENTREPOT_OMOP_URL: http://ms-entrepot-omop:8006
+      # Entrepôt OMOP : lecture directe des vues recherche_vues, rôle en lecture seule.
+      ENTREPOT_DB_URL: "jdbc:postgresql://data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB}"
+      ENTREPOT_DB_USER: ms_recherche_ro
+      ENTREPOT_DB_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
     depends_on:
       recherche-postgres:
+        condition: service_healthy
+      data-hub-postgres:
         condition: service_healthy
     networks:
       - smart-health-net

@@ -4,6 +4,10 @@ import com.g3.msrecherche.dto.comite.DecisionRequest;
 import com.g3.msrecherche.dto.comite.DecisionResponse;
 import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
+import com.g3.msrecherche.dto.perimetre.Domaine;
+import com.g3.msrecherche.dto.perimetre.PerimetreRecherche;
+import com.g3.msrecherche.dto.perimetre.Periode;
+import com.g3.msrecherche.dto.perimetre.Region;
 import com.g3.msrecherche.entity.DecisionComite;
 import com.g3.msrecherche.entity.Projet;
 import com.g3.msrecherche.entity.StatutProjet;
@@ -11,6 +15,7 @@ import com.g3.msrecherche.entity.TypeDecision;
 import com.g3.msrecherche.exception.BusinessException;
 import com.g3.msrecherche.exception.ResourceNotFoundException;
 import com.g3.msrecherche.repository.DecisionComiteRepository;
+import com.g3.msrecherche.repository.PerimetreRepository;
 import com.g3.msrecherche.repository.ProjetRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,9 +27,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,6 +49,9 @@ class ComiteServiceTest {
 
     @Mock
     private DecisionComiteRepository decisionComiteRepository;
+
+    @Mock
+    private PerimetreRepository perimetreRepository;
 
     @InjectMocks
     private ComiteService service;
@@ -127,6 +137,29 @@ class ComiteServiceTest {
             assertThat(d.decision()).isEqualTo(TypeDecision.REFUSE);
             assertThat(d.commentaire()).isEqualTo("Périmètre trop large");
         });
+    }
+
+    @Test
+    void leDetailContientLePerimetreStructure() {
+        Projet projet = projet(8L, StatutProjet.EN_EVALUATION);
+        PerimetreRecherche perimetre = new PerimetreRecherche(Set.of(Region.FES),
+                new Periode(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)),
+                null, null, null, null, null, Set.of(Domaine.PERSON));
+        when(projetRepository.findById(8L)).thenReturn(Optional.of(projet));
+        when(decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(8L)).thenReturn(List.of());
+        when(perimetreRepository.trouverParProjet(8L)).thenReturn(Optional.of(perimetre));
+
+        assertThat(service.getDemande(8L).perimetreStructure()).isEqualTo(perimetre);
+    }
+
+    @Test
+    void unPerimetreNonRenseigneDonneNull() {
+        Projet projet = projet(9L, StatutProjet.EN_EVALUATION);
+        when(projetRepository.findById(9L)).thenReturn(Optional.of(projet));
+        when(decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(9L)).thenReturn(List.of());
+        when(perimetreRepository.trouverParProjet(9L)).thenReturn(Optional.empty());
+
+        assertThat(service.getDemande(9L).perimetreStructure()).isNull();
     }
 
     @Test

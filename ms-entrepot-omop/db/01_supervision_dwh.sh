@@ -75,6 +75,7 @@ REVOKE ALL ON SCHEMA dwh, admin FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA dwh, admin TO collecte_hdh;
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA dwh TO collecte_hdh;
+GRANT UPDATE ON dwh.element_catalogue TO collecte_hdh;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA dwh TO collecte_hdh;
 GRANT SELECT, INSERT ON admin.journal_collecte TO collecte_hdh;
 GRANT USAGE ON SEQUENCE admin.journal_collecte_id_seq TO collecte_hdh;

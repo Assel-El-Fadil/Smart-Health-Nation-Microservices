@@ -66,6 +66,7 @@ nano .env          # replace every CHANGE ME; random values: openssl rand -base6
 | `ENTREPOT_CLIENT_SECRET` | random, or empty to skip | Creates client `entrepot-omop` (scope `stats.read`) for the G3 data warehouse. Send the id and secret to G3 privately. |
 | `DPI_INGEST_CLIENT_SECRET` | random, or empty to skip | Creates client `dpi-ingest` (scope `entrepot.ingest`) for the G4 DPI, which pushes records to the warehouse. Send the id and secret to G4 privately. |
 | `MDP_CLINIQUE_CLIENT_SECRET` | random, or empty to skip | Creates client `ms-mdp-clinique` (no scope) that ms-mdp-clinique uses to send security alerts to ms-macert-soc. Send the secret to its team privately. |
+| `SENTINEL_REDIRECT_URIS` | Pharmacy Sentinel's callback on the server, or empty to skip | Creates the public login client `pharmacy-sentinel` (PKCE, no secret). Add Sentinel's origin to the gateway's `CORS_ALLOWED_ORIGINS` too. |
 | `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` | your admin e-mail, 12+ characters | The first administrator, created at first start only (e-mail + password login). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `OTP_MAIL_FROM` | your mail server, e.g. `smtp.gmail.com`, `587`, account, app password, `true` | Everyone except the admin logs in with a code **sent by e-mail**. Without SMTP nobody but the admin can log in. |
 | `OTP_LOG_CODES` | `false` (`true` only for a classroom demo without SMTP) | `true` writes the codes to the container log instead (`docker logs ms-identite-ins`). |
@@ -75,7 +76,7 @@ nano .env          # replace every CHANGE ME; random values: openssl rand -base6
 The compose file sets the database URL (`jdbc:mysql://mysql:3306/...`) and `JWT_KEYSTORE_PATH` itself. The other settings (OTP lifetime and attempts, matching thresholds) keep their defaults: see [README.md](README.md) section 4.
 
 **Notes on the seeded clients and the admin:**
-- They are created only if they don't exist yet. Changing a secret in `.env` later doesn't update an existing client: delete its row in `oauth2_registered_client` first, then restart.
+- They are created at the first start and brought in line with `.env` at every restart: a new secret, return URL or lifetime in `.env` takes effect after `docker compose up -d`.
 - The administrator is created only when no active super admin exists. A new password in `.env` never overwrites an existing one.
 
 ## 4. Build and start
