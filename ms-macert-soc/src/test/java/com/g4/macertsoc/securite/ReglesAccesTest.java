@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -49,6 +50,9 @@ class ReglesAccesTest {
         var requete = request(methode, API + route);
         if (jeton != null) {
             requete.header("Authorization", "Bearer " + jeton);
+        }
+        if (methode == HttpMethod.POST) {
+            requete.header("Idempotency-Key", UUID.randomUUID().toString());
         }
         return mvc.perform(requete);
     }

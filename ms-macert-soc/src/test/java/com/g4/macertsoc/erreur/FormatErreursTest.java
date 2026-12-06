@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -74,6 +75,7 @@ class FormatErreursTest {
 
     private org.springframework.test.web.servlet.ResultActions declarer(String json) throws Exception {
         return mvc.perform(post("/api/v1/macert/incidents").header("Authorization", "Bearer rssi")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
