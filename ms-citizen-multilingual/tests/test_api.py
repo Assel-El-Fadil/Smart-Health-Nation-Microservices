@@ -62,6 +62,8 @@ def test_openapi_exposes_citizen_contract(client: TestClient) -> None:
         "/api/v1/citizen/alerts",
         "/api/v1/citizen/subscriptions",
         "/api/v1/citizen/subscriptions/{subscription_id}",
+        "/api/v1/citizen/subscriptions/unsubscribe",
+        "/api/v1/citizen/subscriptions/unsubscribe/confirm",
         "/api/v1/citizen/channels/sms",
         "/api/v1/citizen/channels/notifications",
         "/api/v1/citizen/assistant/chat",

@@ -56,6 +56,39 @@ class SubscriptionResponse(BaseModel):
     consent_recorded_at: datetime
 
 
+class UnsubscribeRequest(BaseModel):
+    """Details the citizen typed at signup, re-entered to prove the contact."""
+
+    province_code: str = Field(min_length=2, max_length=32)
+    channel: Literal["email", "sms"]
+    destination: str = Field(min_length=3, max_length=255)
+
+
+class UnsubscribeChallenge(BaseModel):
+    """Identical whether or not a matching subscription exists: the endpoint
+    must not reveal subscriptions before the contact is verified."""
+
+    request_id: str
+    channel: Literal["email", "sms"]
+    expires_in_seconds: int
+    delivery: Literal["simulated"]
+    # Only filled in when notification_provider_mode is "simulated", so the demo
+    # portal can show the code no e-mail or SMS actually carries.
+    demo_code: str | None = None
+
+
+class UnsubscribeConfirm(BaseModel):
+    request_id: str = Field(min_length=1, max_length=64)
+    code: str = Field(min_length=1, max_length=12)
+
+
+class UnsubscribeResult(BaseModel):
+    status: Literal["cancelled"]
+    cancelled: int
+    province_code: str
+    channel: Literal["email", "sms"]
+
+
 class SubscriptionDetail(BaseModel):
     """A citizen's own subscription, read back for the management panel."""
 

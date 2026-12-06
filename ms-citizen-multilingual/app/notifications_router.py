@@ -8,6 +8,10 @@ from .models import (
     SubscriptionCreate,
     SubscriptionDetail,
     SubscriptionResponse,
+    UnsubscribeChallenge,
+    UnsubscribeConfirm,
+    UnsubscribeRequest,
+    UnsubscribeResult,
 )
 from .storage.memory import SIMULATED_STATUS
 from .storage.records import NotificationEventRecord
@@ -114,6 +118,70 @@ def delete_subscription(
     if record is None or record.owner != owner:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
     container.subscriptions.delete(subscription_id)
+
+
+@router.post(
+    "/subscriptions/unsubscribe",
+    response_model=UnsubscribeChallenge,
+    status_code=status.HTTP_201_CREATED,
+)
+def request_unsubscribe_code(payload: UnsubscribeRequest) -> UnsubscribeChallenge:
+    """Send a one-time code through the chosen channel.
+
+    The answer is identical whether or not a subscription matches, so the
+    endpoint cannot be used to find out who is subscribed. The demo channel is
+    simulated: the code travels as a SIMULATED notification event and is handed
+    back to the portal instead of being e-mailed or texted.
+    """
+    container = get_container()
+    if container.settings.notification_provider_mode != "simulated":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No verification provider is configured",
+        )
+    request_id, code = container.verification.issue(
+        payload.province_code, payload.channel, payload.destination
+    )
+    container.notifications.add(
+        subscription_id=None,
+        alert_id=None,
+        channel=payload.channel,
+        status=SIMULATED_STATUS,
+        message=f"Code de désabonnement : {code}",
+    )
+    return UnsubscribeChallenge(
+        request_id=request_id,
+        channel=payload.channel,
+        expires_in_seconds=container.verification.ttl_seconds,
+        delivery="simulated",
+        demo_code=code,
+    )
+
+
+@router.post(
+    "/subscriptions/unsubscribe/confirm",
+    response_model=UnsubscribeResult,
+)
+def confirm_unsubscribe(payload: UnsubscribeConfirm) -> UnsubscribeResult:
+    """Cancel only the subscriptions matching the verified province, channel
+    and contact. An unknown, expired or exhausted request answers like a wrong
+    code, so nothing about existing subscriptions is revealed."""
+    container = get_container()
+    challenge = container.verification.verify(payload.request_id, payload.code)
+    if challenge is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Code incorrect ou expiré. Demandez un nouveau code.",
+        )
+    cancelled = container.subscriptions.delete_matching(
+        challenge.province_code, challenge.channel, challenge.contact
+    )
+    return UnsubscribeResult(
+        status="cancelled",
+        cancelled=cancelled,
+        province_code=challenge.province_code,
+        channel=challenge.channel,
+    )
 
 
 @router.post(

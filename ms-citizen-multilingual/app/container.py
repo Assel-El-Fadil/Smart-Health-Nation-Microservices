@@ -10,6 +10,7 @@ from .config import Settings, get_settings
 from .sentinel import NullSentinelAdapter, SentinelAdapter
 from .storage.memory import MemoryNotificationStore, MemorySubscriptionStore
 from .storage.postgres import PgKnowledgeStore, PgNotificationStore, PgSubscriptionStore
+from .verification import VerificationStore
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ class Container:
     notifications: MemoryNotificationStore | PgNotificationStore
     assistant: CitizenAssistant
     sentinel: SentinelAdapter
+    verification: VerificationStore
 
 
 def _build_sentinel(settings: Settings) -> SentinelAdapter:
@@ -88,6 +90,10 @@ def get_container() -> Container:
         notifications=notifications,
         assistant=assistant,
         sentinel=_build_sentinel(settings),
+        verification=VerificationStore(
+            ttl_seconds=settings.unsubscribe_code_ttl_seconds,
+            max_attempts=settings.unsubscribe_code_max_attempts,
+        ),
     )
 
 

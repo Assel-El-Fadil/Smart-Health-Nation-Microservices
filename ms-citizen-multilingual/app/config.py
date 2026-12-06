@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:5173"
     pharmacy_sentinel_base_url: str | None = None
     notification_provider_mode: str = "simulated"
+    # One-time code for the account-free unsubscribe journey.
+    unsubscribe_code_ttl_seconds: int = 600
+    unsubscribe_code_max_attempts: int = 5
 
     ai_provider: str = "local-fallback"
     groq_api_key: str | None = None
