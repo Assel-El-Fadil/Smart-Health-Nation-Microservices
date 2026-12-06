@@ -11,6 +11,7 @@
   function createDemoApi() {
     const reports = new Map();
     const prescriptions = new Map();
+    const instructions = new Map();
     let rows = [
       fixture(1, "Sara El Idrissi", "ENC-TNG-2025-0842", "PREPARING", ["PENDING", "COMPLETED", "PENDING", "COMPLETED"]),
       fixture(2, "Imane Chraïbi", "ENC-TNG-2025-0828", "WAITING_DEPARTURE", ["COMPLETED", "NOT_APPLICABLE", "COMPLETED", "COMPLETED"]),
@@ -29,6 +30,9 @@
       async savePrescription(id, content) { const old = await this.getPrescription(id), row = await this.getDischargeById(id); row.steps.find(s => s.stepType === "PRESCRIPTION").status = "PENDING"; const next = { ...old, content, draftExists: true, status: "PENDING" }; prescriptions.set(String(id),next); return next; },
       async completePrescription(id) { const old = await this.getPrescription(id), row = await this.getDischargeById(id); if (!old.content.medications?.length) throw new Error("Ajoutez un médicament."); row.steps.find(s => s.stepType === "PRESCRIPTION").status = "COMPLETED"; const next = { ...old, status: "COMPLETED" }; prescriptions.set(String(id),next); return next; },
       async prescriptionNotApplicable(id, justification) { if (!justification?.trim()) throw new Error("Une justification est requise."); const old = await this.getPrescription(id), row = await this.getDischargeById(id); row.steps.find(s => s.stepType === "PRESCRIPTION").status = "NOT_APPLICABLE"; const next = { ...old, content: {prescriptionRequired:false, medications:[], justification}, draftExists:true, status:"NOT_APPLICABLE" }; prescriptions.set(String(id),next); return next; },
+      async getInstructions(id) { const row = await this.getDischargeById(id); return instructions.get(String(id)) || { context: row.context, content: {}, draftExists:false, completed:false, editable:true }; },
+      async saveInstructions(id,content) { const old=await this.getInstructions(id), row=await this.getDischargeById(id); row.steps.find(s=>s.stepType === "INSTRUCTIONS").status="PENDING"; const next={...old,content,draftExists:true,completed:false,updatedAt:new Date().toISOString()}; instructions.set(String(id),next); return next; },
+      async completeInstructions(id) { const old=await this.getInstructions(id), c=old.content; if(!c.generalRecommendations?.trim() || !c.warningSigns?.trim() || !c.complicationAction?.trim() || c.followUpRequired == null || (c.followUpRequired && (!c.followUpDepartment?.trim() || (!c.followUpDate && !c.followUpInstructions?.trim()))) || (!c.followUpRequired && !c.noFollowUpJustification?.trim())) throw new Error("Renseignez les champs obligatoires."); const row=await this.getDischargeById(id); row.steps.find(s=>s.stepType === "INSTRUCTIONS").status="COMPLETED"; const next={...old,completed:true}; instructions.set(String(id),next); return next; },
       async createDischarge(encounterId) {
         if (rows.some(row => row.workflow.encounterId === encounterId)) throw new Error("ALREADY_EXISTS");
         if (encounterId !== "ENC-001") throw new Error("NOT_FOUND");
@@ -53,6 +57,9 @@
       savePrescription(id, content) { return request(`/discharge/${encodeURIComponent(id)}/prescription`, { method: "PUT", body: JSON.stringify(content) }); },
       completePrescription(id) { return request(`/discharge/${encodeURIComponent(id)}/prescription/complete`, { method: "POST" }); },
       prescriptionNotApplicable(id, justification, confirmReplacement) { return request(`/discharge/${encodeURIComponent(id)}/prescription/not-applicable`, { method: "POST", body: JSON.stringify({justification, confirmReplacement}) }); },
+      getInstructions(id) { return request(`/discharge/${encodeURIComponent(id)}/instructions`); },
+      saveInstructions(id, content) { return request(`/discharge/${encodeURIComponent(id)}/instructions`, { method: "PUT", body: JSON.stringify(content) }); },
+      completeInstructions(id) { return request(`/discharge/${encodeURIComponent(id)}/instructions/complete`, { method: "POST" }); },
       createDischarge(encounterId) { return request("/discharge", { method: "POST", body: JSON.stringify({ encounterId }) }); }
     };
   }
