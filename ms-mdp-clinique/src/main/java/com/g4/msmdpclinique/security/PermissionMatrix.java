@@ -26,6 +26,10 @@ public final class PermissionMatrix {
         ALLERGY_CREATE,
         /** GET /files/{storage_key} MinIO streaming. */
         FILES_READ,
+        /** POST /files, the upload of an attachment's bytes; also limited to the consultation's assigned doctor. */
+        FILES_WRITE,
+        /** POST DocumentReference; also limited to the assigned doctor. */
+        DOCUMENT_REFERENCE_CREATE,
         // Reads. Which patient a role may read is decided by ReadPermissionFilter, not here.
         /** GET Patient (search by INS, or by id). */
         PATIENT_READ,
@@ -51,6 +55,10 @@ public final class PermissionMatrix {
             Map.entry(Operation.COMPOSITION_CREATE, Set.of("MEDECIN")),
             Map.entry(Operation.MEDICATION_REQUEST_CREATE, Set.of("MEDECIN")),
             Map.entry(Operation.ALLERGY_CREATE, Set.of("MEDECIN")),
+            // Attachments are written by the assigned doctor only for now. G5 (Exchange, Medical Scribe) will be
+            // admitted with the other service clients, by their own authorization rule, not by the doctor match.
+            Map.entry(Operation.FILES_WRITE, Set.of("MEDECIN")),
+            Map.entry(Operation.DOCUMENT_REFERENCE_CREATE, Set.of("MEDECIN")),
             Map.entry(Operation.FILES_READ, Set.of("MEDECIN", "PATIENT")),
             Map.entry(Operation.PATIENT_READ, Set.of("MEDECIN", "RECEPTIONNISTE", "PATIENT", "PHARMACIEN")),
             Map.entry(Operation.EVERYTHING_READ, Set.of("MEDECIN", "PATIENT")),

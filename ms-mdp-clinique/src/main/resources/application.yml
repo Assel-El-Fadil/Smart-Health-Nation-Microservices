@@ -18,6 +18,11 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+  servlet:
+    multipart:
+      # Attachments (PDF reports, scans, DICOM): Spring's default of 1 MB is too small.
+      max-file-size: ${MDP_MAX_UPLOAD_SIZE:25MB}
+      max-request-size: ${MDP_MAX_UPLOAD_SIZE:25MB}
   security:
     oauth2:
       resourceserver:

@@ -67,7 +67,14 @@ public class PermissionMatrixFilter extends OncePerRequestFilter {
                     "MedicationRequest", "medicationrequest.write", "Votre rôle ne permet pas de prescrire."),
             new GuardedWrite(route(HttpMethod.POST, "/fhir/v1/mdp/AllergyIntolerance"),
                     EnumSet.of(PermissionMatrix.Operation.ALLERGY_CREATE), AuditEventService.ACTION_CREATE,
-                    "AllergyIntolerance", "allergy.write", "Votre rôle ne permet pas d'enregistrer une allergie."));
+                    "AllergyIntolerance", "allergy.write", "Votre rôle ne permet pas d'enregistrer une allergie."),
+            new GuardedWrite(route(HttpMethod.POST, "/fhir/v1/mdp/files"),
+                    EnumSet.of(PermissionMatrix.Operation.FILES_WRITE), AuditEventService.ACTION_CREATE,
+                    "DocumentReference", "files.write", "Votre rôle ne permet pas d'envoyer un fichier."),
+            new GuardedWrite(route(HttpMethod.POST, "/fhir/v1/mdp/DocumentReference"),
+                    EnumSet.of(PermissionMatrix.Operation.DOCUMENT_REFERENCE_CREATE), AuditEventService.ACTION_CREATE,
+                    "DocumentReference", "documentreference.write",
+                    "Votre rôle ne permet pas de référencer un document."));
 
     private final AuditEventService audit;
     private final ObjectMapper objectMapper;

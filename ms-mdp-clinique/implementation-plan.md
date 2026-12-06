@@ -178,10 +178,10 @@ Open on `POST Observation`:
 - First smoke integration with G5 Exchange & G2 Pharmacy Sentinel teams — share endpoint URLs + sample responses
 
 **Person 2 — writes out to full catalog + matrix**
-- Remaining writes: `POST DocumentReference` (✅ `PATCH Encounter` for user roles, ✅ `POST Observation`, ✅ `POST Composition`, ✅ `POST MedicationRequest`, ✅ `POST AllergyIntolerance`)
+- Remaining writes: (✅ `POST DocumentReference` for the assigned doctor, G5 clients not yet; ✅ `PATCH Encounter` for user roles, ✅ `POST Observation`, ✅ `POST Composition`, ✅ `POST MedicationRequest`, ✅ `POST AllergyIntolerance`)
   - ✅ Schema add on `prescriptions[]` (Topic A bundle follows the read mapper): `dureeTraitement` (treatment duration in days, doctor-entered) → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration`; carry it through `POST MedicationRequest`, the read mapper, and the Topic A bundle (schema change → ping Person 1)
 - `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT subject = INS)
-- `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key`
+- ✅ `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key` (assigned doctor)
 - Full matrix wired for every role in DPI_Ref §4.3 (Médecin, Réception, Patient, Pharmacien, Scribe, Discharge, Exchange, Analyste CERT)
 - Scoped reads enforced:
   - Pharmacien → only active MedicationRequest + minimal Patient + Allergies

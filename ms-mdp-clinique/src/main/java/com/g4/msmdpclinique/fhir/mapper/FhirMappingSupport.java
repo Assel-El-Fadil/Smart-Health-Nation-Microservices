@@ -33,6 +33,20 @@ final class FhirMappingSupport {
         return encounterId == null ? null : FhirTypes.Reference.of("Encounter/" + encounterId);
     }
 
+    /** The inverse of {@link #mimeTypeForFormat}: null for a type that is not an accepted attachment format. */
+    static String formatForMimeType(String mimeType) {
+        if (mimeType == null) {
+            return null;
+        }
+        return switch (mimeType.split(";")[0].trim().toLowerCase()) {
+            case "application/pdf" -> "pdf";
+            case "application/dicom" -> "dicom";
+            case "image/jpeg" -> "jpeg";
+            case "image/png" -> "png";
+            default -> null;
+        };
+    }
+
     static String mimeTypeForFormat(String format) {
         if (format == null) {
             return "application/octet-stream";

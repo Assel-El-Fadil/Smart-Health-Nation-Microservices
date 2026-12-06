@@ -152,6 +152,8 @@ With several roles the widest view that admits the request applies, in this orde
 - `POST Composition`: `scope=composition.write`, `entity.resource=Composition`, `entity.id=comp-…`. Success: `action=C` `composition_created`, or `action=U` `composition_amended`. Refused: the `POST Observation` reasons, plus `author_mismatch` and `report_already_exists`.
 - `POST MedicationRequest`: `action=C`, `scope=medicationrequest.write`, `entity.resource=MedicationRequest`. Success: `medicationrequest_created`. Refused: the `POST Observation` reasons, plus `requester_mismatch`.
 - `POST AllergyIntolerance`: `action=C`, `scope=allergy.write`, `entity.resource=AllergyIntolerance`. Success: `allergy_created`. Refused: `permission_denied`, `patient_not_found` (`entity.patient_id` = the reference as sent), `no_prior_encounter`, `concurrent_update`.
+- `POST /files` (upload): `action=C`, `scope=files.write`, `entity.resource=DocumentReference`, `entity.id` = the `storage_key`. Success: `file_uploaded`. Refused (`entity.id=null`): the `POST Observation` reasons, plus `patient_not_found` and `file_already_exists`. Badly formed requests (no or empty file, type not accepted, bad name, missing `patient` / `encounter`) are not audited.
+- `POST DocumentReference`: `action=C`, `scope=documentreference.write`, `entity.resource=DocumentReference`, `entity.id=doc-…`. Success: `documentreference_created`. Refused: the `POST Observation` reasons, plus `storage_key_mismatch`, `file_not_uploaded` and `file_already_attached`.
 
 - Topic C dispensation (consumer, not a REST call): `action=C`, agent `type=system`, `identity=groupe-b.pharmacy-sentinel`, `inpe` = the pharmacist's, from the message (declared, not verified), `role=PHARMACIEN`, `scope=dispensation.write`, `entity.resource=MedicationDispense`, `entity.id=disp-…`, `entity.patient_id` from the prescription. Success: `dispensation_recorded`. Rejected (`outcome=4`, `entity.id=null`): `invalid_event`, `prescription_not_found`. A replayed message writes nothing.
 
@@ -211,6 +213,10 @@ Messages in French.
 - AllergyIntolerance: `patient.reference` takes the S4 id or the INS. `verificationStatus` is ignored.
 - No idempotency key: a request sent twice creates two entries (a second Composition is refused unless `amended`).
 
+**Attachments** (`POST /fhir/v1/mdp/files`, then `POST /fhir/v1/mdp/DocumentReference`; DPI_Reference §4.2). `MEDECIN` only, the consultation's assigned doctor, consultation not `cancelled`: the rules of the clinical content above. G5 (Exchange, Medical Scribe) will be admitted with the other service clients, by their own authorization rule, not by the doctor match: not built.
+- Upload: `multipart/form-data` with `file` (`application/pdf`, `application/dicom`, `image/jpeg` or `image/png`, 25 MB at most, `MDP_MAX_UPLOAD_SIZE`), `patient` (S4 id or INS) and `encounter` (consultation id). S4 makes up the key, `patient-{patient_id}/consult-{consultation_id}/{filename}` (§7): the filename is the last segment of the name sent, with anything but letters, digits, `.`, `-`, `_` replaced by `_`; an empty name, one starting with `.` or containing `..` is refused (`400`). A name already used in that consultation is never overwritten (`409`). Returns `201` with `{ "storage_key", "url" }`. The upload alone does not change the dossier (no `attached_documents` entry, no Topic A message).
+- DocumentReference: `type` (`lab_report`, `imaging`, `ordonnance_pdf`, `compte_rendu_pdf`, `other`), `subject`, `context.encounter[0]`, one `content[0].attachment` with a `contentType` (gives `format`) and a `url`, which is the `url` the upload returned or just its `storage_key`. The key must be under `patient-{id}/consult-{id}/` of this very patient and consultation (`400` otherwise), the object must exist in MinIO (`400`: send it first), and not be attached already (`409`). S4 sets `id` (`doc-{cons}-NN`), `uploaded_at` (now) and `uploaded_by` (the caller's INPE); `id`, `date` and `author` sent are ignored. Append-only: no update or delete; a file never referenced stays in MinIO, unreadable by anyone (§3). A stored reference is published on Topic A like any other change.
+
 **Supervision stats** (`GET /fhir/v1/mdp/stats`): non-FHIR, under our gateway route since that is the only one the gateway forwards (no path rewriting). Returns G3's fixed envelope — `source`, `genere_le`, `elements[]` (each `code`, `libelle`, `donnees`, optional `affichage`). `ecritures_refusees` counts refused writes only (`outcome=4`, action `C` or `U`), not refused reads. Operational counts only, **never PII** (no name, INS, or dossier id): G3 computes clinical stats from the Topic A dossiers, not from here. Scope-gated (`stats.read`, see §3). Published in `/docs` OpenAPI with a payload sample.
 
 ---
@@ -258,7 +264,7 @@ Decided 6 Dec 2026 with G2 and G1: the pharmacist's sale is a Kafka event, not a
 - Path format: `patient-{patient_id}/consult-{consultation_id}/{filename}`
 - Access: only via S4 — no signed URLs, no public URLs. `GET /fhir/v1/mdp/files/{storage_key}` streams bytes server-side after JWT + matrix check.
 - Env: `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`
-- Each file read and write writes an AuditEvent.
+- Each file read and write writes an AuditEvent (`files.read`, `files.write`, §4). `POST /fhir/v1/mdp/files` writes the bytes (§5, *Attachments*), `POST DocumentReference` attaches them.
 - Local stack: `minio` plus a one-shot `minio-init` that creates the bucket. `minio/minio` can no longer be pulled, so the image is Chainguard's build of its maintained fork (`cgr.dev/chainguard/minio`, pinned by digest, publisher signature not verified). Local development only: the deployment image is still to be chosen. The same image provides `mc`.
 
 ---
@@ -332,6 +338,7 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `MINIO_ACCESS_KEY` | *(required)* | — |
 | `MINIO_SECRET_KEY` | *(required)* | — |
 | `MINIO_BUCKET` | `s4-dossiers` | Bucket name |
+| `MDP_MAX_UPLOAD_SIZE` | `25MB` | Largest file (and request) accepted by `POST /files` |
 | `EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE` | `http://service-registry:8761/eureka/` | Eureka URL |
 | `MDP_DEV_TOKEN_MINT_ENABLED` | `false` | `dev` profile only: local `/dev/mint-token` for curl testing. While on, `ms-identite-ins` tokens are rejected |
 | `IDENTITY_TOKEN_URI` | `http://api-gateway:8080/oauth2/token` | OAuth2 token endpoint (via gateway) for our outbound service token; dev `http://localhost:8080/oauth2/token` |
