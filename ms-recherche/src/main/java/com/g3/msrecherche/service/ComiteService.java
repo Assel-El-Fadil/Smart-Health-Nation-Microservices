@@ -4,6 +4,7 @@ import com.g3.msrecherche.dto.comite.DecisionRequest;
 import com.g3.msrecherche.dto.comite.DecisionResponse;
 import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
+import com.g3.msrecherche.dto.perimetre.PerimetreRecherche;
 import com.g3.msrecherche.entity.DecisionComite;
 import com.g3.msrecherche.entity.Projet;
 import com.g3.msrecherche.entity.StatutProjet;
@@ -12,6 +13,7 @@ import com.g3.msrecherche.exception.BusinessException;
 import com.g3.msrecherche.exception.ResourceNotFoundException;
 import com.g3.msrecherche.mapper.ComiteMapper;
 import com.g3.msrecherche.repository.DecisionComiteRepository;
+import com.g3.msrecherche.repository.PerimetreRepository;
 import com.g3.msrecherche.repository.ProjetRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,11 +34,14 @@ public class ComiteService {
 
     private final ProjetRepository projetRepository;
     private final DecisionComiteRepository decisionComiteRepository;
+    private final PerimetreRepository perimetreRepository;
 
     public ComiteService(ProjetRepository projetRepository,
-                         DecisionComiteRepository decisionComiteRepository) {
+                         DecisionComiteRepository decisionComiteRepository,
+                         PerimetreRepository perimetreRepository) {
         this.projetRepository = projetRepository;
         this.decisionComiteRepository = decisionComiteRepository;
+        this.perimetreRepository = perimetreRepository;
     }
 
     /**
@@ -73,7 +78,8 @@ public class ComiteService {
         }
 
         List<DecisionComite> decisions = decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(id);
-        return ComiteMapper.toDetail(projet, decisions);
+        PerimetreRecherche perimetre = perimetreRepository.trouverParProjet(id).orElse(null);
+        return ComiteMapper.toDetail(projet, perimetre, decisions);
     }
 
     /**

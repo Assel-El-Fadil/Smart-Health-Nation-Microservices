@@ -3,6 +3,7 @@ package com.g3.msrecherche.mapper;
 import com.g3.msrecherche.dto.comite.DecisionResponse;
 import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
+import com.g3.msrecherche.dto.perimetre.PerimetreRecherche;
 import com.g3.msrecherche.entity.DecisionComite;
 import com.g3.msrecherche.entity.Projet;
 
@@ -23,13 +24,16 @@ public final class ComiteMapper {
                 projet.getDateSoumission());
     }
 
-    public static DemandeDetailResponse toDetail(Projet projet, List<DecisionComite> decisions) {
+    /** @param perimetreStructure périmètre structuré du projet, {@code null} s'il n'est pas renseigné */
+    public static DemandeDetailResponse toDetail(Projet projet, PerimetreRecherche perimetreStructure,
+                                                 List<DecisionComite> decisions) {
         return new DemandeDetailResponse(
                 projet.getId(),
                 projet.getTitre(),
                 projet.getDescription(),
                 projet.getObjectif(),
                 projet.getPerimetre(),
+                perimetreStructure,
                 projet.getChercheurId(),
                 projet.getStatut(),
                 projet.getDateSoumission(),

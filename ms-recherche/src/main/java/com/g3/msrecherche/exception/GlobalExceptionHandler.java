@@ -1,6 +1,10 @@
 package com.g3.msrecherche.exception;
 
 import com.g3.msrecherche.dto.ErrorResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,6 +18,8 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     ResponseEntity<ErrorResponse> notFound(ResourceNotFoundException e) {
@@ -45,6 +51,14 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> unreadable(HttpMessageNotReadableException e) {
         return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION",
                 "Corps de requête invalide (JSON mal formé ou valeur inconnue)."));
+    }
+
+    /** Base injoignable (ex. entrepôt OMOP arrêté) ou requête trop longue : réessayer plus tard. */
+    @ExceptionHandler({DataAccessResourceFailureException.class, QueryTimeoutException.class})
+    ResponseEntity<ErrorResponse> indisponible(RuntimeException e) {
+        log.warn("Base de données indisponible : {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ErrorResponse("UNAVAILABLE",
+                "Les données ne sont pas disponibles pour le moment, réessayez plus tard."));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

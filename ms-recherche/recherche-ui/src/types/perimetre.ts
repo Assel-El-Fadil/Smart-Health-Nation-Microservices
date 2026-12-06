@@ -1,60 +1,63 @@
-// Périmètre de recherche structuré.
-// Miroir du type PerimetreRecherche côté backend (ms-recherche).
-// Partagé entre l'espace Chercheur (dépôt) et l'espace Comité (lecture) : ne pas renommer les champs.
+// Périmètre structuré d'un projet — miroir de com.g3.msrecherche.dto.perimetre.PerimetreRecherche.
+// Partagé entre l'espace Chercheur (saisie au dépôt) et l'espace Comité (affichage).
 
-export interface PerimetreRecherche {
-  /** Régions couvertes (libellés). Au moins une. */
-  regions: string[];
-  /** Début de la période étudiée (ISO yyyy-MM-dd). */
-  dateDebut: string;
-  /** Fin de la période étudiée (ISO yyyy-MM-dd). */
-  dateFin: string;
-  /** Sexes inclus. Vide = tous. */
-  sexes: string[];
-  /** Tranches d'âge incluses. Vide = toutes. */
-  tranchesAge: string[];
-  /** Codes de diagnostics « système|code » (SNOMED CT). */
-  diagnostics: string[];
-  /** Codes de mesures « système|code » (LOINC). */
-  mesures: string[];
-  /** Codes de médicaments « système|code » (RxNorm). */
-  medicaments: string[];
-  /** Domaines de données demandés. Au moins un. */
-  domaines: string[];
-  /** Justification libre du périmètre, lue par le comité. */
-  justification: string;
+export type Region = "FES" | "RABAT" | "TANGER";
+export type Sexe = "HOMME" | "FEMME";
+export type Domaine = "PERSON" | "VISIT" | "CONDITION" | "MEASUREMENT" | "DRUG";
+
+export interface Periode {
+  /** Date ISO (AAAA-MM-JJ), incluse. */
+  debut: string;
+  /** Date ISO (AAAA-MM-JJ), incluse. */
+  fin: string;
 }
 
-/** Régions proposées au chercheur (au moins une requise). */
-export const REGIONS_PROPOSEES = ["Fès", "Rabat", "Tanger"];
+/** Listes facultatives vides = pas de filtre. Codes au format de l'entrepôt : « système|code ». */
+export interface PerimetreRecherche {
+  regions: Region[];
+  periode: Periode;
+  sexes: Sexe[];
+  /** "0-4", "5-9", … "80-84", "85+" */
+  tranchesAge: string[];
+  /** SNOMED : http://snomed.info/sct|<code> */
+  diagnostics: string[];
+  /** LOINC : http://loinc.org|<code> */
+  mesures: string[];
+  /** RxNorm : http://www.nlm.nih.gov/research/umls/rxnorm|<code> */
+  medicaments: string[];
+  domaines: Domaine[];
+}
 
-/** Sexes proposés (vide = tous). */
-export const SEXES_PROPOSES = ["Homme", "Femme"];
+export const LIBELLES_REGION: Record<Region, string> = {
+  FES: "Fès",
+  RABAT: "Rabat",
+  TANGER: "Tanger",
+};
 
-/** Tranches d'âge proposées (vide = toutes). */
-export const TRANCHES_AGE_PROPOSEES = [
-  "0-4",
-  "5-14",
-  "15-24",
-  "25-34",
-  "35-44",
-  "45-54",
-  "55-64",
-  "65-74",
-  "75-84",
-  "85+",
-];
+export const LIBELLES_SEXE: Record<Sexe, string> = {
+  HOMME: "Hommes",
+  FEMME: "Femmes",
+};
 
-/** Domaines de données proposés (au moins un requis). */
-export const DOMAINES_PROPOSES = ["Personne", "Visite", "Diagnostic", "Mesure", "Médicament"];
+export const LIBELLES_DOMAINE: Record<Domaine, string> = {
+  PERSON: "Patients",
+  VISIT: "Séjours et consultations",
+  CONDITION: "Diagnostics",
+  MEASUREMENT: "Mesures et analyses",
+  DRUG: "Médicaments",
+};
 
-/** Exemples de format affichés sous les champs de saisie de codes. */
-export const EXEMPLE_DIAGNOSTIC = "http://snomed.info/sct|44054006";
-export const EXEMPLE_MESURE = "http://loinc.org|4548-4";
-export const EXEMPLE_MEDICAMENT = "http://www.nlm.nih.gov/research/umls/rxnorm|6809";
+/** Systèmes de codes de l'entrepôt, avec leur nom lisible. */
+const SYSTEMES_CODES: Record<string, string> = {
+  "http://snomed.info/sct": "SNOMED",
+  "http://loinc.org": "LOINC",
+  "http://www.nlm.nih.gov/research/umls/rxnorm": "RxNorm",
+};
 
-/** Un code « système|code » bien formé : deux parties non vides séparées par un unique « | ». */
-export function estCodeValide(code: string): boolean {
-  const parties = code.split("|");
-  return parties.length === 2 && Boolean(parties[0]?.trim()) && Boolean(parties[1]?.trim());
+/** "http://snomed.info/sct|44054006" → "SNOMED 44054006". */
+export function formaterCode(code: string): string {
+  const separateur = code.lastIndexOf("|");
+  if (separateur < 0) return code;
+  const systeme = code.slice(0, separateur);
+  return `${SYSTEMES_CODES[systeme] ?? systeme} ${code.slice(separateur + 1)}`;
 }

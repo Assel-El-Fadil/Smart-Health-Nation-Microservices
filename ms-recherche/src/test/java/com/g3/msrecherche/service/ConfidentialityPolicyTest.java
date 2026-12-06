@@ -12,7 +12,7 @@ class ConfidentialityPolicyTest {
 
     private final ConfidentialityPolicy policy = new ConfidentialityPolicy(
             new RechercheProperties(
-                    new RechercheProperties.EntrepotOmop("http://localhost:8006"),
+                    new RechercheProperties.Entrepot(1000),
                     new RechercheProperties.Confidentialite(10),
                     new RechercheProperties.Cors(List.of("http://localhost:5174"))));
 

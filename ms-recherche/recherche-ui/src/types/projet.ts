@@ -29,12 +29,15 @@ export interface ProjetDetail {
   titre: string;
   description: string;
   objectif: string | null;
+  /** Justification du périmètre, en texte libre (lue par le comité). */
+  perimetre: string | null;
+  /** Périmètre structuré appliqué à l'entrepôt ; null s'il n'est pas renseigné. */
+  perimetreStructure: PerimetreRecherche | null;
   statut: StatutProjet;
-  perimetre: PerimetreRecherche | null;
   dateSoumission: string;
   dateMiseAJour: string;
-  /** Décision du comité, ou null tant que le projet n'a pas été décidé. */
-  decision: DecisionProjet | null;
+  /** Décisions du comité (vide tant que le projet n'a pas été décidé). */
+  decisions: DecisionProjet[];
 }
 
 /** Corps de POST /projects. Le statut (SOUMIS) et le chercheur sont fixés par le serveur. */
@@ -42,5 +45,8 @@ export interface CreerProjetRequest {
   titre: string;
   description: string;
   objectif?: string;
-  perimetre: PerimetreRecherche;
+  /** Justification du périmètre (texte libre lu par le comité). */
+  perimetre: string;
+  /** Critères structurés appliqués à l'entrepôt. */
+  perimetreStructure: PerimetreRecherche;
 }

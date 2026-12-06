@@ -924,6 +924,10 @@ button {
   overflow-wrap: anywhere;
 }
 
+.perimetre-list {
+  margin-bottom: var(--space-2);
+}
+
 .cta-card .detail-text {
   margin-bottom: var(--space-4);
   font-size: var(--font-sm);

@@ -3,6 +3,7 @@
 import { Link, useLocation, useParams } from "react-router-dom";
 import { getDemande } from "../../api/comite";
 import PageBanner from "../../components/ui/PageBanner";
+import PerimetreResume from "../../components/ui/PerimetreResume";
 import StatutBadge from "../../components/ui/StatutBadge";
 import { Chargement, ErreurNotice } from "../../components/ui/Etats";
 import { formaterDate, formaterDateHeure } from "../../components/ui/format";
@@ -96,11 +97,21 @@ function Detail({ demande }: { demande: DemandeDetail }) {
               <h2 className="card-title" id="perimetre-heading">
                 Périmètre de recherche
               </h2>
+              <h3 className="detail-label">Critères appliqués à l’entrepôt</h3>
+              {demande.perimetreStructure ? (
+                <PerimetreResume perimetre={demande.perimetreStructure} />
+              ) : (
+                <p className="detail-text detail-empty">
+                  Périmètre structuré non renseigné : aucune donnée ne pourra être extraite pour ce projet.
+                </p>
+              )}
+              <h3 className="detail-label">Justification du chercheur</h3>
               <p className="detail-text">
-                {demande.perimetre || <em className="detail-empty">Non précisé par le chercheur</em>}
+                {demande.perimetre || <em className="detail-empty">Non précisée par le chercheur</em>}
               </p>
               <p className="form-hint">
-                Vérifiez que la population, les régions et la période demandées sont proportionnées à l’objectif.
+                Vérifiez que la population, les régions, la période et les données demandées sont proportionnées à
+                l’objectif : en cas d’acceptation, ce sont exactement ces critères qui seront appliqués à l’entrepôt.
               </p>
             </section>
 

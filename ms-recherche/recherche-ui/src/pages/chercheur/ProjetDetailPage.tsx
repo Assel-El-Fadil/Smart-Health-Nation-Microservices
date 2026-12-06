@@ -7,7 +7,7 @@ import StatutBadge from "../../components/ui/StatutBadge";
 import { Chargement, ErreurNotice } from "../../components/ui/Etats";
 import { formaterDate, formaterDateHeure } from "../../components/ui/format";
 import { useApi } from "../../hooks/useApi";
-import type { PerimetreRecherche } from "../../types/perimetre";
+import PerimetreResume from "../../components/ui/PerimetreResume";
 import type { ProjetDetail } from "../../types/projet";
 
 /** Identifiant de projet lu dans l'URL ; une valeur invalide donne une erreur 404 lisible. */
@@ -83,10 +83,10 @@ function Detail({ projet }: { projet: ProjetDetail }) {
               <h2 className="card-title" id="perimetre-heading">
                 Périmètre de recherche
               </h2>
-              {projet.perimetre ? (
-                <PerimetreAffiche perimetre={projet.perimetre} />
+              {projet.perimetreStructure ? (
+                <PerimetreResume perimetre={projet.perimetreStructure} />
               ) : (
-                <p className="detail-text detail-empty">Périmètre non précisé.</p>
+                <p className="detail-text detail-empty">Périmètre structuré non renseigné.</p>
               )}
             </section>
 
@@ -95,7 +95,7 @@ function Detail({ projet }: { projet: ProjetDetail }) {
                 Justification du périmètre
               </h2>
               <p className="detail-text">
-                {projet.perimetre?.justification || <em className="detail-empty">Non précisée</em>}
+                {projet.perimetre || <em className="detail-empty">Non précisée</em>}
               </p>
             </section>
 
@@ -103,21 +103,25 @@ function Detail({ projet }: { projet: ProjetDetail }) {
               <h2 className="card-title" id="decision-heading">
                 Décision du comité
               </h2>
-              {projet.decision ? (
-                <div className={`timeline-item timeline-${projet.decision.decision.toLowerCase()}`}>
-                  <div className="timeline-head">
-                    <StatutBadge statut={projet.decision.decision} />
-                    <time dateTime={projet.decision.dateDecision}>
-                      {formaterDateHeure(projet.decision.dateDecision)}
-                    </time>
-                  </div>
-                  <p className="timeline-meta">Par {projet.decision.membreComiteId}</p>
-                  {projet.decision.commentaire && (
-                    <blockquote className="timeline-comment">{projet.decision.commentaire}</blockquote>
-                  )}
-                </div>
-              ) : (
+              {projet.decisions.length === 0 ? (
                 <p className="detail-text detail-empty">En attente de décision.</p>
+              ) : (
+                <ol className="timeline">
+                  {projet.decisions.map((decision) => (
+                    <li key={decision.id} className={`timeline-item timeline-${decision.decision.toLowerCase()}`}>
+                      <div className="timeline-head">
+                        <StatutBadge statut={decision.decision} />
+                        <time dateTime={decision.dateDecision}>
+                          {formaterDateHeure(decision.dateDecision)}
+                        </time>
+                      </div>
+                      <p className="timeline-meta">Par {decision.membreComiteId}</p>
+                      {decision.commentaire && (
+                        <blockquote className="timeline-comment">{decision.commentaire}</blockquote>
+                      )}
+                    </li>
+                  ))}
+                </ol>
               )}
             </section>
           </div>
@@ -146,65 +150,5 @@ function Detail({ projet }: { projet: ProjetDetail }) {
         </div>
       </div>
     </>
-  );
-}
-
-function Codes({ valeurs }: { valeurs: string[] }) {
-  if (valeurs.length === 0) return <em className="detail-empty">Aucun</em>;
-  return (
-    <ul className="tag-list">
-      {valeurs.map((code) => (
-        <li key={code} className="tag">
-          <span>{code}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function PerimetreAffiche({ perimetre }: { perimetre: PerimetreRecherche }) {
-  return (
-    <dl className="info-list">
-      <div>
-        <dt>Régions</dt>
-        <dd>{perimetre.regions.join(", ") || "—"}</dd>
-      </div>
-      <div>
-        <dt>Période</dt>
-        <dd>
-          du {formaterDate(perimetre.dateDebut)} au {formaterDate(perimetre.dateFin)}
-        </dd>
-      </div>
-      <div>
-        <dt>Sexe</dt>
-        <dd>{perimetre.sexes.length > 0 ? perimetre.sexes.join(", ") : "Tous"}</dd>
-      </div>
-      <div>
-        <dt>Tranches d’âge</dt>
-        <dd>{perimetre.tranchesAge.length > 0 ? perimetre.tranchesAge.join(", ") : "Toutes"}</dd>
-      </div>
-      <div>
-        <dt>Diagnostics (SNOMED)</dt>
-        <dd>
-          <Codes valeurs={perimetre.diagnostics} />
-        </dd>
-      </div>
-      <div>
-        <dt>Mesures (LOINC)</dt>
-        <dd>
-          <Codes valeurs={perimetre.mesures} />
-        </dd>
-      </div>
-      <div>
-        <dt>Médicaments (RxNorm)</dt>
-        <dd>
-          <Codes valeurs={perimetre.medicaments} />
-        </dd>
-      </div>
-      <div>
-        <dt>Domaines de données</dt>
-        <dd>{perimetre.domaines.join(", ") || "—"}</dd>
-      </div>
-    </dl>
   );
 }

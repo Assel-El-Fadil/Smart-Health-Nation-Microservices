@@ -5,32 +5,98 @@ import { ApiError } from "../../api/client";
 import { creerProjet } from "../../api/projets";
 import PageBanner from "../../components/ui/PageBanner";
 import {
-  DOMAINES_PROPOSES,
-  EXEMPLE_DIAGNOSTIC,
-  EXEMPLE_MEDICAMENT,
-  EXEMPLE_MESURE,
-  REGIONS_PROPOSEES,
-  SEXES_PROPOSES,
-  TRANCHES_AGE_PROPOSEES,
-  estCodeValide,
+  LIBELLES_DOMAINE,
+  LIBELLES_REGION,
+  LIBELLES_SEXE,
+  type Domaine,
   type PerimetreRecherche,
+  type Region,
+  type Sexe,
 } from "../../types/perimetre";
+
+interface Option {
+  valeur: string;
+  libelle: string;
+}
+
+const OPTIONS_REGION: Option[] = (Object.keys(LIBELLES_REGION) as Region[]).map((valeur) => ({
+  valeur,
+  libelle: LIBELLES_REGION[valeur],
+}));
+
+const OPTIONS_SEXE: Option[] = (Object.keys(LIBELLES_SEXE) as Sexe[]).map((valeur) => ({
+  valeur,
+  libelle: LIBELLES_SEXE[valeur],
+}));
+
+const OPTIONS_DOMAINE: Option[] = (Object.keys(LIBELLES_DOMAINE) as Domaine[]).map((valeur) => ({
+  valeur,
+  libelle: LIBELLES_DOMAINE[valeur],
+}));
+
+/** Tranches d'âge de l'entrepôt : pas de 5 ans, puis « 85+ ». */
+const TRANCHES_AGE = [
+  "0-4",
+  "5-9",
+  "10-14",
+  "15-19",
+  "20-24",
+  "25-29",
+  "30-34",
+  "35-39",
+  "40-44",
+  "45-49",
+  "50-54",
+  "55-59",
+  "60-64",
+  "65-69",
+  "70-74",
+  "75-79",
+  "80-84",
+  "85+",
+];
+
+/** Exemple affiché et format accepté par l'entrepôt pour chaque type de code. */
+const EXEMPLES = {
+  diagnostics: { exemple: "http://snomed.info/sct|44054006", motif: /^http:\/\/snomed\.info\/sct\|\d{6,18}$/ },
+  mesures: { exemple: "http://loinc.org|4548-4", motif: /^http:\/\/loinc\.org\|\d{1,7}-\d$/ },
+  medicaments: {
+    exemple: "http://www.nlm.nih.gov/research/umls/rxnorm|6809",
+    motif: /^http:\/\/www\.nlm\.nih\.gov\/research\/umls\/rxnorm\|\d{1,10}$/,
+  },
+} as const;
 
 interface EtatFormulaire {
   titre: string;
   description: string;
   objectif: string;
-  regions: string[];
+  regions: Region[];
   dateDebut: string;
   dateFin: string;
-  sexes: string[];
+  sexes: Sexe[];
   tranchesAge: string[];
   diagnostics: string[];
   mesures: string[];
   medicaments: string[];
-  domaines: string[];
+  domaines: Domaine[];
   justification: string;
 }
+
+const ETAT_INITIAL: EtatFormulaire = {
+  titre: "",
+  description: "",
+  objectif: "",
+  regions: [],
+  dateDebut: "",
+  dateFin: "",
+  sexes: [],
+  tranchesAge: [],
+  diagnostics: [],
+  mesures: [],
+  medicaments: [],
+  domaines: [],
+  justification: "",
+};
 
 function valider(etat: EtatFormulaire): Record<string, string> {
   const erreurs: Record<string, string> = {};
@@ -49,21 +115,7 @@ function valider(etat: EtatFormulaire): Record<string, string> {
 export default function SoumissionProjetPage() {
   const navigate = useNavigate();
 
-  const [etat, setEtat] = useState<EtatFormulaire>({
-    titre: "",
-    description: "",
-    objectif: "",
-    regions: [],
-    dateDebut: "",
-    dateFin: "",
-    sexes: [],
-    tranchesAge: [],
-    diagnostics: [],
-    mesures: [],
-    medicaments: [],
-    domaines: [],
-    justification: "",
-  });
+  const [etat, setEtat] = useState<EtatFormulaire>(ETAT_INITIAL);
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const [envoi, setEnvoi] = useState(false);
   const [succes, setSucces] = useState(false);
@@ -81,17 +133,15 @@ export default function SoumissionProjetPage() {
 
     setEnvoi(true);
     setErreurApi(null);
-    const perimetre: PerimetreRecherche = {
+    const perimetreStructure: PerimetreRecherche = {
       regions: etat.regions,
-      dateDebut: etat.dateDebut,
-      dateFin: etat.dateFin,
+      periode: { debut: etat.dateDebut, fin: etat.dateFin },
       sexes: etat.sexes,
       tranchesAge: etat.tranchesAge,
       diagnostics: etat.diagnostics,
       mesures: etat.mesures,
       medicaments: etat.medicaments,
       domaines: etat.domaines,
-      justification: etat.justification.trim(),
     };
 
     try {
@@ -99,7 +149,8 @@ export default function SoumissionProjetPage() {
         titre: etat.titre.trim(),
         description: etat.description.trim(),
         objectif: etat.objectif.trim() || undefined,
-        perimetre,
+        perimetre: etat.justification.trim(),
+        perimetreStructure,
       });
       setSucces(true);
       window.setTimeout(() => navigate("/chercheur/projets"), 1500);
@@ -117,9 +168,7 @@ export default function SoumissionProjetPage() {
         <div className="page-section">
           <div className="notice notice-success notice-wide" role="status">
             <h2>Projet enregistré</h2>
-            <p>
-              Votre projet a été déposé au statut « Soumis ». Redirection vers « Mes projets »…
-            </p>
+            <p>Votre projet a été déposé au statut « Soumis ». Redirection vers « Mes projets »…</p>
             <Link className="btn btn-primary notice-action" to="/chercheur/projets">
               Voir mes projets
             </Link>
@@ -192,15 +241,13 @@ export default function SoumissionProjetPage() {
 
           <section className="card">
             <h2 className="card-title">Périmètre de recherche</h2>
-            <p className="form-hint">
-              Le périmètre ne sera plus modifiable dès que le projet passe en évaluation.
-            </p>
+            <p className="form-hint">Le périmètre ne sera plus modifiable dès que le projet passe en évaluation.</p>
 
             <GroupeCases
               legende="Régions"
-              options={REGIONS_PROPOSEES}
+              options={OPTIONS_REGION}
               valeurs={etat.regions}
-              onChange={(valeurs) => modifier("regions", valeurs)}
+              onChange={(valeurs) => modifier("regions", valeurs as Region[])}
               erreur={erreurs.regions}
               disabled={envoi}
             />
@@ -245,16 +292,16 @@ export default function SoumissionProjetPage() {
             <GroupeCases
               legende="Sexe"
               hint="Aucune case cochée = tous les sexes."
-              options={SEXES_PROPOSES}
+              options={OPTIONS_SEXE}
               valeurs={etat.sexes}
-              onChange={(valeurs) => modifier("sexes", valeurs)}
+              onChange={(valeurs) => modifier("sexes", valeurs as Sexe[])}
               disabled={envoi}
             />
 
             <GroupeCases
               legende="Tranches d'âge"
               hint="Aucune case cochée = toutes les tranches d'âge."
-              options={TRANCHES_AGE_PROPOSEES}
+              options={TRANCHES_AGE.map((tranche) => ({ valeur: tranche, libelle: tranche }))}
               valeurs={etat.tranchesAge}
               onChange={(valeurs) => modifier("tranchesAge", valeurs)}
               disabled={envoi}
@@ -263,7 +310,8 @@ export default function SoumissionProjetPage() {
             <ChampCodes
               id="diagnostics"
               label="Diagnostics (SNOMED)"
-              exemple={EXEMPLE_DIAGNOSTIC}
+              exemple={EXEMPLES.diagnostics.exemple}
+              motif={EXEMPLES.diagnostics.motif}
               valeurs={etat.diagnostics}
               onChange={(valeurs) => modifier("diagnostics", valeurs)}
               disabled={envoi}
@@ -271,7 +319,8 @@ export default function SoumissionProjetPage() {
             <ChampCodes
               id="mesures"
               label="Mesures (LOINC)"
-              exemple={EXEMPLE_MESURE}
+              exemple={EXEMPLES.mesures.exemple}
+              motif={EXEMPLES.mesures.motif}
               valeurs={etat.mesures}
               onChange={(valeurs) => modifier("mesures", valeurs)}
               disabled={envoi}
@@ -279,7 +328,8 @@ export default function SoumissionProjetPage() {
             <ChampCodes
               id="medicaments"
               label="Médicaments (RxNorm)"
-              exemple={EXEMPLE_MEDICAMENT}
+              exemple={EXEMPLES.medicaments.exemple}
+              motif={EXEMPLES.medicaments.motif}
               valeurs={etat.medicaments}
               onChange={(valeurs) => modifier("medicaments", valeurs)}
               disabled={envoi}
@@ -287,9 +337,9 @@ export default function SoumissionProjetPage() {
 
             <GroupeCases
               legende="Domaines de données"
-              options={DOMAINES_PROPOSES}
+              options={OPTIONS_DOMAINE}
               valeurs={etat.domaines}
-              onChange={(valeurs) => modifier("domaines", valeurs)}
+              onChange={(valeurs) => modifier("domaines", valeurs as Domaine[])}
               erreur={erreurs.domaines}
               disabled={envoi}
             />
@@ -334,8 +384,8 @@ export default function SoumissionProjetPage() {
 
 interface GroupeCasesProps {
   legende: string;
-  options: readonly string[];
-  valeurs: string[];
+  options: readonly Option[];
+  valeurs: readonly string[];
   onChange: (valeurs: string[]) => void;
   erreur?: string;
   hint?: string;
@@ -349,19 +399,19 @@ function GroupeCases({ legende, options, valeurs, onChange, erreur, hint, disabl
       <legend className="form-legend">{legende}</legend>
       {hint && <span className="form-hint">{hint}</span>}
       <div className="check-grid">
-        {options.map((option) => (
-          <label key={option} className="check-option">
+        {options.map(({ valeur, libelle }) => (
+          <label key={valeur} className="check-option">
             <input
               type="checkbox"
-              checked={valeurs.includes(option)}
+              checked={valeurs.includes(valeur)}
               disabled={disabled}
               onChange={() =>
                 onChange(
-                  valeurs.includes(option) ? valeurs.filter((valeur) => valeur !== option) : [...valeurs, option],
+                  valeurs.includes(valeur) ? valeurs.filter((v) => v !== valeur) : [...valeurs, valeur],
                 )
               }
             />
-            <span>{option}</span>
+            <span>{libelle}</span>
           </label>
         ))}
       </div>
@@ -378,20 +428,21 @@ interface ChampCodesProps {
   id: string;
   label: string;
   exemple: string;
+  motif: RegExp;
   valeurs: string[];
   onChange: (valeurs: string[]) => void;
   disabled?: boolean;
 }
 
 /** Saisie de codes « système|code » sous forme d'étiquettes. */
-function ChampCodes({ id, label, exemple, valeurs, onChange, disabled }: ChampCodesProps) {
+function ChampCodes({ id, label, exemple, motif, valeurs, onChange, disabled }: ChampCodesProps) {
   const [saisie, setSaisie] = useState("");
   const [erreurFormat, setErreurFormat] = useState<string | null>(null);
 
   function ajouter() {
     const code = saisie.trim();
     if (!code) return;
-    if (!estCodeValide(code)) {
+    if (!motif.test(code)) {
       setErreurFormat(`Format attendu « système|code », par ex. ${exemple}`);
       return;
     }
