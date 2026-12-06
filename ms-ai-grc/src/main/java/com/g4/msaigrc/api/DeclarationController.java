@@ -8,6 +8,9 @@ import com.g4.msaigrc.api.dto.PageResponse;
 import com.g4.msaigrc.api.dto.AgentQueueItemResponse;
 import com.g4.msaigrc.api.dto.ClassificationResponse;
 import com.g4.msaigrc.api.dto.ClassificationValidationRequest;
+import com.g4.msaigrc.api.dto.ImpactAnalysisRequest;
+import com.g4.msaigrc.api.dto.CndpOpinionRequest;
+import com.g4.msaigrc.api.dto.ImpactAnalysisResponse;
 import com.g4.msaigrc.config.CorrelationIdFilter;
 import com.g4.msaigrc.domain.TransitionActor;
 import com.g4.msaigrc.security.AuthenticatedActorResolver;
@@ -109,6 +112,25 @@ public class DeclarationController {
     @GetMapping("/{id}/risk-class")
     public ClassificationResponse riskClass(@PathVariable UUID id) {
         return declarationService.getVisibleRiskClass(id);
+    }
+
+    @GetMapping("/{id}/impact-analyses")
+    public java.util.List<ImpactAnalysisResponse> impactAnalyses(@PathVariable UUID id) {
+        return declarationService.listImpactAnalyses(id);
+    }
+
+    @PostMapping("/{id}/impact-analyses")
+    public ImpactAnalysisResponse createImpactAnalysis(@PathVariable UUID id,
+            @Valid @RequestBody ImpactAnalysisRequest body, @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        return declarationService.createImpactAnalysis(id, body, actor(jwt), correlationId(request));
+    }
+
+    @PatchMapping("/{id}/impact-analyses/{analysisId}")
+    public ImpactAnalysisResponse recordCndpOpinion(@PathVariable UUID id, @PathVariable UUID analysisId,
+            @Valid @RequestBody CndpOpinionRequest body, @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        return declarationService.recordCndpOpinion(id, analysisId, body, actor(jwt), correlationId(request));
     }
 
     private static TransitionActor actor(Jwt jwt) {

@@ -43,4 +43,9 @@ public class ImpactAnalysisEntity {
     public Instant getCndpOpinionAt() { return cndpOpinionAt; }
     public String getCreatedByUid() { return createdByUid; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public void recordCndpOpinion(String opinion) {
+        this.cndpOpinion = opinion;
+        this.cndpOpinionAt = Instant.now();
+    }
 }

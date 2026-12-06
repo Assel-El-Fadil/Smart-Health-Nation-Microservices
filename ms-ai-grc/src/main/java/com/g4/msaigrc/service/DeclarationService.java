@@ -8,6 +8,9 @@ import com.g4.msaigrc.api.dto.PageResponse;
 import com.g4.msaigrc.api.dto.AgentQueueItemResponse;
 import com.g4.msaigrc.api.dto.ClassificationResponse;
 import com.g4.msaigrc.api.dto.ClassificationValidationRequest;
+import com.g4.msaigrc.api.dto.ImpactAnalysisRequest;
+import com.g4.msaigrc.api.dto.CndpOpinionRequest;
+import com.g4.msaigrc.api.dto.ImpactAnalysisResponse;
 import com.g4.msaigrc.api.dto.RiskQuestionnaireRequest;
 import com.g4.msaigrc.domain.AiSystemStatus;
 import com.g4.msaigrc.domain.TransitionActor;
@@ -16,15 +19,18 @@ import com.g4.msaigrc.persistence.entity.AiSystemEntity;
 import com.g4.msaigrc.persistence.entity.AuditEventEntity;
 import com.g4.msaigrc.persistence.entity.RiskQuestionnaireEntity;
 import com.g4.msaigrc.persistence.entity.RiskClassificationEntity;
+import com.g4.msaigrc.persistence.entity.ImpactAnalysisEntity;
 import com.g4.msaigrc.persistence.repository.AiSystemRepository;
 import com.g4.msaigrc.persistence.repository.AuditEventRepository;
 import com.g4.msaigrc.persistence.repository.RiskQuestionnaireRepository;
 import com.g4.msaigrc.persistence.repository.RiskClassificationRepository;
+import com.g4.msaigrc.persistence.repository.ImpactAnalysisRepository;
 import com.g4.msaigrc.security.OwnershipGuard;
 import com.g4.msaigrc.web.ApiException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +50,8 @@ public class DeclarationService {
     private final OwnershipGuard ownershipGuard;
     private final RiskClassificationRepository classificationRepository;
     private final AutomaticRiskClassifier classifier;
+    private final ImpactAnalysisRepository impactRepository;
+    private final CndpOpinionPort cndpOpinionPort;
 
     public DeclarationService(AiSystemRepository aiSystemRepository,
                               RiskQuestionnaireRepository questionnaireRepository,
@@ -51,7 +59,8 @@ public class DeclarationService {
                               DeclarationStateMachine stateMachine,
                               OwnershipGuard ownershipGuard,
                               RiskClassificationRepository classificationRepository,
-                              AutomaticRiskClassifier classifier) {
+                              AutomaticRiskClassifier classifier, ImpactAnalysisRepository impactRepository,
+                              CndpOpinionPort cndpOpinionPort) {
         this.aiSystemRepository = aiSystemRepository;
         this.questionnaireRepository = questionnaireRepository;
         this.auditEventRepository = auditEventRepository;
@@ -59,6 +68,8 @@ public class DeclarationService {
         this.ownershipGuard = ownershipGuard;
         this.classificationRepository = classificationRepository;
         this.classifier = classifier;
+        this.impactRepository = impactRepository;
+        this.cndpOpinionPort = cndpOpinionPort;
     }
 
     @Transactional
@@ -223,6 +234,59 @@ public class DeclarationService {
                 .orElseThrow(() -> new ApiException.Conflict("RISK_CLASS_NOT_VALIDATED", "La classe de risque n'a pas encore été validée."));
         if (classification.getValidatedClass() == null) throw new ApiException.Conflict("RISK_CLASS_NOT_VALIDATED", "La classe de risque n'a pas encore été validée.");
         return classificationResponse(ai, classification, false);
+    }
+
+    @Transactional
+    public ImpactAnalysisResponse createImpactAnalysis(UUID id, ImpactAnalysisRequest request,
+                                                       TransitionActor actor, String correlationId) {
+        AiSystemEntity ai = findForUpdate(id);
+        RiskClassificationEntity classification = classificationRepository.findByAiSystemId(id)
+                .orElseThrow(() -> new ApiException.Conflict("RISK_CLASS_NOT_VALIDATED", "La classe de risque n'est pas validée."));
+        if (classification.getValidatedClass() != RiskClass.HIGH) {
+            throw new ApiException.BusinessRule(HttpStatus.UNPROCESSABLE_ENTITY, "IMPACT_ANALYSIS_NOT_APPLICABLE", "L'analyse d'impact est réservée aux IA à haut risque.");
+        }
+        if (!actor.uid().equals(ai.getAssignedAgentUid()) || ai.getStatus() != AiSystemStatus.CLASSIFIED) {
+            throw new ApiException.Conflict("DECLARATION_STATE_INVALID", "L'analyse doit être créée par l'agent attribué après classification.");
+        }
+        ImpactAnalysisEntity analysis = impactRepository.save(new ImpactAnalysisEntity(UUID.randomUUID(), id,
+                request.content().trim(), actor.uid()));
+        ai = stateMachine.transition(id, AiSystemStatus.IMPACT_ANALYSIS, actor, correlationId);
+        cndpOpinionPort.requestOpinion(id, analysis.getId());
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "IMPACT_ANALYSIS_CREATED",
+                AI_SYSTEM_ENTITY_TYPE, id, Map.of("analysis_id", analysis.getId().toString(), "cndp_opinion_requested", true), correlationId));
+        return impactResponse(analysis);
+    }
+
+    @Transactional
+    public ImpactAnalysisResponse recordCndpOpinion(UUID id, UUID analysisId, CndpOpinionRequest request,
+                                                    TransitionActor actor, String correlationId) {
+        AiSystemEntity ai = findForUpdate(id);
+        if (ai.getStatus() != AiSystemStatus.IMPACT_ANALYSIS || !actor.uid().equals(ai.getAssignedAgentUid())) {
+            throw new ApiException.Conflict("DECLARATION_STATE_INVALID", "Aucune analyse d'impact attribuée ne peut recevoir cet avis.");
+        }
+        ImpactAnalysisEntity analysis = impactRepository.findById(analysisId)
+                .filter(item -> item.getAiSystemId().equals(id))
+                .orElseThrow(() -> new ApiException.NotFound("IMPACT_ANALYSIS_NOT_FOUND", "Cette analyse est introuvable."));
+        if (analysis.getCndpOpinionAt() != null) throw new ApiException.Conflict("CNDP_OPINION_ALREADY_RECORDED", "L'avis CNDP est déjà enregistré.");
+        String opinion = request.opinion().trim();
+        cndpOpinionPort.receiveOpinion(id, analysisId, opinion);
+        analysis.recordCndpOpinion(opinion);
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "CNDP_OPINION_RECORDED",
+                AI_SYSTEM_ENTITY_TYPE, id, Map.of("analysis_id", analysisId.toString(), "opinion_recorded", true), correlationId));
+        return impactResponse(analysis);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ImpactAnalysisResponse> listImpactAnalyses(UUID id) {
+        AiSystemEntity ai = aiSystemRepository.findById(id)
+                .orElseThrow(() -> new ApiException.NotFound("AI_SYSTEM_NOT_FOUND", "Cette déclaration est introuvable."));
+        ownershipGuard.requireOwnerOrAgencyAgent(ai.getOwnerUid());
+        return impactRepository.findAllByAiSystemIdOrderByCreatedAtAsc(id).stream().map(DeclarationService::impactResponse).toList();
+    }
+
+    private static ImpactAnalysisResponse impactResponse(ImpactAnalysisEntity analysis) {
+        return new ImpactAnalysisResponse(analysis.getId(), analysis.getAiSystemId(), analysis.getContent(),
+                analysis.getCndpOpinion(), analysis.getCndpOpinionAt(), analysis.getCreatedByUid(), analysis.getCreatedAt());
     }
 
     private void savePreclassification(UUID id) {

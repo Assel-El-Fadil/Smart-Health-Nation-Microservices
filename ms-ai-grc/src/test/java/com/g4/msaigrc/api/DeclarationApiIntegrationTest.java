@@ -226,6 +226,22 @@ class DeclarationApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.riskClass").value("HIGH"))
                 .andExpect(jsonPath("$.autoClass").doesNotExist());
+
+        MvcResult analysis = mvc.perform(post(BASE + "/" + aiId + "/impact-analyses").with(agent(agentUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"Impact analysis details\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cndpOpinion").doesNotExist())
+                .andReturn();
+        UUID analysisId = UUID.fromString(objectMapper.readTree(analysis.getResponse().getContentAsString())
+                .get("analysisId").asText());
+        mvc.perform(patch(BASE + "/" + aiId + "/impact-analyses/" + analysisId).with(agent(agentUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"opinion\":\"Favorable with conditions\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cndpOpinion").value("Favorable with conditions"))
+                .andExpect(jsonPath("$.cndpOpinionAt").isNotEmpty());
+        mvc.perform(post(BASE + "/" + aiId + "/impact-analyses").with(agent(agentUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"Duplicate\"}"))
+                .andExpect(status().isConflict());
     }
 
     private RequestPostProcessor researcher(String uid) {
