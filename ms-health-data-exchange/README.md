@@ -9,4 +9,6 @@
 | Port | `8013` |
 | Route API Gateway | `/fhir/v1/exchange/**` |
 
-G5 : ajoutez ici l'implémentation du service et exposez sa documentation OpenAPI à `/docs`.
+Le module [`p1-portal/`](p1-portal/) contient P1 (espace patient) et P2 (demandes de partage persistées dans `exchange_db`), l'adaptateur mock G4 par défaut et l'adaptateur HTTP FHIR R4 configurable selon les routes documentées dans `DPI_Reference.md`. Il est lancé comme `ms-health-data-exchange` sur le port `8013`.
+
+Les autorisations de partage et l'accès aux documents G4, les claims professionnels/établissements de G1 et l'authentification navigateur G1 restent à valider avec les groupes concernés. En attendant, le mode réel n'autorise aucun accès documentaire tant que ces contrats ne sont pas branchés.

@@ -1,0 +1,1 @@
+Placez le fichier PNG original fourni par le projet dans ce dossier sous le nom logo-maroc-smart-health-nation.png. Le PDF le charge automatiquement au demarrage. Ne pas utiliser un logo genere ou un logo de test.

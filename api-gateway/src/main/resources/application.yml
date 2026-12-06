@@ -214,7 +214,7 @@ spring:
             - id: ms-ia-fraude
               uri: ${FRAUDE_SERVICE_URI:http://localhost:8003}
               predicates:
-                - Path=/api/v1/fraude/**
+                - Path=/api/v1/fraude/**,/api/v1/fraud/analyze,/api/v1/fraud/cases,/api/v1/fraud/cases/**
               metadata:
                 response-timeout: ${FRAUDE_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${FRAUDE_CONNECT_TIMEOUT_MS:1000}
@@ -429,3 +429,5 @@ logging:
     # "com.g1.apigateway.ratelimit"; set this to ERROR to see the underlying exceptions.
     com.g1.apigateway.resilience.FailOpenAwareRedisRateLimiter: ${LOG_LEVEL_REDIS_RATE_LIMITER:OFF}
     com.g1.apigateway.ratelimit: WARN
+    # One line per request with its correlation id (CorrelationIdWebFilter); OFF to disable.
+    com.g1.apigateway.access: ${LOG_LEVEL_ACCESS:INFO}

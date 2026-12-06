@@ -1,0 +1,1 @@
+package com.g5.scribe.repository;

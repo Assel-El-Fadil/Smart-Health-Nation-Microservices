@@ -55,6 +55,23 @@ identity:
     client-id: ${DEV_BACKOFFICE_CLIENT_ID:platform-backoffice}
     client-secret: ${DEV_BACKOFFICE_CLIENT_SECRET:}
     access-token-ttl: ${DEV_BACKOFFICE_CLIENT_ACCESS_TOKEN_TTL:15m}
+  # Machine clients of the other groups (client_credentials only). Each one is created only if its
+  # secret is set; the client_id + secret are then given privately to the group.
+  service-clients:
+    entrepot-omop:                    # G3 data warehouse: reads the groups' statistics (gateway: stats.read)
+      client-id: ${ENTREPOT_CLIENT_ID:entrepot-omop}
+      client-secret: ${ENTREPOT_CLIENT_SECRET:}
+      scopes: stats.read
+      access-token-ttl: ${ENTREPOT_CLIENT_ACCESS_TOKEN_TTL:15m}
+    dpi-ingest:                       # G4 DPI: pushes FHIR bundles to ms-entrepot-omop /ingest/fhir
+      client-id: ${DPI_INGEST_CLIENT_ID:dpi-ingest}
+      client-secret: ${DPI_INGEST_CLIENT_SECRET:}
+      scopes: entrepot.ingest
+      access-token-ttl: ${DPI_INGEST_CLIENT_ACCESS_TOKEN_TTL:15m}
+    ms-mdp-clinique:                  # G4 DPI as an alert source: S3 (ms-macert-soc) checks sub = ms-mdp-clinique; no scope
+      client-id: ${MDP_CLINIQUE_CLIENT_ID:ms-mdp-clinique}
+      client-secret: ${MDP_CLINIQUE_CLIENT_SECRET:}
+      access-token-ttl: ${MDP_CLINIQUE_CLIENT_ACCESS_TOKEN_TTL:15m}
 
   # CIN + one-time-password login (every role except SUPER_ADMIN). The code is e-mailed through
   # SMTP_HOST; without it no code can be delivered (dev: logged instead, see application-dev.yml).
@@ -126,5 +143,11 @@ info:
     description: OAuth2 Authorization Server (identity infrastructure)
 
 logging:
+  # Prints the request's correlation id (MDC "correlationId", set by CorrelationIdFilter) on every log
+  # line, e.g. "... [ms-identite-ins] [nio-8001-exec-1] [cid=3f6c1e0a-...] c.g1...: message".
+  pattern:
+    correlation: "[cid=%X{correlationId:-}] "
   level:
     root: INFO
+    # One line per request with its correlation id (CorrelationIdFilter); OFF to disable.
+    com.g1.msidentiteins.access: ${LOG_LEVEL_ACCESS:INFO}

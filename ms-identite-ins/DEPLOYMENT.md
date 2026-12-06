@@ -63,6 +63,9 @@ nano .env          # replace every CHANGE ME; random values: openssl rand -base6
 | `DEV_CLIENT_ID`, `DEV_CLIENT_SECRET` | `platform-dev-client`, random | The frontend's client (authorization code + PKCE). Give the secret to the frontend team. |
 | `DEV_CLIENT_REDIRECT_URI` | the frontend's callback, e.g. `http://192.168.1.10:5173/callback` | Must exactly match the `redirect_uri` the frontend sends. |
 | `DEV_BACKOFFICE_CLIENT_ID`, `DEV_BACKOFFICE_CLIENT_SECRET` | `platform-backoffice`, random | Machine client with the `comptes.gestion` scope (account management by scripts / services). |
+| `ENTREPOT_CLIENT_SECRET` | random, or empty to skip | Creates client `entrepot-omop` (scope `stats.read`) for the G3 data warehouse. Send the id and secret to G3 privately. |
+| `DPI_INGEST_CLIENT_SECRET` | random, or empty to skip | Creates client `dpi-ingest` (scope `entrepot.ingest`) for the G4 DPI, which pushes records to the warehouse. Send the id and secret to G4 privately. |
+| `MDP_CLINIQUE_CLIENT_SECRET` | random, or empty to skip | Creates client `ms-mdp-clinique` (no scope) that ms-mdp-clinique uses to send security alerts to ms-macert-soc. Send the secret to its team privately. |
 | `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` | your admin e-mail, 12+ characters | The first administrator, created at first start only (e-mail + password login). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `OTP_MAIL_FROM` | your mail server, e.g. `smtp.gmail.com`, `587`, account, app password, `true` | Everyone except the admin logs in with a code **sent by e-mail**. Without SMTP nobody but the admin can log in. |
 | `OTP_LOG_CODES` | `false` (`true` only for a classroom demo without SMTP) | `true` writes the codes to the container log instead (`docker logs ms-identite-ins`). |
@@ -84,9 +87,11 @@ docker compose up -d --build
 docker compose logs -f ms-identite-ins
 ```
 
+The Maven build runs inside Docker and downloads every dependency (several hundred MB) on the first build, and again whenever `pom.xml` changes. Do it on a good connection: if the download breaks, the build step fails and restarts from zero on the next attempt. Keep the built image (`IMAGE_TAG`) so a later restart doesn't need the network.
+
 On the first start, expect in the log:
-1. Flyway migrating `identity_db` from version 1 to 7 (empty database: tables created).
-2. `Seeded OAuth2 client 'platform-dev-client'` and `'platform-backoffice'`.
+1. Flyway migrating `identity_db` from version 1 to 8 (empty database: tables created).
+2. `Seeded OAuth2 client 'platform-dev-client'` and `'platform-backoffice'`, plus one line for each of `entrepot-omop`, `dpi-ingest`, `ms-mdp-clinique` whose secret is set.
 3. `Created SUPER_ADMIN account ...`.
 4. `Started MsIdentiteInsApplication`, then the Eureka registration (`DiscoveryClient_MS-IDENTITE-INS ... registration status: 204`).
 
@@ -122,6 +127,7 @@ Then log in through the browser:
 | Task | Command |
 |---|---|
 | Logs | `docker compose logs -f --tail 200 ms-identite-ins` |
+| Trace one request | `docker logs ms-identite-ins 2>&1 \| grep <X-Correlation-ID>` (every line written during a request shows `[cid=…]`, including one access line per request) |
 | Restart the service only | `docker compose restart ms-identite-ins` |
 | Update to the latest code | `git pull && docker compose up -d --build` (Flyway applies new migrations automatically) |
 | Roll back the code | set `IMAGE_TAG` to the previous tag, `docker compose up -d`. **Not across a database migration:** restore the backup taken before the update. |
