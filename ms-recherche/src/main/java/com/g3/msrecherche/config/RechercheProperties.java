@@ -6,9 +6,14 @@ import java.util.List;
 
 /** Propriétés "recherche.*" de application.yml. */
 @ConfigurationProperties(prefix = "recherche")
-public record RechercheProperties(EntrepotOmop entrepotOmop, Confidentialite confidentialite, Cors cors) {
+public record RechercheProperties(Entrepot entrepot, Confidentialite confidentialite, Cors cors) {
 
-    public record EntrepotOmop(String baseUrl) {
+    /**
+     * Entrepôt OMOP lu en direct (la connexion elle-même est dans recherche.entrepot.datasource).
+     *
+     * @param limiteLignes nombre maximal de lignes renvoyées par une extraction
+     */
+    public record Entrepot(int limiteLignes) {
     }
 
     public record Confidentialite(int seuilMasquage) {
