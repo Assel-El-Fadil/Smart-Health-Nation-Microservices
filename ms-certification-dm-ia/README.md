@@ -142,7 +142,7 @@ missing, returned and forwarded to S1 and S3.
 
 Runnable collections: [`http/s2-handover.http`](http/s2-handover.http) (Person 1 flow) and
 [`http/s2-evaluation-decision.http`](http/s2-evaluation-decision.http) (Person 2 flow: evaluation, decision,
-registry, M2, suspension, stats). Contract for the other groups: [`doc/payloads/g4-ms-certification-dm-ia.json`](../doc/payloads/g4-ms-certification-dm-ia.json).
+registry, M2, suspension, stats).
 
 ---
 
