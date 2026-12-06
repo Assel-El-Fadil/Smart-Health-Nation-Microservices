@@ -5,14 +5,14 @@ import { getCohortStats, type CohortStats } from "../../api/cohortes";
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 404) return "Projet introuvable ou accès non autorisé.";
-    if (error.status === 409) return "Le projet doit être accepté pour consulter sa cohorte.";
+    if (error.status === 409) return "Le périmètre structuré du projet n’est pas encore renseigné.";
     return error.message || `Erreur API (${error.status}).`;
   }
   return "Impossible de charger les données. Réessayez.";
 }
 
 function formatEffectif(value: number | null): string {
-  if (value === null || value < 10) return "Masqué (< 10)";
+  if (value === null) return "—";
   return new Intl.NumberFormat("fr-MA").format(value);
 }
 
@@ -30,7 +30,7 @@ export default function CohortesPage() {
         1,
         ...((stats?.byRegion ?? [])
           .map(({ count }) => count)
-          .filter((count): count is number => count !== null && count >= 10)),
+          .filter((count): count is number => count !== null)),
       ),
     [stats],
   );
@@ -58,8 +58,8 @@ export default function CohortesPage() {
         <p className="p3-eyebrow">Espace Chercheur</p>
         <h2>Cohortes et statistiques</h2>
         <p>
-          Consultez les effectifs agrégés d’un projet accepté. Les effectifs
-          inférieurs à 10 sont masqués.
+          Consultez les effectifs agrégés calculés selon le périmètre structuré
+          de votre projet.
         </p>
       </header>
 
@@ -98,8 +98,8 @@ export default function CohortesPage() {
           <div>
             <strong>Votre aperçu de cohorte apparaîtra ici</strong>
             <p>
-              Entrez l’identifiant d’un projet accepté pour consulter les
-              effectifs agrégés auxquels vous avez accès.
+              Entrez l’identifiant d’un projet disposant d’un périmètre
+              structuré pour consulter les effectifs agrégés.
             </p>
           </div>
         </div>
@@ -140,9 +140,7 @@ export default function CohortesPage() {
             <div className="p3-panel-heading">
               <div>
                 <h3>Répartition des effectifs par région</h3>
-                <p>
-                  Les groupes de moins de 10 personnes ne sont pas représentés.
-                </p>
+                <p>Les effectifs calculés sont affichés sans seuil de masquage.</p>
               </div>
               {stats.updatedAt && (
                 <time dateTime={stats.updatedAt}>
@@ -164,7 +162,7 @@ export default function CohortesPage() {
                   <li key={region}>
                     <span>{region}</span>
                     <div className="p3-bar-track" aria-hidden="true">
-                      {count !== null && count >= 10 && (
+                      {count !== null && (
                         <span
                           className="p3-bar"
                           style={{

@@ -14,6 +14,6 @@ public record CohortStatsResponse(
     public record RegionalCount(String region, Integer count) {
     }
 
-    public record Aggregate(String label, Integer value, String unit) {
+    public record Aggregate(String label, Long value, String unit) {
     }
 }

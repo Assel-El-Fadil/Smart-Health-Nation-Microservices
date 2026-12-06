@@ -5,14 +5,14 @@ import com.g3.msrecherche.dto.RegistryResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Responsable : Personne 3.
  * Endpoints prévus :
- *   GET /api/v1/recherche/registres/{pathologie}  consulter un registre
+ *   GET /api/v1/recherche/registres?pathologie=...  consulter un registre
  */
 @RestController
 @RequestMapping("/api/v1/recherche/registres")
@@ -25,9 +25,9 @@ public class RegistreController {
         this.service = service;
     }
 
-    @GetMapping("/{pathologie}")
+    @GetMapping
     public RegistryResponse consulter(
-            @PathVariable String pathologie,
+            @RequestParam String pathologie,
             Authentication authentication) {
         return service.consulterRegistre(pathologie, authentication);
     }

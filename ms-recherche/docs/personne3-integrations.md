@@ -1,8 +1,13 @@
 # Personne 3 — intégrations et contrats API
 
 Ce document décrit les pages Personne 3, les routes attendues et les dépendances
-encore manquantes. Aucun jeu de données de démonstration n'est utilisé par ces
-pages.
+encore manquantes. En mode démo (`VITE_USE_MOCKS=true`), Cohortes, Extraction et
+Registres utilisent des données synthétiques depuis `recherche-ui/src/api/cohortesMock.ts`.
+Avec `VITE_USE_MOCKS=false`, ces pages appellent l'API réelle.
+Pour l'essai en mode démo, utilisez l'identifiant de projet `4` pour les
+statistiques et l'extraction (`PERSON` ou `VISIT`). Les registres de démo
+acceptent `http://snomed.info/sct|44054006`, `http://snomed.info/sct|59621000`
+et `http://snomed.info/sct|195967001`.
 
 ## Frontend
 

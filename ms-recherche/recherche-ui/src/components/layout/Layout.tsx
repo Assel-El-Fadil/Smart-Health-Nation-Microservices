@@ -163,16 +163,16 @@ export default function Layout() {
         </div>
       </header>
 
-      <div className="workspace">
+      <div className={`workspace${isComite ? " workspace--comite" : ""}`}>
         <aside className="sidebar">
           <div className="sidebar-heading">
-            <span className="sidebar-eyebrow">Navigation</span>
-            <h1>{isComite ? "Espace Comité" : "Espace Chercheur"}</h1>
+            {!isComite && <span className="sidebar-eyebrow">Navigation</span>}
+            <h1>{isComite ? "Espace Comité de recherche" : "Espace Chercheur"}</h1>
           </div>
           <nav aria-label={`Navigation ${isComite ? "Comité" : "Chercheur"}`}>
             {links.map((link) => (
               <NavLink key={link.to} to={link.to} end={link.end}>
-                <NavigationIcon name={link.icon} />
+                {!isComite && <NavigationIcon name={link.icon} />}
                 <span>{link.label}</span>
               </NavLink>
             ))}

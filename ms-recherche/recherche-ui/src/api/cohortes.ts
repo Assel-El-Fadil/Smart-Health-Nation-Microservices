@@ -1,4 +1,11 @@
-import { apiFetch } from "./client";
+import { apiFetch, apiFetchResponse, MODE_DEMO } from "./client";
+import {
+  extraireCsvMock,
+  extraireJsonMock,
+  getCohortStatsMock,
+  searchRegistryMock,
+} from "./cohortesMock";
+import type { Domaine, PerimetreRecherche } from "../types/perimetre";
 
 export interface CohortAggregate {
   label: string;
@@ -14,13 +21,32 @@ export interface CohortStats {
   updatedAt: string | null;
 }
 
+interface StatistiquesCohorte {
+  projetId: number;
+  perimetre: PerimetreRecherche;
+  total: number;
+  parRegion: { valeur: string; effectif: number }[];
+  parSexe: { valeur: string; effectif: number }[];
+  parTrancheAge: { valeur: string; effectif: number }[];
+  calculeLe: string;
+}
+
 export interface ExtractionResult {
-  projectId: number;
-  status: string;
-  generatedAt: string | null;
-  authorizedRecordCount: number | null;
-  aggregates: CohortAggregate[];
-  restrictions: string[];
+  extractionId: number;
+  projetId: number;
+  domaine: Domaine;
+  colonnes: string[];
+  lignes: Record<string, unknown>[];
+  nbLignes: number;
+  tronquee: boolean;
+  limiteLignes: number;
+  dateExtraction: string;
+}
+
+export interface CsvExtraction {
+  blob: Blob;
+  filename: string;
+  tronquee: boolean;
 }
 
 export interface RegistryResult {
@@ -31,19 +57,54 @@ export interface RegistryResult {
 }
 
 export async function getCohortStats(projectId: number): Promise<CohortStats> {
-  return apiFetch<CohortStats>(`/projects/${projectId}/cohort/stats`);
+  if (MODE_DEMO) return getCohortStatsMock(projectId);
+  const stats = await apiFetch<StatistiquesCohorte>(`/projects/${projectId}/cohort/stats`);
+  return {
+    projectId: stats.projetId,
+    patientCount: stats.total,
+    byRegion: stats.parRegion.map(({ valeur, effectif }) => ({ region: valeur, count: effectif })),
+    aggregates: [
+      ...stats.parSexe.map(({ valeur, effectif }) => ({
+        label: `Par sexe · ${valeur}`,
+        value: effectif,
+        unit: "personnes",
+      })),
+      ...stats.parTrancheAge.map(({ valeur, effectif }) => ({
+        label: `Par tranche d’âge · ${valeur}`,
+        value: effectif,
+        unit: "personnes",
+      })),
+    ],
+    updatedAt: stats.calculeLe,
+  };
 }
 
-export async function getAuthorizedExtraction(
-  projectId: number,
-): Promise<ExtractionResult> {
-  return apiFetch<ExtractionResult>(`/projects/${projectId}/extract`);
+export function extraireJson(projectId: number, domaine: Domaine): Promise<ExtractionResult> {
+  if (MODE_DEMO) return extraireJsonMock(projectId, domaine);
+  return apiFetch<ExtractionResult>(`/projects/${projectId}/extractions?format=JSON`, {
+    method: "POST",
+    body: JSON.stringify({ domaine }),
+  });
 }
 
-export async function searchRegistry(
-  pathology: string,
-): Promise<RegistryResult> {
-  return apiFetch<RegistryResult>(
-    `/registres/${encodeURIComponent(pathology)}`,
-  );
+export async function extraireCsv(projectId: number, domaine: Domaine): Promise<CsvExtraction> {
+  if (MODE_DEMO) return extraireCsvMock(projectId, domaine);
+  const response = await apiFetchResponse(`/projects/${projectId}/extractions?format=CSV`, {
+    method: "POST",
+    body: JSON.stringify({ domaine }),
+  });
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filename = /filename="([^"]+)"/i.exec(disposition)?.[1]
+    ?? `projet-${projectId}-${domaine.toLowerCase()}-extraction.csv`;
+  return {
+    blob: await response.blob(),
+    filename,
+    tronquee: response.headers.get("X-Extraction-Tronquee") === "true",
+  };
+}
+
+export function searchRegistry(pathology: string): Promise<RegistryResult> {
+  if (MODE_DEMO) return searchRegistryMock(pathology);
+  const query = new URLSearchParams({ pathologie: pathology });
+  return apiFetch<RegistryResult>(`/registres?${query}`);
 }

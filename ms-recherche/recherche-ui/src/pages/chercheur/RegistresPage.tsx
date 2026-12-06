@@ -41,19 +41,19 @@ export default function RegistresPage() {
         <p className="p3-eyebrow">Espace Chercheur</p>
         <h2>Registres de pathologies</h2>
         <p>
-          Recherchez un registre et consultez les informations agrégées mises à
-          disposition.
+          Consultez les effectifs agrégés par région pour un code de pathologie
+          présent dans l’entrepôt.
         </p>
       </header>
 
       <form className="p3-toolbar p3-search-form" onSubmit={handleSubmit}>
-        <label htmlFor="registry-query">Pathologie</label>
+        <label htmlFor="registry-query">Code SNOMED CT</label>
         <input
           id="registry-query"
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Ex. diabète de type 2"
+          placeholder="http://snomed.info/sct|44054006"
           autoComplete="off"
           required
         />
@@ -76,8 +76,8 @@ export default function RegistresPage() {
           <div>
             <strong>Recherchez un registre de pathologie</strong>
             <p>
-              Saisissez un nom de pathologie pour consulter les informations
-              agrégées mises à disposition.
+              Saisissez un code au format système|code pour consulter les
+              effectifs agrégés correspondants.
             </p>
           </div>
         </div>
@@ -116,8 +116,8 @@ export default function RegistresPage() {
                 <div key={item.label}>
                   <dt>{item.label}</dt>
                   <dd>
-                    {item.value === null || item.value < 10
-                      ? "Masqué (< 10)"
+                    {item.value === null
+                      ? "—"
                       : new Intl.NumberFormat("fr-MA").format(item.value)}
                     {item.unit ? ` ${item.unit}` : ""}
                   </dd>

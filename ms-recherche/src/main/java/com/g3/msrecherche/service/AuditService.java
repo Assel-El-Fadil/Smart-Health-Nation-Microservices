@@ -40,8 +40,17 @@ public class AuditService {
                 .findFirst()
                 .orElse(null);
 
+        tracer(authentication.getName(), role, action, resource, details);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void tracer(String acteurId, String role, String action, String resource, String details) {
+        if (acteurId == null || acteurId.isBlank()) {
+            throw new IllegalStateException("Impossible d'auditer une action sans identité authentifiée.");
+        }
+
         JournalAudit entry = new JournalAudit();
-        entry.setActeurId(authentication.getName());
+        entry.setActeurId(acteurId);
         entry.setRole(role);
         entry.setAction(Objects.requireNonNull(action, "action"));
         entry.setRessource(resource);
