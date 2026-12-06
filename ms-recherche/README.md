@@ -27,6 +27,7 @@ ms-recherche/src/main/java/com/g3/msrecherche
 ├── entity/       Projet, StatutProjet, DecisionComite, TypeDecision, JournalAudit
 ├── dto/          ErrorResponse · comite/ (P2) · un sous-package par fonctionnalité
 ├── mapper/       ComiteMapper (P2) : entités → DTO
+├── requete/      RequeteOmopBuilder : périmètre → SQL paramétré sur les vues recherche_vues
 └── exception/    GlobalExceptionHandler, ResourceNotFoundException, BusinessException
 resources/db/migration   Flyway, schéma PostgreSQL "recherche"
 ```
