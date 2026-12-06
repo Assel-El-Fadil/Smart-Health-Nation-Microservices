@@ -1,6 +1,6 @@
 # Contrats applicatifs provisoires
 
-Les contrats médicaux ne sont pas des profils FHIR définitifs et doivent être confirmés avec G4. Aucun mécanisme de persistance des brouillons médicaux n'a été décidé. Le contenu médical officiel appartient à G4 ; `discharge_db` contient uniquement les workflows, étapes et événements prévus par le schéma. `details` ne doit contenir aucune donnée clinique, et l'accès aux événements devra être autorisé.
+Les contrats médicaux ne sont pas des profils FHIR définitifs et doivent être confirmés avec G4. Depuis l'étape 8, les brouillons de compte rendu sont stockés en mémoire uniquement dans le profil local ; le stockage réel et la publication restent à définir avec G4. Voir [DISCHARGE_REPORT.md](DISCHARGE_REPORT.md). Le contenu médical officiel appartient à G4 ; `discharge_db` contient uniquement les métadonnées du workflow. `details` ne doit contenir aucune donnée clinique, et l'accès aux événements doit être autorisé.
 
 ## Création de sortie
 

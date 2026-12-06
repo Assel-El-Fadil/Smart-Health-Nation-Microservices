@@ -85,7 +85,7 @@ async function request(path, options = {}) {
     let message = `Erreur du service (${response.status}).`;
     try {
       const problem = await response.json();
-      message = problem.detail || problem.title || message;
+      message = problem.detail || problem.message || problem.title || message;
     } catch { /* La réponse peut ne pas contenir un document JSON. */ }
     throw Object.assign(new Error(message), { status: response.status });
   }
@@ -99,7 +99,7 @@ async function initialize() {
       headers.set("X-Local-Role", "MEDECIN");
       if (options.body) headers.set("Content-Type", "application/json");
       const response = await fetch(`http://localhost:8014/api/v1${path}`, { ...options, headers });
-      if (!response.ok) throw Object.assign(new Error("Le service de sortie est indisponible ou a refusé la requête."), { status: response.status });
+      if (!response.ok) { let message = "Le service de sortie est indisponible ou a refusé la requête."; try { const problem = await response.json(); message = problem.detail || problem.message || message; } catch {} throw Object.assign(new Error(message), { status: response.status }); }
       return response.json();
     };
     window.G5Discharge.open({ user: window.G5DischargeApi.demoUser, hospitalId: "HOSP-001", hospitalName: "Hôpital Démo Tanger", demoOnly: true,

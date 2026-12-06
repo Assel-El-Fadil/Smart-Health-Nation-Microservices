@@ -39,6 +39,11 @@
 .d-eyebrow { color:#00877f; letter-spacing:1.8px; font-size:12px; font-weight:800; }
 #discharge-root h1 { font-size:34px; line-height:1.2; margin:12px 0 14px; letter-spacing:-1.1px; color:#0b203c; }
 .d-heading p,.d-card-title p { margin:0; color:#6c8096; font-size:16px; }
+.d-report form { padding: 24px 28px; display: grid; gap: 10px; }
+.d-report label { color: #183652; font-size: 14px; font-weight: 700; }
+.d-report textarea { width: 100%; box-sizing: border-box; resize: vertical; border: 1px solid #cbdbe4; border-radius: 8px; padding: 12px; font: inherit; color: #102440; }
+.d-report textarea:focus { outline: 2px solid #00877f; outline-offset: 1px; }
+.d-report-message { min-height: 1.4em; color: #315b6b; }
 .d-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; margin-bottom:28px; }
 .d-stat { min-height:136px; display:flex; align-items:center; gap:16px; padding:22px; border:1px solid #d8e4eb; background:#fff; border-radius:16px; box-shadow:0 2px 5px #17384c0b; }
 .d-stat-icon { flex:0 0 57px; width:57px; height:57px; border-radius:13px; display:grid; place-items:center; }

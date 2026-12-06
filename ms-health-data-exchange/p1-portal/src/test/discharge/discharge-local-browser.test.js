@@ -17,8 +17,8 @@ test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 },
     const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json());
     socket = new WebSocket(tabs.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-    const pending = new Map(), requests = []; let id = 0;
-    socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); } };
+    const pending = new Map(), requests = [], errors = []; let id = 0;
+    socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url); if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.text); if (m.method === "Network.loadingFailed" && m.params.type === "Fetch") errors.push(m.params.errorText); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); } };
     const send = (method, params = {}) => new Promise((resolve, reject) => { const n = ++id; pending.set(n, { resolve, reject }); socket.send(JSON.stringify({ id: n, method, params })); });
     const evalJs = async expression => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value; };
     const waitFor = async expression => { for (let i = 0; i < 150; i++) { if (await evalJs(expression)) return; await new Promise(r => setTimeout(r, 100)); } throw new Error(`Délai dépassé : ${expression}; ${await evalJs("document.body.innerText")}`); };
@@ -42,8 +42,24 @@ test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 },
     assert.equal(await evalJs("document.querySelectorAll('.d-step').length"), 4);
     assert.match(await evalJs("document.querySelector('.d-summary').textContent"), /TEST-INS-001/);
     assert.ok(requests.some(url => new RegExp(`localhost:${backendPort}/api/v1/discharge/\\d+/context`).test(url)));
+    await evalJs("document.querySelector('[data-action=report]').click()");
+    await waitFor("!!document.querySelector('#d-report-form')");
+    assert.match(await evalJs("document.querySelector('[name=admissionReason]').value"), /fictif/);
+    await evalJs("document.querySelector('[name=clinicalEvolution]').value='Évolution fictive'; document.querySelector('[name=dischargeCondition]').value='Stable'; document.querySelector('[name=conclusion]').value='Conclusion fictive'; document.querySelector('[data-action=report-save]').click()");
+    await waitFor("document.querySelector('.d-report-message')?.textContent.includes('enregistré')");
+    await evalJs("document.querySelector('[data-action=report-back]').click()");
+    await waitFor("!!document.querySelector('[data-action=report]')");
+    await evalJs("document.querySelector('[data-action=report]').click()");
+    await waitFor("!!document.querySelector('#d-report-form')");
+    assert.equal(await evalJs("document.querySelector('[name=conclusion]').value"), "Conclusion fictive");
+    await evalJs("document.querySelector('[data-action=report-complete]').click()");
+    await waitFor("!!document.querySelector('.d-steps')");
+    assert.match(await evalJs("document.querySelector('.d-card-title strong').textContent"), /25%/);
+    assert.match(await evalJs("document.querySelector('.d-step').textContent"), /Terminé/);
+    assert.equal(await evalJs("[...document.querySelectorAll('button')].find(x => x.textContent.includes('Valider la sortie médicale')).disabled"), true);
     await evalJs("document.querySelector('[data-action=list]').click()");
     await waitFor("!!document.querySelector('.d-table')");
     assert.equal(await evalJs("[...document.querySelectorAll('.d-table tbody tr')].some(x => x.textContent.includes('ENC-001'))"), true);
+    assert.deepEqual(errors, []);
   } finally { if (socket) socket.close(); chrome.kill(); }
 });

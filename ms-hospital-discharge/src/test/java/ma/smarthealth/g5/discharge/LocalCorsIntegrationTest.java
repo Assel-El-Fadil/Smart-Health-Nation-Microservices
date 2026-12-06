@@ -31,4 +31,13 @@ class LocalCorsIntegrationTest {
                 .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test void doctorCanSaveReportAcrossLocalOrigins() throws Exception {
+        mvc.perform(options("/api/v1/discharge/1/report")
+                .header("Origin", "http://127.0.0.1:4173")
+                .header("Access-Control-Request-Method", "PUT")
+                .header("Access-Control-Request-Headers", "content-type,x-local-role"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://127.0.0.1:4173"));
+    }
 }

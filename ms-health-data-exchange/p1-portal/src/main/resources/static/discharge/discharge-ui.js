@@ -23,7 +23,8 @@
   const progress = steps => steps && steps.length === 4 && new Set(steps.map(x => x.stepType)).size === 4 ? Math.round(steps.filter(satisfied).length * 25) : null;
   const missing = steps => steps ? steps.filter(s => !satisfied(s)).map(s => stepLabels[s.stepType] || s.stepType).join(", ") || "Aucun" : "Non disponible";
   const date = value => value && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat("fr-MA", { dateStyle: "medium" }).format(new Date(value)) : "Non renseignée";
-  let bridge, api, rows = [], filter = "all", busy = false, selected = null;
+  let bridge, api, rows = [], filter = "all", busy = false, selected = null, reportDirty = false;
+  window.addEventListener("beforeunload", e => { if (reportDirty) { e.preventDefault(); e.returnValue = ""; } });
   const demo = () => api && api.mode === "mock";
   function badge(status, blocked = false) {
     const cls = blocked ? "red" : status === "WAITING_DEPARTURE" || status === "COMPLETED" ? "green" : status === "PREPARING" || status === "WAITING_MEDICAL_VALIDATION" ? "amber" : "grey";
@@ -62,12 +63,41 @@
     try {
       const data = await api.getDischargeById(id); let context = null, contextError = "Les informations du DPI sont temporairement indisponibles.";
       try { context = await api.getDischargeContext(id); } catch (error) { if (error.status === 403) contextError = "Accès au contexte patient refusé."; }
+      let reportInfo = null; try { reportInfo = await api.getReport(id); } catch {}
       const w = data.workflow, p = progress(data.steps), patient = context && context.patient, stay = context && context.encounter;
       const name = patient ? `${patient.firstName || ""} ${patient.lastName || ""}`.trim() : "Patient indisponible";
       shell(`<button class="d-link" data-action="list">← &nbsp; Retour aux sorties hospitalières</button><div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Préparation de sortie</h1><p>Séjour ${esc(w.encounterId)}</p></div>${badge(w.status)}</div>
         <section class="d-card d-summary"><div class="d-card-title"><div><h2>Patient et séjour</h2><p>Informations disponibles depuis le DPI.</p></div></div>${context ? `<div class="d-facts"><div><small>Patient</small><b>${esc(name)}</b></div><div><small>INS</small><b>${esc(patient.patientIns)}</b></div><div><small>Service</small><b>${esc(stay.department || "Non renseigné")}</b></div><div><small>Admission</small><b>${esc(date(stay.admissionDate))}</b></div><div><small>Séjour</small><b>${esc(stay.encounterId)}</b></div><div><small>Établissement</small><b>${esc(stay.hospitalId)}</b></div><div><small>Médecin</small><b>${esc(stay.doctorInpe)}</b></div><div><small>Statut du séjour</small><b>${esc(stay.status)}</b></div></div>` : `<div class="d-empty" role="status">${esc(contextError)}</div>`}</section>
-        <section class="d-card"><div class="d-card-title"><div><h2>Progression de la sortie</h2><p>Préparez les éléments médicaux nécessaires à la sortie.</p></div><strong>${p === null ? "Non disponible" : `${p}% complété`}</strong></div><div class="d-steps">${["REPORT","PRESCRIPTION","INSTRUCTIONS","MEDICAL_DECISION"].map((type, i) => { const step = (data.steps || []).find(s => s.stepType === type); const status = step ? step.status : null; return `<article class="d-step"><span class="d-stat-icon ${status === "COMPLETED" ? "green" : "teal"}">${icon(["clipboard","check","clipboard","check"][i])}</span><div><h3>${stepLabels[type]}</h3><p>${descriptions[type]}</p><span class="d-badge ${status === "COMPLETED" ? "green" : "grey"}">${status === "COMPLETED" ? "Complétée" : status === "NOT_APPLICABLE" ? "Non applicable" : status === "PENDING" ? "À compléter" : "Non disponible"}</span></div><button class="d-outline" disabled title="Disponible lors d’une prochaine étape">À venir</button></article>`; }).join("")}</div></section><div class="d-actions"><button class="d-outline" data-action="list">Retour à la liste</button><button class="d-primary" disabled title="Validation médicale disponible lors d’une prochaine étape">Valider la sortie médicale</button></div>`);
+        <section class="d-card"><div class="d-card-title"><div><h2>Progression de la sortie</h2><p>Préparez les éléments médicaux nécessaires à la sortie.</p></div><strong>${p === null ? "Non disponible" : `${p}% complété`}</strong></div><div class="d-steps">${["REPORT","PRESCRIPTION","INSTRUCTIONS","MEDICAL_DECISION"].map((type, i) => { const step = (data.steps || []).find(s => s.stepType === type); const status = step ? step.status : null; return `<article class="d-step"><span class="d-stat-icon ${status === "COMPLETED" ? "green" : "teal"}">${icon(["clipboard","check","clipboard","check"][i])}</span><div><h3>${stepLabels[type]}</h3><p>${descriptions[type]}</p><span class="d-badge ${status === "COMPLETED" ? "green" : "grey"}">${status === "COMPLETED" ? "Terminé" : status === "NOT_APPLICABLE" ? "Non applicable" : status === "PENDING" ? "À compléter" : "Non disponible"}</span></div>${type === "REPORT" ? `<button class="d-outline" data-action="report" data-id="${esc(id)}">${status === "COMPLETED" ? "Consulter" : reportInfo?.draftExists ? "Continuer" : "Préparer"}</button>` : '<button class="d-outline" disabled title="Disponible lors d’une prochaine étape">À venir</button>'}</article>`; }).join("")}</div></section><div class="d-actions"><button class="d-outline" data-action="list">Retour à la liste</button><button class="d-primary" disabled title="Validation médicale disponible lors d’une prochaine étape">Valider la sortie médicale</button></div>`);
     } catch { shell('<div class="d-alert" role="alert">Sortie introuvable ou accès refusé. <button data-action="list">Retour aux sorties</button></div>'); }
+  }
+  const reportFields = [
+    ["admissionReason", "Motif d’hospitalisation", true], ["mainDiagnosis", "Diagnostic principal", true],
+    ["associatedDiagnoses", "Diagnostics associés", false], ["examinations", "Examens et résultats significatifs", false],
+    ["treatments", "Traitements et actes réalisés", false], ["clinicalEvolution", "Évolution clinique", true],
+    ["dischargeCondition", "État clinique à la sortie", true], ["conclusion", "Conclusion médicale", true]
+  ];
+  async function reportView(id) {
+    shell('<div class="d-loading" role="status">Chargement du compte rendu…</div>');
+    try {
+      const report = await api.getReport(id), patient = report.context.patient, stay = report.context.encounter;
+      const content = report.content || {};
+      shell(`<button class="d-link" data-action="report-back">← Retour à la préparation</button><div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Compte rendu de sortie</h1><p>Séjour ${esc(stay.encounterId)}</p></div><span class="d-badge ${report.completed ? 'green' : 'grey'}">${report.completed ? 'Terminé' : report.draftExists ? 'Brouillon enregistré' : 'Nouveau'}</span></div>
+        <section class="d-card d-summary"><div class="d-card-title"><h2>Patient et hospitalisation</h2></div><div class="d-facts"><div><small>Patient</small><b>${esc(patient.firstName)} ${esc(patient.lastName)}</b></div><div><small>INS</small><b>${esc(patient.patientIns)}</b></div><div><small>Séjour</small><b>${esc(stay.encounterId)}</b></div><div><small>Établissement</small><b>${esc(stay.hospitalId)}</b></div><div><small>Service</small><b>${esc(stay.department || 'Non renseigné')}</b></div><div><small>Admission</small><b>${esc(date(stay.admissionDate))}</b></div><div><small>Médecin</small><b>${esc(stay.doctorInpe)}</b></div><div><small>Statut du séjour</small><b>${esc(stay.status)}</b></div></div></section>
+        <section class="d-card d-report"><div class="d-card-title"><div><h2>Synthèse médicale</h2><p>Les champs marqués * sont obligatoires pour terminer.</p></div></div><form id="d-report-form">${reportFields.map(([key,label,required]) => `<label for="d-report-${key}">${esc(label)}${required ? ' *' : ''}</label><textarea id="d-report-${key}" name="${key}" maxlength="10000" rows="3" ${report.editable ? '' : 'disabled'}>${esc(content[key] || '')}</textarea>`).join('')}<p class="d-report-message" role="status" aria-live="polite"></p><div class="d-actions"><button type="button" class="d-outline" data-action="report-back">Retour</button>${report.editable ? '<button type="button" class="d-outline" data-action="report-save">Enregistrer le brouillon</button><button type="button" class="d-primary" data-action="report-complete">Terminer le compte rendu</button>' : ''}</div></form></section>`);
+      reportDirty = false;
+      root.querySelector('#d-report-form').addEventListener('input', () => { reportDirty = true; });
+    } catch (error) { shell(`<div class="d-alert" role="alert">${esc(error.message || 'Compte rendu indisponible.')} <button data-action="report-back">Retour</button></div>`); }
+  }
+  async function saveReport(complete) {
+    if (busy) return;
+    const form = root.querySelector('#d-report-form'), message = root.querySelector('.d-report-message');
+    const content = Object.fromEntries(reportFields.map(([key]) => [key, form.elements[key].value]));
+    if (complete && reportFields.some(([key,,required]) => required && !content[key].trim())) { message.textContent = 'Renseignez tous les champs obligatoires avant de terminer.'; return; }
+    busy = true; form.querySelectorAll('button').forEach(x => x.disabled = true); message.textContent = 'Enregistrement…';
+    try { await api.saveReport(selected, content); reportDirty = false; if (complete) { await api.completeReport(selected); await detail(selected); } else { message.textContent = 'Brouillon enregistré.'; } }
+    catch (error) { message.textContent = error.message || 'Enregistrement impossible.'; }
+    finally { busy = false; if (form.isConnected) form.querySelectorAll('button').forEach(x => x.disabled = false); }
   }
   function modal() {
     root.insertAdjacentHTML("beforeend", `<div class="d-overlay"><div class="d-modal" role="dialog" aria-modal="true" aria-labelledby="d-modal-title"><div class="d-modal-head"><h2 id="d-modal-title">Préparer une sortie</h2><button data-action="close-modal" aria-label="Fermer">×</button></div><p>Sélectionnez un séjour hospitalier actif.</p>${demo() || api.mode === "local" ? '<p class="d-demo-note">Séjours fictifs · aucune donnée clinique réelle</p>' : '<p class="d-demo-note">Le catalogue des séjours G4 reste à intégrer.</p>'}<label for="d-encounter">Séjour</label><select id="d-encounter"><option value="">Sélectionner un séjour</option>${demo() || api.mode === "local" ? '<option value="ENC-001">Patient Test · ENC-001 · Hospitalisation active</option>' : ""}${demo() ? '<option value="ENC-TNG-2025-0842">Sara El Idrissi · sortie déjà créée</option>' : ""}</select><p class="d-error" role="alert"></p><div class="d-actions"><button class="d-outline" data-action="close-modal">Annuler</button><button class="d-primary" data-action="submit-create">Préparer la sortie</button></div></div></div>`);
@@ -84,7 +114,10 @@
   root.addEventListener("click", event => {
     const button = event.target.closest("[data-action]"); if (!button || button.disabled) return;
     const action = button.dataset.action;
-    if (action === "list") loadList(); else if (action === "filter") { filter = button.dataset.filter; renderList(); }
+    if (reportDirty && ["list", "report-back", "logout", "patients", "exchange"].includes(action) && !window.confirm("Des modifications ne sont pas enregistrées. Quitter cette page ?")) return;
+    if (reportDirty && ["list", "report-back", "logout", "patients", "exchange"].includes(action)) reportDirty = false;
+    if (action === "report") reportView(button.dataset.id); else if (action === "report-back") detail(selected); else if (action === "report-save") saveReport(false); else if (action === "report-complete") saveReport(true);
+    else if (action === "list") loadList(); else if (action === "filter") { filter = button.dataset.filter; renderList(); }
     else if (action === "detail") detail(button.dataset.id); else if (action === "create") modal();
     else if (action === "close-modal") button.closest(".d-overlay").remove(); else if (action === "submit-create") create();
     else if (action === "logout") bridge.logout(); else if (action === "patients") { close(); bridge.openPatients(); }

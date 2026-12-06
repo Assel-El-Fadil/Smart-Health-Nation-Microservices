@@ -1,5 +1,7 @@
 # ms-hospital-discharge
 
+Le compte rendu médical de sortie, son stockage temporaire local et ses endpoints sont décrits dans [DISCHARGE_REPORT.md](DISCHARGE_REPORT.md).
+
 | Information | Valeur |
 | :--- | :--- |
 | Service Name | `ms-hospital-discharge` |

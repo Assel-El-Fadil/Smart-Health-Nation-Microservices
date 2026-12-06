@@ -5,7 +5,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 public interface DischargeWorkflowRepository extends JpaRepository<DischargeWorkflow, Long> {
+ @Lock(LockModeType.PESSIMISTIC_WRITE)
+ @Query("select w from DischargeWorkflow w where w.id = :id")
+ Optional<DischargeWorkflow> findLockedById(@Param("id") Long id);
  Optional<DischargeWorkflow> findByEncounterId(String encounterId);
  boolean existsByEncounterId(String encounterId);
  Page<DischargeWorkflow> findByPatientIns(String patientIns, Pageable pageable);

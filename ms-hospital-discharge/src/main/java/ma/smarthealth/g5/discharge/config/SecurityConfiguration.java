@@ -46,7 +46,7 @@ public class SecurityConfiguration {
     CorsConfigurationSource localCors() {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(List.of("http://localhost:8013", "http://127.0.0.1:8013", "http://localhost:4173", "http://127.0.0.1:4173"));
-        cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Content-Type", "X-Local-Role", "X-Active-Hospital"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", cors);
