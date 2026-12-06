@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from app.config import REGIONS
 from app.database import get_connection
+from app.quality.report import enregistrer_rapports
 from app.services.fhir_omop import convertir_bundle
 from app.services.routage import RegionInconnue, trouver_region
 
@@ -79,6 +80,12 @@ def ingest_fhir(bundle: dict[str, Any]) -> IngestResponse:
 
     # --- 3. Insertion en base dans une seule transaction ---
     person_id, counts = _inserer(region, result)
+
+    # --- 4. Mise à jour des rapports de qualité (non bloquante) ---
+    try:
+        enregistrer_rapports()
+    except Exception:
+        logger.exception("Échec de l'enregistrement des rapports qualité après ingestion.")
 
     return IngestResponse(region=region, person_id=person_id, lignes_inserees=counts)
 
