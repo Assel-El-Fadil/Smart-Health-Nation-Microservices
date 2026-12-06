@@ -1,6 +1,9 @@
 package com.g3.msrecherche.service;
 
-import com.g3.msrecherche.client.EntrepotOmopClient;
+import com.g3.msrecherche.dto.RegistryResponse;
+import com.g3.msrecherche.exception.IntegrationUnavailableException;
+import com.g3.msrecherche.exception.ResourceNotFoundException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -9,14 +12,25 @@ import org.springframework.transaction.annotation.Transactional;
  * Responsable : Personne 3.
  */
 @Service
-@Transactional(readOnly = true)
+@Transactional
 public class RegistreService {
 
-    private final EntrepotOmopClient entrepotOmopClient;
+    private final AuditService auditService;
 
-    public RegistreService(EntrepotOmopClient entrepotOmopClient) {
-        this.entrepotOmopClient = entrepotOmopClient;
+    public RegistreService(AuditService auditService) {
+        this.auditService = auditService;
     }
 
-    // TODO Personne 3 : consulterRegistre
+    public RegistryResponse consulterRegistre(String pathology, Authentication authentication) {
+        if (pathology == null || pathology.isBlank()) {
+            throw new ResourceNotFoundException("Pathologie introuvable.");
+        }
+        auditService.tracer(
+                authentication,
+                "CONSULTATION_REGISTRE",
+                "registres",
+                null);
+        throw new IntegrationUnavailableException(
+                "Aucun endpoint de registre de pathologies n'est actuellement exposé par ms-entrepot-omop.");
+    }
 }
