@@ -11,6 +11,13 @@ import com.g4.msaigrc.api.dto.ClassificationValidationRequest;
 import com.g4.msaigrc.api.dto.ImpactAnalysisRequest;
 import com.g4.msaigrc.api.dto.CndpOpinionRequest;
 import com.g4.msaigrc.api.dto.ImpactAnalysisResponse;
+import com.g4.msaigrc.api.dto.RequirementResponse;
+import com.g4.msaigrc.api.dto.RequirementUpdateRequest;
+import com.g4.msaigrc.api.dto.RejectionRequest;
+import com.g4.msaigrc.api.dto.RegistryItemResponse;
+import com.g4.msaigrc.api.dto.RegistryStatsResponse;
+import com.g4.msaigrc.domain.RequirementCode;
+import com.g4.msaigrc.domain.RiskClass;
 import com.g4.msaigrc.config.CorrelationIdFilter;
 import com.g4.msaigrc.domain.TransitionActor;
 import com.g4.msaigrc.security.AuthenticatedActorResolver;
@@ -132,6 +139,27 @@ public class DeclarationController {
             HttpServletRequest request) {
         return declarationService.recordCndpOpinion(id, analysisId, body, actor(jwt), correlationId(request));
     }
+
+    @GetMapping("/{id}/requirements")
+    public java.util.List<RequirementResponse> requirements(@PathVariable UUID id) { return declarationService.getRequirements(id); }
+
+    @PatchMapping("/{id}/requirements/{code}")
+    public RequirementResponse updateRequirement(@PathVariable UUID id, @PathVariable RequirementCode code,
+            @Valid @RequestBody RequirementUpdateRequest body, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        return declarationService.updateRequirement(id, code, body, actor(jwt), correlationId(request));
+    }
+
+    @PostMapping("/{id}/reject")
+    public void reject(@PathVariable UUID id, @Valid @RequestBody RejectionRequest body,
+            @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        declarationService.reject(id, body, actor(jwt), correlationId(request));
+    }
+
+    @PostMapping("/{id}/publish")
+    public void publish(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        declarationService.publish(id, actor(jwt), correlationId(request));
+    }
+
 
     private static TransitionActor actor(Jwt jwt) {
         return AuthenticatedActorResolver.from(jwt);

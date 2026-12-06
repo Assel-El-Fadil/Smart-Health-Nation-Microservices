@@ -244,6 +244,29 @@ class DeclarationApiIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void compliantDeclarationCanBePublishedAndFoundInRegistry() throws Exception {
+        UUID aiId = responseAiId(mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
+                .andExpect(status().isCreated()).andReturn());
+        String agentUid = "agent-" + UUID.randomUUID();
+        mvc.perform(post(BASE + "/" + aiId + "/claim").with(agent(agentUid))).andExpect(status().isOk());
+        mvc.perform(post(BASE + "/" + aiId + "/risk-classification/validate").with(agent(agentUid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"riskClass\":\"MEDIUM\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REQUIREMENTS_REVIEW"));
+        for (String code : List.of("RESPONSIBILITY", "EXPLAINABILITY", "HUMAN_OVERSIGHT")) {
+            mvc.perform(patch(BASE + "/" + aiId + "/requirements/" + code).with(agent(agentUid))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLIANT\",\"comment\":\"Reviewed\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLIANT"));
+        }
+        mvc.perform(post(BASE + "/" + aiId + "/publish").with(agent(agentUid))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/ai-grc/registry").with(researcher(researcherUid)).param("q", "RadioAssist").param("riskClass", "MEDIUM"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].aiId").value(aiId.toString()));
+        mvc.perform(get("/api/v1/ai-grc/registry/stats").with(agent(agentUid)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.registeredAis").value(1))
+                .andExpect(jsonPath("$.mediumRisk").value(1)).andExpect(jsonPath("$.publicSectorAis").value(1));
+    }
+
     private RequestPostProcessor researcher(String uid) {
         return jwt().jwt(token -> token.claim("uid", uid).claim("roles", List.of("CHERCHEUR")))
                 .authorities(new SimpleGrantedAuthority("ROLE_CHERCHEUR"));

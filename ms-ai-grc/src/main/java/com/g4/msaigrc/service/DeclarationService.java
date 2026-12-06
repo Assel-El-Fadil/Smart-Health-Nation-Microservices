@@ -11,20 +11,29 @@ import com.g4.msaigrc.api.dto.ClassificationValidationRequest;
 import com.g4.msaigrc.api.dto.ImpactAnalysisRequest;
 import com.g4.msaigrc.api.dto.CndpOpinionRequest;
 import com.g4.msaigrc.api.dto.ImpactAnalysisResponse;
+import com.g4.msaigrc.api.dto.RequirementUpdateRequest;
+import com.g4.msaigrc.api.dto.RequirementResponse;
+import com.g4.msaigrc.api.dto.RejectionRequest;
+import com.g4.msaigrc.api.dto.RegistryItemResponse;
+import com.g4.msaigrc.api.dto.RegistryStatsResponse;
 import com.g4.msaigrc.api.dto.RiskQuestionnaireRequest;
 import com.g4.msaigrc.domain.AiSystemStatus;
 import com.g4.msaigrc.domain.TransitionActor;
 import com.g4.msaigrc.domain.RiskClass;
+import com.g4.msaigrc.domain.RequirementCode;
+import com.g4.msaigrc.domain.RequirementStatus;
 import com.g4.msaigrc.persistence.entity.AiSystemEntity;
 import com.g4.msaigrc.persistence.entity.AuditEventEntity;
 import com.g4.msaigrc.persistence.entity.RiskQuestionnaireEntity;
 import com.g4.msaigrc.persistence.entity.RiskClassificationEntity;
 import com.g4.msaigrc.persistence.entity.ImpactAnalysisEntity;
+import com.g4.msaigrc.persistence.entity.RequirementEntity;
 import com.g4.msaigrc.persistence.repository.AiSystemRepository;
 import com.g4.msaigrc.persistence.repository.AuditEventRepository;
 import com.g4.msaigrc.persistence.repository.RiskQuestionnaireRepository;
 import com.g4.msaigrc.persistence.repository.RiskClassificationRepository;
 import com.g4.msaigrc.persistence.repository.ImpactAnalysisRepository;
+import com.g4.msaigrc.persistence.repository.RequirementRepository;
 import com.g4.msaigrc.security.OwnershipGuard;
 import com.g4.msaigrc.web.ApiException;
 import org.springframework.data.domain.Page;
@@ -52,6 +61,7 @@ public class DeclarationService {
     private final AutomaticRiskClassifier classifier;
     private final ImpactAnalysisRepository impactRepository;
     private final CndpOpinionPort cndpOpinionPort;
+    private final RequirementRepository requirementRepository;
 
     public DeclarationService(AiSystemRepository aiSystemRepository,
                               RiskQuestionnaireRepository questionnaireRepository,
@@ -60,7 +70,7 @@ public class DeclarationService {
                               OwnershipGuard ownershipGuard,
                               RiskClassificationRepository classificationRepository,
                               AutomaticRiskClassifier classifier, ImpactAnalysisRepository impactRepository,
-                              CndpOpinionPort cndpOpinionPort) {
+                              CndpOpinionPort cndpOpinionPort, RequirementRepository requirementRepository) {
         this.aiSystemRepository = aiSystemRepository;
         this.questionnaireRepository = questionnaireRepository;
         this.auditEventRepository = auditEventRepository;
@@ -70,6 +80,7 @@ public class DeclarationService {
         this.classifier = classifier;
         this.impactRepository = impactRepository;
         this.cndpOpinionPort = cndpOpinionPort;
+        this.requirementRepository = requirementRepository;
     }
 
     @Transactional
@@ -206,6 +217,8 @@ public class DeclarationService {
         }
         classification.validate(request.riskClass(), actor.uid(), justification);
         ai = stateMachine.transition(id, AiSystemStatus.CLASSIFIED, actor, correlationId);
+        for (RequirementCode code : RequirementCode.values()) requirementRepository.save(new RequirementEntity(UUID.randomUUID(), id, code));
+        if (request.riskClass() != RiskClass.HIGH) ai = stateMachine.transition(id, AiSystemStatus.REQUIREMENTS_REVIEW, actor, correlationId);
         auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "RISK_CLASS_VALIDATED",
                 AI_SYSTEM_ENTITY_TYPE, id, Map.of("auto_class", classification.getAutoClass().name(),
                 "validated_class", request.riskClass().name(), "overridden", classification.isOverridden(),
@@ -273,8 +286,78 @@ public class DeclarationService {
         analysis.recordCndpOpinion(opinion);
         auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "CNDP_OPINION_RECORDED",
                 AI_SYSTEM_ENTITY_TYPE, id, Map.of("analysis_id", analysisId.toString(), "opinion_recorded", true), correlationId));
+        ai = stateMachine.transition(id, AiSystemStatus.REQUIREMENTS_REVIEW, actor, correlationId);
         return impactResponse(analysis);
     }
+
+    @Transactional(readOnly = true)
+    public List<RequirementResponse> getRequirements(UUID id) {
+        AiSystemEntity ai = aiSystemRepository.findById(id).orElseThrow(() -> new ApiException.NotFound("AI_SYSTEM_NOT_FOUND", "Cette déclaration est introuvable."));
+        ownershipGuard.requireOwnerOrAgencyAgent(ai.getOwnerUid());
+        return requirementRepository.findAllByAiSystemIdOrderByCodeAsc(id).stream().map(DeclarationService::requirementResponse).toList();
+    }
+
+    @Transactional
+    public RequirementResponse updateRequirement(UUID id, RequirementCode code, RequirementUpdateRequest request, TransitionActor actor, String correlationId) {
+        AiSystemEntity ai = findForUpdate(id);
+        requireAssignedAgent(ai, actor);
+        if (ai.getStatus() != AiSystemStatus.REQUIREMENTS_REVIEW) throw new ApiException.Conflict("DECLARATION_STATE_INVALID", "La vérification des exigences n'est pas ouverte.");
+        if (code == RequirementCode.PRIOR_CERTIFICATION && classificationRepository.findByAiSystemId(id).map(RiskClassificationEntity::getValidatedClass).orElse(null) != RiskClass.HIGH)
+            throw new ApiException.BadRequest("VALIDATION_ERROR", "La certification préalable ne s'applique qu'aux IA à haut risque.");
+        RequirementEntity item = requirementRepository.findAllByAiSystemIdOrderByCodeAsc(id).stream().filter(r -> r.getCode() == code).findFirst()
+                .orElseThrow(() -> new ApiException.NotFound("REQUIREMENT_NOT_FOUND", "Cette exigence est introuvable."));
+        item.record(request.status(), clean(request.comment()), actor.uid());
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "REQUIREMENT_UPDATED", AI_SYSTEM_ENTITY_TYPE, id,
+                Map.of("code", code.name(), "status", request.status().name(), "comment", request.comment() == null ? "" : request.comment()), correlationId));
+        return requirementResponse(item);
+    }
+
+    @Transactional
+    public void reject(UUID id, RejectionRequest request, TransitionActor actor, String correlationId) {
+        AiSystemEntity ai = findForUpdate(id); requireAssignedAgent(ai, actor);
+        if (ai.getStatus() != AiSystemStatus.REQUIREMENTS_REVIEW) throw new ApiException.Conflict("DECLARATION_STATE_INVALID", "Le refus n'est possible que pendant la revue des exigences.");
+        ai.reject(request.reason().trim());
+        stateMachine.transition(id, AiSystemStatus.REJECTED, actor, correlationId);
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "DECLARATION_REJECTED", AI_SYSTEM_ENTITY_TYPE, id,
+                Map.of("reason", request.reason().trim()), correlationId));
+    }
+
+    @Transactional
+    public void publish(UUID id, TransitionActor actor, String correlationId) {
+        AiSystemEntity ai = findForUpdate(id); requireAssignedAgent(ai, actor);
+        if (ai.getStatus() != AiSystemStatus.REQUIREMENTS_REVIEW) throw new ApiException.Conflict("DECLARATION_STATE_INVALID", "La publication n'est pas disponible.");
+        List<RequirementEntity> requirements = requirementRepository.findAllByAiSystemIdOrderByCodeAsc(id);
+        if (requirements.stream().filter(r -> r.getCode() != RequirementCode.PRIOR_CERTIFICATION || isHighRisk(id)).anyMatch(r -> r.getStatus() != RequirementStatus.COMPLIANT))
+            throw new ApiException.BusinessRule(HttpStatus.UNPROCESSABLE_ENTITY, "REQUIREMENTS_NOT_COMPLIANT", "Toutes les exigences applicables doivent être conformes.");
+        if (isHighRisk(id) && impactRepository.findAllByAiSystemIdOrderByCreatedAtAsc(id).stream().noneMatch(a -> a.getCndpOpinionAt() != null))
+            throw new ApiException.BusinessRule(HttpStatus.UNPROCESSABLE_ENTITY, "IMPACT_ANALYSIS_REQUIRED", "Une analyse avec avis CNDP est obligatoire pour une IA à haut risque.");
+        stateMachine.transition(id, AiSystemStatus.REGISTERED, actor, correlationId);
+        auditEventRepository.save(new AuditEventEntity(actor.uid(), actor.roles(), "DECLARATION_PUBLISHED", AI_SYSTEM_ENTITY_TYPE, id, Map.of(), correlationId));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<RegistryItemResponse> registry(String q, RiskClass riskClass, int page, int size) {
+        validatePage(page, size);
+        return aiSystemRepository.searchRegistry(AiSystemStatus.REGISTERED, clean(q), riskClass, PageRequest.of(page, size, Sort.by("registeredAt").descending()))
+                .map(ai -> new RegistryItemResponse(ai.getId(), ai.getName(), ai.getVersionLabel(), ai.getOrganization(), ai.isPublicSector(),
+                        classificationRepository.findByAiSystemId(ai.getId()).map(RiskClassificationEntity::getValidatedClass).orElse(null), ai.getRegisteredAt()));
+    }
+
+    @Transactional(readOnly = true)
+    public RegistryStatsResponse registryStats() {
+        List<AiSystemEntity> all = aiSystemRepository.findAllByStatus(AiSystemStatus.REGISTERED, PageRequest.of(0, Integer.MAX_VALUE)).getContent();
+        long low=0, medium=0, high=0, pub=0;
+        for (AiSystemEntity ai : all) {
+            RiskClass c=classificationRepository.findByAiSystemId(ai.getId()).map(RiskClassificationEntity::getValidatedClass).orElse(null);
+            if(c==RiskClass.LOW)low++; else if(c==RiskClass.MEDIUM)medium++; else if(c==RiskClass.HIGH)high++;
+            if(ai.isPublicSector())pub++;
+        }
+        return new RegistryStatsResponse(all.size(),low,medium,high,pub);
+    }
+
+    private boolean isHighRisk(UUID id) { return classificationRepository.findByAiSystemId(id).map(RiskClassificationEntity::getValidatedClass).orElse(null)==RiskClass.HIGH; }
+    private static void requireAssignedAgent(AiSystemEntity ai, TransitionActor actor) { if(!actor.uid().equals(ai.getAssignedAgentUid())) throw new ApiException.Conflict("DECLARATION_STATE_INVALID", "Cette déclaration ne vous est pas attribuée."); }
+    private static RequirementResponse requirementResponse(RequirementEntity r) { return new RequirementResponse(r.getAiSystemId(),r.getCode(),r.getStatus(),r.getComment(),r.getCheckedByUid(),r.getCheckedAt()); }
 
     @Transactional(readOnly = true)
     public List<ImpactAnalysisResponse> listImpactAnalyses(UUID id) {

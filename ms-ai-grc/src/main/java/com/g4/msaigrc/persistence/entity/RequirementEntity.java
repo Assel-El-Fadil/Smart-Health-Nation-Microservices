@@ -48,4 +48,11 @@ public class RequirementEntity {
     public String getComment() { return comment; }
     public String getCheckedByUid() { return checkedByUid; }
     public Instant getCheckedAt() { return checkedAt; }
+
+    public void record(RequirementStatus status, String comment, String agentUid) {
+        this.status = status;
+        this.comment = comment;
+        this.checkedByUid = agentUid;
+        this.checkedAt = Instant.now();
+    }
 }
