@@ -46,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -75,6 +76,9 @@ class TopicAProducerIntegrationTest {
     private static final String DOCTOR = "INPE000000042";
     private static final String OTHER_DOCTOR = "INPE000000099";
     private static final String INS = "INS-0000000001";
+    private static final String CIN = "L123456";
+    private static final String PHONE = "+212600000000";
+    private static final String EMAIL = "salma.alaoui@example.ma";
     private static final Instant START = Instant.parse("2026-12-05T09:00:00Z");
     private static final Duration PATIENCE = Duration.ofSeconds(30);
 
@@ -146,6 +150,35 @@ class TopicAProducerIntegrationTest {
                 .findFirst().orElseThrow();
         assertThat(prescribed.at("/dispenseRequest/expectedSupplyDuration/value").asDouble()).isEqualTo(30.0);
         assertThat(prescribed.at("/dispenseRequest/expectedSupplyDuration/unit").asText()).isEqualTo("jours");
+    }
+
+    @Test
+    void topicAGetsTheMinimalPatientWhileEverythingKeepsTheFullOne() throws Exception {
+        write(PRESCRIPTION, doctor(DOCTOR), prescriptionBody("cons-002")).andExpect(status().isCreated());
+
+        String message = messages(1).get(0).value();
+        JsonNode sent = patientOf(json.readTree(message));
+        assertThat(sent.at("/identifier/0/system").asText()).isEqualTo("urn:ma:ins");
+        assertThat(sent.at("/identifier/0/value").asText()).isEqualTo(INS);
+        assertThat(sent.path("identifier")).hasSize(1);
+        assertThat(sent.at("/name/0/family").asText()).isEqualTo("Alaoui");
+        assertThat(sent.path("gender").asText()).isEqualTo("female");
+        assertThat(sent.path("birthDate").asText()).isEqualTo("1990-05-14");
+        assertThat(sent.has("telecom")).isFalse();
+        assertThat(sent.has("address")).isFalse();
+        assertThat(message).doesNotContain("urn:ma:cin", CIN, PHONE, EMAIL, "Orangers");
+
+        // $everything is unchanged: the same patient, in full.
+        String everything = mvc.perform(get("/fhir/v1/mdp/Patient/pat-001/$everything").with(doctor(DOCTOR)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode full = patientOf(json.readTree(everything));
+        assertThat(full.path("identifier")).hasSize(2);
+        assertThat(full.at("/identifier/1/system").asText()).isEqualTo("urn:ma:cin");
+        assertThat(full.at("/identifier/1/value").asText()).isEqualTo(CIN);
+        assertThat(full.at("/telecom/0/value").asText()).isEqualTo(PHONE);
+        assertThat(full.at("/telecom/1/value").asText()).isEqualTo(EMAIL);
+        assertThat(full.at("/address/0/line/0").asText()).isEqualTo("12 rue des Orangers");
+        assertThat(full.at("/address/0/city").asText()).isEqualTo("Tétouan");
     }
 
     @Test
@@ -242,6 +275,14 @@ class TopicAProducerIntegrationTest {
         return found;
     }
 
+    /** The Patient resource of a Bundle. */
+    private static JsonNode patientOf(JsonNode bundle) {
+        return StreamSupport.stream(bundle.get("entry").spliterator(), false)
+                .map(entry -> entry.get("resource"))
+                .filter(resource -> "Patient".equals(resource.get("resourceType").asText()))
+                .findFirst().orElseThrow();
+    }
+
     /** The ids of the Bundle entries of one resource type. */
     private static List<String> entries(JsonNode bundle, String resourceType) {
         return StreamSupport.stream(bundle.get("entry").spliterator(), false)
@@ -256,8 +297,8 @@ class TopicAProducerIntegrationTest {
     }
 
     private static Patient patient(boolean consent) {
-        return new Patient("pat-001", INS, null, true, "Alaoui", "Salma", "female", LocalDate.of(1990, 5, 14),
-                null, null, null, null, null,
+        return new Patient("pat-001", INS, CIN, true, "Alaoui", "Salma", "female", LocalDate.of(1990, 5, 14),
+                "12 rue des Orangers", "Tétouan", PHONE, EMAIL, null,
                 List.of(new Patient.Allergy("all-pat001-01", "Pénicilline", "allergy", "high", "active", null, null,
                         null)),
                 List.of(), new Patient.ResearchConsent(consent, START, "pat-001"));

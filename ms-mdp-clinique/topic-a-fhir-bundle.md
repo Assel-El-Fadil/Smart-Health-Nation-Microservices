@@ -28,7 +28,7 @@ Each `entry[].resource` is one FHIR resource below. A dossier has one `Patient` 
 
 | Resource | What it is | Key fields |
 |---|---|---|
-| **Patient** | The patient | `id`, `identifier` (`system = urn:ma:ins`, `value` = INS), `name` (family/given), `gender`, `birthDate` |
+| **Patient** | The patient — the **minimal** one: no CIN, phone, email or address (unlike `$everything`) | `id`, `identifier` (`system = urn:ma:ins`, `value` = INS), `active`, `name` (family/given), `gender`, `birthDate` |
 | **Organization** | A hospital/lab/pharmacy | `id`, `identifier` (`system = urn:ma:etablissement`), `name`, `type` |
 | **Condition** | A chronic condition/history item **and** each visit diagnosis | `id`, `subject`, `clinicalStatus`, `code` (coding `system` = ICD-10 or SNOMED + `text`), `onsetDateTime`. Chronic: from `patient.conditions[]`, `category = problem-list-item`. Visit diagnosis: from `consultation.diagnoses[]`, `category = encounter-diagnosis`, with `encounter` ref, id `dx-{cons}-NN` |
 | **AllergyIntolerance** | An allergy | `id`, `patient`, `clinicalStatus`, `type`, `criticality`, `code` (`text`/coding) |
@@ -48,6 +48,7 @@ References between resources use `ResourceType/id` (e.g. `Encounter.subject = "P
 - **File bytes** — only the `DocumentReference` (its `url`), never the binary itself.
 - **AuditEvent** — the access log is never shared.
 - **`research_consent`** — not exposed in FHIR; the message existing already means consent is granted.
+- **CIN, phone, email, address** — the Patient is the minimal one (`PatientMapper.toFhirMinimal`, the same as a pharmacist sees). Only the Patient differs from `GET …/$everything`, which keeps them for the portal and G5.
 
 ## Notes
 
@@ -70,6 +71,7 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
         "identifier": [
           { "use": "official", "system": "urn:ma:ins", "value": "INS-0000000001" }
         ],
+        "active": true,
         "name": [{ "family": "Alaoui", "given": ["Salma"] }],
         "gender": "female",
         "birthDate": "1990-05-14"

@@ -39,7 +39,7 @@ class DossierPublicationServiceTest {
     @BeforeEach
     void wire() {
         service = new DossierPublicationService(patients, everything, json, topicA);
-        when(everything.assemble("pat-001")).thenReturn(
+        when(everything.assembleForResearch("pat-001")).thenReturn(
                 FhirBundle.collection(List.of(Map.of("resourceType", "Patient", "id", "pat-001"))));
     }
 
@@ -55,6 +55,8 @@ class DossierPublicationServiceTest {
         assertThat(bundle.get("resourceType").asText()).isEqualTo("Bundle");
         assertThat(bundle.get("type").asText()).isEqualTo("collection");
         assertThat(bundle.get("entry").get(0).get("resource").get("id").asText()).isEqualTo("pat-001");
+        // Topic A carries the minimal Patient (no CIN/contact/address), never the full $everything one.
+        verify(everything, never()).assemble(any());
     }
 
     @Test
@@ -96,12 +98,12 @@ class DossierPublicationServiceTest {
     @Test
     void aFailureIsSwallowedSoTheWriteThatCalledItIsNeverUndone() {
         when(patients.findById("pat-001")).thenReturn(Optional.of(patient("INS-001", true)));
-        when(everything.assemble("pat-001")).thenThrow(new IllegalStateException("MongoDB is away"));
+        when(everything.assembleForResearch("pat-001")).thenThrow(new IllegalStateException("MongoDB is away"));
 
         assertThatCode(() -> service.publishIfConsented("pat-001")).doesNotThrowAnyException();
         verify(topicA, never()).send(any(), any());
 
-        doReturn(FhirBundle.collection(List.of())).when(everything).assemble("pat-001");
+        doReturn(FhirBundle.collection(List.of())).when(everything).assembleForResearch("pat-001");
         doThrow(new IllegalStateException("broker is away")).when(topicA).send(any(), any());
         assertThatCode(() -> service.publishIfConsented("pat-001")).doesNotThrowAnyException();
     }

@@ -74,12 +74,25 @@ public class EverythingService {
         this.documentReferenceMapper = documentReferenceMapper;
     }
 
+    /** The {@code $everything} Bundle: the full Patient (CIN, contact, address included). */
     public FhirBundle assemble(String patientIdOrIns) {
+        return assemble(patientIdOrIns, false);
+    }
+
+    /**
+     * The Bundle sent to G3 on Topic A: identical to {@link #assemble(String)} except that its Patient is the
+     * minimal one (INS, name, gender, birth date, {@code active}): no CIN, contact or address.
+     */
+    public FhirBundle assembleForResearch(String patientIdOrIns) {
+        return assemble(patientIdOrIns, true);
+    }
+
+    private FhirBundle assemble(String patientIdOrIns, boolean minimalPatient) {
         Patient patient = patientReadService.getByIdOrIns(patientIdOrIns);
         List<Consultation> patientConsultations = consultations.findByPatientId(patient.id());
 
         List<Object> resources = new ArrayList<>();
-        resources.add(patientMapper.toFhir(patient));
+        resources.add(minimalPatient ? patientMapper.toFhirMinimal(patient) : patientMapper.toFhir(patient));
 
         Map<String, Object> organizations = new LinkedHashMap<>();
         for (Consultation c : patientConsultations) {

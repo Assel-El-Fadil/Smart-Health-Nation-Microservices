@@ -45,7 +45,7 @@ public class DossierPublicationService {
                 log.warn("Patient {} has no INS: its dossier is keyed by its S4 id on Topic A", patientId);
                 key = patient.id();
             }
-            topicA.send(key, json.writeValueAsString(everything.assemble(patient.id())));
+            topicA.send(key, json.writeValueAsString(everything.assembleForResearch(patient.id())));
         } catch (Exception failure) {
             log.warn("Dossier of patient {} not published on Topic A", patientId, failure);
         }

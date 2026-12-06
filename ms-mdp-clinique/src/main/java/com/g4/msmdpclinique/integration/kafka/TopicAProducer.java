@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 /**
  * Topic A (DPI_Reference.md §4.4): the up-to-date dossier of a patient who granted {@code research_consent},
  * for G3. We are its only producer. The message is the whole dossier as a FHIR Bundle (the payload of
- * {@code $everything}), keyed by the patient's INS. Deciding what to send, and to whom, is
+ * {@code $everything}, but with the minimal Patient: no CIN, contact or address), keyed by the patient's INS. Deciding what to send, and to whom, is
  * {@code DossierPublicationService}; this class only puts it on the topic.
  */
 @Component

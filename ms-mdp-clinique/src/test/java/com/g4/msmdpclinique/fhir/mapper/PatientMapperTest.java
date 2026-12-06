@@ -15,15 +15,32 @@ class PatientMapperTest {
     private final ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule());
     private final PatientMapper mapper = new PatientMapper();
 
-    @Test
-    void mapsSalmaSeedFixtureToFhirPatient() throws Exception {
-        Patient salma;
+    private Patient salma() throws Exception {
         try (InputStream in = getClass().getResourceAsStream("/seed/salma-patient.json")) {
             assertThat(in).isNotNull();
-            salma = json.readValue(in, Patient.class);
+            return json.readValue(in, Patient.class);
         }
+    }
 
-        FhirPatient fhir = mapper.toFhir(salma);
+    @Test
+    void theMinimalPatientKeepsTheInsAndNothingToContactThePerson() throws Exception {
+        FhirPatient fhir = mapper.toFhirMinimal(salma());
+
+        assertThat(fhir.id()).isEqualTo("pat-001");
+        assertThat(fhir.active()).isTrue();
+        assertThat(fhir.identifier()).containsExactly(
+                new FhirPatient.Identifier("official", "urn:ma:ins", "INS-0000000001"));
+        assertThat(fhir.name().get(0).family()).isEqualTo("Alaoui");
+        assertThat(fhir.name().get(0).given()).containsExactly("Salma");
+        assertThat(fhir.gender()).isEqualTo("female");
+        assertThat(fhir.birthDate()).isEqualTo("1990-05-14");
+        assertThat(fhir.telecom()).isNull();
+        assertThat(fhir.address()).isNull();
+    }
+
+    @Test
+    void mapsSalmaSeedFixtureToFhirPatient() throws Exception {
+        FhirPatient fhir = mapper.toFhir(salma());
 
         assertThat(fhir.resourceType()).isEqualTo("Patient");
         assertThat(fhir.id()).isEqualTo("pat-001");
