@@ -3,8 +3,9 @@ import SiteLayout from '../shared/layout/SiteLayout';
 import renderOfficinesRoute from '../features/officines/routes';
 
 import renderMedicationsRoute from '../features/medications/routes';
+import renderSafetyRoute from '../features/safety/routes';
 
-const renderRoutes = [renderOfficinesRoute, renderMedicationsRoute];
+const renderRoutes = [renderOfficinesRoute, renderMedicationsRoute, renderSafetyRoute];
 
 export default function App() {
   const pathname = window.location.pathname.replace(/\/$/, '');
