@@ -218,13 +218,19 @@ services:
       POSTGRES_USER: ${DATA_HUB_POSTGRES_USER}
       POSTGRES_PASSWORD: ${DATA_HUB_POSTGRES_PASSWORD}
       POSTGRES_DB: ${DATA_HUB_POSTGRES_DB}
+      # Mot de passe du rôle collecte_hdh (supervision : schémas dwh et admin).
       COLLECTE_HDH_PASSWORD: ${DATA_HUB_COLLECTE_PASSWORD}
+      # Mot de passe du rôle ms_recherche_ro (lecture seule des vues recherche_vues).
+      RECHERCHE_RO_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
+    # Port publié pour le développement local uniquement : à retirer en production.
     ports:
       - "${DATA_HUB_POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - data-hub-pgdata:/var/lib/postgresql/data
+      # Scripts d'initialisation, exécutés dans l'ordre de leur nom (00 → 01 → 10), sur un volume vide.
       - ./ms-entrepot-omop/db/omop_schema.sql:/docker-entrypoint-initdb.d/00_omop_schema.sql:ro
       - ./ms-entrepot-omop/db/01_supervision_dwh.sh:/docker-entrypoint-initdb.d/01_supervision_dwh.sh:ro
+      - ./ms-entrepot-omop/db/init/10_recherche_vues.sh:/docker-entrypoint-initdb.d/10_recherche_vues.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -286,9 +292,14 @@ services:
       RECHERCHE_DB_URL: "jdbc:postgresql://recherche-postgres:5432/${RECHERCHE_POSTGRES_DB:-recherche_db}"
       RECHERCHE_POSTGRES_USER: ${RECHERCHE_POSTGRES_USER:-recherche}
       RECHERCHE_POSTGRES_PASSWORD: ${RECHERCHE_POSTGRES_PASSWORD:-recherche-dev}
-      ENTREPOT_OMOP_URL: http://ms-entrepot-omop:8006
+      # Entrepôt OMOP : lecture directe des vues recherche_vues, rôle en lecture seule.
+      ENTREPOT_DB_URL: "jdbc:postgresql://data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB}"
+      ENTREPOT_DB_USER: ms_recherche_ro
+      ENTREPOT_DB_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
     depends_on:
       recherche-postgres:
+        condition: service_healthy
+      data-hub-postgres:
         condition: service_healthy
     networks:
       - smart-health-net

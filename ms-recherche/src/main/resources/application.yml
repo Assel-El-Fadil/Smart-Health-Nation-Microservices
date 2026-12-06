@@ -45,8 +45,16 @@ spring:
           audiences: ${JWT_AUDIENCE:platform-api}
 
 recherche:
-  entrepot-omop:
-    base-url: ${ENTREPOT_OMOP_URL:http://localhost:8006}
+  entrepot:
+    # Entrepôt OMOP (data-hub-postgres), lu en direct avec le rôle en lecture seule ms_recherche_ro :
+    # uniquement les vues du schéma recherche_vues. Dans Docker, le compose racine fournit ENTREPOT_DB_*.
+    datasource:
+      jdbc-url: ${ENTREPOT_DB_URL:jdbc:postgresql://localhost:${DATA_HUB_POSTGRES_HOST_PORT:5432}/${DATA_HUB_POSTGRES_DB:hdh}}
+      username: ${ENTREPOT_DB_USER:ms_recherche_ro}
+      password: ${ENTREPOT_DB_PASSWORD:${DATA_HUB_RECHERCHE_RO_PASSWORD:}}
+      maximum-pool-size: 5
+      connection-timeout: 5000
+    limite-lignes: ${ENTREPOT_LIMITE_LIGNES:10000}   # lignes max par extraction
   confidentialite:
     seuil-masquage: ${SEUIL_MASQUAGE_EFFECTIFS:10}   # effectifs < 10 masqués
   cors:

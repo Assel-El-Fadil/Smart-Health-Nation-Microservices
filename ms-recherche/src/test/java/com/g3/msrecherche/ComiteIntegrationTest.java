@@ -69,6 +69,9 @@ class ComiteIntegrationTest {
     @Autowired
     private ComiteService comiteService;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @BeforeEach
     void viderLesTables() {
         decisionComiteRepository.deleteAll();
@@ -180,6 +183,26 @@ class ComiteIntegrationTest {
         StatutProjet attendu = decisions.get(0).getTypeDecision() == TypeDecision.ACCEPTE
                 ? StatutProjet.ACCEPTE : StatutProjet.REFUSE;
         assertThat(statutEnBase(id)).isEqualTo(attendu);
+    }
+
+    @Test
+    void leDetailRenvoieLePerimetreStructure() throws Exception {
+        Long id = creerProjet("Projet avec périmètre", StatutProjet.EN_EVALUATION);
+        mvc.perform(get("/api/v1/recherche/comite/demandes/{id}", id).with(membre("membre-1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.perimetreStructure").isEmpty());
+
+        jdbc.update("UPDATE recherche.projet SET perimetre_structure = ?::jsonb WHERE id = ?", """
+                {"regions":["FES","TANGER"],"periode":{"debut":"2024-01-01","fin":"2024-12-31"},
+                 "diagnostics":["http://snomed.info/sct|44054006"],"domaines":["CONDITION"]}
+                """, id);
+
+        mvc.perform(get("/api/v1/recherche/comite/demandes/{id}", id).with(membre("membre-1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.perimetreStructure.regions.length()").value(2))
+                .andExpect(jsonPath("$.perimetreStructure.periode.debut").value("2024-01-01"))
+                .andExpect(jsonPath("$.perimetreStructure.diagnostics[0]").value("http://snomed.info/sct|44054006"))
+                .andExpect(jsonPath("$.perimetreStructure.sexes").isEmpty());
     }
 
     private Long creerProjet(String titre, StatutProjet statut) {

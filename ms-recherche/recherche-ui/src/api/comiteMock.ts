@@ -4,10 +4,31 @@
 import { ApiError } from "./client";
 import type { StatutProjet } from "../types/projet";
 import type { Decision, DecisionRequest, DemandeDetail, DemandeResume } from "../types/comite";
+import type { PerimetreRecherche } from "../types/perimetre";
 
 const MEMBRE_DEMO = "membre-comite-demo";
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+const SNOMED = "http://snomed.info/sct|";
+const LOINC = "http://loinc.org|";
+
+/** Périmètre de démo : listes facultatives vides par défaut. */
+function perimetre(
+  valeurs: Pick<PerimetreRecherche, "regions" | "domaines"> & Partial<PerimetreRecherche>,
+  anneeDebut: number,
+  anneeFin: number,
+): PerimetreRecherche {
+  return {
+    periode: { debut: `${anneeDebut}-01-01`, fin: `${anneeFin}-12-31` },
+    sexes: [],
+    tranchesAge: [],
+    diagnostics: [],
+    mesures: [],
+    medicaments: [],
+    ...valeurs,
+  };
+}
 
 const projets: DemandeDetail[] = [
   {
@@ -16,7 +37,18 @@ const projets: DemandeDetail[] = [
     description:
       "Étude rétrospective des complications micro- et macrovasculaires chez les patients diabétiques de type 2 suivis dans les CHU.",
     objectif: "Identifier les facteurs associés aux amputations et aux rétinopathies sévères.",
-    perimetre: "Patients de 40 à 75 ans · Rabat-Salé-Kénitra et Casablanca-Settat · 2020-2025",
+    perimetre: "Patients de 40 à 74 ans · Rabat et Fès · 2020-2025",
+    perimetreStructure: perimetre(
+      {
+        regions: ["RABAT", "FES"],
+        tranchesAge: ["40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74"],
+        diagnostics: [`${SNOMED}44054006`],
+        mesures: [`${LOINC}4548-4`],
+        domaines: ["PERSON", "CONDITION", "MEASUREMENT"],
+      },
+      2020,
+      2025,
+    ),
     chercheurId: "chercheur-elmansouri",
     statut: "SOUMIS",
     dateSoumission: daysAgo(6),
@@ -28,7 +60,17 @@ const projets: DemandeDetail[] = [
     titre: "Hypertension artérielle et insuffisance rénale chronique",
     description: "Analyse de la progression de l'insuffisance rénale chez les patients hypertendus.",
     objectif: "Mesurer l'effet du contrôle tensionnel sur le débit de filtration glomérulaire.",
-    perimetre: "Patients hypertendus suivis depuis plus de 2 ans · Toutes régions · 2018-2025",
+    perimetre: "Patients hypertendus · Toutes régions · 2018-2025",
+    perimetreStructure: perimetre(
+      {
+        regions: ["FES", "RABAT", "TANGER"],
+        diagnostics: [`${SNOMED}59621000`],
+        mesures: [`${LOINC}2160-0`],
+        domaines: ["PERSON", "CONDITION", "MEASUREMENT"],
+      },
+      2018,
+      2025,
+    ),
     chercheurId: "chercheur-benali",
     statut: "SOUMIS",
     dateSoumission: daysAgo(4),
@@ -40,7 +82,17 @@ const projets: DemandeDetail[] = [
     titre: "Asthme pédiatrique et pollution urbaine",
     description: "Corrélation entre les pics de pollution et les hospitalisations pour crise d'asthme.",
     objectif: "Quantifier le risque d'hospitalisation lors des pics de particules fines.",
-    perimetre: "Enfants de 2 à 15 ans · Casablanca-Settat · 2022-2025",
+    perimetre: "Enfants de 0 à 14 ans · Tanger · 2022-2025",
+    perimetreStructure: perimetre(
+      {
+        regions: ["TANGER"],
+        tranchesAge: ["0-4", "5-9", "10-14"],
+        diagnostics: [`${SNOMED}195967001`],
+        domaines: ["PERSON", "VISIT", "CONDITION"],
+      },
+      2022,
+      2025,
+    ),
     chercheurId: "chercheur-tazi",
     statut: "EN_EVALUATION",
     dateSoumission: daysAgo(10),
@@ -52,7 +104,17 @@ const projets: DemandeDetail[] = [
     titre: "Dépistage du cancer du col de l'utérus",
     description: "Évaluation de la couverture du dépistage et du délai de prise en charge.",
     objectif: "Réduire le délai entre dépistage positif et première consultation spécialisée.",
-    perimetre: "Femmes de 30 à 65 ans · Fès-Meknès · 2021-2025",
+    perimetre: "Femmes de 30 à 64 ans · Fès · 2021-2025",
+    perimetreStructure: perimetre(
+      {
+        regions: ["FES"],
+        sexes: ["FEMME"],
+        tranchesAge: ["30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64"],
+        domaines: ["PERSON", "VISIT"],
+      },
+      2021,
+      2025,
+    ),
     chercheurId: "chercheur-alaoui",
     statut: "ACCEPTE",
     dateSoumission: daysAgo(20),
@@ -74,6 +136,11 @@ const projets: DemandeDetail[] = [
     description: "Constitution d'une cohorte nationale de patients atteints de maladies rares.",
     objectif: "Recenser les variants génétiques les plus fréquents.",
     perimetre: "Tous patients · Toutes régions · Sans limite de période",
+    perimetreStructure: perimetre(
+      { regions: ["FES", "RABAT", "TANGER"], domaines: ["PERSON", "VISIT", "CONDITION", "MEASUREMENT", "DRUG"] },
+      1900,
+      2025,
+    ),
     chercheurId: "chercheur-idrissi",
     statut: "REFUSE",
     dateSoumission: daysAgo(25),
