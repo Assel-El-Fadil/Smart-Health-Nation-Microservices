@@ -212,7 +212,8 @@ def test_concept_non_standard_suit_maps_to(env_vocab) -> None:
     assert vocab.concept_id("FAKE-ICD-1", "http://hl7.org/fhir/sid/icd-10") == 991000003
 
 
-def test_plusieurs_cibles_choisit_la_plus_petite(env_vocab) -> None:
+def test_plusieurs_cibles_non_atc_choisit_la_plus_petite(env_vocab) -> None:
+    # Non-ATC (ICD10) : plusieurs cibles => la plus petite concept_id.
     with psycopg.connect(env_vocab, autocommit=True) as c:
         _inserer_concept(c, 991000010, "ICD10", "FAKE-ICD-2")
         _inserer_concept(c, 991000011, "SNOMED", "FAKE-SNOMED-2", standard="S")
@@ -220,6 +221,32 @@ def test_plusieurs_cibles_choisit_la_plus_petite(env_vocab) -> None:
         _inserer_relation(c, 991000010, 991000020, "Maps to")
         _inserer_relation(c, 991000010, 991000011, "Maps to")
     assert vocab.concept_id("FAKE-ICD-2", "http://hl7.org/fhir/sid/icd-10") == 991000011
+
+
+def test_atc_mono_cible_retourne_la_cible(env_vocab) -> None:
+    # ATC : une seule cible => cette cible.
+    with psycopg.connect(env_vocab, autocommit=True) as c:
+        _inserer_concept(c, 991000070, "ATC", "FAKE-ATC-MONO")
+        _inserer_concept(c, 991000071, "RxNorm", "FAKE-RX-MONO", standard="S")
+        _inserer_relation(c, 991000070, 991000071, "Maps to")
+    assert vocab.concept_id("FAKE-ATC-MONO", "http://www.whocc.no/atc") == 991000071
+
+
+def test_atc_multi_cibles_retourne_zero(env_vocab) -> None:
+    # ATC : code d'association (plusieurs cibles) => 0, jamais une seule cible.
+    with psycopg.connect(env_vocab, autocommit=True) as c:
+        _inserer_concept(c, 991000080, "ATC", "FAKE-ATC-MULTI")
+        _inserer_concept(c, 991000081, "RxNorm", "FAKE-RX-1", standard="S")
+        _inserer_concept(c, 991000082, "RxNorm", "FAKE-RX-2", standard="S")
+        _inserer_relation(c, 991000080, 991000081, "Maps to")
+        _inserer_relation(c, 991000080, 991000082, "Maps to")
+    assert vocab.concept_id("FAKE-ATC-MULTI", "http://www.whocc.no/atc") == 0
+
+
+def test_atc_sans_cible_retourne_zero(env_vocab) -> None:
+    with psycopg.connect(env_vocab, autocommit=True) as c:
+        _inserer_concept(c, 991000090, "ATC", "FAKE-ATC-SEUL")
+    assert vocab.concept_id("FAKE-ATC-SEUL", "http://www.whocc.no/atc") == 0
 
 
 def test_code_inconnu_retourne_zero(env_vocab) -> None:

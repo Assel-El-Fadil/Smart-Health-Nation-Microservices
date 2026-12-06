@@ -7,7 +7,7 @@
    ignorant les concepts invalidés (``invalid_reason IS NULL``) ;
 3. suit la relation demandée (``"Maps to"`` par défaut) vers le concept
    standard : s'il y a plusieurs cibles, la plus petite ``concept_id`` est
-   retenue (choix déterministe) ;
+   retenue (choix déterministe) — **sauf pour l'ATC** (voir ``_resoudre``) ;
 4. si le concept d'origine est lui-même standard (``standard_concept = 'S'``)
    et n'a pas de ``Maps to``, son propre ``concept_id`` est retourné ;
 5. sinon (``vocab`` vide, code ou système inconnu, base indisponible), repli sur
@@ -91,19 +91,25 @@ def _resoudre(vocabulary_id: str | None, code: str, relation: str) -> int:
             if origine is None:
                 return _repli(vocabulary_id, code)
             concept_id_origine, standard = origine
-            cible = conn.execute(
-                "SELECT concept_id_2 FROM vocab.concept_relationship "
+            cibles = conn.execute(
+                "SELECT DISTINCT concept_id_2 FROM vocab.concept_relationship "
                 "WHERE concept_id_1 = %s AND relationship_id = %s "
                 "AND invalid_reason IS NULL "
-                "ORDER BY concept_id_2 LIMIT 1",
+                "ORDER BY concept_id_2",
                 (concept_id_origine, relation),
-            ).fetchone()
+            ).fetchall()
     except (psycopg.Error, RuntimeError):
         # Base indisponible ou schéma vocab absent : repli silencieux.
         return _repli(vocabulary_id, code)
 
-    if cible is not None:
-        return cible[0]
+    if vocabulary_id == "ATC":
+        # ATC : les relations 'Maps to' éclatent certains codes en plusieurs
+        # ingrédients (476 codes ATC sont des associations médicamenteuses) ;
+        # n'en garder qu'un seul serait un résultat faux. On ne traduit donc
+        # que le cas mono-cible, et on renvoie 0 (aucune ou plusieurs cibles).
+        return cibles[0][0] if len(cibles) == 1 else 0
+    if cibles:
+        return cibles[0][0]
     if standard == "S":
         return concept_id_origine
     return _repli(vocabulary_id, code)
