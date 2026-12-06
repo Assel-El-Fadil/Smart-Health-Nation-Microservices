@@ -351,7 +351,7 @@ Toutes les routes HTTP exposées via la gateway sous le préfixe `/fhir/v1/mdp/*
 | `GET /fhir/DiagnosticReport?patient={patientId}` | Rapports cliniques (labo + imagerie) | G5 Exchange, G5 Discharge |
 | `GET /fhir/DocumentReference?patient={patientId}[&type={code}]` | Catalogue des documents attachés | G5 Exchange, G5 Discharge |
 | `GET /fhir/Composition?patient={patientId}` | Comptes rendus structurés du patient | G5 Exchange, portail patient |
-| `GET /fhir/AuditEvent?agent={inpe}&date=ge{from}&date=le{to}` | Journal d'accès filtré (pour S3 lors d'un audit forensique) | S3 (via M4) |
+| `GET /fhir/AuditEvent?agent={uid}&date=ge{from}&date=le{to}` | Journal d'accès d'un compte (`uid` G1) sur une fenêtre de dates ; `agent` et les deux bornes sont obligatoires (pour S3 lors d'un audit forensique) | S3 (via M4) |
 
 #### Écriture
 
@@ -648,9 +648,10 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
   "outcome": "0",
   "agent": {
     "type": "human",
-    "identity": "INPE-123456",
+    "identity": "142",
     "role": "RECEPTIONNISTE",
-    "network": "10.0.0.12"
+    "network": "10.0.0.12",
+    "etablissement": "CHU-TET-01"
   },
   "entity": {
     "resource": "Patient",
@@ -658,7 +659,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
     "patient_id": "pat-001"
   },
   "scope": "patient.read",
-  "reason": "accueil patient"
+  "reason": "patient_read"
 }
 ```
 
@@ -672,17 +673,17 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
   "outcome": "0",
   "agent": {
     "type": "human",
-    "identity": "INPE-087654",
+    "identity": "8",
+    "inpe": "INPE000000087",
     "role": "PHARMACIEN",
     "network": "10.1.2.42"
   },
   "entity": {
-    "resource": "Patient",
-    "id": "pat-001",
+    "resource": "MedicationRequest",
     "patient_id": "pat-001"
   },
-  "scope": "prescriptions.active + allergies.read",
-  "reason": "dispensation"
+  "scope": "prescriptions.active",
+  "reason": "pharmacy_read"
 }
 ```
 

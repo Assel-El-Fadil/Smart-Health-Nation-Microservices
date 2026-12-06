@@ -131,7 +131,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 - The permission matrix uses G1's uppercase role values directly (`RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`); `AuditEvent.agent.role` stores the same shape.
 - `POST /fhir/v1/mdp/Encounter` creates a `Consultation` in Mongo; id from the `counters` collection (`cons-NNN`, atomic `findAndModify $inc`). `doctor` is empty at create and assigned by a later PATCH (DPI_Reference §2.2 to be reworded with Person 1).
 - `PermissionMatrixFilter` enforces DPI_Reference §4.3 for Encounter writes: Réception (`RECEPTIONNISTE`) only. Médecin is `PATCH` only in §4.3.
-- `AuditEventService.record(...)` writes both success (outcome 0) and refusal (outcome 4). `agent.identity` is the JWT `inpe` when present, else `uid:<uid>`, else the token subject (machines).
+- `AuditEventService.record(...)` writes both success (outcome 0) and refusal (outcome 4). `agent.identity` is the JWT `uid`, else the token subject (machines); `inpe` and `etablissement_actif` are stored beside it (changed 2026-12-06: it used to be the `inpe`, else `uid:<uid>`).
 - Write-side `EncounterMapper` (FHIR payload → internal `Consultation`).
 - Dev-only `/dev/mint-token`, gated by profile `dev` + `mdp.dev.token-mint.enabled`, mints RS256 tokens shaped like G1's for local curl testing. While on, real identity tokens are rejected.
 - Covered by unit tests and a full write path against Testcontainers Mongo through the real security chain.

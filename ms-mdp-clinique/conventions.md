@@ -126,7 +126,7 @@ With several roles the widest view that admits the request applies, in this orde
 
 > ⚠️ **TODO — wording to revisit.** `etablissement_actif` in the JWT is just the establishment ID, not a role binding. Actual role resolution requires a lookup against `affectation_etablissement(user_id, etablissement_actif)` — or a new `role_actif` claim from G1. Deferred; interim behavior = the fallback rule above.
 
-**Proposed, pending Person 1's agreement** (implemented in Phase 2):
+**Proposed, pending Person 1's agreement** (implemented 2026-12-06):
 - `agent.identity` (agent key): the G1 **`uid`** — always in the JWT, stable, and the forensic search key for S3 M4. Supersedes the earlier `inpe`-preferred rule (`inpe` is absent for reception/patient/analyst, so it can't be the universal key). `inpe` is kept as an optional secondary business id where present; machine callers use the token `sub`.
 - `agent.network`: the TCP peer address; `X-Forwarded-For` is not trusted yet.
 - `agent.etablissement`: `etablissement_actif` from the JWT, captured on every event → exposed as FHIR `source.site` (M4). Empty for roles without it (pharmacist, patient, machine).
