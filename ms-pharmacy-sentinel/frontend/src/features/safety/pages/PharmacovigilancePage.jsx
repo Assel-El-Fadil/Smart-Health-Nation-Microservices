@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import AdminLayout from '../../../shared/layout/PharmacyAdminLayout';
 import { request } from '../../../shared/api/request';
 import Button from '../../../shared/ui/Button';
 import Icon from '../../../shared/ui/Icon';
@@ -10,10 +9,9 @@ const submissionLabels = {
   REJECTED: 'Rejetée par le simulateur', FAILED: 'Échec simulé',
 };
 
-export default function PharmacovigilancePage({ token }) {
+export default function PharmacovigilancePage({ token, office }) {
   const [reports, setReports] = useState([]);
-  const [offices, setOffices] = useState([]);
-  const [office, setOffice] = useState('');
+  const officeCode = office?.code || '';
   const [form, setForm] = useState({
     medicationSystem: 'urn:demo:medications', medicationCode: '', suspectedProductName: '', dosageAndRoute: '',
     treatmentStartedOn: '', treatmentEndedOn: '', reactionOnsetDate: '', reactionDescription: '',
@@ -24,26 +22,23 @@ export default function PharmacovigilancePage({ token }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  async function load(selectedOffice) {
-    if (!selectedOffice) { setReports([]); setLoading(false); return; }
-    setLoading(true);
-    try { setReports(await request(`${endpoint}?limit=100`, { token, extraHeaders: { 'X-Pharmacy-Code': selectedOffice } })); setError(''); }
-    catch (failure) { setError(failure.message); }
-    finally { setLoading(false); }
-  }
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    request('/me/pharmacies', { token }).then(items => {
-      if (!active) return;
-      setOffices(items);
-      if (items.length === 1) setOffice(items[0].code);
-      else if (items.length > 1) setOffice(current => items.some(item => item.code === current) ? current : '');
-      else { setOffice(''); setLoading(false); }
-    }).catch(failure => { if (active) { setError(failure.message); setLoading(false); } });
+    async function load() {
+      if (!officeCode) { setReports([]); setLoading(false); return; }
+      setLoading(true);
+      try {
+        const result = await request(`${endpoint}?limit=100`, { token, extraHeaders: { 'X-Pharmacy-Code': officeCode } });
+        if (active) { setReports(result); setError(''); }
+      } catch (failure) {
+        if (active) setError(failure.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
     return () => { active = false; };
-  }, [token]);
-  useEffect(() => { if (office) load(office); }, [token, office]);
+  }, [token, officeCode]);
 
   function update(event) { setForm(current => ({ ...current, [event.target.name]: event.target.value })); }
   async function submit(event) {
@@ -52,7 +47,7 @@ export default function PharmacovigilancePage({ token }) {
     for (const key of ['treatmentStartedOn', 'treatmentEndedOn']) if (!data[key]) data[key] = null;
     for (const key of ['dosageAndRoute', 'correctiveAction']) if (!data[key]) data[key] = null;
     try {
-      const report = await request(endpoint, { token, method: 'POST', data, extraHeaders: { 'X-Pharmacy-Code': office } });
+      const report = await request(endpoint, { token, method: 'POST', data, extraHeaders: { 'X-Pharmacy-Code': officeCode } });
       setReports(current => [report, ...current]);
       setNotice(`Réponse de démonstration ${report.destination} : ${submissionLabels[report.submissionStatus]}. Référence ${report.authorityReference || 'indisponible'}.`);
       setForm(current => ({ ...current, medicationCode: '', suspectedProductName: '', dosageAndRoute: '',
@@ -64,23 +59,18 @@ export default function PharmacovigilancePage({ token }) {
   async function retry(id) {
     setPending(true); setError(''); setNotice('');
     try {
-      const updated = await request(`${endpoint}/${id}/retry`, { token, method: 'POST', extraHeaders: { 'X-Pharmacy-Code': office } });
+      const updated = await request(`${endpoint}/${id}/retry`, { token, method: 'POST', extraHeaders: { 'X-Pharmacy-Code': officeCode } });
       setReports(current => current.map(report => report.id === id ? updated : report));
       setNotice(`Nouvelle tentative : ${submissionLabels[updated.submissionStatus]}.`);
     } catch (failure) { setError(failure.message); }
     finally { setPending(false); }
   }
 
-  return <AdminLayout compact title="Pharmacovigilance"
-    subtitle="Déclarer un effet indésirable et suivre la réponse de l’adaptateur simulé AMMPS ou CAPM.">
+  return <>
     <div className="safety-disclaimer"><Icon name="bell" /> Les statuts et références affichés sont simulés. Aucune déclaration réelle n’est envoyée aux organismes.</div>
     <section className="safety-panel">
       <div className="safety-panel-heading"><div><h2>Nouvelle déclaration</h2><p>N’incluez aucune donnée directement identifiante du patient dans les champs de texte.</p></div></div>
       <form className="safety-form-grid" onSubmit={submit}>
-        <label>Officine<select value={office} onChange={event => setOffice(event.target.value)} required>
-          <option value="">Sélectionner une officine</option>
-          {offices.map(item => <option key={item.code} value={item.code}>{item.name} ({item.code})</option>)}
-        </select></label>
         <label>Organisme destinataire<select name="destination" value={form.destination} onChange={update}>
           <option value="AMMPS">AMMPS</option><option value="CAPM">CAPM</option>
         </select></label>
@@ -100,7 +90,7 @@ export default function PharmacovigilancePage({ token }) {
         </select></label>
         <label className="safety-field-wide">Description de l’effet<textarea name="reactionDescription" required maxLength="4000" rows="4" value={form.reactionDescription} onChange={update} /></label>
         <label className="safety-field-wide">Action corrective<input name="correctiveAction" maxLength="1000" value={form.correctiveAction} onChange={update} /></label>
-        <div className="safety-form-actions"><Button type="submit" variant="primary" disabled={pending || !office}><Icon name="upload" />{pending ? 'Transmission simulée…' : 'Enregistrer et simuler l’envoi'}</Button></div>
+        <div className="safety-form-actions"><Button type="submit" variant="primary" disabled={pending || !officeCode}><Icon name="upload" />{pending ? 'Transmission simulée…' : 'Enregistrer et simuler l’envoi'}</Button></div>
       </form>
     </section>
 
@@ -122,7 +112,7 @@ export default function PharmacovigilancePage({ token }) {
       </div>
     </section>
     <p className="safety-contract-note">Le formulaire affiché est le modèle Sentinel actuel. Il ne contient pas toutes les rubriques attendues dans le formulaire CAPM et ne constitue pas une déclaration réglementaire complète.</p>
-  </AdminLayout>;
+  </>;
 }
 
 function formatDate(value) {

@@ -1,103 +1,120 @@
-import React, { useEffect, useState } from 'react';
-import AdminLayout from '../../../shared/layout/PharmacyAdminLayout';
+import React, { useState } from 'react';
 import { request } from '../../../shared/api/request';
+import useData from '../../../shared/hooks/useData';
 import Button from '../../../shared/ui/Button';
+import FormDrawer from '../../../shared/ui/FormDrawer';
 import Icon from '../../../shared/ui/Icon';
 import StatusBadge from '../../../shared/ui/StatusBadge';
+import { stockPath } from '../../stocks/stockDisplay';
 
 const base = '/shortages';
-const headers = code => ({ 'X-Pharmacy-Code': code });
 
-export default function PharmacistShortagesPage({ token }) {
-  const [offices, setOffices] = useState([]);
-  const [office, setOffice] = useState('');
-  const [reports, setReports] = useState([]);
-  const [availability, setAvailability] = useState('OUT_OF_STOCK');
-  const [medicationSystem, setMedicationSystem] = useState('urn:demo:medications');
-  const [medicationCode, setMedicationCode] = useState('');
-  const [loading, setLoading] = useState(true);
+export default function PharmacistShortagesPage({ token, office }) {
+  const [revision, setRevision] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [selectedMedication, setSelectedMedication] = useState('');
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
+  const officeCode = office.code;
+  const reports = useData(`${base}?limit=100&revision=${revision}`, token, officeCode);
+  const catalogue = useData(open ? stockPath(office) : null, token);
+  const items = catalogue.data?.filter(item => item.active) || [];
 
-  useEffect(() => {
-    request('/me/pharmacies', { token }).then(list => {
-      setOffices(list);
-      if (list.length === 1) setOffice(list[0].code);
-    }).catch(failure => setError(failure.message)).finally(() => setLoading(false));
-  }, [token]);
+  async function report(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const item = items.find(candidate => candidate.medicationId === fields.get('medication'));
+    if (!item || pending) return;
 
-  useEffect(() => {
-    if (!office) { setReports([]); return; }
-    let active = true;
-    request(`${base}?limit=100`, { token, extraHeaders: headers(office) })
-      .then(data => { if (active) { setReports(data); setError(''); } })
-      .catch(failure => { if (active) setError(failure.message); });
-    return () => { active = false; };
-  }, [token, office]);
-
-  async function submit(event) {
-    event.preventDefault(); setPending(true); setError(''); setNotice('');
+    setPending(true);
+    setFailure('');
+    setNotice('');
     try {
-      const created = await request(base, { token, method: 'POST', extraHeaders: headers(office), data: {
-        medicationSystem: medicationSystem.trim(), medicationCode: medicationCode.trim(), availability,
+      await request(base, { token, method: 'POST', headers: { 'X-Pharmacy-Code': officeCode }, data: {
+        medicationSystem: item.system,
+        medicationCode: item.code,
+        availability: fields.get('availability'),
       } });
-      setNotice(`Signalement enregistré : ${created.status === 'REPORTED' ? 'actif' : created.status}.`);
-      setMedicationCode('');
-      setReports(current => [created, ...current]);
-    } catch (failure) { setError(failure.message); }
-    finally { setPending(false); }
+      setOpen(false);
+      setSelectedMedication('');
+      setRevision(value => value + 1);
+      setNotice('Signalement enregistré.');
+    } catch (error) {
+      setFailure(error.message);
+    } finally {
+      setPending(false);
+    }
   }
 
   async function resolve(id) {
-    setPending(true); setError(''); setNotice('');
+    setPending(true);
+    setFailure('');
+    setNotice('');
     try {
-      const updated = await request(`${base}/${id}/resolve`, { token, method: 'POST', extraHeaders: headers(office) });
-      setReports(current => current.map(report => report.id === id ? updated : report));
+      await request(`${base}/${id}/resolve`, { token, method: 'POST', headers: { 'X-Pharmacy-Code': officeCode } });
+      setRevision(value => value + 1);
       setNotice('Signalement marqué comme résolu.');
-    } catch (failure) { setError(failure.message); }
-    finally { setPending(false); }
+    } catch (error) {
+      setFailure(error.message);
+    } finally {
+      setPending(false);
+    }
   }
 
-  return <AdminLayout compact title="Mes signalements de rupture"
-    subtitle="Déclarer une disponibilité faible ou une rupture et suivre les signalements de votre officine.">
+  return <>
     <section className="safety-panel">
-      <div className="safety-panel-heading"><div><h2>Officine de travail</h2><p>Votre sélection est vérifiée par le service à partir de vos affectations.</p></div></div>
-      {loading ? <p className="feedback" role="status">Chargement des officines…</p>
-        : offices.length === 0 ? <p className="safety-feedback error">Aucune officine active n’est associée à votre compte.</p>
-          : <label className="safety-office-select">Officine<select value={office} onChange={event => setOffice(event.target.value)}>
-            {offices.map(item => <option key={item.code} value={item.code}>{item.name} · {item.code}</option>)}
-          </select></label>}
-    </section>
-
-    <section className="safety-panel">
-      <div className="safety-panel-heading"><div><h2>Nouveau signalement</h2><p>Le médicament est identifié par le système et le code du référentiel.</p></div></div>
-      <form className="safety-form-grid" onSubmit={submit}>
-        <label>Système médicament<input required maxLength="255" value={medicationSystem} onChange={event => setMedicationSystem(event.target.value)} /></label>
-        <label>Code médicament<input required maxLength="128" value={medicationCode} onChange={event => setMedicationCode(event.target.value)} placeholder="Code du référentiel" /></label>
-        <label>Disponibilité<select value={availability} onChange={event => setAvailability(event.target.value)}>
-          <option value="OUT_OF_STOCK">Rupture de stock</option><option value="LOW_STOCK">Stock faible</option>
-        </select></label>
-        <Button type="submit" variant="primary" disabled={!office || pending}><Icon name="plus" />{pending ? 'Enregistrement…' : 'Déclarer'}</Button>
-      </form>
+      <div className="safety-panel-heading">
+        <div><h2>Historique des signalements</h2><p>Les signalements actifs et résolus de cette officine sont regroupés ici.</p></div>
+        <Button variant="primary" onClick={() => { setFailure(''); setOpen(true); }}><Icon name="plus" /> Signaler une rupture</Button>
+      </div>
+      {reports.loading && <p className="feedback" role="status">Chargement des signalements…</p>}
+      {reports.error && <p className="safety-feedback error" role="alert">{reports.error}</p>}
+      {reports.data && !reports.data.length && <p className="feedback">Aucun signalement enregistré pour cette officine.</p>}
+      {reports.data?.length > 0 && <div className="registry-card registry-table-scroll">
+        <table className="registry-table registry-table-compact safety-table">
+          <thead><tr><th>Médicament</th><th>Disponibilité</th><th>État</th><th>Signalé le</th><th>Résolu le</th><th>Action</th></tr></thead>
+          <tbody>{reports.data.map(report => <tr key={report.id}>
+            <td><code>{report.medicationCode}</code><small>{report.medicationSystem}</small></td>
+            <td>{report.availability === 'OUT_OF_STOCK' ? 'Rupture de stock' : 'Stock faible'}</td>
+            <td><StatusBadge enabled={report.status === 'REPORTED'} positive="Actif" negative="Résolu" /></td>
+            <td>{formatDate(report.reportedAt)}</td><td>{formatDate(report.resolvedAt)}</td>
+            <td>{report.status === 'REPORTED' && <Button variant="text" disabled={pending} onClick={() => resolve(report.id)}>Marquer résolu</Button>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
     </section>
 
     {notice && <p className="safety-feedback success" role="status">{notice}</p>}
-    {error && <p className="safety-feedback error" role="alert">{error}</p>}
-    <section className="registry-section">
-      <div className="registry-section-title"><h2>Historique de l’officine</h2><span>{reports.length} signalement(s)</span></div>
-      <div className="registry-card registry-table-scroll"><table className="registry-table registry-table-compact safety-table">
-        <thead><tr><th>Médicament</th><th>Disponibilité</th><th>État</th><th>Déclaré le</th><th>Résolu le</th><th>Action</th></tr></thead>
-        <tbody>{reports.map(report => <tr key={report.id}>
-          <td><code>{report.medicationCode}</code><small>{report.medicationSystem}</small></td>
-          <td>{report.availability === 'OUT_OF_STOCK' ? 'Rupture' : 'Stock faible'}</td>
-          <td><StatusBadge enabled={report.status === 'REPORTED'} positive="Actif" negative="Résolu" /></td>
-          <td>{formatDate(report.reportedAt)}</td><td>{formatDate(report.resolvedAt)}</td>
-          <td>{report.status === 'REPORTED' && <Button variant="text" disabled={pending} onClick={() => resolve(report.id)}>Marquer résolu</Button>}</td>
-        </tr>)}</tbody>
-      </table>{!reports.length && office && <p className="feedback">Aucun signalement pour cette officine.</p>}</div>
-    </section>
-  </AdminLayout>;
+    {failure && <p className="safety-feedback error" role="alert">{failure}</p>}
+
+    {open && <FormDrawer title="Signaler une rupture" description={office.name} onClose={() => setOpen(false)}>
+      <form className="drawer-form" onSubmit={report}>
+        <div className="drawer-body">
+          {catalogue.loading && <p role="status">Chargement du catalogue…</p>}
+          {catalogue.error && <p className="error" role="alert">{catalogue.error}</p>}
+          {catalogue.data && !items.length && <p>Aucun médicament actif dans le catalogue de cette officine.</p>}
+          <fieldset className="drawer-section" disabled={pending || !items.length}>
+            <label>Médicament *<select name="medication" value={selectedMedication} onChange={event => setSelectedMedication(event.target.value)} required>
+              <option value="">Sélectionner un médicament</option>
+              {items.map(item => <option key={item.medicationId} value={item.medicationId}>{item.name} · {item.code}</option>)}
+            </select></label>
+            <label>Disponibilité *<select name="availability" defaultValue="OUT_OF_STOCK">
+              <option value="OUT_OF_STOCK">Rupture de stock</option>
+              <option value="LOW_STOCK">Stock faible</option>
+            </select></label>
+          </fieldset>
+          {failure && <p className="error" role="alert">{failure}</p>}
+        </div>
+        <div className="drawer-footer">
+          <Button onClick={() => setOpen(false)}>Annuler</Button>
+          <Button type="submit" variant="primary" disabled={pending || !selectedMedication || !items.length}>
+            {pending ? 'Envoi…' : 'Déclarer'}
+          </Button>
+        </div>
+      </form>
+    </FormDrawer>}
+  </>;
 }
 
 function formatDate(value) {
