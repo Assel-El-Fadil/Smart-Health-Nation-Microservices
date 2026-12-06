@@ -16,6 +16,7 @@ export default function Icon({ name }) {
     previous: 'm15 6-6 6 6 6',
     grid: 'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z',
     pill: 'M8 4a5 5 0 0 1 7 0l5 5a5 5 0 0 1 0 7l-4 4a5 5 0 0 1-7 0l-5-5a5 5 0 0 1 0-7Zm0 0 12 12',
+    warning: 'M10.3 4.5 2.8 18a1.5 1.5 0 0 0 1.3 2.2h15.8a1.5 1.5 0 0 0 1.3-2.2L13.7 4.5a1.9 1.9 0 0 0-3.4 0ZM12 9v4m0 3h.01',
     filter: 'M4 6h16M7 12h10m-7 6h4',
     download: 'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',
     upload: 'M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4',

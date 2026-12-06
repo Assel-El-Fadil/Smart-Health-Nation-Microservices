@@ -14,17 +14,17 @@ function profileFromToken() {
   }
 }
 
-export default function AppHeader({ dark, toggleTheme, expanded, toggleNavigation }) {
+export default function AppHeader({ dark, toggleTheme, expanded, toggleNavigation, home = '/admin/officines' }) {
   const profile = profileFromToken();
   const name = profile.name || [profile.given_name, profile.family_name].filter(Boolean).join(' ')
-    || (profile.roles?.includes('ADMIN_PHARMACIE') ? 'Administration pharmacie' : 'Compte pharmacie');
+    || (profile.roles?.includes('ADMIN_PHARMACIE') ? 'Administration pharmacie' : profile.roles?.includes('PHARMACIEN') ? 'Compte pharmacien' : 'Compte pharmacie');
   const initials = name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   const portal = import.meta.env.VITE_PORTAL_URL;
 
   return <header className="admin-header">
     <button type="button" className="admin-icon-button admin-menu-toggle" aria-label="Menu de navigation"
       aria-controls="pharmacy-admin-navigation" aria-expanded={expanded} onClick={toggleNavigation}><Icon name="menu" /></button>
-    <a className="admin-brand" href="/admin/officines"><img src={logo} alt="Maroc Smart Health Nation" />
+    <a className="admin-brand" href={home}><img src={logo} alt="Maroc Smart Health Nation" />
       <span>Plateforme hospitalière nationale · Maroc 2030</span>
     </a>
     <div className="admin-header-actions">

@@ -3,7 +3,7 @@ import Button from './Button';
 import Icon from './Icon';
 import '../styles/drawer.css';
 
-export default function FormDrawer({ title, description, closeHref, children }) {
+export default function FormDrawer({ title, description, closeHref, onClose, children }) {
   const dialog = useRef(null);
   const headingId = useId();
   const descriptionId = useId();
@@ -16,14 +16,15 @@ export default function FormDrawer({ title, description, closeHref, children }) 
 
   function close(event) {
     event.preventDefault();
-    window.location.assign(closeHref);
+    if (onClose) onClose();
+    else window.location.assign(closeHref);
   }
 
   return <dialog ref={dialog} className="form-drawer" aria-labelledby={headingId}
     aria-describedby={description ? descriptionId : undefined} onCancel={close}>
     <header className="form-drawer-header">
       <div><h2 id={headingId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div>
-      <Button href={closeHref} className="drawer-close" aria-label="Fermer le formulaire" title="Fermer le formulaire">
+      <Button href={closeHref} onClick={onClose ? close : undefined} className="drawer-close" aria-label="Fermer le formulaire" title="Fermer le formulaire">
         <Icon name="close" />
       </Button>
     </header>
