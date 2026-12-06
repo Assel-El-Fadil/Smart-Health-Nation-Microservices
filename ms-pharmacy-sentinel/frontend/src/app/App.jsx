@@ -3,12 +3,14 @@ import SiteLayout from '../shared/layout/SiteLayout';
 import renderOfficinesRoute from '../features/officines/routes';
 
 import renderMedicationsRoute from '../features/medications/routes';
+import StocksPage, { isPharmacistPage } from '../features/stocks/StocksPage';
 import renderSafetyRoute from '../features/safety/routes';
 
 const renderRoutes = [renderOfficinesRoute, renderMedicationsRoute, renderSafetyRoute];
 
 export default function App() {
   const pathname = window.location.pathname.replace(/\/$/, '');
+  if (isPharmacistPage(pathname)) return <StocksPage path={pathname} />;
   for (const render of renderRoutes) {
     const page = render(pathname);
     if (page) return page;
