@@ -1,4 +1,15 @@
 spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
   application:
     name: ms-pharmacy-sentinel
   jpa:
@@ -29,7 +40,6 @@ pharmacy:
   dispensation:
     identity-url: ${PHARMACY_IDENTITY_URL:http://localhost:8001}
     dpi-url: ${PHARMACY_DPI_URL:http://localhost:8012}
-    billing-url: ${PHARMACY_BILLING_URL:http://localhost:8002}
 
 server:
   port: ${SERVER_PORT:8004}

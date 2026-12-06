@@ -8,6 +8,7 @@ import { getAccessToken, setDevToken } from '../../shared/auth/session';
 import LoginButton from '../../shared/auth/LoginButton';
 import StockRegister from './StockRegister';
 import StockJournal from './StockJournal';
+import DispensationPage from './DispensationPage';
 import PharmacistShortagesPage from '../safety/pages/PharmacistShortagesPage';
 import PharmacovigilancePage from '../safety/pages/PharmacovigilancePage';
 import '../../shared/styles/admin.css';
@@ -17,6 +18,7 @@ const home = '/pharmacien';
 const legacyShortages = home + '/ruptures';
 const pharmacistShortages = home + '/securite-sanitaire/ruptures';
 const pages = {
+  [home + '/dispensation']: ['Dispensation', 'Délivrer une prescription', 'Retrouvez une prescription active et confirmez la remise.', 'pill'],
   [home]: ['Tableau de bord', 'Espace pharmacien', 'Accédez aux opérations de votre officine.', 'grid'],
   [home + '/stocks']: ['Stocks', 'Gestion du stock', 'Suivi des quantités disponibles et des mouvements de votre officine.', 'pill'],
   [home + '/mouvements']: ['Historique du stock', 'Historique du stock', 'Journal chronologique des entrées, sorties et corrections.', 'menu'],
@@ -47,7 +49,7 @@ export default function StocksPage({ path }) {
         <div className="admin-sidebar-title"><strong>Sentinelle pharmaceutique</strong><span>Espace pharmacien</span></div>
         <nav aria-label="Navigation pharmacien">
           {[
-            ['Pilotage', [home]],
+            ['Pilotage', [home, home + '/dispensation']],
             ['Stock', [home + '/stocks', home + '/mouvements']],
             ['Sécurité sanitaire', [pharmacistShortages, home + '/securite-sanitaire/pharmacovigilance']],
           ].map(([group, links]) => <div className="admin-nav-group" key={group}>
@@ -91,9 +93,10 @@ export default function StocksPage({ path }) {
               <small>{offices.data.length} {offices.data.length === 1 ? 'officine accessible' : 'officines accessibles'}. La sélection s’applique à toutes vos opérations.</small>
             </div>
             {path === home ? <div className="pharmacist-links">
-              {Object.entries(pages).slice(1).map(([link, [, title, description, icon, navLabel]]) =>
+              {Object.entries(pages).filter(([link]) => link !== home).map(([link, [, title, description, icon, navLabel]]) =>
                 <a className="registry-card" key={link} href={link}><Icon name={icon} /><strong>{navLabel || title}</strong><small>{description}</small></a>)}
             </div> : pagePath.endsWith('/mouvements') ? <StockJournal key={office.code} office={office} token={token} />
+              : pagePath === home + '/dispensation' ? <DispensationPage key={office.code} office={office} token={token} />
               : pagePath === pharmacistShortages ? <PharmacistShortagesPage key={office.code} office={office} token={token} />
               : pagePath === home + '/securite-sanitaire/pharmacovigilance' ? <PharmacovigilancePage key={office.code} office={office} token={token} />
               : <StockRegister key={office.code} office={office} token={token} />}
