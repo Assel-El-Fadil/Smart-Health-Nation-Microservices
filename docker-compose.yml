@@ -14,10 +14,65 @@ x-fraude-runtime: &fraude-runtime
     FRAUDE_G5_BASE_URL: ${FRAUDE_G5_BASE_URL:-}
     FRAUDE_G4_TOKEN: ${FRAUDE_G4_TOKEN:-}
     FRAUDE_G5_TOKEN: ${FRAUDE_G5_TOKEN:-}
+    FRAUDE_G4_NGAP_VERIFIE: ${FRAUDE_G4_NGAP_VERIFIE:-false}
+    FRAUDE_INPE_BASE_URL: ${FRAUDE_INPE_BASE_URL:-}
+    FRAUDE_INPE_TOKEN: ${FRAUDE_INPE_TOKEN:-}
+    FRAUDE_INPE_PATH: ${FRAUDE_INPE_PATH:-}
+    FRAUDE_AMO_BASE_URL: ${FRAUDE_AMO_BASE_URL:-http://ms-facturation-amo:8002}
   networks:
     - smart-health-net
-
+    
 services:
+  mysql:
+    image: mysql:8.0
+    container_name: smart-health-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-local}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-change-me-local}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - smart-health-net
+
+  ms-health-data-exchange:
+    build: ./ms-health-data-exchange/p1-portal
+    container_name: ms-health-data-exchange
+    ports:
+      - "${MS_HEALTH_DATA_EXCHANGE_PORT:-8013}:8013"
+    environment:
+      SERVER_PORT: 8013
+      DATABASE_URL: jdbc:mysql://mysql:3306/exchange_db?useUnicode=true&serverTimezone=UTC
+      DATABASE_USERNAME: ${DATABASE_USERNAME:-root}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-${MYSQL_ROOT_PASSWORD:-change-me-local}}
+      APP_AUTH_MODE: ${APP_AUTH_MODE:-mock}
+      APP_AUTH_MOCK_SECRET: ${APP_AUTH_MOCK_SECRET:-local-only-demo-secret-change-before-deployment}
+      APP_G4_MODE: ${APP_G4_MODE:-mock}
+      G4_BASE_URL: ${G4_BASE_URL:-http://host.docker.internal:8080/fhir/v1/mdp}
+      G1_ISSUER_URI: ${G1_ISSUER_URI:-http://localhost:8001}
+      G1_JWKS_URI: ${G1_JWKS_URI:-http://host.docker.internal:8001/oauth2/jwks}
+      G1_AUDIENCE: ${G1_AUDIENCE:-platform-api}
+      G1_AUTHORIZATION_ENDPOINT: ${G1_AUTHORIZATION_ENDPOINT:-http://localhost:8080/oauth2/authorize}
+      G1_TOKEN_ENDPOINT: ${G1_TOKEN_ENDPOINT:-http://host.docker.internal:8001/oauth2/token}
+      G1_CLIENT_ID: ${G1_CLIENT_ID:-}
+      G1_CLIENT_SECRET: ${G1_CLIENT_SECRET:-}
+      G1_REDIRECT_URI: ${G1_REDIRECT_URI:-http://localhost:8013/oauth2/callback}
+      APP_EXCHANGE_HOSPITAL_IDS: ${APP_EXCHANGE_HOSPITAL_IDS:-}
+      APP_EXCHANGE_DOCUMENT_CATEGORIES: ${APP_EXCHANGE_DOCUMENT_CATEGORIES:-}
+      APP_EXCHANGE_MOCK_DECISION: ${APP_EXCHANGE_MOCK_DECISION:-AWAITING_AUTHORIZATION}
+      APP_EXCHANGE_EXPIRY_HOURS: ${APP_EXCHANGE_EXPIRY_HOURS:-72}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - smart-health-net
+      
   postgres-fraude:
     image: postgres:16
     environment:
@@ -79,8 +134,12 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
-    command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "fse.validee", "--partitions", "1", "--replication-factor", "1"]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in fse.validee fraude.alerte paiement.ordonne; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
     networks:
       - smart-health-net
 
@@ -284,6 +343,7 @@ networks:
     driver: bridge
 
 volumes:
+  mysql_data:
   data-hub-pgdata:
   fraude-postgres-data:
   kafka-broker-data:

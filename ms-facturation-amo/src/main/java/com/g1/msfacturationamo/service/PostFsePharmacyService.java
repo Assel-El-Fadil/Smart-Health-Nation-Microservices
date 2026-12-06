@@ -31,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
@@ -219,7 +220,9 @@ public class PostFsePharmacyService {
             eventPublisher.publish(new FseValidatedEvent(
                     stored.getFseId(), ins, stored.getDispensationId(), correlationId,
                     stored.getInpePharmacien(), stored.getDateDispensation(),
-                    stored.getMontantFacture(), "PHARMACY", liquidation.baseTnr(), liquidation.codeNgap()));
+                    stored.getMontantFacture(), "PHARMACY", liquidation.baseTnr(), liquidation.codeNgap(),
+                    liquidation.codeNgap() == null ? List.of() : List.of(liquidation.codeNgap()),
+                    liquidation.partAmoRembourse()));
         });
     }
 

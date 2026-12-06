@@ -36,9 +36,7 @@ def contient(claim: object, valeurs: set[str], *, scope: bool = False) -> bool:
     return isinstance(claim, list) and any(isinstance(v, str) and v in valeurs for v in claim)
 
 
-def autoriser_supervision(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> None:
+def verifier_jeton(credentials: HTTPAuthorizationCredentials | None) -> dict:
     unauthorized = HTTPException(401, "Jeton Bearer valide requis.", headers={"WWW-Authenticate": "Bearer"})
     if credentials is None:
         raise unauthorized
@@ -56,6 +54,13 @@ def autoriser_supervision(
         raise HTTPException(503, "Clés de validation indisponibles.") from error
     except (jwt.PyJWTError, ValueError, TypeError) as error:
         raise unauthorized from error
+    return claims
+
+
+def autoriser_supervision(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> None:
+    claims = verifier_jeton(credentials)
     if not (
         contient(claims.get("scope"), SCOPES, scope=True)
         or contient(claims.get("scp"), SCOPES, scope=True)
