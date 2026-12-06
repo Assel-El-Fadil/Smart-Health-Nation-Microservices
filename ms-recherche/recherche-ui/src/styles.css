@@ -826,6 +826,303 @@ button {
   white-space: nowrap;
 }
 
+.btn-block {
+  width: 100%;
+}
+
+/* ---------- Détail d'une demande ---------- */
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.detail-main,
+.detail-aside {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.detail-main .card + .card,
+.detail-aside .card + .card {
+  margin-top: 0;
+}
+
+.detail-label {
+  margin: var(--space-4) 0 var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.detail-label:first-of-type {
+  margin-top: 0;
+}
+
+.detail-text {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-base);
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.detail-text + .form-hint {
+  display: block;
+  margin-top: var(--space-3);
+}
+
+.detail-empty {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.info-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.info-list div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.info-list dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 700;
+}
+
+.info-list dd {
+  margin: 0;
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+
+.cta-card .detail-text {
+  margin-bottom: var(--space-4);
+  font-size: var(--font-sm);
+}
+
+.timeline {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-item {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 0.25rem solid var(--color-slate);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.timeline-accepte {
+  border-left-color: var(--color-turquoise-strong);
+}
+
+.timeline-refuse {
+  border-left-color: var(--color-danger);
+}
+
+.timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-xs);
+}
+
+.timeline-meta {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-xs);
+}
+
+.timeline-comment {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-border-strong);
+  color: var(--color-text);
+  font-size: var(--font-sm);
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+/* ---------- Formulaire de décision ---------- */
+
+.decision-form {
+  max-width: 50rem;
+}
+
+.decision-fieldset {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.decision-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.decision-option {
+  --option-accent: var(--color-turquoise-strong);
+  --option-soft: var(--color-turquoise-soft);
+
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.decision-refuse {
+  --option-accent: var(--color-danger);
+  --option-soft: var(--color-danger-soft);
+}
+
+.decision-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.decision-option > span:last-child {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.decision-option:hover {
+  border-color: var(--color-border-strong);
+}
+
+.decision-option.is-selected {
+  border: 2px solid var(--option-accent);
+  background: var(--option-soft);
+}
+
+.decision-option:has(input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.decision-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--option-soft);
+  color: var(--option-accent);
+}
+
+.decision-icon svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+
+.decision-fieldset:disabled .decision-option {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.decision-comment textarea {
+  resize: vertical;
+}
+
+.decision-comment textarea[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.comment-counter {
+  justify-self: end;
+}
+
+.form-error {
+  margin: 0;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.confirm-box {
+  margin-top: var(--space-6);
+  padding: var(--space-5);
+  border: 1px solid var(--color-turquoise-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-turquoise-soft);
+}
+
+.confirm-refuse {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.confirm-box h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-lg);
+}
+
+.confirm-box p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-sm);
+  line-height: 1.6;
+}
+
+.confirm-box .form-actions {
+  margin-top: var(--space-4);
+}
+
 /* ---------- Badges de statut ---------- */
 
 .statut-badge {
@@ -1007,6 +1304,23 @@ button {
   margin-top: var(--space-4);
 }
 
+/* Encadré pleine largeur dans une page (au lieu d'être centré) */
+.notice-wide {
+  width: 100%;
+  max-width: none;
+  margin: 0 0 var(--space-6);
+}
+
+.notice-success {
+  border-color: var(--color-turquoise-strong);
+  background: var(--color-turquoise-soft);
+}
+
+.notice-success h2,
+.notice-success p {
+  color: var(--color-turquoise-strong);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -1038,6 +1352,11 @@ button {
   }
 
   .pending-list {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-grid,
+  .decision-options {
     grid-template-columns: 1fr;
   }
 }
