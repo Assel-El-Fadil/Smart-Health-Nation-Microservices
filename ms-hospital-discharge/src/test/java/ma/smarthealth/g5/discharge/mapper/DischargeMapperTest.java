@@ -3,7 +3,7 @@ package ma.smarthealth.g5.discharge.mapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import ma.smarthealth.g5.discharge.domain.*;
-import ma.smarthealth.g5.discharge.entity.*;
+import ma.smarthealth.g5.discharge.domain.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Instant;
@@ -15,8 +15,8 @@ class DischargeMapperTest {
     @Test void workflowMapsOnlyPublicFieldsAndConvertsUtcDates() throws Exception {
         var workflow = new DischargeWorkflow();
         workflow.setPatientIns("TEST"); workflow.setEncounterId("ENC"); workflow.setInvoiceId("secret-invoice");
-        workflow.setMedicalValidatedAt(LocalDateTime.parse("2026-12-05T12:00:00.123456"));
-        ReflectionTestUtils.setField(workflow, "createdAt", LocalDateTime.parse("2026-12-05T12:00:00.123"));
+        workflow.setMedicalValidatedAt(Instant.parse("2026-12-05T12:00:00.123456Z"));
+        ReflectionTestUtils.setField(workflow, "createdAt", Instant.parse("2026-12-05T12:00:00.123Z"));
         var response = new DischargeWorkflowMapper().toResponse(workflow);
         assertThat(response.status()).isEqualTo(DischargeStatus.PREPARING);
         assertThat(response.medicalValidatedAt()).isEqualTo(Instant.parse("2026-12-05T12:00:00.123Z"));
@@ -27,7 +27,7 @@ class DischargeMapperTest {
 
     @Test void stepAndEventMapWithoutAccessingWorkflow() {
         var step = new DischargeStep(); step.setStepType(DischargeStepType.REPORT);
-        step.setCompletedAt(LocalDateTime.parse("2026-01-02T03:04:05.001"));
+        step.setCompletedAt(Instant.parse("2026-01-02T03:04:05.001Z"));
         var mapper = new DischargeStepMapper();
         assertThat(mapper.toResponseList(List.of(step))).singleElement().satisfies(result -> {
             assertThat(result.stepType()).isEqualTo(DischargeStepType.REPORT);

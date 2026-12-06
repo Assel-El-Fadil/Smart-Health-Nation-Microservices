@@ -17,10 +17,24 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.time.Instant;
+import org.springframework.http.ResponseEntity;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, Object>> handleApiException(ApiException exception) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", Instant.now().toString());
+        body.put("status", exception.getStatus().value());
+        body.put("code", exception.getCode());
+        body.put("message", exception.getStatus().is5xxServerError() ? "Erreur du service." : exception.getMessage());
+        return ResponseEntity.status(exception.getStatus()).body(body);
+    }
 
     @ExceptionHandler(DischargeNotFoundException.class)
     public ProblemDetail notFound() { return problem(HttpStatus.NOT_FOUND, "DISCHARGE_NOT_FOUND", "Discharge workflow not found."); }

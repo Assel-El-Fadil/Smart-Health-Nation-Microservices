@@ -26,5 +26,32 @@
     "part_amo_remboursee": 105.0,
     "reste_a_charge": 145.0,
     "statut_liquidation": "EN_COURS_ANALYSE_IA"
+  },
+  "evenement_kafka": {
+    "statut": "PROPOSITION A VALIDER ENTRE LOT 4 ET LOT 5",
+    "topic": "fse.validee",
+    "producteur": "ms-facturation-amo",
+    "consommateur": "ms-ia-fraude",
+    "publication": "Après validation de la FSE et avant l’ordre de virement.",
+    "encodage": "JSON UTF-8",
+    "cle_kafka": "fse_id",
+    "rejeu": "Conserver le même event_id et le même contenu pour toute nouvelle livraison du même événement.",
+    "exemple": {
+      "event_id": "098bbbd3-c947-48ac-aadf-99f4cb6ade97",
+      "event_type": "fse.validee",
+      "schema_version": 1,
+      "occurred_at": "2026-11-19T10:45:00Z",
+      "payload": {
+        "fse_id": "FSE-2026-00981",
+        "ins": "INS-MA-2026-88492014",
+        "inpe_praticien": "INPE-0451298",
+        "date_soin": "2026-11-19",
+        "montant_total_facture": 250.0,
+        "base_tnr": 150.0,
+        "actes_ngap": [
+          "CS-150"
+        ]
+      }
+    }
   }
 }

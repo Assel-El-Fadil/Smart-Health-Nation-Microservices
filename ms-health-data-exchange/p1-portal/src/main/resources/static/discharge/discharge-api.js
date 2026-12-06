@@ -31,9 +31,9 @@
   }
   function createApi(mode, request) {
     if (mode === "mock") return createDemoApi();
-    if (mode !== "api") throw new Error("Mode de sortie non configuré.");
+    if (mode !== "api" && mode !== "local") throw new Error("Mode de sortie non configuré.");
     return {
-      mode: "api",
+      mode,
       async getMyDischarges() { const page = await request("/discharge/my?size=100"); return page.content.map(workflow => ({ workflow, steps: null })); },
       getDischargeById(id) { return request(`/discharge/${encodeURIComponent(id)}`); },
       getDischargeContext(id) { return request(`/discharge/${encodeURIComponent(id)}/context`); },

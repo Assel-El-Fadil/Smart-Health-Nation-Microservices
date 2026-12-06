@@ -3,6 +3,7 @@ package ma.smarthealth.g5.discharge.client.g4;
 import ma.smarthealth.g5.discharge.client.g4.dto.*;
 import ma.smarthealth.g5.discharge.dto.request.*;
 import ma.smarthealth.g5.discharge.exception.DpiServiceUnavailableException;
+import ma.smarthealth.g5.discharge.client.G4DpiClient;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,6 +25,7 @@ public class MockG4DpiClient implements G4DpiClient {
             "ENC-005", encounter("ENC-005", "HOSP-001", "TEST-INPE-002", "IMP", "in-progress", null));
 
     private final List<G4DocumentReferenceDto> documents = new ArrayList<>();
+    private final Map<String, G4EncounterDto> additionalEncounters = new HashMap<>();
     private final EnumSet<DocumentKind> failedWrites = EnumSet.noneOf(DocumentKind.class);
     private boolean unavailable;
     private int sequence;
@@ -41,6 +43,7 @@ public class MockG4DpiClient implements G4DpiClient {
     @Override public synchronized G4EncounterDto getEncounterById(String encounterId) {
         checkAvailable();
         G4EncounterDto encounter = encounterId == null ? null : ENCOUNTERS.get(encounterId);
+        if (encounter == null && encounterId != null) encounter = additionalEncounters.get(encounterId);
         if (encounter == null) throw new G4ResourceNotFoundException(G4ResourceNotFoundException.Resource.ENCOUNTER);
         return encounter;
     }
@@ -92,5 +95,6 @@ public class MockG4DpiClient implements G4DpiClient {
         Objects.requireNonNull(kind, "kind");
         if (fail) failedWrites.add(kind); else failedWrites.remove(kind);
     }
-    public synchronized void reset() { documents.clear(); failedWrites.clear(); unavailable = false; sequence = 0; }
+    public synchronized void registerLocalEncounter(G4EncounterDto encounter) { additionalEncounters.put(encounter.encounterId(), encounter); }
+    public synchronized void reset() { documents.clear(); additionalEncounters.clear(); failedWrites.clear(); unavailable = false; sequence = 0; }
 }

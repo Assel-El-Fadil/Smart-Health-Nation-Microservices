@@ -1,17 +1,15 @@
+server:
+  port: ${SERVER_PORT:8014}
 spring:
   application:
     name: ms-hospital-discharge
-  datasource:
-    url: ${DATABASE_URL:jdbc:mysql://localhost:3306/discharge_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
-    username: ${DATABASE_USERNAME}
-    password: ${DATABASE_PASSWORD}
   sql:
     init:
       mode: never
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: none
-    open-in-view: false
     properties:
       hibernate.jdbc.time_zone: UTC
   security:
@@ -21,8 +19,6 @@ spring:
           jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:8001/oauth2/jwks}
           issuer-uri: ${IDENTITY_ISSUER:http://localhost:8001}
           audiences: ${JWT_AUDIENCE:platform-api}
-server:
-  port: ${SERVER_PORT:8014}
 eureka:
   client:
     service-url:
@@ -37,3 +33,18 @@ management:
 springdoc:
   swagger-ui:
     path: /docs
+discharge:
+  g4:
+    base-url: ${G4_DPI_BASE_URL:http://localhost:8012}
+    use-local-adapter: false
+    connect-timeout-ms: 3000
+    read-timeout-ms: 5000
+  billing:
+    currency: MAD
+    default-hospital-day-rate: 850.00
+    default-consultation-rate: 300.00
+    default-procedure-rate: 450.00
+  kafka:
+    enabled: false
+    topic: discharge.dossier.updated
+    schema-version: 1

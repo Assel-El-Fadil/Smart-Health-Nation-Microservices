@@ -1,22 +1,55 @@
 package ma.smarthealth.g5.discharge.config;
 
+import ma.smarthealth.g5.discharge.security.LocalIdentityFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import java.util.List;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        return http.csrf(AbstractHttpConfigurer::disable)
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<LocalIdentityFilter> localFilter) throws Exception {
+        http.csrf(AbstractHttpConfigurer::disable).cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/docs", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/docs", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> {}))
-                .build();
+                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> {}));
+        LocalIdentityFilter local = localFilter.getIfAvailable();
+        if (local != null) http.addFilterBefore(local, BearerTokenAuthenticationFilter.class);
+        return http.build();
+    }
+
+    @Bean @Profile("local & !mysql & !prod & !production")
+    LocalIdentityFilter localIdentityFilter() { return new LocalIdentityFilter(); }
+
+    @Bean @Profile("local & !mysql & !prod & !production")
+    FilterRegistrationBean<LocalIdentityFilter> disableServletRegistration(LocalIdentityFilter filter) {
+        FilterRegistrationBean<LocalIdentityFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean @Profile("local & !mysql & !prod & !production")
+    CorsConfigurationSource localCors() {
+        CorsConfiguration cors = new CorsConfiguration();
+        cors.setAllowedOrigins(List.of("http://localhost:8013", "http://127.0.0.1:8013", "http://localhost:4173", "http://127.0.0.1:4173"));
+        cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        cors.setAllowedHeaders(List.of("Content-Type", "X-Local-Role", "X-Active-Hospital"));
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", cors);
+        return source;
     }
 }

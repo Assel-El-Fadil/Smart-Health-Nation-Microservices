@@ -1,8 +1,9 @@
 package ma.smarthealth.g5.discharge.service;
 
 import ma.smarthealth.g5.discharge.client.g4.*;
+import ma.smarthealth.g5.discharge.client.G4DpiClient;
 import ma.smarthealth.g5.discharge.client.g4.dto.*;
-import ma.smarthealth.g5.discharge.entity.*;
+import ma.smarthealth.g5.discharge.domain.*;
 import ma.smarthealth.g5.discharge.exception.*;
 import ma.smarthealth.g5.discharge.mapper.*;
 import ma.smarthealth.g5.discharge.repository.*;

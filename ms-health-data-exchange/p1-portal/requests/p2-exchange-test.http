@@ -53,12 +53,12 @@ Authorization: Bearer {{token}}
 X-Active-Hospital-Id: {{hospital}}
 
 ### Default mode: expected 403 until sharing is authorized
-GET {{baseUrl}}/api/v1/exchange/requests/{{requestId}}/documents
+GET {{baseUrl}}/api/v1/exchange/requests/{{requestId}}/documents?documentCategory=COMPTE_RENDU
 Authorization: Bearer {{token}}
 X-Active-Hospital-Id: {{hospital}}
 
 ### With APP_EXCHANGE_MOCK_DECISION=AUTHORIZED, read fictional document metadata
-GET {{baseUrl}}/api/v1/exchange/requests/{{requestId}}/documents
+GET {{baseUrl}}/api/v1/exchange/requests/{{requestId}}/documents?documentCategory=COMPTE_RENDU
 Authorization: Bearer {{token}}
 X-Active-Hospital-Id: {{hospital}}
 

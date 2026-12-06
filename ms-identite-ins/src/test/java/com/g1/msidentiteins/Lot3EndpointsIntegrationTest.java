@@ -273,7 +273,47 @@ class Lot3EndpointsIntegrationTest {
         assertThat(get("/api/v1/ins/merge/history", service).statusCode()).isEqualTo(403);
     }
 
+    @Test
+    @Order(7)
+    void patientTokenSeesOnlyItsOwnIdentity() throws Exception {
+        String ownIns = "INS-MA-2026-77120345";
+        String otherIns = "INS-MA-2026-88492014";
+        Map<String, String> patient = bearer("pat-salma", "PATIENT", ownIns);
+
+        assertThat(get("/api/v1/ins/" + ownIns, patient).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/ins/" + ownIns.toLowerCase(), patient).statusCode()).isEqualTo(200);
+        HttpResponse<String> other = get("/api/v1/ins/" + otherIns, patient);
+        assertThat(other.statusCode()).isEqualTo(403);
+        assertThat(objectMapper.readTree(other.body()).path("code").asText()).isEqualTo("FORBIDDEN");
+        assertThat(get("/api/v1/ins/by-cnie/AB123456", patient).statusCode()).isEqualTo(403);
+        assertThat(post("/api/v1/ins/match", "{}", patient).statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/ins/ping", patient).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/ins/" + otherIns, bearer("pat-no-ins", "PATIENT", null)).statusCode()).isEqualTo(403);
+
+        // professionals (and a person who is both patient and doctor) keep the previous access
+        assertThat(get("/api/v1/ins/" + otherIns, bearer("INPE-0451298", "MEDECIN", null)).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/ins/" + otherIns, bearerRoles("dr-patient", List.of("MEDECIN", "PATIENT"), ownIns))
+                .statusCode()).isEqualTo(200);
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private Map<String, String> bearerRoles(String subject, List<String> roles, String ins) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(identityProperties.issuer())
+                .audience(List.of(identityProperties.audience()))
+                .subject(subject)
+                .issuedAt(now)
+                .notBefore(now)
+                .expiresAt(now.plusSeconds(900))
+                .claim(PlatformRoles.ROLES_CLAIM, roles)
+                .claim(PlatformRoles.INS_CLAIM, ins)
+                .build();
+        String token = new NimbusJwtEncoder(jwkSource).encode(JwtEncoderParameters.from(
+                JwsHeader.with(SignatureAlgorithm.RS256).build(), claims)).getTokenValue();
+        return Map.of("Authorization", "Bearer " + token);
+    }
 
     /**
      * Authorization header with an access token in the exact format this server issues

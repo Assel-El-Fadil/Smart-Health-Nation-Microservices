@@ -7,6 +7,7 @@ public record UserContext(
         String professionalId,
         String displayName,
         String role,
+        List<String> roles,
         List<String> hospitalIds,
         String activeHospitalId,
         String accessToken) {

@@ -15,8 +15,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(properties = "app.exchange.authorization.mock-decision=EXPIRED")
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ExpiredExchangeRequestTests {
     @Autowired private MockMvc mockMvc;
@@ -47,9 +49,10 @@ class ExpiredExchangeRequestTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("EXPIRED"))
                 .andReturn();
-        String requestId = JsonPath.read(created.getResponse().getContentAsString(), "$.requestId");
+        String requestId = String.valueOf(JsonPath.<Object>read(created.getResponse().getContentAsString(), "$.requestId"));
 
         mockMvc.perform(get("/api/v1/exchange/requests/" + requestId + "/documents")
+                        .param("documentCategory", "COMPTE_RENDU")
                         .header("Authorization", "Bearer " + token)
                         .header("X-Active-Hospital-Id", "HOSPITAL-RABAT"))
                 .andExpect(status().isForbidden());

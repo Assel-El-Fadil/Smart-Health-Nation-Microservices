@@ -10,11 +10,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.g4.mode", havingValue = "mock", matchIfMissing = true)
 public class MockG4ExchangeDocumentClient implements G4ExchangeDocumentClient {
     @Override
-    public List<SharedDocument> findDocument(ExchangeRequest request, UserContext user) {
+    public List<SharedDocument> findDocument(
+            ExchangeRequest request, String documentCategory, UserContext user) {
         return List.of(new SharedDocument(
-                "mock-document-" + request.requestReference(),
-                request.documentCategory(),
+                "mock-document-" + request.id(),
+                null,
+                documentCategory,
                 request.sourceHospitalId(),
+                request.encounterId(),
                 "Document fictif pour valider le parcours de partage",
                 request.createdAt()));
     }
@@ -23,6 +26,7 @@ public class MockG4ExchangeDocumentClient implements G4ExchangeDocumentClient {
     public SharedDocumentContent readDocument(
             ExchangeRequest request, String documentReference, UserContext user) {
         return new SharedDocumentContent("text/plain; charset=utf-8",
-                "Document fictif de démonstration. Aucune donnée médicale réelle n'est contenue ici.");
+                "Document fictif de démonstration. Aucune donnée médicale réelle n'est contenue ici."
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

@@ -60,16 +60,17 @@ Afin de garantir la cohérence entre l'arborescence Git, le DNS interne Docker/P
 
 3. **Démarrer les services en utilisant Docker Compose :**
    ```bash
-   docker-compose up -d --build
+   docker compose up -d --build
    ```
    La commande démarre MySQL et le microservice `ms-health-data-exchange` (`http://localhost:8013`). Les autres blocs de microservices restent commentés tant que leurs implémentations et Dockerfiles ne sont pas disponibles.
 
 ### Base MySQL locale G5
 
-Le service `mysql` de Compose initialise `exchange_db`, `discharge_db` et `scribe_db`
-avec le schéma initial de `database/init/001-g5-schema.sql` au premier démarrage.
-Il crée uniquement les sept tables de workflow prévues ; le DPI patient reste la
-responsabilité de G4. Configurez `MYSQL_ROOT_PASSWORD` et `MYSQL_PORT` dans `.env`,
+Le service `mysql` de Compose est un environnement de démonstration distinct et initialise
+`exchange_db`, `discharge_db` et `scribe_db` avec le schéma de `database/init/001-g5-schema.sql`
+au premier démarrage. Il contient sept tables de workflow ; le DPI patient reste la
+responsabilité de G4. Pour le service P2 local sur XAMPP, les tables doivent déjà exister et
+l'application valide le schéma sans le modifier. Configurez `MYSQL_ROOT_PASSWORD` et `MYSQL_PORT` dans `.env`,
 puis lancez `docker compose up -d mysql`. L'initialisation ne se rejoue pas si le
 volume `mysql_data` existe déjà. Ce socle est destiné au développement local, pas
 à la production ; les migrations versionnées et les comptes applicatifs dédiés
@@ -80,10 +81,18 @@ restent à mettre en place avant tout déploiement.
 Le frontend, l'API P1 et le workflow P2 sont documentés dans
 [`ms-health-data-exchange/p1-portal/README.md`](ms-health-data-exchange/p1-portal/README.md).
 Le mode par défaut est une démonstration strictement fictive avec comptes de test,
-base H2 en mémoire pour le lancement direct et adaptateurs G4 mock. Compose utilise
-MySQL `exchange_db` pour la persistance. Ne pas utiliser le mode démo avec des données
+connexion MySQL `exchange_db` pour le lancement direct, adaptateurs G4 mock et H2
+en mémoire uniquement pour les tests. Compose utilise également MySQL `exchange_db`
+pour la persistance P2. Ne pas utiliser le mode démo avec des données
 réelles ; l'autorisation et la récupération de vrais documents nécessitent encore les
 contrats G1/G4.
+### Prototype Fraude G1
+   Compose démarre le prototype fraude G1, son consommateur Kafka,
+   un broker et PostgreSQL. Il initialise `db_ia_fraude` et le topic
+   `fse.validee`. La démo est accessible sur [localhost:8003/demo](http://127.0.0.1:8003/demo).
+   Les blocs commentés concernent les autres implémentations à intégrer.
+   Voir les [commandes de vérification du lot 5](ms-ia-fraude/README.md#démo-avec-docker-compose).
+
 
 ## Développement
 

@@ -3,10 +3,11 @@ package ma.smarthealth.g5.portal.exchange;
 import java.time.Instant;
 
 public record ExchangeRequestResponse(
-        String requestId,
+        Long requestId,
         String patientIns,
         String patientReference,
         String encounterId,
+        String requestingUserId,
         String requestingDoctorId,
         String sourceHospitalId,
         String targetHospitalId,
@@ -17,15 +18,21 @@ public record ExchangeRequestResponse(
         Instant updatedAt) {
 
     public static ExchangeRequestResponse from(ExchangeRequest request) {
+        return from(request, null, null, null);
+    }
+
+    public static ExchangeRequestResponse from(
+            ExchangeRequest request, String patientReference, String requestingUserId, String documentCategory) {
         return new ExchangeRequestResponse(
-                request.requestReference(),
+                request.id(),
                 request.patientIns(),
-                request.patientReference(),
+                patientReference,
                 request.encounterId(),
-                request.requestingDoctorId(),
+                requestingUserId,
+                request.requestingDoctorInpe(),
                 request.sourceHospitalId(),
                 request.targetHospitalId(),
-                request.documentCategory(),
+                documentCategory,
                 request.reason(),
                 request.status(),
                 request.createdAt(),

@@ -1,6 +1,7 @@
 package ma.smarthealth.g5.discharge.client.g4;
 
 import org.junit.jupiter.api.Test;
+import ma.smarthealth.g5.discharge.client.G4DpiClient;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -18,7 +18,7 @@ public class PatientRecordService {
     public List<PatientSearchResult> search(String ins, UserContext user) {
         return g4Client.findPatientsByIns(ins, user).stream()
                 .map(patient -> new PatientSearchResult(
-                        "MEDECIN".equals(user.role()) ? patient.patientReference() : null, patient.patientIns(),
+                        user.roles().contains("MEDECIN") ? patient.patientReference() : null, patient.patientIns(),
                         patient.givenName(), patient.familyName()))
                 .toList();
     }
@@ -47,7 +47,7 @@ public class PatientRecordService {
     }
 
     private void requireDoctor(UserContext user) {
-        if (!"MEDECIN".equals(user.role())) {
+        if (!user.roles().contains("MEDECIN")) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only an authorized physician can access clinical record details");
         }

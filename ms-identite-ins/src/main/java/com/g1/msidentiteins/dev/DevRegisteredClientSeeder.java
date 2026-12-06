@@ -31,12 +31,14 @@ import java.util.UUID;
  *     <li>the platform dev client: frontend login (authorization_code + PKCE, refresh_token) and
  *     client_credentials;</li>
  *     <li>the back-office client: client_credentials with the {@code comptes.gestion} scope, to call
- *     the account-management API.</li>
+ *     the account-management API;</li>
+ *     <li>the other groups' machine clients ({@link ServiceClientsProperties}): client_credentials with
+ *     their scopes, each created only if its secret is set.</li>
  * </ul>
  */
 @Component
 @ConditionalOnProperty(name = "identity.seed-clients", havingValue = "true")
-@EnableConfigurationProperties({DevClientProperties.class, DevBackofficeClientProperties.class})
+@EnableConfigurationProperties({DevClientProperties.class, DevBackofficeClientProperties.class, ServiceClientsProperties.class})
 class DevRegisteredClientSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevRegisteredClientSeeder.class);
@@ -45,13 +47,16 @@ class DevRegisteredClientSeeder implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final DevClientProperties properties;
     private final DevBackofficeClientProperties backoffice;
+    private final ServiceClientsProperties serviceClients;
 
     DevRegisteredClientSeeder(RegisteredClientRepository clients, PasswordEncoder passwordEncoder,
-                              DevClientProperties properties, DevBackofficeClientProperties backoffice) {
+                              DevClientProperties properties, DevBackofficeClientProperties backoffice,
+                              ServiceClientsProperties serviceClients) {
         this.clients = clients;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.backoffice = backoffice;
+        this.serviceClients = serviceClients;
     }
 
     @Override
@@ -89,6 +94,25 @@ class DevRegisteredClientSeeder implements ApplicationRunner {
                         .accessTokenTimeToLive(backoffice.accessTokenTtl())
                         .build())
                 .build());
+
+        serviceClients.serviceClients().forEach((name, client) -> {
+            if (!client.configured()) {
+                log.info("OAuth2 service client '{}' not configured (no secret): not created", name);
+                return;
+            }
+            seed(RegisteredClient.withId(UUID.randomUUID().toString())
+                    .clientId(client.clientId())
+                    .clientIdIssuedAt(Instant.now())
+                    .clientSecret(passwordEncoder.encode(client.clientSecret()))
+                    .clientName("Service client " + name)
+                    .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                    .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                    .scopes(scopes -> scopes.addAll(client.scopes()))
+                    .tokenSettings(TokenSettings.builder()
+                            .accessTokenTimeToLive(client.accessTokenTtl())
+                            .build())
+                    .build());
+        });
     }
 
     private void seed(RegisteredClient client) {

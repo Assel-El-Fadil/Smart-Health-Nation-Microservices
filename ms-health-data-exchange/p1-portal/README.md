@@ -1,16 +1,25 @@
 # ms-health-data-exchange — P1 et P2
 
-Ce module regroupe le frontend professionnel, le contexte P1 et le workflow P2 de demandes de partage interhospitalier. P2 persiste les demandes et leur historique dans `exchange_db`; il ne stocke jamais le contenu des documents. Les identifiants patient restent des références vers G4, propriétaire du DPI.
+Ce module regroupe le frontend professionnel, le contexte P1 et le workflow P2 de demandes de partage interhospitalier. P2 persiste uniquement les demandes et leur historique dans `exchange_db.exchange_requests` et `exchange_db.exchange_request_events`; il ne stocke jamais le contenu des documents. Les identifiants patient restent des références vers G4, propriétaire du DPI. P1 ne configure ni datasource ni stockage médical local.
 
 ## Démarrage local
 
-Prérequis : JDK 17. Depuis la racine du dépôt :
+Prérequis : JDK 17, XAMPP/MariaDB sur `localhost:3306` et le schéma `exchange_db` déjà installé. Depuis la racine du dépôt, définissez la connexion par environnement puis lancez :
 
 ```powershell
+$env:DATABASE_URL = "jdbc:mysql://localhost:3306/exchange_db?useUnicode=true&serverTimezone=UTC"
+$env:DATABASE_USERNAME = "root"
+$env:DATABASE_PASSWORD = ""
 .\api-gateway\mvnw.cmd -f ms-health-data-exchange\p1-portal\pom.xml spring-boot:run
 ```
 
-Le service est accessible sur `http://localhost:8013`. Le lancement direct utilise une base H2 en mémoire. Pour tester avec persistance MySQL, lancer `docker compose up -d --build mysql ms-health-data-exchange`. En mode local, choisir un compte de démonstration :
+Le service est accessible sur `http://localhost:8013`. Les tables doivent déjà exister dans MariaDB/XAMPP sous `exchange_db`; le service ne crée, ne modifie et ne supprime aucune table. Hibernate utilise `ddl-auto=validate`, la connexion est en UTC et l'initialisation SQL est désactivée hors tests. Dans la configuration IntelliJ ou PowerShell, définissez `DATABASE_URL=jdbc:mysql://localhost:3306/exchange_db?useUnicode=true&serverTimezone=UTC`, `DATABASE_USERNAME=root` et `DATABASE_PASSWORD=` (vide pour XAMPP par défaut). Le compte et le mot de passe sont fournis par variables d'environnement, jamais codés dans l'application.
+
+Pour Compose, le conteneur MySQL est distinct de XAMPP et son script d'initialisation local constitue un environnement de démonstration séparé. Ne lancez pas ce conteneur contre la base XAMPP existante. Les tests utilisent uniquement H2 en mémoire.
+
+Les tests automatisés utilisent H2 en mémoire et ne modifient pas MySQL. Le script `G5_MySQL_Schema_Final.sql` place `exchange_requests` et `exchange_request_events` dans `exchange_db`; `scribe_db` est réservé aux tables de transcription.
+
+Pour Compose, créez d'abord le fichier `.env` racine à partir de `.env.example`; Compose référence également les paramètres du service OMOP, même si vous ne démarrez que MySQL et G5.
 
 - `doctor-demo` : médecin fictif, affecté à Rabat et Casablanca ;
 - `receptionist-demo` : réceptionniste fictive, affectée uniquement à Rabat.
@@ -36,8 +45,8 @@ POST /api/v1/exchange/requests
 GET  /api/v1/exchange/requests?status=&patientIns=&sourceHospitalId=&createdFrom=&createdTo=
 GET  /api/v1/exchange/requests/{requestId}
 GET  /api/v1/exchange/requests/{requestId}/events
-GET  /api/v1/exchange/requests/{requestId}/documents
-GET  /api/v1/exchange/requests/{requestId}/documents/{documentId}/content
+GET  /api/v1/exchange/requests/{requestId}/documents?documentCategory={category}
+GET  /api/v1/exchange/requests/{requestId}/documents/{documentId}/content?documentCategory={category}
 ```
 
 Les appels protégés nécessitent un jeton Bearer et l'en-tête `X-Active-Hospital-Id`. Les demandes P2 sont réservées aux médecins, limitées au médecin demandeur et à son établissement actif. Patient, médecin demandeur et établissement cible sont dérivés ou vérifiés côté serveur; le client ne peut pas choisir le statut.
@@ -48,17 +57,25 @@ Depuis un dossier P1, un médecin peut ouvrir « Demander un document externe »
 
 En mode mock uniquement, la liste fictive des établissements et catégories est fournie pour la démonstration. En mode OIDC, les options sont vides tant que les listes issues des référentiels réels ne sont pas configurées par `APP_EXCHANGE_HOSPITAL_IDS` et `APP_EXCHANGE_DOCUMENT_CATEGORIES`.
 
-Par défaut, le mode démo laisse la demande en attente et interdit l'accès documentaire. Pour démontrer explicitement des scénarios fictifs, `APP_EXCHANGE_MOCK_DECISION` accepte `AUTHORIZED`, `REJECTED` ou `EXPIRED`; cette décision configurée n'est utilisée que par `APP_AUTH_MODE=mock`. Après une autorisation fictive, le connecteur retourne un texte fictif sans contenu clinique réel. En mode OIDC, les demandes restent en attente jusqu'à l'intégration d'un fournisseur d'autorisation réel.
+Par défaut, le mode démo laisse la demande en attente et interdit l'accès documentaire. Pour démontrer explicitement des scénarios fictifs, `APP_EXCHANGE_MOCK_DECISION` accepte `AUTHORIZED`, `REJECTED` ou `EXPIRED`; cette décision configurée n'est utilisée que par `APP_AUTH_MODE=mock`. Après une autorisation fictive, le connecteur retourne un texte fictif sans contenu clinique réel. En mode G4 réel, la demande reste en attente et G4 applique sa matrice de permissions au moment où le document est lu; un refus G4 fait passer la demande à « refusée ». Aucun endpoint d'autorisation préalable ni registre de consentement clinique n'est simulé.
 
-Le médecin demandeur est obtenu depuis la revendication JWT `inpe` ou `professional_id`, et le sujet JWT est conservé comme acteur des événements. G1 doit confirmer la revendication professionnelle réellement émise. Les routes G4 de recherche et récupération de documents n'étant pas confirmées, le mode FHIR réel répond « service indisponible » pour ces opérations.
+Les demandes en attente expirent automatiquement après 72 heures par défaut (`APP_EXCHANGE_EXPIRY_HOURS`), calculées depuis `created_at` puisque le schéma ne contient pas `expires_at`; ce délai est une proposition technique, à confirmer par les responsables métier. Le balayage se fait chaque minute (`APP_EXCHANGE_EXPIRY_CHECK_MS`). Seules les demandes en attente d'autorisation expirent automatiquement; aucune durée d'autorisation des documents n'est définie.
 
-Le lancement direct utilise H2 en mémoire. Compose connecte le service à MySQL `exchange_db` et applique le schéma initial. Le script d'initialisation MySQL ne se rejoue pas si le volume `mysql_data` existe déjà; le démarrage du service met à niveau les colonnes P2 manquantes de la table d'échange.
+La catégorie de document est transmise dans les DTO et les appels de lecture (`documentCategory`), mais n'est pas persistée parce qu'aucune colonne correspondante n'existe dans le schéma approuvé. Le navigateur la conserve en `sessionStorage` pour l'interface de la session; elle n'est pas récupérable à partir d'une autre session.
+
+L'identité locale G5 utilise `uid` comme clé du médecin et conserve `inpe` comme identifiant professionnel. Les rôles proviennent de la liste G1 `roles`; l'établissement actif est lu dans `etablissement_actif` et doit appartenir à `etablissements`. En mode OIDC, l'en-tête fourni par le navigateur ne peut pas remplacer l'établissement signé dans le jeton.
+
+Le parcours navigateur G1 utilise Authorization Code + PKCE. Configurez `G1_CLIENT_ID`, `G1_CLIENT_SECRET` et `G1_REDIRECT_URI`; en local, enregistrez exactement `http://localhost:8013/oauth2/callback` dans le client G1 (variable G1 `DEV_CLIENT_REDIRECT_URI`). Le secret reste côté serveur. `G1_AUTHORIZATION_ENDPOINT` est l'URL de navigateur (par défaut le port 8001 en lancement direct; via Compose, le gateway `localhost:8080`), tandis que `G1_TOKEN_ENDPOINT` et `G1_JWKS_URI` doivent être joignables depuis le backend. `G1_ISSUER_URI` doit correspondre exactement au `iss` signé par G1 (par défaut `http://localhost:8001`). Si plusieurs établissements sont affectés, le professionnel indique l'identifiant transmis comme `etablissement_id` à G1. G5 valide ensuite localement la signature RS256, l'issuer et l'audience `platform-api`.
+
+G4 documente maintenant le préfixe `/fhir/v1/mdp` et les routes patient, `$everything`, Encounter, MedicationRequest, DocumentReference et `/files/{storage_key}`. Le client transmet le jeton utilisateur G1, récupère les DocumentReference, vérifie l'établissement source via l'Encounter, puis relaie les octets du document à travers G5. La `storage_key` n'est jamais envoyée au navigateur. Toutefois, G4 a indiqué que **toutes les routes GET sont encore en cours d'implémentation**; ce parcours réel ne peut donc pas encore être vérifié contre S4. Le contexte machine (patient, médecin, établissement, motif) reste aussi à convenir avec G4; G5 ne fabrique pas d'en-tête non documenté.
+
+Les tables attendues sont celles du schéma G5 déjà installé. Le service ne possède aucune migration Flyway/Liquibase ni script de création au démarrage; les divergences de schéma provoquent une erreur de validation au lancement au lieu de modifier la base.
 
 ## Authentification G1 et DPI G4
 
-Par défaut, `APP_AUTH_MODE=mock` active uniquement les comptes fictifs. En mode réel, `APP_AUTH_MODE=oidc` exige `G1_ISSUER_URI` et `G1_AUDIENCE`, valide la signature, `iss`, `exp`/`nbf` et `aud`. Le login navigateur et les claims de rôle, d'établissement et d'identifiant professionnel doivent être confirmés avec G1.
+Par défaut, `APP_AUTH_MODE=mock` active uniquement les comptes fictifs. En mode réel, `APP_AUTH_MODE=oidc` valide les jetons RS256 G1 à l'aide du JWKS, de `iss`, `exp`/`nbf` et de `aud=platform-api`; le login navigateur PKCE est activé quand le client et son secret sont configurés.
 
-Par défaut, `APP_G4_MODE=mock`. `APP_G4_MODE=fhir` active l'adaptateur HTTP FHIR R4 selon les routes documentées dans `DPI_Reference.md` : `GET /fhir/Patient/{ins}`, `GET /fhir/Patient/{ins}/$everything` et `GET /fhir/Encounter?patient={ins}`. Il transmet le jeton validé par G1. Le mode FHIR exige `APP_AUTH_MODE=oidc`, `G1_ISSUER_URI`, `G1_AUDIENCE` et `G4_BASE_URL`. Les droits G4, l'audience et les routes documentaires restent à valider avec G4.
+Par défaut, `APP_G4_MODE=mock`. `APP_G4_MODE=fhir` utilise les routes confirmées par S4 sous `${G4_BASE_URL}` (par défaut `http://localhost:8080/fhir/v1/mdp`) : `GET /Patient?identifier={ins}`, `GET /Patient/{patientId}/$everything`, `GET /Encounter?patient={patientId}`, `GET /MedicationRequest?patient={patientId}&status=active`, `GET /DocumentReference?patient={patientId}&type={code}` et `GET /files/{storage_key}`. Il transmet le jeton utilisateur G1. Le mode FHIR exige `APP_AUTH_MODE=oidc`, `G1_ISSUER_URI`, `G1_AUDIENCE` et une liste réelle d'établissements sources dans `APP_EXCHANGE_HOSPITAL_IDS`.
 
 ## Tests
 
@@ -67,3 +84,18 @@ Par défaut, `APP_G4_MODE=mock`. `APP_G4_MODE=fhir` active l'adaptateur HTTP FHI
 ```
 
 Pour le parcours manuel P2 dans IntelliJ, ouvrir `requests/p2-exchange-test.http`. Par défaut, la demande reste en attente et l'accès documentaire doit retourner `403`. Pour le parcours complet fictif, définir `APP_EXCHANGE_MOCK_DECISION=AUTHORIZED` dans la configuration de lancement IntelliJ, redémarrer et rejouer les requêtes.
+
+Après une création, vérifiez dans phpMyAdmin que la demande et son audit sont écrits, sans données médicales:
+
+```sql
+SELECT id, patient_ins, encounter_id, requesting_doctor_inpe, source_hospital_id,
+       target_hospital_id, document_reference, reason, status, created_at, updated_at
+FROM exchange_db.exchange_requests
+ORDER BY id DESC;
+
+SELECT id, request_id, event_type, actor_id, details, created_at
+FROM exchange_db.exchange_request_events
+ORDER BY id DESC;
+```
+
+Pour tester le parcours d'authentification G1 en local, configurer le client G1 avec la redirection `http://localhost:8013/oauth2/callback`, démarrer G1 et sa base, puis renseigner les paramètres `G1_*` du `.env` ou de la configuration IntelliJ. L'intégration réelle G4 ne sera testable qu'après le déploiement des routes GET côté S4.

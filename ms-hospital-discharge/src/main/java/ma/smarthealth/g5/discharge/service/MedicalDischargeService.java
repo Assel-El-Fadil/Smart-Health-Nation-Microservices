@@ -1,6 +1,6 @@
 package ma.smarthealth.g5.discharge.service;
 
-import ma.smarthealth.g5.discharge.client.g4.G4DpiClient;
+import ma.smarthealth.g5.discharge.client.G4DpiClient;
 import ma.smarthealth.g5.discharge.client.g4.G4InvalidResponseException;
 import ma.smarthealth.g5.discharge.dto.request.CreateDischargeRequest;
 import ma.smarthealth.g5.discharge.dto.response.DischargeDetailsResponse;
@@ -11,7 +11,7 @@ import ma.smarthealth.g5.discharge.exception.DischargeNotFoundException;
 import ma.smarthealth.g5.discharge.exception.DpiServiceUnavailableException;
 import ma.smarthealth.g5.discharge.repository.DischargeWorkflowRepository;
 import ma.smarthealth.g5.discharge.repository.DischargeStepRepository;
-import ma.smarthealth.g5.discharge.entity.DischargeWorkflow;
+import ma.smarthealth.g5.discharge.domain.DischargeWorkflow;
 import ma.smarthealth.g5.discharge.mapper.DischargeStepMapper;
 import ma.smarthealth.g5.discharge.mapper.DischargeWorkflowMapper;
 import ma.smarthealth.g5.discharge.security.CurrentUserContext;

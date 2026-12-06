@@ -1,6 +1,6 @@
 package ma.smarthealth.g5.discharge.mapper;
 import ma.smarthealth.g5.discharge.dto.response.DischargeStepResponse;
-import ma.smarthealth.g5.discharge.entity.DischargeStep;
+import ma.smarthealth.g5.discharge.domain.DischargeStep;
 import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Objects;

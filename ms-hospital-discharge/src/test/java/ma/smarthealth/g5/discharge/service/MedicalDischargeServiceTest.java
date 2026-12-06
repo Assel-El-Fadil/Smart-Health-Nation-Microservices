@@ -1,6 +1,7 @@
 package ma.smarthealth.g5.discharge.service;
 
 import ma.smarthealth.g5.discharge.client.g4.*;
+import ma.smarthealth.g5.discharge.client.G4DpiClient;
 import ma.smarthealth.g5.discharge.client.g4.dto.G4EncounterDto;
 import ma.smarthealth.g5.discharge.dto.request.CreateDischargeRequest;
 import ma.smarthealth.g5.discharge.exception.*;

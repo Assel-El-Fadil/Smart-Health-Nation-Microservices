@@ -54,17 +54,16 @@ class DischargePersistenceMappingTest {
     }
 
     @Test
-    void timestampsAreDatabaseGeneratedAndReadonly() throws Exception {
+    void timestampsUseUtcInstantAndJpaLifecycleCallbacks() throws Exception {
         for (Class<?> entity : new Class<?>[]{DischargeWorkflow.class, DischargeStep.class, DischargeEvent.class}) {
             for (String name : entity == DischargeWorkflow.class ? new String[]{"createdAt", "updatedAt"}
                     : entity == DischargeStep.class ? new String[]{"updatedAt"} : new String[]{"createdAt"}) {
                 Field field = entity.getDeclaredField(name);
                 Column column = field.getAnnotation(Column.class);
-                assertThat(column.insertable()).isFalse();
-                assertThat(column.updatable()).isFalse();
-                assertThat(column.columnDefinition()).isEqualTo("datetime(3)");
-                assertThat(field.getAnnotation(Generated.class).event()).contains(EventType.INSERT);
-                if (name.equals("updatedAt")) assertThat(field.getAnnotation(Generated.class).event()).contains(EventType.UPDATE);
+                assertThat(field.getType()).isEqualTo(java.time.Instant.class);
+                assertThat(column.nullable()).isFalse();
+                assertThat(entity.getDeclaredMethods()).anyMatch(method -> method.isAnnotationPresent(PrePersist.class));
+                if (name.equals("updatedAt")) assertThat(entity.getDeclaredMethods()).anyMatch(method -> method.isAnnotationPresent(PreUpdate.class));
             }
         }
     }

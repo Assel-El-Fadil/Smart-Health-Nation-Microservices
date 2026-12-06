@@ -1,19 +1,23 @@
 {
-  "_comment": "Exemple d'enveloppe publiée sur le topic 'fse.validee' par ms-facturation-amo (Groupe 1).",
   "_topic": "fse.validee",
-  "_kafka_key": "LOT2BILL-PH-2026-00001",
+  "_kafka_key": "FSE-CONS-DEMO-001",
   "_producer": "ms-facturation-amo",
-
-  "event_id":    "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "type":        "fse.validee",
-  "version":     1,
+  "event_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "type": "fse.validee",
+  "version": 1,
   "occurred_at": "2026-11-29T19:00:00Z",
-
-  "fse_id":        "LOT2BILL-PH-2026-00001",
-  "inpe":          "INPE-PH-00881",
-  "date_soins":    "2026-11-28",
-  "montant_total": 24.50,
-  "type_fse":      "PHARMACY",
-
-  "correlation_id": "corr-xyz-001"
+  "fse_id": "FSE-CONS-DEMO-001",
+  "ins": "INS-MA-2026-88492014",
+  "dispensation_id": "CONS-DEMO-001",
+  "inpe": "045123789",
+  "date_soins": "2026-11-28",
+  "montant_total": 150.0,
+  "base_tnr": 150.0,
+  "code_ngap": "CS-150",
+  "actes_ngap": [
+    "CS-150"
+  ],
+  "type_fse": "CONSULTATION",
+  "correlation_id": "corr-xyz-001",
+  "part_amo_remboursee": 105.0
 }

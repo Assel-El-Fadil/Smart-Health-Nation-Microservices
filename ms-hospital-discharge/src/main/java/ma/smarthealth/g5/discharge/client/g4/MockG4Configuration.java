@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 /** Requires both an explicit nonproduction profile and explicit mock mode. */
 @Configuration(proxyBeanMethods = false)
-@Profile("(dev | test) & !prod & !production")
+@Profile("(dev | test) & !local & !mysql & !prod & !production")
 @ConditionalOnProperty(prefix = "g4.dpi", name = "mode", havingValue = "mock")
 public class MockG4Configuration {
     @Bean
