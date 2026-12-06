@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Real HTTP FHIR R4 client for G4 (ms-mdp-clinique).
+ * Provisional HTTP adapter. Existing patient/list routes are assumptions, not confirmed G4 contracts.
  * Activated when discharge.g4.use-local-adapter=false.
  */
 @Component
@@ -91,7 +91,7 @@ public class HttpG4DpiClient implements G4DpiClient {
 
     @Override
     public Optional<EncounterSummaryDto> findEncounterById(String encounterId) {
-        // G4 FHIR read by Encounter id can be wired once confirmed with G4.
+        // Legacy placeholder: this empty result is not evidence that an encounter does not exist.
         return Optional.empty();
     }
 

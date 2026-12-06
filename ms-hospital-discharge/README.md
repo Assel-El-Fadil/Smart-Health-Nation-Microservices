@@ -5,6 +5,7 @@ L'ordonnance de sortie et ses deux scénarios sont décrits dans [DISCHARGE_PRES
 Les consignes de sortie et le suivi sont décrits dans [DISCHARGE_INSTRUCTIONS.md](DISCHARGE_INSTRUCTIONS.md).
 La progression et l'éligibilité médicale calculées sont décrites dans [DISCHARGE_CHECKLIST.md](DISCHARGE_CHECKLIST.md).
 La validation médicale locale et le passage à la réception sont décrits dans [DISCHARGE_MEDICAL_VALIDATION.md](DISCHARGE_MEDICAL_VALIDATION.md).
+La préparation MySQL, les scripts séparés et les contrats G4 à confirmer sont décrits dans [MYSQL_G4_INTEGRATION.md](MYSQL_G4_INTEGRATION.md).
 
 | Information | Valeur |
 | :--- | :--- |
@@ -23,17 +24,7 @@ Le service utilise Java 21, Maven, Spring Boot 3.5.16 et Spring Cloud 2025.0.3, 
 
 Le profil MySQL reste non validé : les tables de facturation P4 ne figurent pas dans le schéma officiel et les mappings doivent être vérifiés sur MySQL. Le service ne lance aucun script SQL et Hibernate ne modifie pas le schéma hors du profil local. Les dates JDBC sont configurées en UTC ; les identifiants de base doivent être fournis par l'environnement.
 
-Exemple PowerShell local, après création d'un compte MySQL disposant des droits nécessaires et initialisation de la base :
-
-```powershell
-$env:DATABASE_USERNAME = '<utilisateur>'
-$env:DATABASE_PASSWORD = '<mot de passe>'
-mvn test
-mvn package
-mvn spring-boot:run
-```
-
-Le port par défaut est 8014. Variables optionnelles : `DATABASE_URL`, `SERVER_PORT`, `EUREKA_URL`, `EUREKA_PREFER_IP_ADDRESS`, `IDENTITY_JWK_SET_URI`, `IDENTITY_ISSUER`, `JWT_AUDIENCE`. Les valeurs par défaut de l'identité correspondent à G1 en local ; ajuster les adresses et l'audience selon le déploiement. L'API exige un JWT G1 validé ; les droits métier restent à définir avec G1. La santé est accessible sur `/actuator/health`, les métriques sur `/actuator/prometheus`, et OpenAPI sur `/docs`. Protéger l'accès réseau aux endpoints techniques lors du déploiement.
+Pour MySQL, utiliser le profil explicite `mysql` avec `MYSQL_USER` et `MYSQL_PASSWORD` fournis par l'environnement ; les commandes et limites sont dans le document MySQL/G4. Le port par défaut est 8014. Ajuster `IDENTITY_JWK_SET_URI`, `IDENTITY_ISSUER` et `JWT_AUDIENCE` selon le déploiement. L'API exige un JWT G1 validé ; les droits métier restent à définir avec G1. La santé est accessible sur `/actuator/health`, les métriques sur `/actuator/prometheus`, et OpenAPI sur `/docs`.
 
 Le dossier `database/init` est exécuté uniquement sur un volume MySQL neuf. Ne pas supprimer un volume existant pour rejouer l'initialisation : faire examiner l'état réel et prévoir une migration non destructive. Aucun mécanisme de migration supplémentaire n'est activé ici.
 
@@ -71,15 +62,15 @@ cd ms-hospital-discharge
 mvn test
 ```
 
-## Lancement avec MySQL et API G4 réelle
+## Préparation MySQL et API G4
 
 Activer le profil `mysql` :
 
 ```powershell
-mvn spring-boot:run -Dspring-boot.run.profiles=mysql
+mvn spring-boot:run "-Dspring-boot.run.profiles=mysql"
 ```
 
-Ce profil est expérimental et ne constitue pas une validation MySQL. Voir `application-mysql.yml` pour les variables requises et `AUDIT_P3_P4.md` pour les décisions ouvertes.
+Ce profil est expérimental et ne constitue pas une validation MySQL. Les tables de facturation P4 manquent au schéma officiel et leur propriété reste à confirmer avec G1/P4. Aucun contrat G4 réel n'est établi ; les documents médicaux et la validation médicale ne sont pas disponibles dans ce profil. Voir [MYSQL_G4_INTEGRATION.md](MYSQL_G4_INTEGRATION.md).
 
 ## Endpoints P4 exposés
 

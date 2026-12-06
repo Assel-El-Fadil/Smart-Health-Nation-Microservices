@@ -1,5 +1,7 @@
 # Contrat d'intégration G4 provisoire
 
+**Mise à jour étape 13 :** l'adaptateur HTTP P4 existe et contient deux routes de lecture hypothétiques ; elles ne sont pas confirmées par une implémentation ou un OpenAPI G4 dans ce dépôt. Aucun nouveau contrat documentaire ou de publication n'a été implémenté. Les opérations manquantes, le comportement des placeholders et le risque de facturation de démonstration sont détaillés dans [MYSQL_G4_INTEGRATION.md](MYSQL_G4_INTEGRATION.md).
+
 G4 est propriétaire du DPI. P3 aura besoin d'informations patient et séjour, d'un résumé clinique limité et de l'enregistrement des documents nécessaires à la sortie. Ce contrat Java permet de développer et tester localement ; il ne décrit ni des endpoints ni des profils FHIR validés. P4 conserve la responsabilité de la clôture du séjour ; aucune opération de clôture n'est présente ici.
 
 ## État du dépôt
