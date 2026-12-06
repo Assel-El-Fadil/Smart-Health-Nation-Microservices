@@ -12,12 +12,13 @@
     const reports = new Map();
     const prescriptions = new Map();
     const instructions = new Map();
+    const decisions = new Map();
     const labels = { REPORT:"Compte rendu de sortie", PRESCRIPTION:"Ordonnance de sortie", INSTRUCTIONS:"Consignes de sortie", MEDICAL_DECISION:"Décision médicale" };
     const simulatedChecklist = row => {
       const prerequisites=row.steps.map(s=>{const satisfied=s.status==="COMPLETED" || (s.stepType==="PRESCRIPTION" && s.status==="NOT_APPLICABLE");const draftExists=s.stepType==="REPORT"?reports.has(String(row.workflow.id)):s.stepType==="PRESCRIPTION"?prescriptions.has(String(row.workflow.id)):s.stepType==="INSTRUCTIONS"?instructions.has(String(row.workflow.id)):false;return {stepType:s.stepType,label:labels[s.stepType],stepStatus:s.status,result:satisfied?"SATISFIED":"PENDING",satisfied,editable:true,draftExists};});
       const count=prerequisites.filter(p=>p.satisfied).length;
       const blockingReasons=prerequisites.filter(p=>!p.satisfied && p.stepType!=="MEDICAL_DECISION").map(p=>({code:p.stepType+"_INCOMPLETE",message:p.label+" à compléter.",stepType:p.stepType,anomaly:false}));
-      return {dischargeId:row.workflow.id,workflowStatus:row.workflow.status,progressPercentage:count*25,totalSteps:4,satisfiedSteps:count,readyForMedicalDecision:!row.blocked && !blockingReasons.length,blocked:!!row.blocked,prerequisites,blockingReasons,simulated:true};
+      return {dischargeId:row.workflow.id,workflowStatus:row.workflow.status,progressPercentage:count*25,totalSteps:4,satisfiedSteps:count,readyForMedicalDecision:!row.blocked && !blockingReasons.length && ["PREPARING","WAITING_MEDICAL_VALIDATION"].includes(row.workflow.status) && row.steps.find(s=>s.stepType==="MEDICAL_DECISION").status==="PENDING",blocked:!!row.blocked,prerequisites,blockingReasons,simulated:true};
     };
     let rows = [
       fixture(1, "Sara El Idrissi", "ENC-TNG-2025-0842", "PREPARING", ["PENDING", "COMPLETED", "PENDING", "COMPLETED"]),
@@ -41,6 +42,8 @@
       async getInstructions(id) { const row = await this.getDischargeById(id); return instructions.get(String(id)) || { context: row.context, content: {}, draftExists:false, completed:false, editable:true }; },
       async saveInstructions(id,content) { const old=await this.getInstructions(id), row=await this.getDischargeById(id); row.steps.find(s=>s.stepType === "INSTRUCTIONS").status="PENDING"; const next={...old,content,draftExists:true,completed:false,updatedAt:new Date().toISOString()}; instructions.set(String(id),next); return next; },
       async completeInstructions(id) { const old=await this.getInstructions(id), c=old.content; if(!c.generalRecommendations?.trim() || !c.warningSigns?.trim() || !c.complicationAction?.trim() || c.followUpRequired == null || (c.followUpRequired && (!c.followUpDepartment?.trim() || (!c.followUpDate && !c.followUpInstructions?.trim()))) || (!c.followUpRequired && !c.noFollowUpJustification?.trim())) throw new Error("Renseignez les champs obligatoires."); const row=await this.getDischargeById(id); row.steps.find(s=>s.stepType === "INSTRUCTIONS").status="COMPLETED"; const next={...old,completed:true}; instructions.set(String(id),next); return next; },
+      async validateDischarge(id,confirmed,observations) { const row=await this.getDischargeById(id), check=simulatedChecklist(row); if(!confirmed || !check.readyForMedicalDecision) throw new Error("Confirmation ou prérequis manquants."); const date=new Date().toISOString(); row.workflow.status="WAITING_DEPARTURE";row.workflow.medicalValidatedAt=date;row.steps.find(s=>s.stepType==="MEDICAL_DECISION").status="COMPLETED"; const result={dischargeId:id,status:row.workflow.status,progressPercentage:100,medicalValidatedAt:date,completedBy:"DOC-LOCAL-001",localSimulation:true,publishedToG4:false,observations};decisions.set(String(id),result); for(const m of [reports,prescriptions,instructions]) {const d=m.get(String(id)); if(d)m.set(String(id),{...d,editable:false});}return result; },
+      async getDecision(id) { const result=decisions.get(String(id));if(!result)throw new Error("Décision indisponible.");return result; },
       async createDischarge(encounterId) {
         if (rows.some(row => row.workflow.encounterId === encounterId)) throw new Error("ALREADY_EXISTS");
         if (encounterId !== "ENC-001") throw new Error("NOT_FOUND");
@@ -59,6 +62,8 @@
       getDischargeById(id) { return request(`/discharge/${encodeURIComponent(id)}`); },
       getDischargeContext(id) { return request(`/discharge/${encodeURIComponent(id)}/context`); },
       getChecklist(id) { return request(`/discharge/${encodeURIComponent(id)}/checklist`); },
+      validateDischarge(id, confirmed, observations) { return request(`/discharge/${encodeURIComponent(id)}/validate`, { method:"POST", body:JSON.stringify({confirmed,observations}) }); },
+      getDecision(id) { return request(`/discharge/${encodeURIComponent(id)}/decision`); },
       getReport(id) { return request(`/discharge/${encodeURIComponent(id)}/report`); },
       saveReport(id, content) { return request(`/discharge/${encodeURIComponent(id)}/report`, { method: "PUT", body: JSON.stringify(content) }); },
       completeReport(id) { return request(`/discharge/${encodeURIComponent(id)}/report/complete`, { method: "POST" }); },

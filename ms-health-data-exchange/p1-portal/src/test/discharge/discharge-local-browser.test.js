@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 
-test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 }, async () => {
+test("local doctor portal uses the H2-backed discharge API", { timeout: 90000 }, async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "g5-local-browser-"));
   const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
@@ -148,6 +148,44 @@ test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 },
     assert.equal(await evalJs("[...document.querySelectorAll('.d-table tbody tr')].some(x => x.textContent.includes('ENC-001'))"), true);
     assert.match(await evalJs("[...document.querySelectorAll('.d-table tbody tr')].find(x => x.textContent.includes('ENC-001')).textContent"), /50%/);
     assert.match(await evalJs("[...document.querySelectorAll('.d-table tbody tr')].find(x => x.textContent.includes('ENC-001')).textContent"), /Consignes de sortie/);
+    await evalJs("[...document.querySelectorAll('.d-table tbody tr')].find(x=>x.textContent.includes('ENC-001')).querySelector('[data-action=detail]').click()");
+    await waitFor("!!document.querySelector('[data-action=instructions]')");
+    const workflowId=await evalJs("Number(location.hash.split('/').pop())");
+    await evalJs("document.querySelector('[data-action=instructions]').click()");
+    await waitFor("!!document.querySelector('#d-instructions-form')");
+    await evalJs("document.querySelector('[data-action=instructions-complete]').click()");
+    await waitFor("!!document.querySelector('.d-steps')");
+    assert.match(await evalJs("document.querySelector('.d-card-title strong').textContent"), /75%/);
+    await evalJs("document.querySelector('.d-step [data-action=decision]').click()");
+    await waitFor("!!document.querySelector('#d-decision-form')");
+    await evalJs("document.querySelector('[data-action=decision-submit]').click()");
+    assert.match(await evalJs("document.querySelector('.d-report-message').textContent"),/obligatoire/);
+    await evalJs("document.querySelector('#d-decision-confirm').checked=true; document.querySelector('#d-decision-observations').value='Observation fictive'; document.querySelector('[data-action=decision-submit]').click()");
+    await waitFor("!!document.querySelector('.d-steps')");
+    assert.match(await evalJs("document.querySelector('.d-card-title strong').textContent"),/100%/);
+    assert.match(await evalJs("document.querySelector('.d-readiness').textContent"),/finalisation administrative/);
+    await evalJs("document.querySelector('[data-action=report]').click()");
+    await waitFor("!!document.querySelector('#d-report-form')");
+    assert.equal(await evalJs("document.querySelector('[name=conclusion]').disabled"),true);
+    await send("Page.navigate",{url:`http://localhost:${backendPort}/?localHospital=HOSP-001`});
+    await waitFor("document.readyState === 'complete' && typeof navigateTo === 'function' && !!document.querySelector('[data-page=discharges]')");
+    await evalJs("window.confirm=()=>true;document.querySelector('[data-page=discharges]').click()");
+    await waitFor("[...document.querySelectorAll('#discharges-table-wrap tr')].some(x=>x.textContent.includes('ENC-001'))");
+    await evalJs("[...document.querySelectorAll('#discharges-table-wrap tr')].find(x=>x.textContent.includes('ENC-001')).querySelector('button').click()");
+    await waitFor("document.querySelectorAll('#discharge-detail-panel .step-row').length>=4");
+    assert.match(await evalJs("document.querySelector('#discharge-detail-panel').textContent"),new RegExp('Dossier #'+workflowId));
+    await evalJs("[...document.querySelectorAll('#discharge-detail-panel button')].find(x=>x.textContent.includes('Générer la facture')).click()");
+    await waitFor("!!document.querySelector('#discharge-detail-panel a[href*=\"invoice/pdf\"]')");
+    const pdf=await evalJs("fetch(document.querySelector('#discharge-detail-panel a[href*=\"invoice/pdf\"]').href).then(async r=>({status:r.status,type:r.headers.get('content-type'),bytes:(await r.arrayBuffer()).byteLength}))");
+    assert.equal(pdf.status,200);assert.equal(pdf.type,'application/pdf');assert.ok(pdf.bytes>0);
+    await evalJs("[...document.querySelectorAll('#discharge-detail-panel button')].find(x=>x.textContent.includes('Confirmer le départ')).click()");
+    await waitFor("document.querySelector('#discharge-detail-panel')?.textContent.includes('Départ confirmé le')");
+    await send("Page.navigate",{url:`http://127.0.0.1:4173/?dischargeMode=local#/doctor/discharges/${workflowId}`});
+    await waitFor("!!document.querySelector('.d-steps')");
+    assert.match(await evalJs("document.querySelector('.d-heading').textContent"),/Sortie effectuée/);
+    await evalJs("document.querySelector('[data-action=report]').click()");
+    await waitFor("!!document.querySelector('#d-report-form')");
+    assert.equal(await evalJs("document.querySelector('[name=conclusion]').disabled"),true);
     assert.deepEqual(errors, []);
   } finally { if (socket) socket.close(); chrome.kill(); }
 });

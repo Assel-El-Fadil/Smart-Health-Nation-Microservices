@@ -112,6 +112,9 @@ public class DischargeReceptionService {
                 "Le dossier doit être au statut WAITING_DEPARTURE ou WAITING_G4_SYNC pour confirmer le départ."
             );
         }
+        if (workflow.getMedicalValidatedAt() == null) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "MEDICAL_VALIDATION_MISSING", "La validation médicale est requise avant le départ.");
+        }
 
         if (workflow.getDepartureConfirmedAt() == null) {
             workflow.setDepartureConfirmedAt(Instant.now());

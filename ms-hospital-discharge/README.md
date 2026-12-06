@@ -4,6 +4,7 @@ Le compte rendu médical de sortie, son stockage temporaire local et ses endpoin
 L'ordonnance de sortie et ses deux scénarios sont décrits dans [DISCHARGE_PRESCRIPTION.md](DISCHARGE_PRESCRIPTION.md).
 Les consignes de sortie et le suivi sont décrits dans [DISCHARGE_INSTRUCTIONS.md](DISCHARGE_INSTRUCTIONS.md).
 La progression et l'éligibilité médicale calculées sont décrites dans [DISCHARGE_CHECKLIST.md](DISCHARGE_CHECKLIST.md).
+La validation médicale locale et le passage à la réception sont décrits dans [DISCHARGE_MEDICAL_VALIDATION.md](DISCHARGE_MEDICAL_VALIDATION.md).
 
 | Information | Valeur |
 | :--- | :--- |

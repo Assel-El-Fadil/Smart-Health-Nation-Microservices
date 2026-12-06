@@ -6,7 +6,8 @@ Depuis l'étape 9, l'ordonnance et la décision de non-applicabilité utilisent 
 
 Depuis l'étape 10, le contrat REST des consignes et du suivi est décrit dans [DISCHARGE_INSTRUCTIONS.md](DISCHARGE_INSTRUCTIONS.md) ; le DTO G4 provisoire mentionné plus bas ne constitue pas ce contrat.
 
-Depuis l'étape 11, la checklist calculée et la synthèse de liste sont décrites dans [DISCHARGE_CHECKLIST.md](DISCHARGE_CHECKLIST.md). La décision médicale finale reste à implémenter.
+Depuis l'étape 11, la checklist calculée et la synthèse de liste sont décrites dans [DISCHARGE_CHECKLIST.md](DISCHARGE_CHECKLIST.md).
+Depuis l'étape 12, la validation médicale locale et son contrat sont décrits dans [DISCHARGE_MEDICAL_VALIDATION.md](DISCHARGE_MEDICAL_VALIDATION.md) ; la publication réelle G4 reste indisponible.
 
 ## Création de sortie
 

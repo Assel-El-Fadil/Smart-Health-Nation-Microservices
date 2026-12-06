@@ -78,6 +78,9 @@ public class InvoiceGenerationService {
                 "La sortie doit être médicalement validée (WAITING_DEPARTURE) avant de générer la facture."
             );
         }
+        if (workflow.getMedicalValidatedAt() == null) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "MEDICAL_VALIDATION_MISSING", "La validation médicale est requise avant la facturation.");
+        }
 
         Optional<EncounterSummaryDto> encounterOpt = g4DpiClient.findEncounterById(workflow.getEncounterId());
 

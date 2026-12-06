@@ -20,4 +20,10 @@ public interface ReportDraftStore {
     Optional<InstructionsDraft> findInstructions(long workflowId);
     void putInstructions(long workflowId, InstructionsDraft draft);
     void restoreInstructions(long workflowId, Optional<InstructionsDraft> previous);
+    record MedicalDecision(String observations, String actorId, Instant validatedAt) {
+        @Override public String toString() { return "MedicalDecision[clinical content redacted]"; }
+    }
+    Optional<MedicalDecision> findDecision(long workflowId);
+    void putDecision(long workflowId, MedicalDecision decision);
+    void restoreDecision(long workflowId, Optional<MedicalDecision> previous);
 }

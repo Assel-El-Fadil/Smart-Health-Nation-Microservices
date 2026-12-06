@@ -1,5 +1,16 @@
 const API_BASE = '/api/reception';
 
+// Local-only simulation selector: the backend ignores this cookie outside the explicit local profile.
+const localHospital = new URLSearchParams(location.search).get('localHospital');
+if (['localhost', '127.0.0.1'].includes(location.hostname) && ['HOSP-001', 'CHU-TET-01'].includes(localHospital)) {
+    document.cookie = `g5_local_hospital=${localHospital}; Path=/; SameSite=Strict`;
+}
+const selectedLocalHospital = document.cookie.match(/(?:^|;\s*)g5_local_hospital=(HOSP-001|CHU-TET-01)(?:;|$)/)?.[1];
+if (selectedLocalHospital) {
+    const pill = document.querySelector('.topbar-actions .pill');
+    if (pill) pill.textContent = `Établissement de démonstration : ${selectedLocalHospital}`;
+}
+
 const PAGE_META = {
     dashboard: {
         title: 'Tableau de bord',

@@ -51,7 +51,7 @@ Toutes les autres transitions sont interdites, y compris vers le même statut : 
 
 **Préparation médicale — P3.** Le médecin prépare et vérifie les documents nécessaires, dont les versions officielles sont gérées par G4. Une prescription peut être non nécessaire. La préparation peut être corrigée avant validation.
 
-**Validation médicale — P3.** Un médecin autorisé doit vérifier que le séjour reste hospitalier et actif, que le compte rendu est validé, que la prescription est validée ou non applicable et que les consignes nécessaires sont expliquées ou remises. Il confirme explicitement la décision médicale ; cette étape peut être marquée `COMPLETED` lors de la validation finale afin d'éviter une dépendance circulaire dans la checklist. Les documents nécessaires doivent être enregistrés auprès de G4 selon le contrat à définir. Lors de la validation effective, renseigner `medical_validated_at` et passer à `WAITING_DEPARTURE`.
+**Validation médicale — P3.** La validation locale vérifie à nouveau la checklist sous verrou, puis effectue les transitions autorisées et complète la décision médicale. La publication documentaire réelle chez G4 reste non implémentée et bloque la validation hors profil local. Voir `DISCHARGE_MEDICAL_VALIDATION.md`.
 
 **Départ et clôture — P4.** P4 confirme le départ effectif. La facturation ne bloque pas automatiquement la sortie médicale ni le départ. `WAITING_G4_SYNC` concerne uniquement la clôture du séjour après le départ, et non une erreur de publication des documents médicaux. `COMPLETED` exige la confirmation par G4 que `Encounter.status = finished`, y compris lors du passage direct depuis `WAITING_DEPARTURE`.
 

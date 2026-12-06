@@ -42,6 +42,11 @@ public class LocalG4DpiClient implements G4DpiClient {
 
     private final List<EncounterSummaryDto> encounters = new CopyOnWriteArrayList<>(List.of(
         new EncounterSummaryDto(
+            "ENC-001", "TEST-INS-001", "IMP", "in-progress", "Hospitalisation fictive de démonstration",
+            Instant.parse("2026-12-01T08:00:00Z"), null, "TEST-INPE-001", "Médecin fictif",
+            "HOSP-001", "Hôpital Démo Tanger", List.of(), SOURCE
+        ),
+        new EncounterSummaryDto(
             "ENC-DEMO-001", "TEST-INS-001", "IMP", "in-progress",
             "Hospitalisation cardiologie — suivi HTA",
             Instant.now().minus(3, ChronoUnit.DAYS), null,
@@ -79,7 +84,7 @@ public class LocalG4DpiClient implements G4DpiClient {
         var match = findEncounterById(id);
         if (match.isEmpty()) return medical.getEncounterById(id);
         var e = match.get();
-        return new G4EncounterDto(e.encounterId(), e.patientIns(), e.hospitalId(), e.doctorInpe(), null,
+        return new G4EncounterDto(e.encounterId(), e.patientIns(), e.hospitalId(), e.doctorInpe(), "ENC-001".equals(e.encounterId()) ? "Cardiologie" : null,
                 e.encounterClass(), e.status(), e.startDate(), e.endDate());
     }
     private void registerMedicalEncounter(String id) {
@@ -139,7 +144,15 @@ public class LocalG4DpiClient implements G4DpiClient {
     }
 
     @Override
-    public boolean closeEncounter(String encounterId) {
-        return encounterId != null && !encounterId.toUpperCase().endsWith("-SYNCFAIL");
+    public synchronized boolean closeEncounter(String encounterId) {
+        if (encounterId == null || encounterId.toUpperCase().endsWith("-SYNCFAIL")) return false;
+        for (int i=0;i<encounters.size();i++) {
+            var e=encounters.get(i);
+            if (e.encounterId().equalsIgnoreCase(encounterId.trim())) {
+                if (!"finished".equals(e.status())) encounters.set(i,new EncounterSummaryDto(e.encounterId(),e.patientIns(),e.encounterClass(),"finished",e.motif(),e.startDate(),Instant.now(),e.doctorInpe(),e.doctorName(),e.hospitalId(),e.hospitalName(),e.procedureLabels(),e.dataSource()));
+                return true;
+            }
+        }
+        return false;
     }
 }
