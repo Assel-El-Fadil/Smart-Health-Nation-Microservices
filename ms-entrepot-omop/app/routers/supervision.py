@@ -11,13 +11,15 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
+from app.config import get_role_supervision
 from app.database import get_connection, get_read_connection
-from app.security import exiger_supervision
+from app.security.jwt_auth import require_role
 from app.services.collecte import collecte_lock, collecter_toutes
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/supervision", tags=["supervision"])
+_exiger_supervision = require_role(get_role_supervision)
 
 
 def _journaliser_supervision(client_sub: str, route: str, source: str | None = None) -> None:
@@ -63,8 +65,9 @@ def _parse_iso_datetime(val: str | None, nom_param: str) -> datetime | None:
 
 
 @router.get("/sources")
-def lister_sources(client_sub: str = Depends(exiger_supervision)) -> list[dict[str, Any]]:
+def lister_sources(claims: dict[str, Any] = Depends(_exiger_supervision)) -> list[dict[str, Any]]:
     """Retourne l'état de chaque source présente dans admin.journal_collecte."""
+    client_sub = str(claims.get("sub") or "inconnu")
     try:
         with get_read_connection() as conn:
             with conn.cursor() as cur:
@@ -111,9 +114,10 @@ def lister_sources(client_sub: str = Depends(exiger_supervision)) -> list[dict[s
 def lister_indicateurs(
     source: str | None = None,
     code: str | None = None,
-    client_sub: str = Depends(exiger_supervision),
+    claims: dict[str, Any] = Depends(_exiger_supervision),
 ) -> list[dict[str, Any]]:
     """Retourne la dernière valeur de chaque élément de dwh.fait_element, groupée par source."""
+    client_sub = str(claims.get("sub") or "inconnu")
     try:
         with get_read_connection() as conn:
             statuts = _statuts_sources(conn)
@@ -166,9 +170,10 @@ def lire_historique(
     du: str | None = None,
     au: str | None = None,
     limite: int = Query(default=1000, ge=1, le=1000),
-    client_sub: str = Depends(exiger_supervision),
+    claims: dict[str, Any] = Depends(_exiger_supervision),
 ) -> dict[str, Any]:
     """Retourne la série temporelle (max 1000 points) d'un indicateur donné."""
+    client_sub = str(claims.get("sub") or "inconnu")
     du_dt = _parse_iso_datetime(du, "du")
     au_dt = _parse_iso_datetime(au, "au")
 
@@ -212,8 +217,9 @@ def lire_historique(
 
 
 @router.post("/collecte")
-async def declencher_collecte(client_sub: str = Depends(exiger_supervision)) -> dict[str, Any]:
+async def declencher_collecte(claims: dict[str, Any] = Depends(_exiger_supervision)) -> dict[str, Any]:
     """Déclenche manuellement collecter_toutes() si aucune collecte n'est en cours."""
+    client_sub = str(claims.get("sub") or "inconnu")
     if not collecte_lock.acquire(blocking=False):
         _journaliser_supervision(client_sub, "/supervision/collecte")
         raise HTTPException(status_code=409, detail="Une collecte est déjà en cours.")

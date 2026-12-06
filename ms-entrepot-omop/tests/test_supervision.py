@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 import app.routers.supervision as sup_router
 from app.main import app
+from app.security.jwt_auth import verify_jwt
 from app.services.collecte import collecte_lock
 
 
@@ -172,11 +173,14 @@ def fake_state(monkeypatch):
         "journal_supervision": [],
         "journal_fail": False,
     }
-    monkeypatch.setenv("SUPERVISION_AUTH_MODE", "dev")
     monkeypatch.delenv("SOURCES_STATS", raising=False)
     monkeypatch.setattr(sup_router, "get_read_connection", lambda: FakeReadConn(state))
     monkeypatch.setattr(sup_router, "get_connection", lambda: FakeWriteConn(state))
-    return state
+    app.dependency_overrides[verify_jwt] = lambda: {"sub": "super-admin-1", "roles": ["SUPER_ADMIN"]}
+    try:
+        yield state
+    finally:
+        app.dependency_overrides.pop(verify_jwt, None)
 
 
 def test_sources_statut_et_erreur(fake_state):
@@ -256,7 +260,7 @@ def test_journal_supervision_enregistre_chaque_appel(fake_state, monkeypatch):
         "/supervision/collecte",
     ]
     assert fake_state["journal_supervision"][1]["source"] == "dpi"
-    assert all(j["client_sub"] == "dev-local" for j in fake_state["journal_supervision"])
+    assert all(j["client_sub"] == "super-admin-1" for j in fake_state["journal_supervision"])
 
 
 def test_erreur_journal_supervision_ne_casse_pas_reponse(fake_state):
