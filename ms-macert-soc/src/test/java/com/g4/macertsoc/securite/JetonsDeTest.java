@@ -19,7 +19,8 @@ import java.util.Map;
 @TestConfiguration
 public class JetonsDeTest {
 
-    static final Map<String, Map<String, Object>> JETONS = Map.of(
+    /** Jetons du socle (phase 0). */
+    private static final Map<String, Map<String, Object>> JETONS_SOCLE = Map.of(
             "analyste", Map.of("sub", "salma.benali@macert-sante.ma", "uid", "2210", "roles", List.of("ANALYSTE_CERT")),
             "rssi", Map.of("sub", "y.idrissi@chu-tetouan.ma", "uid", "1187", "roles", List.of("DECLARANT_HOPITAL"),
                     "etablissements", List.of("CHU_TETOUAN", "CHU_FES"), "etablissement_actif", "CHU_TETOUAN"),
@@ -29,6 +30,23 @@ public class JetonsDeTest {
             "s2", Map.of("sub", "ms-certification-dm-ia"),
             "source", Map.of("sub", "ms-ia-fraude"),
             "hub", Map.of("sub", "ms-entrepot-omop", "scope", "stats.read"));
+
+    /** Jetons des parcours métier (phase 1) : autre établissement, autre analyste, autres sources. */
+    private static final Map<String, Map<String, Object>> JETONS_METIER = Map.of(
+            "rssi-fes", Map.of("sub", "n.amrani@chu-fes.ma", "uid", "1190", "roles", List.of("DECLARANT_HOPITAL"),
+                    "etablissements", List.of("CHU_FES"), "etablissement_actif", "CHU_FES"),
+            "analyste2", Map.of("sub", "o.chraibi@macert-sante.ma", "uid", "2215", "roles", List.of("ANALYSTE_CERT")),
+            "source-identite", Map.of("sub", "ms-identite-ins"),
+            "source-citoyen", Map.of("sub", "ms-citizen-multilingual"),
+            "source-inconnue", Map.of("sub", "ms-inconnu"));
+
+    static final Map<String, Map<String, Object>> JETONS = fusion();
+
+    private static Map<String, Map<String, Object>> fusion() {
+        Map<String, Map<String, Object>> tous = new java.util.HashMap<>(JETONS_SOCLE);
+        tous.putAll(JETONS_METIER);
+        return Map.copyOf(tous);
+    }
 
     @Bean
     JwtDecoder jwtDecoderDeTest() {

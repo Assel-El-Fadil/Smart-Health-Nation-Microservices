@@ -7,3 +7,7 @@ spring:
 eureka:
   client:
     enabled: false
+macert:
+  metier:
+    taches-planifiees: false                 # les tests appellent les tâches directement
+    dossier-pieces-jointes: target/test-pieces-jointes

@@ -23,20 +23,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Règles d'accès par route (§9.1) et lecture du jeton : un contrôleur « attrape-tout » répond 200 à toute
- * route, si bien que seul le filtrage de sécurité décide du statut (200, 401 ou 403).
+ * Règles d'accès par route (§9.1) et lecture du jeton. Une route permise ne doit répondre ni 401 ni 403 : le
+ * vrai contrôleur répond ensuite selon les données (200, 400, 404...). Le contrôleur « attrape-tout » des routes
+ * d'essai renvoie l'utilisateur lu dans le jeton.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import({JetonsDeTest.class, ReglesAccesTest.AttrapeTout.class})
+@Import({JetonsDeTest.class, RoutesEssai.class, ReglesAccesTest.AttrapeTout.class})
 class ReglesAccesTest {
 
     private static final String API = "/api/v1/macert";
 
     @RestController
     static class AttrapeTout {
-        @RequestMapping(API + "/**")
+        @RequestMapping(RoutesEssai.ESSAI + "/**")
         Map<String, Object> repondre(UtilisateurCourant u) {
             return Map.of("uid", String.valueOf(u.uid()), "sub", u.sub(), "referent", u.estReferent(),
                     "etablissement_actif", String.valueOf(u.etablissementActif()));
@@ -57,8 +58,19 @@ class ReglesAccesTest {
         return mvc.perform(requete);
     }
 
+    /** 200 = « permis » : la sécurité laisse passer (ni 401 ni 403) ; sinon le statut exact est attendu. */
     private void attendu(HttpMethod methode, String route, String jeton, int statut) throws Exception {
-        appel(methode, route, jeton).andExpect(status().is(statut));
+        if (statut == 200) {
+            appel(methode, route, jeton).andExpect(r -> {
+                int recu = r.getResponse().getStatus();
+                if (recu == 401 || recu == 403) {
+                    throw new AssertionError(methode + " " + route + " avec « " + jeton + " » : " + recu
+                            + " alors que la route est permise");
+                }
+            });
+        } else {
+            appel(methode, route, jeton).andExpect(status().is(statut));
+        }
     }
 
     @Test
@@ -133,6 +145,9 @@ class ReglesAccesTest {
     void referentielsIndicateursEtAdministration() throws Exception {
         attendu(HttpMethod.GET, "/referentiels", "patient", 200);
         attendu(HttpMethod.GET, "/referentiels", "source", 200);
+        attendu(HttpMethod.GET, "/analystes", "analyste", 200);
+        attendu(HttpMethod.GET, "/analystes", "rssi", 403);
+        attendu(HttpMethod.GET, "/analystes", "admin", 403);
         attendu(HttpMethod.GET, "/indicateurs", "rssi", 200);
         attendu(HttpMethod.GET, "/indicateurs/rapport.pdf", "rssi", 403);
         attendu(HttpMethod.GET, "/indicateurs/rapport.pdf", "admin", 200);
@@ -158,12 +173,12 @@ class ReglesAccesTest {
 
     @Test
     void utilisateurCourantLuDansLeJeton() throws Exception {
-        appel(HttpMethod.GET, "/recommandations", "referent")
+        appel(HttpMethod.GET, "/essai/moi", "referent")
                 .andExpect(jsonPath("$.uid").value("2047"))
                 .andExpect(jsonPath("$.referent").value(true));
-        appel(HttpMethod.GET, "/incidents", "rssi")
+        appel(HttpMethod.GET, "/essai/moi", "rssi")
                 .andExpect(jsonPath("$.etablissement_actif").value("CHU_TETOUAN"));
-        appel(HttpMethod.POST, "/evenements", "source")
+        appel(HttpMethod.POST, "/essai/moi", "source")
                 .andExpect(jsonPath("$.sub").value("ms-ia-fraude"))
                 .andExpect(jsonPath("$.uid").value("null"));
     }

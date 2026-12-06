@@ -8,6 +8,11 @@ server:
   port: ${SERVER_PORT:8011}
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 20MB                    # §9.8 : 20 Mo par pièce jointe
+      max-request-size: 21MB
+
   application:
     name: ms-macert-soc                      # nom Eureka : MS-MACERT-SOC
 
@@ -67,6 +72,11 @@ macert:
     s1-base-url: ${S1_BASE_URL:http://localhost:8009}
     s2-base-url: ${S2_BASE_URL:http://localhost:8010}
     s4-base-url: ${S4_BASE_URL:http://localhost:8012}
+  metier:
+    dossier-pieces-jointes: ${MACERT_DOSSIER_PIECES_JOINTES:./data/pieces-jointes}   # stockage hors base (§9.8)
+    taches-planifiees: ${MACERT_TACHES_PLANIFIEES:true}   # retards F5 et envoi M2
+    cache-stats: PT5M                        # GET /stats (§9.9)
+    cache-comptes: PT5M                      # liste des analystes lue chez G1 (D23)
 
 springdoc:
   api-docs:

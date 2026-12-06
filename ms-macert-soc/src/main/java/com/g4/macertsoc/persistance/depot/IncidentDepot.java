@@ -18,5 +18,14 @@ public interface IncidentDepot extends JpaRepository<Incident, Long>, JpaSpecifi
 
     /** T34 : incidents éligibles à la purge après 5 ans. */
     List<Incident> findByCreeLeBefore(Instant limite);
-}
 
+    /* Indicateurs (T27) et statistiques de supervision (T41) */
+
+    List<Incident> findByDateDeclarationGreaterThanEqual(Instant depuis);
+
+    List<Incident> findByDateQualificationGreaterThanEqual(Instant depuis);
+
+    long countByStatut(StatutIncident statut);
+
+    long countByStatutAndEcheanceQualificationBefore(StatutIncident statut, Instant limite);
+}

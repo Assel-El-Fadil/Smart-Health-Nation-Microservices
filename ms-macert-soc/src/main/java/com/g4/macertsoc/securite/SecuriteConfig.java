@@ -3,7 +3,6 @@ package com.g4.macertsoc.securite;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.g4.macertsoc.erreur.CodeErreur;
 import com.g4.macertsoc.erreur.Erreurs;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -48,12 +47,7 @@ public class SecuriteConfig {
     static final String API = "/api/v1/macert";
     static final String SOURCE_S2 = "ms-certification-dm-ia";
 
-    @Bean
-    @ConditionalOnMissingBean(AnnuaireReferents.class)
-    AnnuaireReferents annuaireReferentsVide() {
-        return uid -> List.of();
-    }
-
+    /** L'annuaire vient de la table des référents (T28, {@code AnnuaireReferentsBase}). */
     @Bean
     ConvertisseurJeton convertisseurJeton(AnnuaireReferents annuaire) {
         return new ConvertisseurJeton(annuaire);
@@ -101,6 +95,8 @@ public class SecuriteConfig {
                         .requestMatchers(GET, API + "/evenements/*").hasAnyRole(ANALYSTE_CERT, SERVICE)
                         // Référentiels, indicateurs, administration
                         .requestMatchers(GET, API + "/referentiels").authenticated()
+                        // Fenêtre « Assigner » : analystes actifs lus chez G1 (D23, ajout v2.4)
+                        .requestMatchers(GET, API + "/analystes").hasRole(ANALYSTE_CERT)
                         // Supervision du Health Data Hub (§9.9, D22) : scope de service, pas un rôle
                         .requestMatchers(GET, API + "/stats").hasAuthority(Autorites.SCOPE_STATS)
                         .requestMatchers(GET, API + "/indicateurs/rapport.pdf").hasAnyRole(ANALYSTE_CERT, SUPER_ADMIN)

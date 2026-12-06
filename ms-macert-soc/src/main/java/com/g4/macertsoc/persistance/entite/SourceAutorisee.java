@@ -101,6 +101,11 @@ public class SourceAutorisee extends EntiteVersionnee {
         this.active = active;
     }
 
+    /** T28 : l'administrateur change les types autorisés de la source (§11.4). */
+    public void setTypesAutorises(Set<TypeEvenement> types) {
+        this.typesAutorises = types.stream().map(Enum::name).sorted().collect(Collectors.joining(","));
+    }
+
     public String getTypesAutorisesBrut() {
         return typesAutorises;
     }

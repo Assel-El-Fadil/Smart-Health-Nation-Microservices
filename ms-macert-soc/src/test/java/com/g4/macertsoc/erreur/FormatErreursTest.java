@@ -4,6 +4,7 @@ import com.g4.macertsoc.incident.Gravite;
 import com.g4.macertsoc.pagination.PageReponse;
 import com.g4.macertsoc.pagination.Pagination;
 import com.g4.macertsoc.securite.JetonsDeTest;
+import com.g4.macertsoc.securite.RoutesEssai;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -40,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import({JetonsDeTest.class, FormatErreursTest.ControleurDeTest.class})
+@Import({JetonsDeTest.class, RoutesEssai.class, FormatErreursTest.ControleurDeTest.class})
 class FormatErreursTest {
 
     record Declaration(@NotBlank String titre, @NotNull Gravite graviteEstimee, Instant dateDetection) {
@@ -49,13 +50,13 @@ class FormatErreursTest {
     @RestController
     static class ControleurDeTest {
 
-        @PostMapping("/api/v1/macert/incidents")
+        @PostMapping("/api/v1/macert/essai/incidents")
         @ResponseStatus(HttpStatus.CREATED)
         Declaration declarer(@Valid @RequestBody Declaration d) {
             return d;
         }
 
-        @GetMapping("/api/v1/macert/referentiels")
+        @GetMapping("/api/v1/macert/essai/referentiels")
         PageReponse<String> cas(@RequestParam String cas, @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
             switch (cas) {
@@ -74,7 +75,7 @@ class FormatErreursTest {
     MockMvc mvc;
 
     private org.springframework.test.web.servlet.ResultActions declarer(String json) throws Exception {
-        return mvc.perform(post("/api/v1/macert/incidents").header("Authorization", "Bearer rssi")
+        return mvc.perform(post("/api/v1/macert/essai/incidents").header("Authorization", "Bearer rssi")
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content(json));
     }
@@ -111,7 +112,7 @@ class FormatErreursTest {
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.error").value("Bad Request"))
                 .andExpect(jsonPath("$.details[0].field").value("titre"))
-                .andExpect(jsonPath("$.path").value("/api/v1/macert/incidents"));
+                .andExpect(jsonPath("$.path").value("/api/v1/macert/essai/incidents"));
     }
 
     @Test
@@ -120,7 +121,7 @@ class FormatErreursTest {
     }
 
     private org.springframework.test.web.servlet.ResultActions cas(String cas, String suite) throws Exception {
-        return mvc.perform(get("/api/v1/macert/referentiels?cas=" + cas + suite).header("Authorization", "Bearer analyste"));
+        return mvc.perform(get("/api/v1/macert/essai/referentiels?cas=" + cas + suite).header("Authorization", "Bearer analyste"));
     }
 
     @Test
@@ -160,7 +161,7 @@ class FormatErreursTest {
 
     @Test
     void parametreObligatoireManquant() throws Exception {
-        mvc.perform(get("/api/v1/macert/referentiels").header("Authorization", "Bearer analyste"))
+        mvc.perform(get("/api/v1/macert/essai/referentiels").header("Authorization", "Bearer analyste"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details[0].field").value("cas"));
     }

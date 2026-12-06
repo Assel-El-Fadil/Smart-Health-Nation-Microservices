@@ -16,5 +16,6 @@ public interface OutboxM2Depot extends JpaRepository<OutboxM2, Long> {
 
     List<OutboxM2> findByStatutAndProchaineTentativeLeLessThanEqualOrderByProchaineTentativeLeAsc(
             StatutNotificationM2 statut, Instant maintenant);
-}
 
+    long countByStatutAndAcquitteLeAfter(StatutNotificationM2 statut, Instant depuis);
+}

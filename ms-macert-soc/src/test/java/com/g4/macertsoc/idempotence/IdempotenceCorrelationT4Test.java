@@ -7,6 +7,7 @@ import com.g4.macertsoc.erreur.Erreurs;
 import com.g4.macertsoc.persistance.depot.CleIdempotenceDepot;
 import com.g4.macertsoc.persistance.entite.CleIdempotence;
 import com.g4.macertsoc.securite.JetonsDeTest;
+import com.g4.macertsoc.securite.RoutesEssai;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
@@ -62,7 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import({JetonsDeTest.class, IdempotenceCorrelationT4Test.HorlogeControleeConfig.class,
+@Import({JetonsDeTest.class, RoutesEssai.class, IdempotenceCorrelationT4Test.HorlogeControleeConfig.class,
         IdempotenceCorrelationT4Test.ControleurT4.class})
 class IdempotenceCorrelationT4Test {
 
@@ -125,7 +126,7 @@ class IdempotenceCorrelationT4Test {
             return compteurEvenements.get();
         }
 
-        @PostMapping("/api/v1/macert/evenements")
+        @PostMapping("/api/v1/macert/essai/evenements")
         @ResponseStatus(HttpStatus.ACCEPTED)
         Map<String, Object> recevoirEvenement(@RequestBody Map<String, Object> corps) {
             if (Boolean.TRUE.equals(corps.get("provoquer_erreur"))) {
@@ -135,19 +136,19 @@ class IdempotenceCorrelationT4Test {
             return Map.of("appel", n, "source", String.valueOf(corps.get("source")));
         }
 
-        @PostMapping("/api/v1/macert/incidents/{numero}/fausse-alerte")
+        @PostMapping("/api/v1/macert/essai/incidents/{numero}/fausse-alerte")
         Map<String, Object> autrePost(@PathVariable String numero, @RequestBody Map<String, Object> corps) {
             return Map.of("numero", numero, "justification", String.valueOf(corps.get("justification")));
         }
 
-        @PostMapping("/api/v1/macert/incidents/{numero}/pieces-jointes")
+        @PostMapping("/api/v1/macert/essai/incidents/{numero}/pieces-jointes")
         @ResponseStatus(HttpStatus.CREATED)
         Map<String, Object> pieceJointe(@PathVariable String numero, @RequestParam("fichier") MultipartFile fichier) {
             int n = compteurPieces.incrementAndGet();
             return Map.of("id", "PJ-" + numero + "-" + n, "nom", String.valueOf(fichier.getOriginalFilename()));
         }
 
-        @GetMapping("/api/v1/macert/referentiels")
+        @GetMapping("/api/v1/macert/essai/referentiels")
         Map<String, Object> referentiels() {
             return Map.of("ok", true);
         }
@@ -178,7 +179,7 @@ class IdempotenceCorrelationT4Test {
 
     @Test
     void correlationIdReprisGenereEtNettoye() throws Exception {
-        mvc.perform(get("/api/v1/macert/referentiels")
+        mvc.perform(get("/api/v1/macert/essai/referentiels")
                         .header("Authorization", "Bearer analyste")
                         .header("X-Correlation-ID", "corr-externe-42"))
                 .andExpect(status().isOk())
@@ -221,7 +222,7 @@ class IdempotenceCorrelationT4Test {
 
     @Test
     void idempotencyKeyObligatoireSurTousLesPost() throws Exception {
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"source\":\"ms-ia-fraude\"}"))
@@ -230,7 +231,7 @@ class IdempotenceCorrelationT4Test {
                 .andExpect(jsonPath("$.details[0].field").value("Idempotency-Key"));
 
         // Les GET n'ont pas besoin d'Idempotency-Key
-        mvc.perform(get("/api/v1/macert/referentiels")
+        mvc.perform(get("/api/v1/macert/essai/referentiels")
                         .header("Authorization", "Bearer source"))
                 .andExpect(status().isOk());
     }
@@ -240,7 +241,7 @@ class IdempotenceCorrelationT4Test {
         String cle = "evt-" + UUID.randomUUID();
         String corps = "{\"source\":\"ms-ia-fraude\"}";
 
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -248,7 +249,7 @@ class IdempotenceCorrelationT4Test {
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.appel").value(1));
 
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -263,14 +264,14 @@ class IdempotenceCorrelationT4Test {
     void memeCleAvecContenuDifferentRenvoie409ConflitIdempotence() throws Exception {
         String cle = "evt-" + UUID.randomUUID();
 
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"source\":\"ms-ia-fraude\"}"))
                 .andExpect(status().isAccepted());
 
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -286,14 +287,14 @@ class IdempotenceCorrelationT4Test {
         String cle = "cle-partagee-1";
 
         // Même clé utilisée par deux appelants différents (sub différent) : pas de conflit
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"source\":\"ms-ia-fraude\"}"))
                 .andExpect(status().isAccepted());
 
-        mvc.perform(post("/api/v1/macert/incidents/INC-2026-0590/fausse-alerte")
+        mvc.perform(post("/api/v1/macert/essai/incidents/INC-2026-0590/fausse-alerte")
                         .header("Authorization", "Bearer analyste")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -301,7 +302,7 @@ class IdempotenceCorrelationT4Test {
                 .andExpect(status().isOk());
 
         // Même sub (analyste) + même clé sur un autre chemin -> 409 CONFLIT_IDEMPOTENCE
-        mvc.perform(post("/api/v1/macert/incidents/INC-2026-0591/fausse-alerte")
+        mvc.perform(post("/api/v1/macert/essai/incidents/INC-2026-0591/fausse-alerte")
                         .header("Authorization", "Bearer analyste")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -314,7 +315,7 @@ class IdempotenceCorrelationT4Test {
     void erreurMetierNonMemoriseePermetDeCorrigerEtRenvoyer() throws Exception {
         String cle = "evt-err-" + UUID.randomUUID();
 
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -323,7 +324,7 @@ class IdempotenceCorrelationT4Test {
                 .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
 
         // L'erreur n'a pas verrouillé la clé : une nouvelle requête corrigée aboutit
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cle)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -342,7 +343,7 @@ class IdempotenceCorrelationT4Test {
         MockMultipartFile fichierDifferent = new MockMultipartFile(
                 "fichier", "logs.txt", MediaType.TEXT_PLAIN_VALUE, "autre-contenu".getBytes(StandardCharsets.UTF_8));
 
-        mvc.perform(multipart("/api/v1/macert/incidents/INC-2026-0590/pieces-jointes")
+        mvc.perform(multipart("/api/v1/macert/essai/incidents/INC-2026-0590/pieces-jointes")
                         .file(fichier1)
                         .header("Authorization", "Bearer rssi")
                         .header("Idempotency-Key", cle))
@@ -350,7 +351,7 @@ class IdempotenceCorrelationT4Test {
                 .andExpect(jsonPath("$.id").value("PJ-INC-2026-0590-1"));
 
         // Rejeu identique : même ID retourné
-        mvc.perform(multipart("/api/v1/macert/incidents/INC-2026-0590/pieces-jointes")
+        mvc.perform(multipart("/api/v1/macert/essai/incidents/INC-2026-0590/pieces-jointes")
                         .file(fichier1Bis)
                         .header("Authorization", "Bearer rssi")
                         .header("Idempotency-Key", cle))
@@ -358,7 +359,7 @@ class IdempotenceCorrelationT4Test {
                 .andExpect(jsonPath("$.id").value("PJ-INC-2026-0590-1"));
 
         // Contenu différent avec la même clé : 409
-        mvc.perform(multipart("/api/v1/macert/incidents/INC-2026-0590/pieces-jointes")
+        mvc.perform(multipart("/api/v1/macert/essai/incidents/INC-2026-0590/pieces-jointes")
                         .file(fichierDifferent)
                         .header("Authorization", "Bearer rssi")
                         .header("Idempotency-Key", cle))
@@ -371,7 +372,7 @@ class IdempotenceCorrelationT4Test {
         String cleAncienne = "ancienne-7j";
         String cleRecente = "recente-1j";
 
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cleAncienne)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -380,7 +381,7 @@ class IdempotenceCorrelationT4Test {
                 .andExpect(jsonPath("$.appel").value(1));
 
         horloge.fixer(T0.plus(6, ChronoUnit.DAYS));
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cleRecente)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -396,7 +397,7 @@ class IdempotenceCorrelationT4Test {
         assertThat(cleDepot.findByAppelantSubAndCle("ms-ia-fraude", cleRecente)).isPresent();
 
         // La clé expirée peut être réutilisée pour une nouvelle requête
-        mvc.perform(post("/api/v1/macert/evenements")
+        mvc.perform(post("/api/v1/macert/essai/evenements")
                         .header("Authorization", "Bearer source")
                         .header("Idempotency-Key", cleAncienne)
                         .contentType(MediaType.APPLICATION_JSON)

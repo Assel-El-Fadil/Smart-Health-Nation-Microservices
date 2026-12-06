@@ -26,5 +26,6 @@ public interface EvenementSecuriteDepot
     /** Regroupement §11.5 (T12) : même {@code cible} identifiée dans la fenêtre de 2 h, incident non terminé. */
     Optional<EvenementSecurite> findFirstByCibleAndRecuLeAfterAndIncidentStatutNotInOrderByRecuLeDesc(
             String cible, Instant depuis, Collection<StatutIncident> statutsTermines);
-}
 
+    long countBySourceAndRecuLeAfter(String source, Instant depuis);
+}
