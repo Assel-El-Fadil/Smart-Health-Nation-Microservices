@@ -3,8 +3,6 @@ package com.g4.msmdpclinique;
 import com.g4.msmdpclinique.entity.AuditEvent;
 import com.g4.msmdpclinique.entity.Consultation;
 import com.g4.msmdpclinique.entity.Patient;
-import com.g4.msmdpclinique.integration.kafka.DispensationRejected;
-import com.g4.msmdpclinique.integration.kafka.TopicAProducer;
 import com.g4.msmdpclinique.repository.AuditEventRepository;
 import com.g4.msmdpclinique.repository.ConsultationRepository;
 import com.g4.msmdpclinique.repository.PatientRepository;
@@ -18,7 +16,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.index.IndexInfo;
@@ -29,9 +26,6 @@ import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -51,12 +45,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
 
 /**
  * The Topic C consumer, from a message on an embedded Kafka broker to the stored dispensation, its audit event
@@ -72,8 +62,7 @@ import static org.mockito.Mockito.verify;
 @EmbeddedKafka(partitions = 1, topics = {
         DispensationConsumerIntegrationTest.TOPIC, DispensationConsumerIntegrationTest.DEAD_LETTERS,
         DispensationConsumerIntegrationTest.TOPIC_A})
-@Testcontainers
-class DispensationConsumerIntegrationTest {
+class DispensationConsumerIntegrationTest extends AbstractMongoIntegrationTest {
 
     static final String TOPIC = "g2.dispensation.completed";
     static final String DEAD_LETTERS = "g2.dispensation.completed.dlq";
@@ -81,17 +70,12 @@ class DispensationConsumerIntegrationTest {
     private static final Instant START = Instant.parse("2026-12-05T09:00:00Z");
     private static final Duration PATIENCE = Duration.ofSeconds(30);
 
-    @Container
-    @ServiceConnection
-    static final MongoDBContainer MONGO = new MongoDBContainer("mongo:7");
-
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired EmbeddedKafkaBroker broker;
     @Autowired MongoOperations mongo;
     @Autowired ConsultationRepository consultations;
     @Autowired PatientRepository patients;
     @Autowired AuditEventRepository audits;
-    @MockitoSpyBean TopicAProducer topicA;
     @MockitoSpyBean DispensationService service;
 
     @BeforeEach
@@ -232,21 +216,14 @@ class DispensationConsumerIntegrationTest {
     }
 
     @Test
-    void unreadableOrIncompleteMessagesGoToTheDeadLetterTopicAndAreAudited() {
-        List<String> payloads = List.of(
-                "{",
-                "not json at all",
-                message("g2-0001", "pres-108").replace("MedicationDispense", "Observation"),
-                message("g2-0001", "pres-108").replace("\"daysSupply\":{\"value\":30}", "\"daysSupply\":{}"));
-        for (int i = 0; i < payloads.size(); i++) {
-            send("bad-" + i, payloads.get(i));
-        }
+    void aMessageWithAMissingValueGoesToTheDeadLetterTopicAndIsAudited() {
+        // Every kind of unusable message is told apart in DispensationEventMapperTest; this proves the routing once.
+        String payload = message("g2-0001", "pres-108").replace("\"daysSupply\":{\"value\":30}", "\"daysSupply\":{}");
+        send("incomplete", payload);
 
-        for (int i = 0; i < payloads.size(); i++) {
-            assertThat(deadLetter("bad-" + i).value()).isEqualTo(payloads.get(i));
-        }
-        awaitAudits(payloads.size());
-        assertThat(audits.findAll()).hasSize(payloads.size()).allSatisfy(event -> {
+        assertThat(deadLetter("incomplete").value()).isEqualTo(payload);
+        awaitAudits(1);
+        assertThat(audits.findAll()).singleElement().satisfies(event -> {
             assertThat(event.outcome()).isEqualTo("4");
             assertThat(event.reason()).isEqualTo("invalid_event");
             assertThat(event.agent().identity()).isEqualTo("groupe-b.pharmacy-sentinel");
@@ -277,25 +254,6 @@ class DispensationConsumerIntegrationTest {
         assertThat(onlyDispensation("cons-001", "pres-108").identifier()).isEqualTo("g2-0001");
         assertThat(audits.findAll()).singleElement().satisfies(event -> assertThat(event.outcome()).isEqualTo("0"));
         assertThat(deadLettersWithKey("flaky")).isEmpty();
-    }
-
-    // --- research consent: the dossier goes out on Topic A (content: TopicAProducerIntegrationTest) -------------
-
-    @Test
-    void aConsentedPatientsDossierIsPublishedOnTopicA() {
-        patients.save(patient(true));
-
-        send("k1", message("g2-0001", "pres-108"));
-
-        verify(topicA, timeout(PATIENCE.toMillis())).send(eq("INS-001"), any());
-    }
-
-    @Test
-    void aPatientWithoutConsentIsNotPublished() {
-        send("k1", message("g2-0001", "pres-108"));
-
-        awaitAudits(1);
-        verify(topicA, never()).send(any(), any());
     }
 
     // --- storage guarantees --------------------------------------------------------------------------------
@@ -332,14 +290,6 @@ class DispensationConsumerIntegrationTest {
         assertThat(stored).extracting(Consultation.Dispensation::identifier).doesNotHaveDuplicates()
                 .contains("same", "distinct-1", "distinct-6");
         assertThat(audits.count()).isEqualTo(writers + 1);
-    }
-
-    @Test
-    void theServiceReportsAnUnknownPrescriptionAfterAuditingIt() {
-        assertThatThrownBy(() -> service.record(message("g2-0001", "pres-999")))
-                .isInstanceOfSatisfying(DispensationRejected.class,
-                        rejected -> assertThat(rejected.reason()).isEqualTo("prescription_not_found"));
-        assertThat(audits.count()).isEqualTo(1);
     }
 
     @Test

@@ -10,15 +10,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.net.URI;
 import java.time.Instant;
@@ -44,17 +40,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "eureka.client.enabled=false"
 })
 @AutoConfigureMockMvc
-@Testcontainers
-class ObservationCreateIntegrationTest {
+class ObservationCreateIntegrationTest extends AbstractMongoIntegrationTest {
 
     private static final String URL = "/fhir/v1/mdp/Observation";
     private static final String DOCTOR = "INPE000000042";
     private static final String OTHER_DOCTOR = "INPE000000099";
     private static final Instant START = Instant.parse("2026-12-05T09:00:00Z");
-
-    @Container
-    @ServiceConnection
-    static final MongoDBContainer MONGO = new MongoDBContainer("mongo:7");
 
     @Autowired MockMvc mvc;
     @Autowired MongoOperations mongo;

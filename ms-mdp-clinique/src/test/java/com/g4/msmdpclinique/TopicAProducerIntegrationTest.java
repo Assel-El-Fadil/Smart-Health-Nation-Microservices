@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
@@ -30,9 +29,6 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -65,8 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @EmbeddedKafka(partitions = 1, topics = TopicAProducerIntegrationTest.TOPIC_A)
 @AutoConfigureMockMvc
-@Testcontainers
-class TopicAProducerIntegrationTest {
+class TopicAProducerIntegrationTest extends AbstractMongoIntegrationTest {
 
     static final String TOPIC_A = "g4.dossier.research-consented";
     private static final String PRESCRIPTION = "/fhir/v1/mdp/MedicationRequest";
@@ -81,10 +76,6 @@ class TopicAProducerIntegrationTest {
     private static final String EMAIL = "salma.alaoui@example.ma";
     private static final Instant START = Instant.parse("2026-12-05T09:00:00Z");
     private static final Duration PATIENCE = Duration.ofSeconds(30);
-
-    @Container
-    @ServiceConnection
-    static final MongoDBContainer MONGO = new MongoDBContainer("mongo:7");
 
     @Autowired MockMvc mvc;
     @Autowired MongoOperations mongo;

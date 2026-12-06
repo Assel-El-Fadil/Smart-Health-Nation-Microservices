@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.MediaType;
@@ -22,9 +21,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -57,8 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "eureka.client.enabled=false"
 })
 @AutoConfigureMockMvc
-@Testcontainers
-class ReadPermissionIntegrationTest {
+class ReadPermissionIntegrationTest extends AbstractMongoIntegrationTest {
 
     private static final String BASE = "/fhir/v1/mdp/";
     private static final String DOCTOR = "INPE000000042";
@@ -67,10 +62,6 @@ class ReadPermissionIntegrationTest {
     private static final String OMAR_FILE = "patient-002/consult-002/scan.pdf";
     private static final List<String> CLINICAL = List.of("Observation", "Condition", "AllergyIntolerance",
             "MedicationRequest", "MedicationDispense", "DiagnosticReport", "DocumentReference", "Composition");
-
-    @Container
-    @ServiceConnection
-    static final MongoDBContainer MONGO = new MongoDBContainer("mongo:7");
 
     @Autowired MockMvc mvc;
     @Autowired MongoOperations mongo;

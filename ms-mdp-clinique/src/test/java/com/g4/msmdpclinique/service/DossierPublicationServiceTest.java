@@ -8,26 +8,31 @@ import com.g4.msmdpclinique.repository.PatientRepository;
 import com.g4.msmdpclinique.web.dto.fhir.FhirBundle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Who gets a dossier published on Topic A, under which key, and that a failure never reaches the writer. */
+/**
+ * Who gets a dossier published on Topic A, under which key, and that a failure to assemble it never reaches the
+ * writer. (A broker that fails to take the message: TopicAProducerIntegrationTest.)
+ */
 class DossierPublicationServiceTest {
 
     private final PatientRepository patients = mock(PatientRepository.class);
@@ -59,27 +64,17 @@ class DossierPublicationServiceTest {
         verify(everything, never()).assemble(any());
     }
 
-    @Test
-    void withoutConsentNothingIsAssembledNorSent() {
-        when(patients.findById("pat-001")).thenReturn(Optional.of(patient("INS-001", false)));
-
-        service.publishIfConsented("pat-001");
-
-        verifyNoInteractions(everything, topicA);
+    static Stream<Arguments> patientsWhoseDossierIsNotPublished() {
+        return Stream.of(
+                Arguments.of("consent refused", Optional.of(patient("INS-001", false))),
+                Arguments.of("consent never answered", Optional.of(patient("INS-001", null))),
+                Arguments.of("unknown patient", Optional.<Patient>empty()));
     }
 
-    @Test
-    void aPatientWhoNeverAnsweredIsNotPublished() {
-        when(patients.findById("pat-001")).thenReturn(Optional.of(patient("INS-001", null)));
-
-        service.publishIfConsented("pat-001");
-
-        verifyNoInteractions(everything, topicA);
-    }
-
-    @Test
-    void anUnknownPatientIsNotPublished() {
-        when(patients.findById("pat-001")).thenReturn(Optional.empty());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("patientsWhoseDossierIsNotPublished")
+    void withoutConsentNothingIsAssembledNorSent(String name, Optional<Patient> stored) {
+        when(patients.findById("pat-001")).thenReturn(stored);
 
         service.publishIfConsented("pat-001");
 
@@ -102,10 +97,6 @@ class DossierPublicationServiceTest {
 
         assertThatCode(() -> service.publishIfConsented("pat-001")).doesNotThrowAnyException();
         verify(topicA, never()).send(any(), any());
-
-        doReturn(FhirBundle.collection(List.of())).when(everything).assembleForResearch("pat-001");
-        doThrow(new IllegalStateException("broker is away")).when(topicA).send(any(), any());
-        assertThatCode(() -> service.publishIfConsented("pat-001")).doesNotThrowAnyException();
     }
 
     private static Patient patient(String ins, Boolean consent) {
