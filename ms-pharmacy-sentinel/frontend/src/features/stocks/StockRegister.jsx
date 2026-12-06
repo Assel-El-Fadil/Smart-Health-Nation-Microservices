@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import Button from '../../shared/ui/Button';
 import Icon from '../../shared/ui/Icon';
-import KpiStrip from '../../shared/ui/KpiStrip';
 import FormDrawer from '../../shared/ui/FormDrawer';
 import PrescriptionBadge from '../../shared/ui/PrescriptionBadge';
 import DataTableCard, { SortHeader, useRegistryTable } from '../../shared/ui/DataTableCard';
@@ -10,11 +9,13 @@ import useData from '../../shared/hooks/useData';
 import { dateLabel, downloadCsv, matches, movementLabels, statusLabels, stockPath } from './stockDisplay';
 
 const emptyFilters = { query: '', productClass: '', status: '' };
+const formatCount = new Intl.NumberFormat('fr-MA');
 
 export default function StockRegister({ office, token }) {
   const [revision, setRevision] = useState(0);
   const [filters, setFilters] = useState(emptyFilters);
   const [drawer, setDrawer] = useState(null);
+  const [notice, setNotice] = useState('');
   const path = stockPath(office);
   const data = useData(path + '?revision=' + revision, token);
   const items = data.data || [];
@@ -55,10 +56,14 @@ export default function StockRegister({ office, token }) {
   </div>;
 
   return <>
-    {data.data && <KpiStrip items={[
-      ['Références suivies', items.length],
-      ...['AVAILABLE', 'OUT_OF_STOCK', 'UNKNOWN'].map(status => [statusLabels[status], items.filter(item => item.status === status).length]),
-    ]} />}
+    {data.data && <div className="registry-kpis stock-kpi-filters" role="group" aria-label="Filtrer par disponibilité">
+      {['', 'AVAILABLE', 'OUT_OF_STOCK', 'UNKNOWN'].map(status => <button key={status} type="button"
+        aria-pressed={filters.status === status} onClick={() => filter('status', status)}>
+        <strong>{formatCount.format(status ? items.filter(item => item.status === status).length : items.length)}</strong>
+        <span>{statusLabels[status] || 'Toutes les références'}</span>
+      </button>)}
+    </div>}
+    {notice && <p className="stock-save-notice" role="status">{notice}</p>}
     <DataTableCard title="État du stock" note={office.name} toolbar={toolbar} loading={data.loading} error={data.error}
       empty={!rows.length && 'Aucun médicament trouvé.'} pagination={table.pagination}>
       <table className="registry-table registry-table-compact stock-table">
@@ -79,7 +84,7 @@ export default function StockRegister({ office, token }) {
             <StockAction icon="plus" label={item.quantity == null ? 'Initialiser le stock' : 'Réapprovisionner'}
               disabled={!item.active} onClick={() => setDrawer({ kind: item.quantity == null ? 'INITIAL' : 'RESTOCK', item })} />
             <StockAction icon="edit" label="Corriger le stock" disabled={item.quantity == null} onClick={() => setDrawer({ kind: 'CORRECTION', item })} />
-            <StockAction icon="menu" label="Voir les mouvements" onClick={() => setDrawer({ kind: 'HISTORY', item })} />
+            <StockAction icon="menu" label="Voir l’historique du stock" onClick={() => setDrawer({ kind: 'HISTORY', item })} />
           </div></td>
         </tr>)}</tbody>
       </table>
@@ -88,7 +93,7 @@ export default function StockRegister({ office, token }) {
       <strong>Signaler une rupture</strong><span>Consulter et déclarer les indisponibilités de l’officine.</span><Icon name="next" />
     </a>
     {drawer && <StockDrawer {...drawer} items={items} path={path} token={token} close={() => setDrawer(null)}
-      onSaved={() => { setDrawer(null); setRevision(value => value + 1); }} />}
+      onSaved={message => { setDrawer(null); setNotice(message); setRevision(value => value + 1); }} />}
   </>;
 }
 
@@ -104,6 +109,7 @@ function StockDrawer({ item, kind, items, path, token, close, onSaved }) {
   const picking = kind === 'INITIAL' && !item;
   const history = useData(kind === 'HISTORY' ? path + '/' + item.medicationId + '/movements' : null, token);
   const candidates = items.filter(candidate => candidate.active && matches(search, candidate.name, candidate.code, candidate.ingredient));
+  const hasActiveProducts = items.some(candidate => candidate.active);
 
   async function save(event) {
     event.preventDefault();
@@ -112,18 +118,19 @@ function StockDrawer({ item, kind, items, path, token, close, onSaved }) {
     setPending(true);
     setError('');
     try {
-      await request(path + '/' + selected.medicationId + '/movements', {
+      const movement = await request(path + '/' + selected.medicationId + '/movements', {
         token, method: 'POST', data: { kind, quantity: Number(fields.get('quantity')), reason: fields.get('reason') },
       });
-      onSaved();
+      onSaved(selected.name + ' · Nouveau solde : ' + movement.newQuantity + ' ' + selected.unit + '.');
     } catch (failure) {
       setError(failure.message);
       setPending(false);
     }
   }
 
-  const title = picking ? 'Ajouter un produit' : kind === 'HISTORY' ? 'Historique des mouvements' : movementLabels[kind];
+  const title = picking ? 'Ajouter un produit' : kind === 'HISTORY' ? 'Historique du stock' : movementLabels[kind];
   return <FormDrawer title={title} description={picking ? 'Sélectionnez une référence active du catalogue des médicaments.' : item?.name}
+    context={picking ? 'Catalogue national' : undefined} className={picking ? 'stock-add-drawer' : undefined}
     onClose={close}>
     {kind === 'HISTORY' ? <div className="drawer-body">
       {history.loading && <p role="status">Chargement de l’historique…</p>}
@@ -135,7 +142,7 @@ function StockDrawer({ item, kind, items, path, token, close, onSaved }) {
       </li>)}</ul>}
     </div> : <form className="drawer-form" onSubmit={save}>
       <div className="drawer-body">
-        {picking && <fieldset className="drawer-section" disabled={pending}>
+        {picking && <fieldset className="drawer-section stock-catalog-section" disabled={pending}>
           <label className="registry-search stock-catalog-search"><Icon name="search" /><span className="visually-hidden">Rechercher dans le catalogue</span>
             <input type="search" placeholder="Code exact ou nom du médicament…" value={search} onChange={event => setSearch(event.target.value)} />
           </label>
@@ -146,22 +153,34 @@ function StockDrawer({ item, kind, items, path, token, close, onSaved }) {
               <span className="registry-badge positive">{candidate.system}</span>
               <span><strong>{candidate.name} · {candidate.strength}</strong><small>{candidate.ingredient} · {candidate.form} · {candidate.code}</small></span>
               <PrescriptionBadge required={candidate.prescriptionRequired} />
-              {candidate.quantity != null ? <small>Déjà en stock</small> : <span aria-hidden="true">{chosen ? '✓' : '○'}</span>}
+              {candidate.quantity != null ? <small className="stock-already-added">Déjà en stock</small> :
+                <span className="stock-catalog-check" aria-hidden="true">{chosen && '✓'}</span>}
             </button>;
-          })}</div> : <p>Aucune référence active trouvée.</p>}
+          })}</div> : <div className="stock-catalog-empty">
+            <strong>{hasActiveProducts ? 'Aucun résultat pour cette recherche' : 'Le catalogue ne contient aucune référence active'}</strong>
+            <p>{hasActiveProducts
+              ? 'Vérifiez le nom ou le code. Si la fiche est désactivée, demandez à un administrateur de la réactiver.'
+              : 'Un administrateur pharmacie doit d’abord créer, importer ou réactiver une fiche médicament.'}</p>
+            {hasActiveProducts && search && <Button onClick={() => setSearch('')}>Effacer la recherche</Button>}
+          </div>}
+          {candidates.length > 0 && candidates.every(candidate => candidate.quantity != null) &&
+            <p className="stock-catalog-help">Ces références ont déjà un solde. Utilisez l’action Réapprovisionner dans le tableau des stocks.</p>}
         </fieldset>}
-        {selected && <fieldset className="drawer-section" disabled={pending}>
+        {selected && <fieldset className="drawer-section stock-initial-section" disabled={pending}>
           <h3>{kind === 'RESTOCK' ? 'Réapprovisionnement' : kind === 'CORRECTION' ? 'Correction d’inventaire' : 'Stock initial'}</h3>
-          <div className="stock-picked"><strong>{selected.name} · {selected.strength}</strong>
-            <small>{selected.ingredient} · {selected.form} · {selected.code}</small>
-            {selected.quantity != null && <small>Solde actuel : {selected.quantity} {selected.unit}</small>}
+          <div className="stock-picked"><span className="registry-badge positive">{selected.system}</span>
+            <div><strong>{selected.name} · {selected.strength}</strong>
+              <small>{selected.ingredient} · {selected.form} · {selected.code}</small>
+              {selected.quantity != null && <small>Solde actuel : {selected.quantity} {selected.unit}</small>}
+            </div>
           </div>
-          <label>{kind === 'RESTOCK' ? 'Quantité à ajouter' : kind === 'INITIAL' ? 'Quantité initiale' : 'Nouveau solde'} *
+          <label>{kind === 'RESTOCK' ? 'Quantité à ajouter' : kind === 'INITIAL' ? 'Stock initial' : 'Nouveau solde'} *
             <span className="stock-quantity-input"><input name="quantity" type="number" min={kind === 'RESTOCK' ? 1 : 0}
               max={Number.MAX_SAFE_INTEGER} step="1" required /><span>{selected.unit}</span></span>
           </label>
           <label>{kind === 'CORRECTION' ? 'Motif *' : 'Commentaire facultatif'}
-            <textarea name="reason" required={kind === 'CORRECTION'} maxLength={500} rows={4} />
+            <textarea name="reason" required={kind === 'CORRECTION'} maxLength={500} rows={4}
+              placeholder={picking ? 'Précision relative à l’initialisation du stock' : undefined} />
           </label>
         </fieldset>}
         {error && <p className="error" role="alert">{error}</p>}

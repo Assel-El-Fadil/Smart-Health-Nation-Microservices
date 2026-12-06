@@ -114,7 +114,7 @@ export default function OfficeRegistryPage({ token, children }) {
   const note = applied.length ? <span role="status">Filtres appliqués : {applied.join(" · ")}
     {state.data && <>{" · "}{state.data.length} résultat(s)</>}
   </span> : "Situation du référentiel au " + date.format(new Date());
-  return <OfficinesLayout compact title="Gestion des officines" subtitle="Registre national des autorisations d’ouverture et des pharmaciens titulaires.">
+  return <OfficinesLayout compact title="Gestion des officines" subtitle="Gérez les officines, leur localisation et les affectations des pharmaciens.">
     {all.data && <KpiStrip items={[
       ['Officines référencées', all.data.length], ['Officines actives', active],
       ['Officines désactivées', all.data.length - active],

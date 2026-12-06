@@ -19,7 +19,7 @@ const pharmacistShortages = home + '/securite-sanitaire/ruptures';
 const pages = {
   [home]: ['Tableau de bord', 'Espace pharmacien', 'Accédez aux opérations de votre officine.', 'grid'],
   [home + '/stocks']: ['Stocks', 'Gestion du stock', 'Suivi des quantités disponibles et des mouvements de votre officine.', 'pill'],
-  [home + '/mouvements']: ['Mouvements', 'Mouvements de stock', 'Journal chronologique des entrées, sorties et corrections.', 'menu'],
+  [home + '/mouvements']: ['Historique du stock', 'Historique du stock', 'Journal chronologique des entrées, sorties et corrections.', 'menu'],
   [pharmacistShortages]: ['Sécurité sanitaire', 'Mes ruptures', 'Déclarer et suivre les ruptures de médicaments de votre officine.', 'pill', 'Mes ruptures'],
   [home + '/securite-sanitaire/pharmacovigilance']: ['Sécurité sanitaire', 'Pharmacovigilance', 'Déclarer un effet indésirable et suivre son traitement.', 'bell', 'Pharmacovigilance'],
 };

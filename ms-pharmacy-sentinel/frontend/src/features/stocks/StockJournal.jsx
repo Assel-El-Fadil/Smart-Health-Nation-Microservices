@@ -48,7 +48,7 @@ export default function StockJournal({ office, token }) {
     </div>
   </div>;
 
-  return <DataTableCard title="Journal des mouvements" note={office.name} toolbar={toolbar} loading={journal.loading}
+  return <DataTableCard title="Entrées, sorties et corrections" note={office.name} toolbar={toolbar} loading={journal.loading}
     error={journal.error} empty={!rows.length && 'Aucun mouvement ne correspond à cette recherche.'} pagination={table.pagination}>
     <table className="registry-table registry-table-compact stock-table">
       <thead><tr>{['Date et heure', 'Type', 'Produit', 'Variation', 'Solde après', 'Motif', 'Auteur', 'Référence'].map(label =>
