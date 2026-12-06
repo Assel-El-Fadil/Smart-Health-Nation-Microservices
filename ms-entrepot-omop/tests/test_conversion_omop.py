@@ -56,10 +56,22 @@ def bundle_tanger() -> dict:
 
 @pytest.fixture()
 def client(monkeypatch):
-    """TestClient FastAPI avec la DB monkey-patchée (non connectée)."""
+    """TestClient FastAPI avec la DB monkey-patchée (non connectée) et auth de test."""
     monkeypatch.setenv("DATABASE_URL", "postgresql://fake:fake@localhost:5432/fake")
     from app.main import app
-    return TestClient(app, raise_server_exceptions=True)
+    from app.security.jwt_auth import verify_jwt
+
+    previous_overrides = dict(app.dependency_overrides)
+    app.dependency_overrides[verify_jwt] = lambda: {
+        "iss": "http://localhost:8001",
+        "aud": "platform-api",
+        "scope": "entrepot.ingest",
+    }
+    try:
+        yield TestClient(app, raise_server_exceptions=True)
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 # ---------------------------------------------------------------------------

@@ -16,11 +16,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.config import REGIONS
+from app.config import REGIONS, get_ingest_scope
 from app.database import get_connection
+from app.security.jwt_auth import require_scope
 from app.quality.report import enregistrer_rapports
 from app.services.fhir_omop import convertir_bundle
 from app.services.routage import RegionInconnue, trouver_region
@@ -47,7 +48,12 @@ class IngestResponse(BaseModel):
 # Route principale
 # ---------------------------------------------------------------------------
 
-@router.post("/fhir", response_model=IngestResponse, status_code=201)
+@router.post(
+    "/fhir",
+    response_model=IngestResponse,
+    status_code=201,
+    dependencies=[Depends(require_scope(get_ingest_scope))],
+)
 def ingest_fhir(bundle: dict[str, Any]) -> IngestResponse:
     """
     Reçoit un Bundle FHIR, le convertit en OMOP et l'insère dans le bon schéma.
