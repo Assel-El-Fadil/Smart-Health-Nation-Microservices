@@ -1,6 +1,6 @@
 # Persistance Discharge
 
-Les tables sont gérées par le schéma SQL officiel ; aucun DDL automatique n'est activé. Le profil optionnel `schema-validation` configure `ddl-auto=validate` pour un futur environnement MySQL initialisé. Il ne remplace pas les tests d'intégration ni la vérification des contraintes, et n'a pas encore été validé sur MySQL.
+Le profil `local` utilise H2 en mémoire et `create-drop`. Le profil `mysql` utilise `ddl-auto=validate` sans modifier le schéma. Les tables de facturation P4 ne figurent pas dans le SQL officiel : leur proposition séparée et les décisions nécessaires sont décrites dans [MYSQL_G4_INTEGRATION.md](MYSQL_G4_INTEGRATION.md). La validation Hibernate ne remplace pas la vérification des contraintes et de la compatibilité MySQL.
 
 Les identifiants `BIGINT UNSIGNED` sont représentés par `Long` et sont donc limités à 9 223 372 036 854 775 807, inférieur au maximum MySQL non signé. Les enums sont persistés par nom. Les `DATETIME(3)` sont représentés par des `LocalDateTime` **interprétés en UTC** ; les appelants doivent convertir explicitement les instants en UTC et limiter leur précision aux millisecondes avant de les affecter. La configuration JDBC impose UTC pour la connexion MySQL. Les `created_at` et `updated_at` sont générés par MySQL, non écrits par Hibernate puis relus après insertion ou mise à jour ; avant synchronisation ils peuvent être nuls en mémoire. Les mises à jour qui ne modifient aucune colonne ne changent pas nécessairement `updated_at`.
 

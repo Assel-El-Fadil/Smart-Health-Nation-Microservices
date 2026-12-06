@@ -24,16 +24,4 @@ Les réponses sont 200 en cas de succès ; 400 pour des données invalides ou in
 
 ## Démarrage et vérification
 
-Dans deux terminaux PowerShell, depuis la racine du dépôt :
-
-```powershell
-cd ms-hospital-discharge
-mvn spring-boot:run "-Dspring-boot.run.profiles=local"
-```
-
-```powershell
-cd ms-health-data-exchange/p1-portal
-node src/test/discharge/static-demo-server.js
-```
-
-Ouvrir `http://127.0.0.1:4173/?dischargeMode=local`, créer la sortie pour `ENC-001`, puis préparer le compte rendu. Le test navigateur `node --test src/test/discharge/discharge-local-browser.test.js` utilise le backend local ; il crée éventuellement ce workflow fictif. Le test Maven `DischargeReportIntegrationTest` couvre le cycle, les droits et les métadonnées. La suite complète se lance avec `mvn test`. La validation médicale globale reste désactivée.
+Voir [README.md](README.md) et [SECURITE_G1.md](SECURITE_G1.md) pour les profils et démarrages actuels. `ENC-001` est un séjour fictif local. La validation médicale finale est disponible localement après satisfaction des prérequis ; la publication G4 réelle reste indisponible.

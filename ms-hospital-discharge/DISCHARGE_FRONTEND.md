@@ -9,7 +9,7 @@ Le module est intégré au portail professionnel existant de P1/P2 dans `ms-heal
 - `src/main/resources/static/discharge/discharge.css` : styles préfixés `d-` et contenus dans `#discharge-root`.
 - `src/test/discharge/` : tests Node et serveur d'aperçu statique local.
 
-Deux fichiers communs ont été modifiés : `index.html` charge les trois fichiers, ajoute le bouton Sorties et le conteneur de la vue ; `app.js` transmet la session et le client `request`, ouvre la vue réservée aux médecins, restitue les liens existants, efface les données de simulation à la déconnexion et ajoute le code HTTP aux erreurs. Le paramètre `?dischargeMode=mock` active explicitement l'aperçu fictif avant toute requête d'authentification du portail. Ces changements sont les points à examiner avec P1 lors de la fusion.
+Les fichiers communs `index.html` et `app.js` intègrent la navigation et transmettent le contexte du portail. Le mode fictif exige désormais une origine loopback et la configuration d'authentification fictive du portail sous le profil local. Ces changements sont à coordonner avec P1.
 
 ## Démarrage et routes
 
@@ -19,7 +19,7 @@ Sur le portail local, `?dischargeMode=mock#/doctor/discharges` conserve l'aperç
 
 Sans `dischargeMode=mock`, le mode API est sélectionné : le portail conserve son authentification et le client HTTP commun appelle les chemins relatifs `/api/v1/discharge`. Aucun repli automatique vers les fixtures n'est effectué. L'exécution réelle exige une origine ou un proxy commun dirigeant ces chemins vers le Gateway/service, le service Discharge et sa base disponibles, et un JWT G1 valide avec les claims attendus. Le login fictif propre à P1 ne constitue pas un JWT G1 compatible avec Discharge. Le routage et l'authentification communs restent à coordonner ; ils ne sont pas modifiés ici. Le sélecteur réel des séjours n'est pas encore disponible et n'est pas remplacé par des données fictives en mode API.
 
-L'endpoint existant `POST /api/v1/discharge` est complété par `GET /api/v1/discharge/my?page=0&size=20`, `GET /api/v1/discharge/{id}` et `GET /api/v1/discharge/{id}/context`. La liste est limitée à 100 éléments par page, au médecin et à son établissement ; son affichage actuel lit la première page uniquement. Les détails requièrent le même médecin et établissement. Le contexte est vérifié avant lecture G4 puis vérifié à nouveau face au séjour retourné. Les informations cliniques détaillées ne sont pas demandées. Les règles de délégation et les contrats G1/G4 restent provisoires. La liste ne fournit pas encore les étapes ou noms patients ; en mode API progression et noms sont indiqués comme indisponibles tant qu'ils ne sont pas fournis par une source autorisée. Les critères de blocage réels ne sont pas encore définis.
+La liste utilise `/api/v1/discharge/my/tracking` : recherche, filtres, statistiques et pagination sont calculés côté backend pour le médecin et son établissement. Les noms et services dépendent du DPI ; le détail utilise la checklist et les métadonnées administratives. Voir [API_REFERENCE.md](API_REFERENCE.md) pour les routes et limites. Les délégations et contrats G1/G4 restent à confirmer.
 
 ## Intégration par P1
 
@@ -27,13 +27,4 @@ Le composant DOM réutilisable `window.G5Discharge.createPrepareButton(encounter
 
 ## Vérification
 
-```powershell
-cd ms-health-data-exchange/p1-portal
-node --check src/main/resources/static/discharge/discharge-api.js
-node --check src/main/resources/static/discharge/discharge-ui.js
-node --test src/test/discharge/discharge-api.test.js
-# Dans un autre terminal, laisser tourner le serveur statique ci-dessus :
-node --test src/test/discharge/discharge-browser.test.js
-```
-
-Le test navigateur utilise Chrome à son emplacement Windows habituel ; `CHROME_PATH` permet de choisir un autre exécutable. Il teste le mode fictif sans appeler `/api/`. Les tests backend isolés n'utilisent pas MySQL et ne valident ni les droits G1 réels ni les requêtes SQL. Les formulaires médicaux, la checklist et la validation, la recherche clinique réelle, l'enrichissement massif, les filtres avancés et la pagination visuelle restent reportés.
+Le serveur statique seul ne satisfait plus le contrôle de profil local. Les tests isolés ne valident ni les droits G1 réels ni les requêtes MySQL. Les contrats DPI et la publication clinique réelle restent à confirmer.

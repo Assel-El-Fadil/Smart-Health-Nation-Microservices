@@ -23,20 +23,8 @@ La réponse 200 comprend `dischargeId`, `status=WAITING_DEPARTURE`, `progressPer
 
 Le médecin fictif `DOC-LOCAL-001` / `TEST-INPE-001` et la réceptionniste fictive `REC-LOCAL-001` disposent du contexte `HOSP-001` pour le patient `TEST-INS-001` et le séjour `ENC-001`. Pour préserver les exemples P4 historiques, la réceptionniste locale peut aussi utiliser `CHU-TET-01` ; l'identité de test `REC-OTHER-01` est limitée à `CHU-CASA-01`. La sélection locale d'établissement utilise un cookie non clinique, interprété uniquement par le filtre du profil local ; les en-têtes et cookies fictifs n'autorisent rien en production. L'adaptateur G4 local partage désormais le séjour `ENC-001` avec la réception et marque son statut `finished` lors de la clôture simulée. Ces données et tarifs ne sont pas des données réelles.
 
-Dans deux terminaux PowerShell depuis la racine :
+Les démarrages actuels et la configuration du portail figurent dans [README.md](README.md) et [SECURITE_G1.md](SECURITE_G1.md). Réception même établissement : `http://localhost:8014/?localHospital=HOSP-001`. Pour les exemples P4 historiques : `http://localhost:8014/?localHospital=CHU-TET-01`. Le redémarrage détruit la base H2 et les documents locaux.
 
-```powershell
-cd ms-hospital-discharge
-mvn spring-boot:run "-Dspring-boot.run.profiles=local"
-```
-
-```powershell
-cd ms-health-data-exchange/p1-portal
-node src/test/discharge/static-demo-server.js
-```
-
-Médecin : `http://127.0.0.1:4173/?dischargeMode=local`. Réception même établissement : `http://localhost:8014/?localHospital=HOSP-001`. Pour revenir aux exemples P4 historiques : `http://localhost:8014/?localHospital=CHU-TET-01`. Le redémarrage détruit la base H2 et les documents locaux.
-
-La suite se lance avec `mvn test`. Le test navigateur `node --test src/test/discharge/discharge-local-browser.test.js` cible le backend local et peut utiliser une instance isolée via `$env:DISCHARGE_TEST_PORT='18014'`. Les contrats d'identité G1, la publication documentaire G4, les migrations MySQL et la concurrence multi-instance restent à confirmer avec G1, G4 et P4.
+Les contrats d'identité G1, la publication documentaire G4, les migrations MySQL et la concurrence multi-instance restent à confirmer avec G1, G4 et P4.
 
 Résultats locaux : la suite Maven complète a réussi avec 80 tests. Le test d'intégration H2 crée et prépare un dossier P3, vérifie la checklist, les validations simultanées, l'accès P4 au même identifiant, la facture idempotente, le PDF, le départ simulé et la consultation verrouillée. Une course entre modification d'un document et validation est également testée dans une instance locale : une seule des deux opérations peut réussir. Le parcours navigateur sur une instance isolée couvre les deux interfaces, la confirmation explicite, le PDF et le retour médecin ; trois tests JavaScript de non-régression réussissent. Ces tests ne démontrent pas une panne G4 réseau réelle, un contrat G1 réel ni la concurrence entre plusieurs instances.

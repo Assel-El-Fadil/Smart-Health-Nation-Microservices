@@ -30,20 +30,8 @@ Pour l'absence de suivi, utiliser `"followUpRequired":false`, renseigner `noFoll
 
 ## Exécution et tests
 
-Depuis la racine dans deux terminaux PowerShell :
-
-```powershell
-cd ms-hospital-discharge
-mvn spring-boot:run "-Dspring-boot.run.profiles=local"
-```
-
-```powershell
-cd ms-health-data-exchange/p1-portal
-node src/test/discharge/static-demo-server.js
-```
-
-Ouvrir `http://127.0.0.1:4173/?dischargeMode=local`, créer `ENC-001` et ouvrir les consignes. La suite backend est lancée avec `mvn test`. Le test navigateur `node --test src/test/discharge/discharge-local-browser.test.js` utilise un backend local ; avec `$env:DISCHARGE_TEST_PORT='18014'`, il cible une instance de test isolée via une redirection limitée au navigateur automatisé.
+Voir [README.md](README.md) et [SECURITE_G1.md](SECURITE_G1.md) pour les profils et démarrages actuels. `ENC-001` est un séjour fictif local.
 
 Les tests ciblés couvrent les deux choix de suivi, les validations, la réouverture, les autorisations, l'idempotence et l'échec d'écriture du stockage. Le parcours navigateur couvre également la progression et la non-régression du compte rendu et de l'ordonnance. Les tests ne démontrent ni la sécurité d'une intégration G1 réelle, ni une intégration G4, ni MySQL ; une simulation de concurrence multi-instance n'a pas été réalisée.
 
-Résultats locaux : `mvn test` réussit avec 71 tests, sans échec ; deux appels de complétion simultanés dans une même instance aboutissent à un seul événement. Le test navigateur H2 isolé réussit pour le suivi nécessaire et le suivi non nécessaire, ainsi que pour les progressions à 50 % et 75 % et la réouverture à 50 %. Trois tests JavaScript de non-régression du mode démonstration réussissent également. La délégation entre médecins et une panne distante G4 réelle n'ont pas été vérifiées de bout en bout.
+Les résultats de l'étape 10 sont historiques et ne valident pas l'état actuel. La délégation entre médecins et une panne distante G4 réelle restent à vérifier de bout en bout.

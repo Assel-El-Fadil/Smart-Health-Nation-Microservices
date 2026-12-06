@@ -1,5 +1,7 @@
 # Audit P3 / P4 — état du merge
 
+**Archive historique :** les commandes, résultats et constats ci-dessous reflètent l'état au moment du merge. Pour l'état et les commandes actuels, voir [README.md](README.md) et [API_REFERENCE.md](API_REFERENCE.md).
+
 ## Résolution et validation du merge
 
 Cette section actualise les constats historiques ci-dessous, qui décrivent l'état avant résolution et ne représentent plus l'état du code fusionné.

@@ -2,7 +2,7 @@
 
 G4 reste la source du DPI : le résumé clinique existant fournit des traitements à consulter uniquement, sans reprise automatique dans l'ordonnance. Aucun contrat réel de brouillon ou de publication MedicationRequest n'est confirmé. Le stockage `ReportDraftStore` est étendu aux ordonnances, en mémoire uniquement avec le profil `local`, exclu si `mysql`, `prod` ou `production` est actif. Les contenus et justifications disparaissent au redémarrage et ne sont jamais enregistrés dans les événements ou les tables du workflow. Hors local, le stockage retourne 503 ; aucune publication G4 n'est annoncée. La garantie de cohérence mémoire/JPA et la sérialisation ne valent que pour une instance locale ; une transaction distribuée, la persistance et les modalités de reprise restent à définir avec G4.
 
-Un médecin authentifié, responsable du séjour dans son établissement actif, peut enregistrer un brouillon incomplet. La complétion exige au moins un médicament avec nom, dosage, quantité par prise, fréquence, voie et durée. Un médecin peut aussi confirmer l'absence d'ordonnance avec une justification. Cette décision remplace la liste de médicaments : `confirmReplacement=true` est requis lorsque le brouillon contient des médicaments. Après une modification d'un document terminé ou d'une décision non applicable, l'étape revient à `PENDING` et ses métadonnées de complétion sont effacées. Le workflow et les autres étapes ne changent pas. Les statuts `COMPLETED` et `NOT_APPLICABLE` satisfont le prérequis ; la validation médicale globale reste hors périmètre.
+Un médecin authentifié, responsable du séjour dans son établissement actif, peut enregistrer un brouillon incomplet. La complétion exige au moins un médicament avec nom, dosage, quantité par prise, fréquence, voie et durée. Un médecin peut aussi confirmer l'absence d'ordonnance avec une justification. Cette décision remplace la liste de médicaments : `confirmReplacement=true` est requis lorsque le brouillon contient des médicaments. Après une modification d'un document terminé ou d'une décision non applicable, l'étape revient à `PENDING` et ses métadonnées de complétion sont effacées. Le workflow et les autres étapes ne changent pas. Les statuts `COMPLETED` et `NOT_APPLICABLE` satisfont le prérequis de la validation médicale locale.
 
 Les événements `PRESCRIPTION_DRAFT_SAVED`, `PRESCRIPTION_REOPENED`, `PRESCRIPTION_COMPLETED` et `PRESCRIPTION_NOT_APPLICABLE` ne contiennent aucune donnée clinique. Les répétitions de complétion et de confirmation identique ne produisent pas de nouvel événement.
 
@@ -20,16 +20,4 @@ Exemple d'absence : `{"justification":"Justification fictive","confirmReplacemen
 
 ## Développement local
 
-Dans deux terminaux PowerShell depuis la racine :
-
-```powershell
-cd ms-hospital-discharge
-mvn spring-boot:run "-Dspring-boot.run.profiles=local"
-```
-
-```powershell
-cd ms-health-data-exchange/p1-portal
-node src/test/discharge/static-demo-server.js
-```
-
-Ouvrir `http://127.0.0.1:4173/?dischargeMode=local`, créer `ENC-001`, puis ouvrir l'ordonnance. `mvn test` exécute la suite backend ; `node --test src/test/discharge/discharge-local-browser.test.js` teste le portail avec le backend local. Le formulaire ne constitue pas une aide à la prescription et ne propose aucun catalogue pharmaceutique officiel.
+Voir [README.md](README.md) et [SECURITE_G1.md](SECURITE_G1.md) pour les profils et démarrages actuels. `ENC-001` est fictif. Le formulaire ne constitue pas une aide à la prescription et ne propose aucun catalogue pharmaceutique officiel.
