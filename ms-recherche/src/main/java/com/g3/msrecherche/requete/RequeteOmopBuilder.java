@@ -96,6 +96,11 @@ public class RequeteOmopBuilder {
         return new RequeteOmop(sql.toString(), parametres);
     }
 
+    /** Colonnes renvoyées par l'extraction d'un domaine, dans l'ordre (contrat des vues). */
+    public List<String> colonnes(Domaine domaine) {
+        return VueOmop.de(domaine).colonnes;
+    }
+
     /** CTE "cohorte" (region, person_id) et ses paramètres. */
     private static String cohorte(PerimetreRecherche perimetre, MapSqlParameterSource parametres) {
         if (perimetre.regions().isEmpty()) {

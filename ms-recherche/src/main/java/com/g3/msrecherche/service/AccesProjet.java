@@ -35,14 +35,25 @@ public class AccesProjet {
      * @throws BusinessException         si le périmètre structuré n'est pas renseigné (409)
      */
     public ProjetAutorise verifier(Long projetId, String utilisateurId, boolean membreComite) {
+        Projet projet = verifierProjet(projetId, utilisateurId, membreComite);
+        PerimetreRecherche perimetre = perimetreRepository.trouverParProjet(projetId)
+                .orElseThrow(() -> new BusinessException(
+                        "Le périmètre structuré du projet " + projetId + " n'est pas renseigné"));
+        return new ProjetAutorise(projet, perimetre);
+    }
+
+    /**
+     * Existence et propriétaire seulement (sans exiger de périmètre), par ex. pour l'historique des extractions.
+     *
+     * @throws ResourceNotFoundException si le projet n'existe pas (404)
+     * @throws AccessDeniedException     si un chercheur demande le projet d'un autre (403)
+     */
+    public Projet verifierProjet(Long projetId, String utilisateurId, boolean membreComite) {
         Projet projet = projetRepository.findById(projetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Projet " + projetId + " introuvable"));
         if (!membreComite && !projet.getChercheurId().equals(utilisateurId)) {
             throw new AccessDeniedException("Projet d'un autre chercheur");
         }
-        PerimetreRecherche perimetre = perimetreRepository.trouverParProjet(projetId)
-                .orElseThrow(() -> new BusinessException(
-                        "Le périmètre structuré du projet " + projetId + " n'est pas renseigné"));
-        return new ProjetAutorise(projet, perimetre);
+        return projet;
     }
 }

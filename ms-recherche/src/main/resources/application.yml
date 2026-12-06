@@ -55,8 +55,6 @@ recherche:
       maximum-pool-size: 5
       connection-timeout: 5000
     limite-lignes: ${ENTREPOT_LIMITE_LIGNES:10000}   # lignes max par extraction
-  confidentialite:
-    seuil-masquage: ${SEUIL_MASQUAGE_EFFECTIFS:10}   # effectifs < 10 masqués
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5174}
 
