@@ -10,34 +10,33 @@ Spring Boot API and React web application for the Pharmacy Sentinel Network. Thi
 
 The Spring Boot and Spring Cloud versions follow the existing `service-registry` project. The pharmacy API registers with that Eureka server as `ms-pharmacy-sentinel`.
 
-## Run with Docker Compose
+## Démarrage local
 
-Start the existing Eureka server separately on port 8761, then from this directory run:
+Depuis ce dossier, copiez `.env.example` vers `.env`, puis exécutez
+`docker compose up --build`. Le Compose démarre l’API, PostgreSQL et l’interface
+web. Démarrez Eureka séparément ou désactivez-le pour appeler l’API directement
+sur le port 8004. G1 identité et G1 facturation démarrent séparément.
 
-```sh
-cp .env.example .env
-docker compose up --build
-```
+Consultez [Dispensation pharmacie et DPI](DISPENSATION-DPI.md) pour les routes,
+le profil de démonstration, les dépendances et les étapes d’intégration.
 
-- Web interface: <http://localhost:5173>
-- Pharmacy API: <http://localhost:8004>
-- API health: <http://localhost:8004/actuator/health>
-- Eureka dashboard: <http://localhost:8761>
+Consultez [Gestion des signalements de rupture](SHORTAGE-MANAGEMENT.md) pour le
+premier module de rupture, son API et les contrats restant à valider.
 
-The local Compose file points the API at `host.docker.internal:8761`. Adjust `EUREKA_URL` and `EUREKA_INSTANCE_HOSTNAME` in `.env` when using a different registry address or deployment network. `MS_PHARMACY_SENTINEL_PORT` and `PHARMACY_WEB_PORT` can override the published ports.
+Consultez [Consolidation territoriale des ruptures](SHORTAGE-CONSOLIDATION.md)
+pour l'API, le mode de démonstration et le raccordement futur au référentiel M1.
 
-To run without Eureka during isolated UI or API development, set `EUREKA_CLIENT_ENABLED=false` in `.env`.
+Consultez [Pharmacovigilance](PHARMACOVIGILANCE.md) pour les déclarations locales,
+les règles de confidentialité et la frontière avec la notification officielle.
 
-## Run the API locally
+Consultez [Base commune des entités](ENTITY-BASELINE.md) pour les modèles proposés
+aux équipes et les frontières de données à respecter avant d'ajouter des migrations.
 
-With Java 21 and Maven installed:
+## Catalogue des médicaments
 
-```sh
-mvn spring-boot:run
-```
+L’espace `/admin/medicaments` permet au rôle `ADMIN_PHARMACIE` de gérer les fiches.
+L’API `/api/v1/sentinel/medications` propose la recherche par code exact (`code`), nom commercial ou principe actif (`q`), classe (`productClass`), ordonnance requise (`ordonnanceRequise`) et activité (`active`).
 
-The API listens on port 8004 by default. Set `EUREKA_URL` to your registry URL if it is not at `http://localhost:8761/eureka/`.
-
-## Current scope
-
-This is an infrastructure scaffold only: it adds service startup, health information, Eureka registration, a React shell, and container packaging. Pharmacy workflows and external API contracts are intentionally not assumed here.
+La dispensation peut lire `GET /api/v1/sentinel/medications/reference?system=...&code=...`
+avec un JWT `PHARMACIEN` ou `ADMIN_PHARMACIE`. La réponse indique `ordonnanceRequise` et `active`.
+Le système et le code sont immuables, sensibles à la casse et doivent être transmis ensemble. Une référence désactivée reste consultable pour l’historique. Le parcours de dispensation applique ses propres règles d’éligibilité à la délivrance.
