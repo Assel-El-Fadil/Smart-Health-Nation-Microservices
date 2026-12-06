@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: certification_dm_ia_app
       POSTGRES_PASSWORD: change-me
     volumes: [ certification-dm-ia-pgdata:/var/lib/postgresql/data ]
-    ports: [ "5432:5432" ]
+    ports: [ "5433:5432" ]        # 5433 on the host: 5432 is often taken by a local PostgreSQL
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U certification_dm_ia_app -d certification_dm_ia"]
       interval: 5s

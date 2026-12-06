@@ -26,7 +26,7 @@ docker compose up --build
 ```
 
 This starts:
-- **`certification-dm-ia-postgres`** (PostgreSQL 16 on `localhost:5432`, db `certification_dm_ia`, user `certification_dm_ia_app`)
+- **`certification-dm-ia-postgres`** (PostgreSQL 16 on `localhost:5433`, db `certification_dm_ia`, user `certification_dm_ia_app`)
 - **`certification-dm-ia-minio`** (MinIO API on `localhost:9000`, console on `http://localhost:9001`, credentials `minio` / `change-me-too`)
 - **`ai-grc-stub`** (WireMock on `http://localhost:8081`): S1 (`s1.json`), S3 `decisions-s2` (`s3.json`), G1 token endpoint (`token.json`) and a demo prediction endpoint (`predictor.json`)
 - **`certification-dm-ia-service`** (Spring Boot on `http://localhost:8082`, `SPRING_PROFILES_ACTIVE=dev`)
@@ -45,6 +45,13 @@ Runs **50 tests**: unit tests and end-to-end tests (`*IT`) on a **real PostgreSQ
 `io.zonky.test:embedded-postgres`) migrated by Flyway, with WireMock standing in for ms-identite-ins (JWKS + token
 endpoint), S1, S3 and the researcher's AI, and real RS256 tokens validated by the real security chain. MinIO is replaced
 by an in-memory store in these tests (`InMemoryStorageService`).
+
+### Docker image
+
+The image is built with `-Dmaven.test.skip=true`, which also switches off the `tests` Maven profile: test-only
+dependencies (embedded PostgreSQL binaries, WireMock, ...) are never downloaded into the build, and the Maven cache is
+kept between builds (`--mount=type=cache`). The host port of PostgreSQL is `5433`, so a local PostgreSQL on `5432`
+does not block the stack.
 
 ---
 

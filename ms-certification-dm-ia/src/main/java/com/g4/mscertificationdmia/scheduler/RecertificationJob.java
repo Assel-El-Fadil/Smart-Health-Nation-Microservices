@@ -8,7 +8,6 @@ import com.g4.mscertificationdmia.persistence.RegistryEntryRepository;
 import com.g4.mscertificationdmia.service.RecertificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -41,11 +40,6 @@ public class RecertificationJob {
         this.audit = audit;
         this.tx = tx;
         this.clock = clock;
-    }
-
-    @Scheduled(cron = "${s2.recertification.cron:0 0 2 * * *}", zone = "UTC")
-    public void scheduled() {
-        run();
     }
 
     /** Returns the number of re-certification dossiers created. */

@@ -7,7 +7,6 @@ import com.g4.mscertificationdmia.domain.S3DecisionOutbox;
 import com.g4.mscertificationdmia.persistence.S3DecisionOutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,6 +28,7 @@ public class S3DecisionDispatcher {
 
     private static final Logger log = LoggerFactory.getLogger(S3DecisionDispatcher.class);
     private static final int BATCH = 20;
+    private static final int MAX_BATCHES = 50;
 
     private final S3DecisionOutboxRepository outbox;
     private final S3Client s3;
@@ -47,26 +47,30 @@ public class S3DecisionDispatcher {
         this.retryWindow = Duration.ofHours(props.retryWindowHours());
     }
 
-    @Scheduled(fixedDelayString = "${s2.jobs.outbox-delay-ms:30000}", initialDelayString = "${s2.jobs.outbox-delay-ms:30000}")
-    public void scheduledDispatch() {
-        dispatchDue();
-    }
-
-    /** Returns the number of rows processed. */
+    /**
+     * Delivers every decision that is due, batch after batch, so a backlog never delays the newest ones to the next
+     * run. A processed row always leaves the due set (delivered, failed or rescheduled later); rows locked by another
+     * dispatcher are skipped. Bounded by MAX_BATCHES per run. Returns the number of rows processed.
+     */
     public int dispatchDue() {
         if (!s3.isConfigured()) {
             log.debug("S3_BASE_URL not set: decisions stay queued");
             return 0;
         }
-        List<UUID> due = outbox.findDueIds(Instant.now(clock), BATCH);
         int processed = 0;
-        for (UUID id : due) {
-            try {
-                Boolean done = tx.execute(s -> outbox.lockIfPending(id).map(this::send).orElse(false));
-                if (Boolean.TRUE.equals(done)) processed++;
-            } catch (RuntimeException e) {
-                log.error("Delivery of outbox row {} failed unexpectedly: {}", id, e.getClass().getSimpleName());
+        for (int batch = 0; batch < MAX_BATCHES; batch++) {
+            List<UUID> due = outbox.findDueIds(Instant.now(clock), BATCH);
+            int inBatch = 0;
+            for (UUID id : due) {
+                try {
+                    Boolean done = tx.execute(s -> outbox.lockIfPending(id).map(this::send).orElse(false));
+                    if (Boolean.TRUE.equals(done)) inBatch++;
+                } catch (RuntimeException e) {
+                    log.error("Delivery of outbox row {} failed unexpectedly: {}", id, e.getClass().getSimpleName());
+                }
             }
+            processed += inBatch;
+            if (due.size() < BATCH || inBatch == 0) break;      // nothing more due, or only rows locked elsewhere
         }
         return processed;
     }

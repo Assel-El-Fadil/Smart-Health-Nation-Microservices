@@ -9,7 +9,6 @@ import com.g4.mscertificationdmia.persistence.ComplementRequestRepository;
 import com.g4.mscertificationdmia.persistence.DossierRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -42,11 +41,6 @@ public class ComplementExpiryJob {
         this.audit = audit;
         this.tx = tx;
         this.clock = clock;
-    }
-
-    @Scheduled(cron = "${s2.jobs.complement-expiry-cron:0 0 * * * *}", zone = "UTC")
-    public void scheduled() {
-        run();
     }
 
     /** Returns the number of dossiers moved to EXPIRED. */

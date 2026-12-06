@@ -205,7 +205,9 @@ class SuspensionM2IT extends IntegrationTestBase {
 
         // S3 is back but refuses the reference: permanent failure, no endless retry
         stubS3(incident, 422);
-        jdbc.update("update s3_decision_outbox set next_attempt_at = now() where incident_id = ?", incident);
+        // due one second ago: the database clock and the JVM clock may differ by a few microseconds
+        jdbc.update("update s3_decision_outbox set next_attempt_at = now() - interval '1 second' where incident_id = ?",
+                incident);
         dispatcher.dispatchDue();
         assertThat(jdbc.queryForObject("select status from s3_decision_outbox where incident_id = ?", String.class, incident))
                 .isEqualTo("ECHEC");
