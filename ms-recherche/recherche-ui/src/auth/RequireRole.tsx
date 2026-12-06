@@ -5,5 +5,13 @@ import { getRoles, type Role } from "./token";
 export default function RequireRole({ role }: { role: Role }) {
   // TODO : retirer le contournement dev une fois l'intégration INS en place.
   const allowed = import.meta.env.DEV || getRoles().includes(role);
-  return allowed ? <Outlet /> : <p className="error">Accès refusé : rôle {role} requis.</p>;
+  if (allowed) return <Outlet />;
+  return (
+    <div className="page-section">
+      <div className="notice notice-error" role="alert">
+        <h2>Accès non autorisé</h2>
+        <p>Votre compte ne dispose pas du rôle requis pour accéder à cet espace.</p>
+      </div>
+    </div>
+  );
 }

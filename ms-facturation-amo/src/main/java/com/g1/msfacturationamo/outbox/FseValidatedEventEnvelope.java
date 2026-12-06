@@ -47,7 +47,8 @@ public record FseValidatedEventEnvelope(
         @JsonProperty("type_fse")       String  typeFse,
         @JsonProperty("base_tnr")       BigDecimal baseTnr,
         @JsonProperty("code_ngap")      String codeNgap,
-        @JsonProperty("actes_ngap")     List<String> actesNgap
+        @JsonProperty("actes_ngap")     List<String> actesNgap,
+        @JsonProperty("part_amo_remboursee") BigDecimal partAmoRemboursee
 ) {
     public static final String EVENT_TYPE = "fse.validee";
     public static final int    EVENT_VERSION = 1;
@@ -71,7 +72,8 @@ public record FseValidatedEventEnvelope(
                 event.typeFse(),
                 event.baseTnr(),
                 event.codeNgap(),
-                event.actesNgap()
+                event.actesNgap(),
+                event.partAmoRemboursee()
         );
     }
 }

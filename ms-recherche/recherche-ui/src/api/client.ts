@@ -2,6 +2,9 @@ import { getToken } from "../auth/token";
 
 const BASE_URL = `${import.meta.env.VITE_API_BASE_URL ?? ""}/api/v1/recherche`;
 
+/** Mode démo (VITE_USE_MOCKS=true) : chaque module d'API peut répondre avec des données simulées. */
+export const MODE_DEMO = import.meta.env.VITE_USE_MOCKS === "true";
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
