@@ -69,11 +69,11 @@ function labelOf(key) {
 
 function navigateTo(pageName) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.nav-item[data-page]').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
 
     document.getElementById(`page-${pageName}`).classList.add('active');
     const activeBtn = document.querySelector(`.nav-item[data-page="${pageName}"]`);
-    if (activeBtn) activeBtn.classList.add('active');
+    if (activeBtn) { activeBtn.classList.add('active'); activeBtn.setAttribute('aria-current', 'page'); }
 
     document.getElementById('topbar-title').textContent = PAGE_META[pageName].title;
     document.getElementById('topbar-subtitle').textContent = PAGE_META[pageName].subtitle;
@@ -90,11 +90,25 @@ document.querySelectorAll('.nav-item[data-page]').forEach(btn => {
     btn.addEventListener('click', () => navigateTo(btn.dataset.page));
 });
 
+let toastTimer;
 function showToast(message, type = 'success') {
     const toast = document.getElementById('toast');
     toast.textContent = message;
     toast.className = `toast ${type}`;
-    setTimeout(() => toast.classList.add('hidden'), 5000);
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.add('hidden'), 5000);
+}
+
+function showLoading(target, message) {
+    target.setAttribute('aria-busy', 'true');
+    target.innerHTML = '<div class="loading-state" role="status"></div>';
+    target.firstElementChild.textContent = message;
+}
+function showError(target, message) {
+    target.removeAttribute('aria-busy');
+    target.innerHTML = '<div class="toast error" role="alert"></div>';
+    target.firstElementChild.textContent = message || 'Une erreur est survenue. Veuillez réessayer.';
 }
 
 async function apiFetch(path, options = {}) {
@@ -104,20 +118,20 @@ async function apiFetch(path, options = {}) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        throw new Error(data.message || `Erreur HTTP ${res.status}`);
+        throw new Error(data.detail || data.message || `Erreur HTTP ${res.status}`);
     }
     return data;
 }
 
 function statusBadge(status) {
     const text = labelOf(status);
-    if (status === 'COMPLETED' || status === 'CREATED' || status === 'GENERATED' || status === 'NOT_APPLICABLE' || status === 'finished') {
+    if (status === 'COMPLETED' || status === 'WAITING_DEPARTURE' || status === 'CREATED' || status === 'GENERATED' || status === 'NOT_APPLICABLE' || status === 'finished') {
         return `<span class="badge badge-mint">${text}</span>`;
     }
-    if (status === 'WAITING_DEPARTURE' || status === 'WAITING_G4_SYNC' || status === 'in-progress') {
+    if (status === 'PREPARING' || status === 'WAITING_MEDICAL_VALIDATION' || status === 'WAITING_G4_SYNC' || status === 'in-progress') {
         return `<span class="badge badge-warn">${text}</span>`;
     }
-    return `<span class="badge badge-slate">${text}</span>`;
+    return `<span class="badge ${status === 'FAILED' ? 'badge-error' : 'badge-slate'}">${text}</span>`;
 }
 
 function stepStatusBadge(status) {
@@ -131,24 +145,27 @@ function stepStatusBadge(status) {
 }
 
 async function loadDashboard() {
+    const target = document.getElementById('dashboard-table-wrap');
+    showLoading(target, 'Chargement des dossiers…');
     try {
         const all = await apiFetch('/discharges');
-        const waitingCount = all.filter(d => d.status === 'WAITING_DEPARTURE').length;
+        const waitingCount = all.filter(d => d.status === 'WAITING_DEPARTURE' || d.status === 'WAITING_G4_SYNC').length;
         document.getElementById('kpi-waiting').textContent = waitingCount;
         document.getElementById('kpi-invoiced').textContent = all.filter(d => (d.workflowInvoiceStatus || d.invoiceStatus) === 'CREATED' || d.invoiceStatus === 'GENERATED').length;
         document.getElementById('kpi-completed').textContent = all.filter(d => d.status === 'COMPLETED').length;
         document.getElementById('kpi-preparing').textContent = all.filter(d => d.status === 'PREPARING').length;
         document.getElementById('nav-pending-count').textContent = waitingCount;
 
-        document.getElementById('dashboard-table-wrap').innerHTML = renderDischargesTable(all);
+        target.innerHTML = renderDischargesTable(all);
+        target.removeAttribute('aria-busy');
     } catch (err) {
-        showToast(err.message, 'error');
+        showError(target, err.message);
     }
 }
 
 function renderDischargesTable(items) {
     if (!items.length) {
-        return '<p class="panel-sub">Aucun dossier trouvé.</p>';
+        return '<p class="empty-state" role="status">Aucun dossier ne correspond à cette recherche.</p>';
     }
     return `
         <table>
@@ -198,12 +215,13 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
     e.preventDefault();
     const ins = document.getElementById('ins-input').value.trim();
     const target = document.getElementById('patient-result');
-    target.innerHTML = '<div class="panel">Recherche en cours...</div>';
+    showLoading(target, 'Recherche du patient…');
     try {
         const [patient, encounters] = await Promise.all([
             apiFetch(`/patients/${encodeURIComponent(ins)}`),
             apiFetch(`/patients/${encodeURIComponent(ins)}/encounters`)
         ]);
+        target.removeAttribute('aria-busy');
         target.innerHTML = `
             <div class="panel">
                 <div class="panel-header">
@@ -233,7 +251,7 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
             </div>
         `;
     } catch (err) {
-        target.innerHTML = `<div class="toast error">${err.message}</div>`;
+        showError(target, err.message);
     }
 });
 
@@ -241,6 +259,9 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
 document.getElementById('new-encounter-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const target = document.getElementById('new-encounter-result');
+    const submit = e.currentTarget.querySelector('[type=submit]');
+    submit.disabled = true;
+    showLoading(target, 'Enregistrement de la prise en charge…');
     try {
         const created = await apiFetch('/encounters', {
             method: 'POST',
@@ -252,6 +273,7 @@ document.getElementById('new-encounter-form').addEventListener('submit', async (
             })
         });
         showToast(`Prise en charge ${created.encounterId} enregistrée.`);
+        target.removeAttribute('aria-busy');
         target.innerHTML = `
             <div class="sub-box">
                 <h3>Prise en charge enregistrée</h3>
@@ -261,8 +283,8 @@ document.getElementById('new-encounter-form').addEventListener('submit', async (
         `;
     } catch (err) {
         showToast(err.message, 'error');
-        target.innerHTML = `<div class="toast error">${err.message}</div>`;
-    }
+        showError(target, err.message);
+    } finally { submit.disabled = false; }
 });
 
 // SORTIES À FINALISER
@@ -271,11 +293,14 @@ document.getElementById('status-filter').addEventListener('change', loadDischarg
 async function loadDischarges() {
     const status = document.getElementById('status-filter').value;
     const query = status ? `?status=${encodeURIComponent(status)}` : '';
+    const target = document.getElementById('discharges-table-wrap');
+    showLoading(target, 'Chargement des sorties…');
     try {
         const items = await apiFetch(`/discharges${query}`);
-        document.getElementById('discharges-table-wrap').innerHTML = renderDischargesTable(items);
+        target.innerHTML = renderDischargesTable(items);
+        target.removeAttribute('aria-busy');
     } catch (err) {
-        showToast(err.message, 'error');
+        showError(target, err.message);
     }
 }
 
@@ -283,7 +308,7 @@ async function loadDischargeDetails(id) {
     document.getElementById('discharges-list-panel').classList.add('hidden');
     const detailEl = document.getElementById('discharge-detail-panel');
     detailEl.classList.remove('hidden');
-    detailEl.innerHTML = '<div class="panel">Chargement du dossier...</div>';
+    showLoading(detailEl, 'Chargement du dossier…');
 
     try {
         const d = await apiFetch(`/discharges/${id}`);
@@ -291,6 +316,7 @@ async function loadDischargeDetails(id) {
         const canBill = w.status === 'WAITING_DEPARTURE' || w.status === 'WAITING_G4_SYNC';
         const canConfirm = w.status === 'WAITING_DEPARTURE' || w.status === 'WAITING_G4_SYNC';
 
+        detailEl.removeAttribute('aria-busy');
         detailEl.innerHTML = `
             <div class="panel">
                 <div class="panel-header">
@@ -356,7 +382,7 @@ async function loadDischargeDetails(id) {
                             ${w.departureConfirmedAt ? `Départ confirmé le ${new Date(w.departureConfirmedAt).toLocaleString('fr-FR')} par ${w.confirmedBy}` : 'Vérifiez la facture et confirmez la sortie physique du patient.'}
                         </div>
                     </div>
-                    <button class="btn-navy" ${canConfirm ? '' : 'disabled'} onclick="confirmDeparture(${w.id})">
+                    <button class="btn-navy" ${canConfirm ? '' : 'disabled'} onclick="confirmDeparture(${w.id}, ${w.status === 'WAITING_G4_SYNC'})">
                         ${w.status === 'WAITING_G4_SYNC' ? 'Réessayer la synchronisation DPI' : 'Confirmer le départ effectif'}
                     </button>
                 </div>
@@ -384,11 +410,15 @@ async function loadDischargeDetails(id) {
             </div>
         `;
     } catch (err) {
-        showToast(err.message, 'error');
+        showError(detailEl, err.message);
+        const back = document.createElement('button'); back.className = 'btn-ghost'; back.textContent = 'Retour aux sorties'; back.addEventListener('click', backToDischargeList); detailEl.append(back);
     }
 }
 
+let actionPending = false;
 async function generateInvoice(dischargeId, stayOnInvoices = false) {
+    if (actionPending) return;
+    actionPending = true;
     try {
         const inv = await apiFetch(`/discharges/${dischargeId}/invoice`, { method: 'POST', body: '{}' });
         showToast(`Facture ${inv.invoiceNumber} générée (${inv.totalAmount} ${inv.currency}).`);
@@ -401,24 +431,29 @@ async function generateInvoice(dischargeId, stayOnInvoices = false) {
         loadDischarges();
     } catch (err) {
         showToast(err.message, 'error');
-    }
+    } finally { actionPending = false; }
 }
 
-async function confirmDeparture(dischargeId) {
-    if (!confirm('Confirmer le départ ou réessayer sa synchronisation DPI ?')) return;
+async function confirmDeparture(dischargeId, retry = false) {
+    if (actionPending || !confirm(retry ? 'Réessayer la synchronisation du départ avec le DPI ?' : 'Confirmer le départ effectif du patient ?')) return;
+    actionPending = true;
     try {
         const res = await apiFetch(`/discharges/${dischargeId}/confirm-departure`, { method: 'POST' });
-        showToast(res.message, res.g4SyncConfirmed ? 'success' : 'error');
+        showToast(res.message, res.g4SyncConfirmed ? 'success' : 'warning');
         await loadDischargeDetails(dischargeId);
         loadDashboard();
         loadDischarges();
     } catch (err) {
         showToast(err.message, 'error');
-    }
+    } finally { actionPending = false; }
 }
 
 // FACTURATION & PDF
 async function loadInvoicesPage() {
+    const unbilledTarget = document.getElementById('unbilled-discharges-wrap');
+    const invoicesTarget = document.getElementById('invoices-table-wrap');
+    showLoading(unbilledTarget, 'Chargement des dossiers…');
+    showLoading(invoicesTarget, 'Chargement des factures…');
     try {
         const [waiting, invoices] = await Promise.all([
             apiFetch('/discharges'),
@@ -464,9 +499,10 @@ async function loadInvoicesPage() {
                     `).join('')}
                 </tbody>
             </table>`;
+        unbilledTarget.removeAttribute('aria-busy'); invoicesTarget.removeAttribute('aria-busy');
     } catch (err) {
-        showToast(err.message, 'error');
+        showError(unbilledTarget, err.message); showError(invoicesTarget, err.message);
     }
 }
 
-loadDashboard();
+navigateTo('dashboard');

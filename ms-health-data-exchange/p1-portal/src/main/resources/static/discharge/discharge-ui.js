@@ -25,7 +25,7 @@
   window.addEventListener("beforeunload", e => { if (reportDirty) { e.preventDefault(); e.returnValue = ""; } });
   const demo = () => api && api.mode === "mock";
   function badge(status, blocked = false) {
-    const cls = blocked ? "red" : status === "WAITING_DEPARTURE" || status === "COMPLETED" ? "green" : status === "PREPARING" || status === "WAITING_MEDICAL_VALIDATION" ? "amber" : "grey";
+    const cls = blocked ? "red" : status === "WAITING_DEPARTURE" || status === "COMPLETED" ? "green" : status === "PREPARING" || status === "WAITING_MEDICAL_VALIDATION" || status === "WAITING_G4_SYNC" ? "amber" : "grey";
     return `<span class="d-badge ${cls}">● &nbsp;${esc(blocked ? "Bloquée" : labels[status] || status)}</span>`;
   }
   function shell(content) {
@@ -34,13 +34,13 @@
     if (root.contains(sharedHeader)) sharedHeader.remove();
     sharedHeader.querySelector(".d-top")?.remove();
     root.innerHTML = `<div class="d-shell"><aside class="d-sidebar"><div class="d-brand"><span class="d-brand-mark">${icon("logo")}</span><span><b>Maroc Smart Health</b><small>NATION · GROUPE G5</small></span></div><div class="d-nav-label">ESPACE MÉDECIN</div>
-      <nav class="d-nav" aria-label="Navigation médecin"><button disabled title="Module en cours de développement">${icon("home")}Tableau de bord</button><button data-action="patients" ${bridge.demoOnly ? 'disabled title="Connexion au portail nécessaire"' : ""}>${icon("people")}Patients</button><button disabled title="Module en cours de développement">${icon("mic")}AI Medical Scribe</button><button data-action="exchange" ${bridge.demoOnly ? 'disabled title="Connexion au portail nécessaire"' : ""}>${icon("link")}Partage interhospitalier</button><button class="active" data-action="list" aria-current="page">${icon("clipboard")}Sorties hospitalières</button></nav>
+      <nav class="d-nav" aria-label="Navigation médecin"><button data-action="patients" ${bridge.demoOnly ? 'disabled title="Connexion au portail nécessaire"' : ""}>${icon("people")}Patients</button><button data-action="exchange" ${bridge.demoOnly ? 'disabled title="Connexion au portail nécessaire"' : ""}>${icon("link")}Partage interhospitalier</button><button class="active" data-action="list" aria-current="page">${icon("clipboard")}Sorties hospitalières</button></nav>
       <div class="d-sidebar-bottom">${demo() || api.mode === "local" ? `<div class="d-demo"><b>♧ &nbsp; Environnement de démonstration</b><small>${demo() ? "Données fictives · APIs simulées" : "Données fictives · Backend local H2"}</small></div>` : ""}<div class="d-profile"><span class="d-avatar">${esc(initials)}</span><span><b>${esc(name)}</b><small>Médecin</small></span></div></div></aside>
       <div class="d-main"><div class="d-header-slot"></div><main class="d-content">${content}</main></div></div>`;
-    sharedHeader.insertAdjacentHTML("beforeend", `<div class="d-top"><div class="d-hospital">${icon("home")}<span><small>ÉTABLISSEMENT ACTIF</small><b>${esc(bridge.hospitalName || "Non renseigné")}</b></span></div><div class="d-top-right"><button class="d-notification" disabled title="Notifications indisponibles" aria-label="Notifications indisponibles">♧</button><span class="d-avatar">${esc(initials)}</span><span class="d-user"><b>${esc(name)}</b><small>Médecin</small></span><button class="d-logout" data-action="logout" ${bridge.demoOnly ? 'disabled title="Aucune session ouverte"' : ""}>⇥ &nbsp; Déconnexion</button></div></div>`);
+    sharedHeader.insertAdjacentHTML("beforeend", `<div class="d-top"><div class="d-hospital">${icon("home")}<span><small>ÉTABLISSEMENT ACTIF</small><b>${esc(bridge.hospitalName || "Non renseigné")}</b></span></div><div class="d-top-right"><span class="d-avatar">${esc(initials)}</span><span class="d-user"><b>${esc(name)}</b><small>Médecin</small></span>${bridge.demoOnly ? '' : '<button class="d-logout" data-action="logout">⇥ &nbsp; Déconnexion</button>'}</div></div>`);
     root.querySelector(".d-header-slot").append(sharedHeader);
   }
-  function stat(title, count, subtitle, which, tone) { return `<div class="d-stat"><span class="d-stat-icon ${tone}">${icon(which)}</span><span><small>${title}</small><b>${count}</b><em>${subtitle}</em></span><span class="d-chevron">›</span></div>`; }
+  function stat(title, count, subtitle, which, tone) { return `<div class="d-stat"><span class="d-stat-icon ${tone}">${icon(which)}</span><span><small>${title}</small><b>${count}</b><em>${subtitle}</em></span></div>`; }
   function tableRow(row) {
     const w = row.workflow, n = row.name || w.patientIns || "Patient non renseigné", initials = n.split(/\s+/).slice(0,2).map(x => x[0]).join("").toUpperCase();
     const p = row.summary?.progressPercentage ?? null;
@@ -49,7 +49,7 @@
   function renderList() {
     const categories = [["all","Toutes"],["PREPARING","En cours"],["WAITING_MEDICAL_VALIDATION","En attente de validation"],["blocked","Bloquée"],["WAITING_DEPARTURE","Prête pour départ"],["WAITING_G4_SYNC","Synchronisation DPI en attente"],["COMPLETED","Clôturée"]];
     const visible = rows, stats = tracking.statistics;
-    shell(`<div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Sorties hospitalières</h1><p>Coordonnez les prérequis de sortie sans dupliquer le dossier clinique officiel.</p></div><button class="d-primary" data-action="create">＋ &nbsp; Préparer une sortie</button></div>
+    shell(`<div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Sorties hospitalières</h1><p>Coordonnez les prérequis de sortie sans dupliquer le dossier clinique officiel.</p></div>${demo() || api.mode === 'local' ? '<button class="d-primary" data-action="create">＋ &nbsp; Préparer une sortie</button>' : ''}</div>
       <section class="d-stats" aria-label="Activité des sorties">${stat("À préparer", stats.preparing, "Sorties en préparation", "clipboard", "teal")}${stat("En attente", stats.waitingValidation, "Validation requise", "clock", "blue")}${stat("Bloquées", stats.blocked, "Checklist approfondie", "alert", "red")}${stat("Prêtes", stats.ready, "Départ à confirmer", "check", "green")}${stat("Clôturées", stats.completed, "Départ confirmé", "check", "green")}</section>
       <form id="d-tracking-filters" class="d-tracking-filters"><label>Rechercher par<select name="searchBy">${[['all','Tous les champs'],['name','Nom du patient'],['ins','INS'],['encounter','Identifiant du séjour']].map(([value,label])=>`<option value="${value}" ${filters.searchBy===value?'selected':''}>${label}</option>`).join('')}</select></label><label>Recherche<input name="query" value="${esc(filters.query)}" placeholder="Patient, INS ou séjour"></label><label>Service hospitalier<input name="department" value="${esc(filters.department)}" placeholder="Tous les services"></label><label>Créées depuis<input type="date" name="from" value="${esc(filters.from)}"></label><label>Créées jusqu’au<input type="date" name="to" value="${esc(filters.to)}"></label><label>Tri par création<select name="direction"><option value="desc" ${filters.direction==='desc'?'selected':''}>Plus récentes</option><option value="asc" ${filters.direction==='asc'?'selected':''}>Plus anciennes</option></select></label><button class="d-primary" type="submit">Appliquer</button></form>
       <div class="d-filterbar"><div class="d-tabs" role="group" aria-label="Filtrer les sorties">${categories.map(([id,label]) => `<button data-action="filter" data-filter="${id}" class="${filter === id ? "selected" : ""}" aria-pressed="${filter === id}">${label}</button>`).join("")}</div></div>
@@ -86,7 +86,7 @@
       const content = report.content || {};
       shell(`<button class="d-link" data-action="report-back">← Retour à la préparation</button><div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Compte rendu de sortie</h1><p>Séjour ${esc(stay.encounterId)}</p></div><span class="d-badge ${report.completed ? 'green' : 'grey'}">${report.completed ? 'Terminé' : report.draftExists ? 'Brouillon enregistré' : 'Nouveau'}</span></div>
         <section class="d-card d-summary"><div class="d-card-title"><h2>Patient et hospitalisation</h2></div><div class="d-facts"><div><small>Patient</small><b>${esc(patient.firstName)} ${esc(patient.lastName)}</b></div><div><small>INS</small><b>${esc(patient.patientIns)}</b></div><div><small>Séjour</small><b>${esc(stay.encounterId)}</b></div><div><small>Établissement</small><b>${esc(stay.hospitalId)}</b></div><div><small>Service</small><b>${esc(stay.department || 'Non renseigné')}</b></div><div><small>Admission</small><b>${esc(date(stay.admissionDate))}</b></div><div><small>Médecin</small><b>${esc(stay.doctorInpe)}</b></div><div><small>Statut du séjour</small><b>${esc(stay.status)}</b></div></div></section>
-        <section class="d-card d-report"><div class="d-card-title"><div><h2>Synthèse médicale</h2><p>Les champs marqués * sont obligatoires pour terminer.</p></div></div><form id="d-report-form">${reportFields.map(([key,label,required]) => `<label for="d-report-${key}">${esc(label)}${required ? ' *' : ''}</label><textarea id="d-report-${key}" name="${key}" maxlength="10000" rows="3" ${report.editable ? '' : 'disabled'}>${esc(content[key] || '')}</textarea>`).join('')}<p class="d-report-message" role="status" aria-live="polite"></p><div class="d-actions"><button type="button" class="d-outline" data-action="report-back">Retour</button>${report.editable ? '<button type="button" class="d-outline" data-action="report-save">Enregistrer le brouillon</button><button type="button" class="d-primary" data-action="report-complete">Terminer le compte rendu</button>' : ''}</div></form></section>`);
+        <section class="d-card d-report"><div class="d-card-title"><div><h2>Synthèse médicale</h2><p>Les champs marqués * sont obligatoires pour terminer.</p></div></div><form id="d-report-form">${reportFields.map(([key,label,required]) => `<label for="d-report-${key}">${esc(label)}${required ? ' *' : ''}</label><textarea id="d-report-${key}" name="${key}" maxlength="10000" rows="3" ${required ? 'aria-required="true"' : ''} ${report.editable ? '' : 'disabled'}>${esc(content[key] || '')}</textarea>`).join('')}<p class="d-report-message" role="status" aria-live="polite"></p><div class="d-actions"><button type="button" class="d-outline" data-action="report-back">Retour</button>${report.editable ? '<button type="button" class="d-outline" data-action="report-save">Enregistrer le brouillon</button><button type="button" class="d-primary" data-action="report-complete">Terminer le compte rendu</button>' : ''}</div></form></section>`);
       reportDirty = false;
       root.querySelector('#d-report-form').addEventListener('input', () => { reportDirty = true; });
     } catch (error) { shell(`<div class="d-alert" role="alert">${esc(error.message || 'Compte rendu indisponible.')} <button data-action="report-back">Retour</button></div>`); }
@@ -102,7 +102,7 @@
     finally { busy = false; if (form.isConnected) form.querySelectorAll('button').forEach(x => x.disabled = false); }
   }
   const medicationFields = [["medicationName","Médicament",true],["medicationCode","Code fourni par G4",false],["dosage","Dosage",true],["pharmaceuticalForm","Forme pharmaceutique",false],["dose","Quantité par prise",true],["frequency","Fréquence",true],["route","Voie",true],["duration","Durée ou poursuite",true],["quantity","Quantité à délivrer",false],["instructions","Instructions complémentaires",false]];
-  function medicationHtml(m = {}, editable = true) { return `<div class="d-medication" data-medication data-id="${esc(m.id || crypto.randomUUID())}"><div class="d-medication-grid">${medicationFields.map(([key,label,required]) => `<label>${esc(label)}${required ? ' *' : ''}<input name="${key}" maxlength="${key === 'instructions' ? 2000 : 255}" value="${esc(m[key] || '')}" ${editable ? '' : 'disabled'}></label>`).join('')}</div>${editable ? '<button type="button" class="d-outline" data-action="medication-remove">Supprimer</button>' : ''}</div>`; }
+  function medicationHtml(m = {}, editable = true) { return `<div class="d-medication" data-medication data-id="${esc(m.id || crypto.randomUUID())}"><div class="d-medication-grid">${medicationFields.map(([key,label,required]) => `<label>${esc(label)}${required ? ' *' : ''}<input name="${key}" maxlength="${key === 'instructions' ? 2000 : 255}" value="${esc(m[key] || '')}" ${required ? 'aria-required="true"' : ''} ${editable ? '' : 'disabled'}></label>`).join('')}</div>${editable ? '<button type="button" class="d-outline" data-action="medication-remove">Supprimer le médicament</button>' : ''}</div>`; }
   let prescriptionHasSavedMedications = false;
   async function prescriptionView(id) {
     shell('<div class="d-loading" role="status">Chargement de l’ordonnance…</div>');
@@ -144,7 +144,7 @@
     ["additionalInstructions","Instructions complémentaires",false],
     ["noFollowUpJustification","Justification médicale",true]
   ];
-  function instructionField(c,key,editable) { const [,label,required]=instructionsFields.find(x=>x[0]===key); return `<label for="d-instr-${key}">${esc(label)}${required ? ' *' : ''}</label><textarea id="d-instr-${key}" name="${key}" maxlength="${key==='followUpDepartment'||key==='followUpProvider'?1000:10000}" rows="3" ${editable?'':'disabled'}>${esc(c[key] || '')}</textarea>`; }
+  function instructionField(c,key,editable) { const [,label,required]=instructionsFields.find(x=>x[0]===key); return `<label for="d-instr-${key}">${esc(label)}${required ? ' *' : ''}</label><textarea id="d-instr-${key}" name="${key}" maxlength="${key==='followUpDepartment'||key==='followUpProvider'?1000:10000}" rows="3" ${required ? 'aria-required="true"' : ''} ${editable?'':'disabled'}>${esc(c[key] || '')}</textarea>`; }
   async function instructionsView(id) {
     shell('<div class="d-loading" role="status">Chargement des consignes…</div>');
     try {
@@ -189,8 +189,11 @@
     catch(error){message.textContent=error.message || 'Validation impossible ; revenez à la checklist.';}
     finally{busy=false;if(form.isConnected)form.querySelectorAll('button').forEach(x=>x.disabled=false);}
   }
+  let modalTrigger = null;
+  function closeModal() { root.querySelector('.d-overlay')?.remove(); if (modalTrigger?.isConnected) modalTrigger.focus(); modalTrigger = null; }
   function modal() {
-    root.insertAdjacentHTML("beforeend", `<div class="d-overlay"><div class="d-modal" role="dialog" aria-modal="true" aria-labelledby="d-modal-title"><div class="d-modal-head"><h2 id="d-modal-title">Préparer une sortie</h2><button data-action="close-modal" aria-label="Fermer">×</button></div><p>Sélectionnez un séjour hospitalier actif.</p>${demo() || api.mode === "local" ? '<p class="d-demo-note">Séjours fictifs · aucune donnée clinique réelle</p>' : '<p class="d-demo-note">Le catalogue des séjours G4 reste à intégrer.</p>'}<label for="d-encounter">Séjour</label><select id="d-encounter"><option value="">Sélectionner un séjour</option>${demo() || api.mode === "local" ? '<option value="ENC-001">Patient Test · ENC-001 · Hospitalisation active</option>' : ""}${demo() ? '<option value="ENC-TNG-2025-0842">Sara El Idrissi · sortie déjà créée</option>' : ""}</select><p class="d-error" role="alert"></p><div class="d-actions"><button class="d-outline" data-action="close-modal">Annuler</button><button class="d-primary" data-action="submit-create">Préparer la sortie</button></div></div></div>`);
+    modalTrigger = document.activeElement;
+    root.insertAdjacentHTML("beforeend", `<div class="d-overlay"><div class="d-modal" role="dialog" aria-modal="true" aria-labelledby="d-modal-title"><div class="d-modal-head"><h2 id="d-modal-title">Préparer une sortie</h2><button data-action="close-modal" aria-label="Fermer">×</button></div><p>Sélectionnez un séjour hospitalier actif.</p><p class="d-demo-note">Séjours fictifs · aucune donnée clinique réelle</p><label for="d-encounter">Séjour</label><select id="d-encounter" aria-describedby="d-encounter-error"><option value="">Sélectionner un séjour</option><option value="ENC-001">ENC-001 · Hospitalisation active</option>${demo() ? '<option value="ENC-TNG-2025-0842">Sara El Idrissi · sortie déjà créée</option>' : ""}</select><p id="d-encounter-error" class="d-error" role="alert"></p><div class="d-actions"><button class="d-outline" data-action="close-modal">Annuler</button><button class="d-primary" data-action="submit-create">Préparer la sortie</button></div></div></div>`);
     root.querySelector("#d-encounter").focus();
   }
   async function create() {
@@ -211,8 +214,8 @@
     else if (action === "previous" || action === "next") { filters.page += action === "next" ? 1 : -1; loadList(); }
     else if (action === "reset-filters") { filters={query:'',searchBy:'all',department:'',from:'',to:'',direction:'desc',page:0,size:20}; filter='all'; loadList(); }
     else if (action === "detail") detail(button.dataset.id); else if (action === "create") modal();
-    else if (action === "close-modal") button.closest(".d-overlay").remove(); else if (action === "submit-create") create();
-    else if (action === "logout") bridge.logout(); else if (action === "patients") { close(); bridge.openPatients(); }
+    else if (action === "close-modal") closeModal(); else if (action === "submit-create") create();
+    else if (action === "logout") bridge.logout(); else if (action === "patients") { close(); bridge.openPatients(); document.querySelector('#search-form input')?.focus(); }
     else if (action === "exchange") { close(); bridge.openExchange(); }
   });
   root.addEventListener('submit', event => {
@@ -225,6 +228,15 @@
     filters.page=0; loadList();
   });
   root.addEventListener('input', event => { if (event.target.form?.id === 'd-tracking-filters' && ['from','to'].includes(event.target.name)) event.target.form.elements.to.setCustomValidity(''); });
+  root.addEventListener('keydown', event => {
+    const dialog = root.querySelector('.d-modal'); if (!dialog) return;
+    if (event.key === 'Escape') { event.preventDefault(); closeModal(); return; }
+    if (event.key !== 'Tab') return;
+    const focusable = [...dialog.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href]')].filter(element => !element.hidden);
+    if (!focusable.length) return;
+    if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable[focusable.length - 1].focus(); }
+    else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) { event.preventDefault(); focusable[0].focus(); }
+  });
   function close() { sharedHeader.querySelector(".d-top")?.remove(); sharedShell.prepend(sharedHeader); root.hidden = true; root.innerHTML = ""; document.body.classList.remove("d-active"); if (location.hash.startsWith("#/doctor/discharges")) history.replaceState(null, "", location.pathname + location.search); }
   window.G5Discharge = {
     open(context) { bridge = context; const requested = new URLSearchParams(location.search).get("dischargeMode"); const localDemo = context.demoOnly === true && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname); const mode = localDemo && requested === "mock" ? "mock" : localDemo && requested === "local" ? "local" : "api"; if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, bridge.request); root.hidden = false; document.body.classList.add("d-active"); filter = "all"; const match = location.hash.match(/^#\/doctor\/discharges\/(\d+)$/); if (match) detail(match[1]); else loadList(); },
