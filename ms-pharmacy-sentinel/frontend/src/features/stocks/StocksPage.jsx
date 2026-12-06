@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import AppHeader from '../../shared/layout/AppHeader';
+import SidebarNav from '../../shared/layout/SidebarNav';
 import PageBanner from '../../shared/layout/PageBanner';
 import Button from '../../shared/ui/Button';
 import Icon from '../../shared/ui/Icon';
@@ -18,10 +19,10 @@ const legacyShortages = home + '/ruptures';
 const pharmacistShortages = home + '/securite-sanitaire/ruptures';
 const pages = {
   [home]: ['Tableau de bord', 'Espace pharmacien', 'Accédez aux opérations de votre officine.', 'grid'],
-  [home + '/stocks']: ['Stocks', 'Gestion du stock', 'Suivi des quantités disponibles et des mouvements de votre officine.', 'pill'],
-  [home + '/mouvements']: ['Historique du stock', 'Historique du stock', 'Journal chronologique des entrées, sorties et corrections.', 'menu'],
-  [pharmacistShortages]: ['Sécurité sanitaire', 'Mes ruptures', 'Déclarer et suivre les ruptures de médicaments de votre officine.', 'pill', 'Mes ruptures'],
-  [home + '/securite-sanitaire/pharmacovigilance']: ['Sécurité sanitaire', 'Pharmacovigilance', 'Déclarer un effet indésirable et suivre son traitement.', 'bell', 'Pharmacovigilance'],
+  [home + '/stocks']: ['Stocks', 'Gestion du stock', 'Suivi des quantités disponibles et des mouvements de votre officine.', 'box'],
+  [home + '/mouvements']: ['Mouvements', 'Historique des mouvements', 'Journal chronologique des entrées, sorties et corrections.', 'menu'],
+  [pharmacistShortages]: ['Sécurité sanitaire', 'Mes ruptures', 'Déclarer et suivre les ruptures de médicaments de votre officine.', 'warning', 'Mes ruptures'],
+  [home + '/securite-sanitaire/pharmacovigilance']: ['Sécurité sanitaire', 'Pharmacovigilance', 'Déclarer un effet indésirable et suivre son traitement.', 'shield', 'Pharmacovigilance'],
 };
 
 export default function StocksPage({ path }) {
@@ -29,9 +30,8 @@ export default function StocksPage({ path }) {
   const [token, setToken] = useState(getAccessToken);
   const [dark, setDark] = useState(() => localStorage.getItem('pharmacy-admin-theme') === 'dark');
   const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState(() => sessionStorage.getItem('pharmacist-office') || '');
   const offices = useData(token ? '/me/pharmacies' : null, token);
-  const office = offices.data?.find(item => item.code === selected) || offices.data?.[0];
+  const office = offices.data?.[0];
   const [section, title, subtitle] = pages[pagePath];
 
   function toggleTheme() {
@@ -40,26 +40,16 @@ export default function StocksPage({ path }) {
   }
 
   return <div className="admin-shell admin-shell-compact pharmacist-shell" data-theme={dark ? 'dark' : 'light'}>
-    <AppHeader dark={dark} toggleTheme={toggleTheme} expanded={expanded} home={home}
+    <AppHeader dark={dark} toggleTheme={toggleTheme} expanded={expanded} home={home} profileFallback="Pharmacien" profileDetail={office?.name}
       toggleNavigation={() => setExpanded(!expanded)} />
     <div className="admin-shell-body">
-      <aside id="pharmacy-admin-navigation" className={'admin-sidebar' + (expanded ? ' expanded' : '')}>
-        <div className="admin-sidebar-title"><strong>Sentinelle pharmaceutique</strong><span>Espace pharmacien</span></div>
-        <nav aria-label="Navigation pharmacien">
-          {[
-            ['Pilotage', [home]],
-            ['Stock', [home + '/stocks', home + '/mouvements']],
-            ['Sécurité sanitaire', [pharmacistShortages, home + '/securite-sanitaire/pharmacovigilance']],
-          ].map(([group, links]) => <div className="admin-nav-group" key={group}>
-            <h2>{group}</h2>
-            {links.map(link => <a className="admin-nav-item" href={link} key={link} aria-current={pagePath === link ? 'page' : undefined}>
-              <Icon name={pages[link][3]} />{pages[link][4] || pages[link][0]}
-            </a>)}
-          </div>)}
-        </nav>
-      </aside>
+      <SidebarNav expanded={expanded} subtitle="Espace pharmacien" activePath={pagePath} groups={[
+        ["Pilotage", [home]], ["Stock", [home + "/stocks", home + "/mouvements"]],
+        ["Sécurité sanitaire", [pharmacistShortages, home + "/securite-sanitaire/pharmacovigilance"]],
+      ].map(([label, links]) => [label, links.map(href => ({href, label: pages[href][4] || pages[href][0], icon: pages[href][3]}))])} />
       <div className="admin-workspace">
-        <PageBanner title={title} subtitle={subtitle} section={section} home={home} />
+        <PageBanner title={title} subtitle={subtitle} section={section} home={home}
+          detail={office && <p className="pharmacist-office-detail"><Icon name="shop" />{[office.name, office.code, office.city].filter(Boolean).join(" · ")}</p>} />
         <main className="admin-content pharmacist-workspace">
           {import.meta.env.DEV && (!token || offices.error) && <form className="registry-card stock-session"
             onSubmit={event => {
@@ -77,19 +67,8 @@ export default function StocksPage({ path }) {
             <p>{offices.error}</p>
             {offices.error.includes('session a expiré') && <LoginButton returnTo={path}>Se reconnecter à G1</LoginButton>}
           </div>}
-          {offices.data?.length === 0 && <p className="registry-card feedback">Aucune officine active n’est associée à ce compte. Un administrateur pharmacie doit l’affecter depuis la fiche de l’officine.</p>}
+          {offices.data?.length === 0 && <div className="registry-card pharmacist-empty"><h2>Aucune officine ne vous est affectée.</h2><p>Contactez l’administration.</p></div>}
           {office && <>
-            <div className="registry-card stock-office">
-              <label htmlFor={offices.data.length > 1 ? "pharmacist-office" : undefined}><span className="stock-office-icon"><Icon name="shop" /></span>Officine sélectionnée</label>
-              {offices.data.length > 1 ? <select id="pharmacist-office" value={office.code} onChange={event => {
-                const code = event.target.value;
-                sessionStorage.setItem('pharmacist-office', code);
-                setSelected(code);
-              }}>
-                {offices.data.map(item => <option key={item.code} value={item.code}>{item.name} · {item.code}</option>)}
-              </select> : <strong className="stock-office-name">{office.name} · {office.code}</strong>}
-              <small>{offices.data.length} {offices.data.length === 1 ? 'officine accessible' : 'officines accessibles'}. La sélection s’applique à toutes vos opérations.</small>
-            </div>
             {path === home ? <div className="pharmacist-links">
               {Object.entries(pages).slice(1).map(([link, [, title, description, icon, navLabel]]) =>
                 <a className="registry-card" key={link} href={link}><Icon name={icon} /><strong>{navLabel || title}</strong><small>{description}</small></a>)}

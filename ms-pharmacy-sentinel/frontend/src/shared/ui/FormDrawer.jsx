@@ -11,6 +11,7 @@ export default function FormDrawer({ title, description, closeHref, onClose, chi
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
+    element.querySelector("[data-drawer-autofocus]")?.focus();
     return () => element.close();
   }, []);
 

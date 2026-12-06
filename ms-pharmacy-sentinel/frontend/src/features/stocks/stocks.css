@@ -102,8 +102,6 @@
   .stock-add-drawer .stock-catalog-results button { gap: 6px 8px; }
   .stock-add-drawer .stock-catalog-check, .stock-add-drawer .stock-already-added { grid-column: 3; grid-row: 1; }
 }
-.admin-shell-compact.pharmacist-shell { --admin-header-height: 56px; }
-.pharmacist-shell .admin-brand img { width: 80px; height: 40px; }
 .pharmacist-shell .admin-sidebar { padding-block: 14px; }
 .pharmacist-shell .admin-nav-group { margin-top: 13px; }
 .pharmacist-shell .admin-nav-item { padding-block: 7px; }
@@ -126,3 +124,29 @@
 .pharmacist-shell .form-drawer-header, .pharmacist-shell .drawer-footer { padding-block: 12px; }
 .pharmacist-shell .drawer-section { padding-block: 14px; }
 .pharmacist-shell .stock-add-drawer .stock-catalog-results button { min-height: 50px; }
+
+.pharmacist-empty { padding:24px; text-align:center; }
+.pharmacist-empty h2 { font-size:16px; }
+.pharmacist-empty p { color:var(--muted); }
+.stock-grid { --registry-min-width: 980px; }
+.stock-grid th:nth-child(5), .stock-grid .stock-number { text-align:right; }
+.stock-inline-actions { display:flex; justify-content:flex-end; gap:8px; white-space:nowrap; }
+.pharmacist-workspace .stock-inline-actions .stock-icon-action { width:32px; height:32px; min-height:32px; padding:0; background:var(--surface); color:var(--muted); border:1px solid var(--line); }
+.pharmacist-workspace .stock-inline-actions .stock-icon-action:is(:hover,:focus-visible):not([aria-disabled="true"]) { color:var(--primary); border-color:var(--primary); background:var(--primary-soft); }
+.stock-icon-action[aria-disabled="true"] { opacity:.55; cursor:not-allowed; }
+.stock-action-tooltip { position:relative; display:inline-flex; }
+.stock-action-caption { display:none; position:absolute; right:0; top:100%; z-index:3; background:var(--text); color:var(--surface); border-radius:4px; padding:4px 8px; font-size:11px; }
+.stock-action-tooltip:is(:hover,:focus-within) .stock-action-caption { display:block; }
+.stock-code { white-space:nowrap; }
+.stock-date { display:flex; align-items:center; gap:5px; color:var(--muted); }
+.stock-date input { height:var(--toolbar-control-height); }
+.stock-tracked-control { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.stock-tracked-control input { width:16px; height:16px; margin:0; accent-color:var(--primary); }
+.stock-catalog-results button strong { font-size:14px; }
+.stock-catalog-results button small { color:var(--muted); }
+.stock-catalog-results .stock-already-added { white-space:nowrap; max-width:none; }
+.stock-balance-preview,.stock-catalog-help { display:flex; align-items:center; gap:7px; margin-top:16px; padding:8px; background:var(--primary-table-head); border:1px solid var(--line); border-radius:4px; color:var(--muted); }
+.movement-initial { color:var(--muted); }
+.movement-restock { color:var(--primary); }
+.movement-correction { color:var(--warning); background:var(--warning-soft); }
+.movement-dispensation { color:var(--movement-dispensation); }
