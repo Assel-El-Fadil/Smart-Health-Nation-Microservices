@@ -16,6 +16,7 @@ import com.g4.msaigrc.api.dto.RequirementUpdateRequest;
 import com.g4.msaigrc.api.dto.RejectionRequest;
 import com.g4.msaigrc.api.dto.RegistryItemResponse;
 import com.g4.msaigrc.api.dto.RegistryStatsResponse;
+import com.g4.msaigrc.api.dto.AiSystemLookupResponse;
 import com.g4.msaigrc.domain.RequirementCode;
 import com.g4.msaigrc.domain.RiskClass;
 import com.g4.msaigrc.config.CorrelationIdFilter;
@@ -96,6 +97,11 @@ public class DeclarationController {
                                                    @RequestParam(defaultValue = "0") int page,
                                                    @RequestParam(defaultValue = "20") int size) {
         return declarationService.agentQueue(mine, page, size);
+    }
+
+    @GetMapping("/{id}")
+    public AiSystemLookupResponse getAiSystem(@PathVariable UUID id) {
+        return declarationService.getAiSystemForIntegration(id);
     }
 
     @PostMapping("/{id}/claim")

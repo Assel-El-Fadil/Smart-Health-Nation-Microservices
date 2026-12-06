@@ -267,6 +267,22 @@ class DeclarationApiIntegrationTest {
                 .andExpect(jsonPath("$.mediumRisk").value(1)).andExpect(jsonPath("$.publicSectorAis").value(1));
     }
 
+    @Test
+    void integrationLookupAllowsOwnerAndAgentsButHidesOtherOwnersAndAutoClass() throws Exception {
+        UUID aiId = responseAiId(mvc.perform(post(BASE).with(researcher(researcherUid))
+                        .contentType(MediaType.APPLICATION_JSON).content(completeBody()))
+                .andExpect(status().isCreated()).andReturn());
+        mvc.perform(get(BASE + "/" + aiId).with(researcher(researcherUid)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.aiId").value(aiId.toString()))
+                .andExpect(jsonPath("$.status").value("PRE_CLASSIFIED"))
+                .andExpect(jsonPath("$.riskClass").doesNotExist())
+                .andExpect(jsonPath("$.certificationRequired").value(false));
+        mvc.perform(get(BASE + "/" + aiId).with(researcher("other-" + UUID.randomUUID())))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(BASE + "/" + aiId).with(agent("agent-" + UUID.randomUUID())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.riskClass").doesNotExist());
+    }
+
     private RequestPostProcessor researcher(String uid) {
         return jwt().jwt(token -> token.claim("uid", uid).claim("roles", List.of("CHERCHEUR")))
                 .authorities(new SimpleGrantedAuthority("ROLE_CHERCHEUR"));

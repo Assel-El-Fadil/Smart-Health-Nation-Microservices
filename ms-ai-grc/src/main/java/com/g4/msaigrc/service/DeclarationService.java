@@ -16,6 +16,7 @@ import com.g4.msaigrc.api.dto.RequirementResponse;
 import com.g4.msaigrc.api.dto.RejectionRequest;
 import com.g4.msaigrc.api.dto.RegistryItemResponse;
 import com.g4.msaigrc.api.dto.RegistryStatsResponse;
+import com.g4.msaigrc.api.dto.AiSystemLookupResponse;
 import com.g4.msaigrc.api.dto.RiskQuestionnaireRequest;
 import com.g4.msaigrc.domain.AiSystemStatus;
 import com.g4.msaigrc.domain.TransitionActor;
@@ -353,6 +354,17 @@ public class DeclarationService {
             if(ai.isPublicSector())pub++;
         }
         return new RegistryStatsResponse(all.size(),low,medium,high,pub);
+    }
+
+    @Transactional(readOnly = true)
+    public AiSystemLookupResponse getAiSystemForIntegration(UUID id) {
+        AiSystemEntity ai = aiSystemRepository.findById(id)
+                .orElseThrow(() -> new ApiException.NotFound("AI_SYSTEM_NOT_FOUND", "Cette déclaration est introuvable."));
+        ownershipGuard.requireOwnerOrAgencyAgent(ai.getOwnerUid());
+        RiskClass validatedClass = classificationRepository.findByAiSystemId(id)
+                .map(RiskClassificationEntity::getValidatedClass).orElse(null);
+        return new AiSystemLookupResponse(ai.getId(), ai.getName(), ai.getVersionLabel(), ai.getOrganization(),
+                ai.isPublicSector(), validatedClass, ai.getStatus(), validatedClass == RiskClass.HIGH, ai.getOwnerUid());
     }
 
     private boolean isHighRisk(UUID id) { return classificationRepository.findByAiSystemId(id).map(RiskClassificationEntity::getValidatedClass).orElse(null)==RiskClass.HIGH; }
