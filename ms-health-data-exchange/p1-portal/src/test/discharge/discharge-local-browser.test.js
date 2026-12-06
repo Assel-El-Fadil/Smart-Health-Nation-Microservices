@@ -1,0 +1,49 @@
+// Requires the local preview server and ms-hospital-discharge running with profile local.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+
+test("local doctor portal uses the H2-backed discharge API", { timeout: 45000 }, async () => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "g5-local-browser-"));
+  const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+  let socket;
+  try {
+    const portFile = path.join(profile, "DevToolsActivePort");
+    for (let i = 0; i < 120 && !fs.existsSync(portFile); i++) await new Promise(r => setTimeout(r, 100));
+    assert.ok(fs.existsSync(portFile), "Chrome n'a pas démarré");
+    const port = fs.readFileSync(portFile, "utf8").split("\n")[0];
+    const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json());
+    socket = new WebSocket(tabs.find(t => t.type === "page").webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+    const pending = new Map(), requests = []; let id = 0;
+    socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); } };
+    const send = (method, params = {}) => new Promise((resolve, reject) => { const n = ++id; pending.set(n, { resolve, reject }); socket.send(JSON.stringify({ id: n, method, params })); });
+    const evalJs = async expression => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value; };
+    const waitFor = async expression => { for (let i = 0; i < 150; i++) { if (await evalJs(expression)) return; await new Promise(r => setTimeout(r, 100)); } throw new Error(`Délai dépassé : ${expression}; ${await evalJs("document.body.innerText")}`); };
+    await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable");
+    // An optional isolated backend avoids disturbing an already-running local H2 database.
+    const backendPort = process.env.DISCHARGE_TEST_PORT || "8014";
+    if (backendPort !== "8014") {
+      assert.match(backendPort, /^\d{1,5}$/);
+      await send("Page.addScriptToEvaluateOnNewDocument", { source: `const originalFetch = window.fetch; window.fetch = (url, ...args) => originalFetch(typeof url === 'string' ? url.replace('localhost:8014/', 'localhost:${backendPort}/') : url, ...args);` });
+    }
+    await send("Page.navigate", { url: "http://127.0.0.1:4173/?dischargeMode=local" });
+    await waitFor("!!document.querySelector('.d-table')");
+    assert.ok(requests.some(url => url.includes(`localhost:${backendPort}/api/v1/discharge/my`)));
+    const existing = await evalJs("[...document.querySelectorAll('.d-table tbody tr')].some(x => x.textContent.includes('ENC-001'))");
+    if (existing) {
+      await evalJs("[...document.querySelectorAll('.d-table tbody tr')].find(x => x.textContent.includes('ENC-001')).querySelector('[data-action=detail]').click()");
+    } else {
+      await evalJs("document.querySelector('[data-action=create]').click(); document.querySelector('#d-encounter').value='ENC-001'; document.querySelector('[data-action=submit-create]').click()");
+    }
+    await waitFor("!!document.querySelector('.d-steps')");
+    assert.equal(await evalJs("document.querySelectorAll('.d-step').length"), 4);
+    assert.match(await evalJs("document.querySelector('.d-summary').textContent"), /TEST-INS-001/);
+    assert.ok(requests.some(url => new RegExp(`localhost:${backendPort}/api/v1/discharge/\\d+/context`).test(url)));
+    await evalJs("document.querySelector('[data-action=list]').click()");
+    await waitFor("!!document.querySelector('.d-table')");
+    assert.equal(await evalJs("[...document.querySelectorAll('.d-table tbody tr')].some(x => x.textContent.includes('ENC-001'))"), true);
+  } finally { if (socket) socket.close(); chrome.kill(); }
+});

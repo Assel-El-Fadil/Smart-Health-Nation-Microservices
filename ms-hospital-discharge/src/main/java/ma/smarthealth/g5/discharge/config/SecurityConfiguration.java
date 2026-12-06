@@ -42,7 +42,7 @@ public class SecurityConfiguration {
         return registration;
     }
 
-    @Bean @Profile("local & !mysql & !prod & !production")
+    @Bean(name = "corsConfigurationSource") @Profile("local & !mysql & !prod & !production")
     CorsConfigurationSource localCors() {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(List.of("http://localhost:8013", "http://127.0.0.1:8013", "http://localhost:4173", "http://127.0.0.1:4173"));
