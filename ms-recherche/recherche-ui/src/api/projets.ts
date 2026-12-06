@@ -1,16 +1,40 @@
 // API de l'espace Chercheur — projets (Personne 1).
 // En mode démo (VITE_USE_MOCKS=true), les appels utilisent les données simulées de projetsMock.ts.
 import { apiFetch, MODE_DEMO } from "./client";
-import { creerProjetMock, getProjetMock, listerMesProjetsMock } from "./projetsMock";
-import type { CreerProjetRequest, ProjetDetail, ProjetResume } from "../types/projet";
+import {
+  creerProjetMock,
+  getProjetMock,
+  listerMesProjetsMock,
+  statistiquesProjetsMock,
+} from "./projetsMock";
+import type {
+  CreerProjetRequest,
+  PageResponse,
+  ProjetDetail,
+  ProjetResume,
+  StatistiquesProjet,
+  StatutProjet,
+} from "../types/projet";
 
 /**
- * GET /projects — projets du chercheur authentifié uniquement.
- * Le filtrage par chercheur est fait côté serveur (JWT) ; aucun identifiant dans l'URL.
+ * GET /projects — projets du chercheur authentifié uniquement, paginé et filtrable par statut.
+ * Le chercheur vient du JWT (jamais de l'URL) ; filtre et pagination sont faits côté serveur.
  */
-export function listerMesProjets(): Promise<ProjetResume[]> {
-  if (MODE_DEMO) return listerMesProjetsMock();
-  return apiFetch<ProjetResume[]>("/projects");
+export function listerMesProjets(
+  statut: StatutProjet | null,
+  page: number,
+  taille: number,
+): Promise<PageResponse<ProjetResume>> {
+  if (MODE_DEMO) return listerMesProjetsMock(statut, page, taille);
+  const params = new URLSearchParams({ page: String(page), taille: String(taille) });
+  if (statut) params.set("statut", statut);
+  return apiFetch<PageResponse<ProjetResume>>(`/projects?${params.toString()}`);
+}
+
+/** GET /projects/stats — nombre de mes projets par statut et derniers dépôts (accueil). */
+export function statistiquesProjets(): Promise<StatistiquesProjet> {
+  if (MODE_DEMO) return statistiquesProjetsMock();
+  return apiFetch<StatistiquesProjet>("/projects/stats");
 }
 
 /** GET /projects/{id} — 404 si le projet n'existe pas ou n'appartient pas au chercheur. */

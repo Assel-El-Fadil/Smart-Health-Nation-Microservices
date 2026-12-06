@@ -1,5 +1,4 @@
 // Espace Chercheur — liste « Mes projets » (Personne 1).
-import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { listerMesProjets } from "../../api/projets";
 import PageBanner from "../../components/ui/PageBanner";
@@ -7,7 +6,7 @@ import StatutBadge from "../../components/ui/StatutBadge";
 import { Chargement, ErreurNotice, Vide } from "../../components/ui/Etats";
 import { formaterDate } from "../../components/ui/format";
 import { useApi } from "../../hooks/useApi";
-import type { ProjetResume, StatutProjet } from "../../types/projet";
+import type { PageResponse, ProjetResume, StatutProjet } from "../../types/projet";
 
 const STATUTS_VALIDES: StatutProjet[] = ["SOUMIS", "EN_EVALUATION", "ACCEPTE", "REFUSE"];
 
@@ -34,17 +33,8 @@ export default function SuiviProjetsPage() {
   const [params, setParams] = useSearchParams();
   const statut = lireFiltre(params.get("statut"));
   const page = lirePage(params.get("page"));
-  const { etat, recharger } = useApi(() => listerMesProjets(), []);
-
-  const projets = etat.statut === "ok" ? etat.donnees : [];
-  const filtres = useMemo(
-    () => (statut ? projets.filter((projet) => projet.statut === statut) : projets),
-    [projets, statut],
-  );
-
-  const totalPages = Math.max(1, Math.ceil(filtres.length / TAILLE_PAGE));
-  const pageCourante = Math.min(page, totalPages);
-  const visibles = filtres.slice((pageCourante - 1) * TAILLE_PAGE, pageCourante * TAILLE_PAGE);
+  // Filtre et pagination sont appliqués par le serveur (JWT) ; on recharge à chaque changement.
+  const { etat, recharger } = useApi(() => listerMesProjets(statut, page, TAILLE_PAGE), [statut, page]);
 
   function choisirFiltre(nouveau: StatutProjet | null) {
     const suivants = new URLSearchParams();
@@ -90,14 +80,7 @@ export default function SuiviProjetsPage() {
           {etat.statut === "erreur" && <ErreurNotice erreur={etat.erreur} onReessayer={recharger} />}
 
           {etat.statut === "ok" && (
-            <TableauProjets
-              projets={projets}
-              visibles={visibles}
-              statutFiltre={statut}
-              page={pageCourante}
-              totalPages={totalPages}
-              onChangerPage={changerPage}
-            />
+            <TableauProjets resultat={etat.donnees} statutFiltre={statut} onChangerPage={changerPage} />
           )}
         </div>
       </div>
@@ -106,16 +89,20 @@ export default function SuiviProjetsPage() {
 }
 
 interface TableauProjetsProps {
-  projets: ProjetResume[];
-  visibles: ProjetResume[];
+  resultat: PageResponse<ProjetResume>;
   statutFiltre: StatutProjet | null;
-  page: number;
-  totalPages: number;
   onChangerPage: (page: number) => void;
 }
 
-function TableauProjets({ projets, visibles, statutFiltre, page, totalPages, onChangerPage }: TableauProjetsProps) {
-  if (projets.length === 0) {
+function TableauProjets({ resultat, statutFiltre, onChangerPage }: TableauProjetsProps) {
+  if (resultat.total === 0) {
+    if (statutFiltre) {
+      return (
+        <Vide titre="Aucun projet">
+          Aucun projet ne correspond à ce statut.
+        </Vide>
+      );
+    }
     return (
       <Vide titre="Aucun projet">
         <span>Vous n’avez encore déposé aucun projet de recherche.</span>
@@ -126,18 +113,10 @@ function TableauProjets({ projets, visibles, statutFiltre, page, totalPages, onC
     );
   }
 
-  if (visibles.length === 0) {
-    return (
-      <Vide titre="Aucun projet">
-        Aucun projet ne correspond à ce statut.
-      </Vide>
-    );
-  }
-
   return (
     <>
       <p className="list-count" role="status">
-        {projets.length} projet{projets.length > 1 ? "s" : ""}
+        {resultat.total} projet{resultat.total > 1 ? "s" : ""}
         {statutFiltre ? " au total" : ""}
       </p>
       <div className="table-wrapper">
@@ -154,7 +133,7 @@ function TableauProjets({ projets, visibles, statutFiltre, page, totalPages, onC
             </tr>
           </thead>
           <tbody>
-            {visibles.map((projet) => (
+            {resultat.contenu.map((projet) => (
               <tr key={projet.id}>
                 <td>
                   <Link className="table-link" to={`/chercheur/projets/${projet.id}`}>
@@ -183,25 +162,25 @@ function TableauProjets({ projets, visibles, statutFiltre, page, totalPages, onC
         </table>
       </div>
 
-      {totalPages > 1 && (
+      {resultat.totalPages > 1 && (
         <nav className="pagination" aria-label="Pagination des projets">
           <span className="pagination-info">
-            Page {page} sur {totalPages}
+            Page {resultat.page} sur {resultat.totalPages}
           </span>
           <div className="pagination-controls">
             <button
               className="btn btn-secondary btn-sm"
               type="button"
-              disabled={page <= 1}
-              onClick={() => onChangerPage(page - 1)}
+              disabled={resultat.page <= 1}
+              onClick={() => onChangerPage(resultat.page - 1)}
             >
               Précédent
             </button>
             <button
               className="btn btn-secondary btn-sm"
               type="button"
-              disabled={page >= totalPages}
-              onClick={() => onChangerPage(page + 1)}
+              disabled={resultat.page >= resultat.totalPages}
+              onClick={() => onChangerPage(resultat.page + 1)}
             >
               Suivant
             </button>

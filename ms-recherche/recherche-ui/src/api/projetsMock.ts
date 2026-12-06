@@ -2,7 +2,14 @@
 // Reproduit les règles du backend : statut initial SOUMIS, projet propre à un chercheur,
 // 404 si le projet n'existe pas.
 import { ApiError } from "./client";
-import type { CreerProjetRequest, ProjetDetail, ProjetResume } from "../types/projet";
+import type {
+  CreerProjetRequest,
+  PageResponse,
+  ProjetDetail,
+  ProjetResume,
+  StatistiquesProjet,
+  StatutProjet,
+} from "../types/projet";
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
@@ -91,11 +98,41 @@ function attendre<T>(valeur: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(structuredClone(valeur)), 300));
 }
 
-export async function listerMesProjetsMock(): Promise<ProjetResume[]> {
-  const resultat = [...projets]
-    .sort((a, b) => b.dateSoumission.localeCompare(a.dateSoumission))
-    .map(({ id, titre, statut, dateSoumission }) => ({ id, titre, statut, dateSoumission }));
-  return attendre(resultat);
+/** Résumé d'un projet tel que renvoyé par la liste (sans le périmètre ni les décisions). */
+const enResume = ({ id, titre, statut, dateSoumission }: ProjetDetail): ProjetResume => ({
+  id,
+  titre,
+  statut,
+  dateSoumission,
+});
+
+/** Du plus récent au plus ancien, comme le tri serveur. */
+const parDateDesc = (a: ProjetDetail, b: ProjetDetail) => b.dateSoumission.localeCompare(a.dateSoumission);
+
+export async function listerMesProjetsMock(
+  statut: StatutProjet | null,
+  page: number,
+  taille: number,
+): Promise<PageResponse<ProjetResume>> {
+  const filtres = (statut ? projets.filter((p) => p.statut === statut) : projets).sort(parDateDesc);
+  const total = filtres.length;
+  const totalPages = Math.ceil(total / taille);
+  const pageCourante = Math.min(Math.max(1, page), Math.max(1, totalPages));
+  const debut = (pageCourante - 1) * taille;
+  const contenu = filtres.slice(debut, debut + taille).map(enResume);
+  return attendre({ contenu, page: pageCourante, taillePage: taille, total, totalPages });
+}
+
+export async function statistiquesProjetsMock(): Promise<StatistiquesProjet> {
+  const parStatut: Record<StatutProjet, number> = {
+    SOUMIS: 0,
+    EN_EVALUATION: 0,
+    ACCEPTE: 0,
+    REFUSE: 0,
+  };
+  for (const projet of projets) parStatut[projet.statut] += 1;
+  const recents = [...projets].sort(parDateDesc).slice(0, 3).map(enResume);
+  return attendre({ parStatut, recents });
 }
 
 export async function getProjetMock(id: number): Promise<ProjetDetail> {

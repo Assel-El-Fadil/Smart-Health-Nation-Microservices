@@ -40,6 +40,25 @@ export interface ProjetDetail {
   decisions: DecisionProjet[];
 }
 
+/** Page de résultats d'une liste paginée (miroir de PageResponse). */
+export interface PageResponse<T> {
+  contenu: T[];
+  /** Numéro de page, à partir de 1. */
+  page: number;
+  taillePage: number;
+  /** Nombre total d'éléments, toutes pages confondues. */
+  total: number;
+  totalPages: number;
+}
+
+/** Vue d'accueil du chercheur (GET /projects/stats, miroir de StatistiquesProjetResponse). */
+export interface StatistiquesProjet {
+  /** Effectifs par statut ; les quatre statuts sont toujours présents (0 si aucun projet). */
+  parStatut: Record<StatutProjet, number>;
+  /** Derniers dépôts, du plus récent au plus ancien. */
+  recents: ProjetResume[];
+}
+
 /** Corps de POST /projects. Le statut (SOUMIS) et le chercheur sont fixés par le serveur. */
 export interface CreerProjetRequest {
   titre: string;

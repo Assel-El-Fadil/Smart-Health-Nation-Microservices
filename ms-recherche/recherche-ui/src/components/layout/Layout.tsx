@@ -1,3 +1,4 @@
+import { type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import brandLogo from "../../assets/smart-health-nation-logo.png";
 import { getUtilisateur } from "../../auth/token";
@@ -5,20 +6,50 @@ import { MODE_DEMO } from "../../api/client";
 import { useTheme } from "../../hooks/useTheme";
 
 const chercheurLinks = [
-  { to: "/chercheur", label: "Accueil", end: true },
-  { to: "/chercheur/projets/nouveau", label: "Déposer un projet" },
-  { to: "/chercheur/projets", label: "Mes projets", end: true },
-  { to: "/chercheur/cohortes", label: "Cohortes" },
-  { to: "/chercheur/extraction", label: "Extraction" },
-  { to: "/chercheur/registres", label: "Registres" },
+  { to: "/chercheur", label: "Accueil", end: true, icon: "home" },
+  { to: "/chercheur/projets/nouveau", label: "Déposer un projet", icon: "plus" },
+  { to: "/chercheur/projets", label: "Mes projets", end: true, icon: "folder" },
+  { to: "/chercheur/cohortes", label: "Cohortes", icon: "chart" },
+  { to: "/chercheur/extraction", label: "Extraction", icon: "download" },
+  { to: "/chercheur/registres", label: "Registres", icon: "search" },
 ];
 
 const comiteLinks = [
-  { to: "/comite", label: "Accueil", end: true },
-  { to: "/comite/demandes", label: "Demandes" },
+  { to: "/comite", label: "Accueil", end: true, icon: "home" },
+  { to: "/comite/demandes", label: "Demandes", icon: "folder" },
 ];
 
 const CASTING_URL = import.meta.env.VITE_CASTING_URL || "/";
+
+const ICONS: Record<string, ReactNode> = {
+  home: (
+    <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+  ),
+  plus: (
+    <>
+      <path d="M12 5v14M5 12h14" />
+    </>
+  ),
+  folder: (
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  ),
+  chart: (
+    <>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </>
+  ),
+};
 
 function initiales(nom: string | null, email: string | null): string {
   if (nom) {
@@ -33,10 +64,11 @@ function initiales(nom: string | null, email: string | null): string {
   return email?.charAt(0).toUpperCase() ?? "U";
 }
 
-/** En-tête commun (même charte que space-selector-ui) + navigation de l'espace. */
+/** En-tête commun + sidebar de navigation (charte espace Chercheur / Comité). */
 export default function Layout() {
   const isComite = useLocation().pathname.startsWith("/comite");
   const links = isComite ? comiteLinks : chercheurLinks;
+  const spaceLabel = isComite ? "Espace Comité de recherche" : "Espace Chercheur";
   const { theme, basculer } = useTheme();
   const { nom, email } = getUtilisateur();
   const affichage = nom ?? email ?? "Utilisateur connecté";
@@ -58,6 +90,10 @@ export default function Layout() {
                 Mode démo
               </span>
             )}
+            <span className="space-badge" title={spaceLabel}>
+              <span className="space-badge-dot" aria-hidden="true" />
+              {spaceLabel}
+            </span>
             <a className="header-link" href={CASTING_URL}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
@@ -88,27 +124,33 @@ export default function Layout() {
               </span>
               <span className="profile-copy">
                 <span className="profile-name">{affichage}</span>
-                <span className="profile-caption">{isComite ? "Comité de recherche" : "Chercheur"}</span>
+                <span className="profile-caption">{spaceLabel}</span>
               </span>
             </div>
           </div>
         </div>
+      </header>
 
-        <nav className="space-nav" aria-label={isComite ? "Navigation de l’espace Comité" : "Navigation de l’espace Chercheur"}>
-          <span className="space-nav-title">{isComite ? "Espace Comité de recherche" : "Espace Chercheur"}</span>
-          <div className="space-nav-links">
+      <div className="app-body">
+        <nav className="sidebar" aria-label={`Navigation de l’espace ${isComite ? "Comité" : "Chercheur"}`}>
+          <span className="sidebar-label">Navigation</span>
+          <span className="sidebar-title">{spaceLabel}</span>
+          <div className="sidebar-links">
             {links.map((link) => (
               <NavLink key={link.to} to={link.to} end={link.end}>
-                {link.label}
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  {ICONS[link.icon]}
+                </svg>
+                <span>{link.label}</span>
               </NavLink>
             ))}
           </div>
         </nav>
-      </header>
 
-      <main className="page-main">
-        <Outlet />
-      </main>
+        <main className="page-main">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

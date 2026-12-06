@@ -162,6 +162,12 @@ button {
   background: var(--color-page);
 }
 
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .espace-comite {
   --space-accent: var(--color-slate);
   --space-accent-soft: var(--color-slate-soft);
@@ -201,9 +207,9 @@ button {
 
 .brand-logo {
   display: block;
-  width: 7.5rem;
+  width: 5rem;
   height: auto;
-  flex: 0 0 7.5rem;
+  flex: 0 0 5rem;
 }
 
 .brand-copy span {
@@ -319,51 +325,93 @@ button {
   font-size: 0.6875rem;
 }
 
-/* ---------- Navigation de l'espace ---------- */
+/* ---------- Sidebar de navigation ---------- */
 
-.space-nav {
+.sidebar {
   display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  padding: 0 var(--space-6);
-  border-top: 1px solid var(--color-border);
-  overflow-x: auto;
+  width: 16rem;
+  flex: 0 0 16rem;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
-.space-nav-title {
-  flex: 0 0 auto;
-  padding-right: var(--space-6);
-  border-right: 1px solid var(--color-border);
-  color: var(--space-accent);
-  font-size: var(--font-sm);
+.sidebar-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sidebar-title {
+  margin-bottom: var(--space-2);
+  color: var(--color-text);
+  font-size: var(--font-base);
   font-weight: 700;
 }
 
-.space-nav-links {
+.sidebar-links {
   display: flex;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
-.space-nav-links a {
-  display: inline-flex;
-  min-height: 3rem;
+.sidebar-links a {
+  display: flex;
   align-items: center;
-  padding: 0 var(--space-3);
-  border-bottom: 0.2rem solid transparent;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
   color: var(--color-text-secondary);
   font-size: var(--font-sm);
   font-weight: 600;
   text-decoration: none;
-  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.space-nav-links a:hover {
+.sidebar-links a svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: 0 0 var(--icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+}
+
+.sidebar-links a:hover {
+  background: var(--color-surface-muted);
   color: var(--color-text);
 }
 
-.space-nav-links a.active {
-  border-bottom-color: var(--space-accent);
+.sidebar-links a.active {
+  background: var(--space-accent-soft);
+  color: var(--space-accent);
+}
+
+/* Badge "Espace Chercheur / Comité" dans la topbar */
+.space-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
   color: var(--color-text);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+
+.space-badge-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-turquoise);
 }
 
 /* ---------- Bandeau de page ---------- */
@@ -1378,7 +1426,8 @@ button {
 
   .brand-copy,
   .profile-copy,
-  .demo-badge {
+  .demo-badge,
+  .space-badge {
     display: none;
   }
 
@@ -1389,7 +1438,36 @@ button {
     border-color: transparent;
   }
 
-  .space-nav-title {
+  .app-body {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+    overflow-x: auto;
+  }
+
+  .sidebar-label,
+  .sidebar-title {
+    display: none;
+  }
+
+  .sidebar-links {
+    flex-direction: row;
+  }
+
+  .sidebar-links a {
+    flex: 0 0 auto;
+  }
+
+  .sidebar-links a span {
     display: none;
   }
 
