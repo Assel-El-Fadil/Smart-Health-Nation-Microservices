@@ -1,0 +1,11 @@
+ALTER TABLE scribe_jobs ADD COLUMN updated_at TIMESTAMP(6) NULL;
+UPDATE scribe_jobs SET updated_at = created_at WHERE updated_at IS NULL;
+ALTER TABLE scribe_jobs ADD COLUMN ai_mode VARCHAR(10) NOT NULL DEFAULT 'mock';
+ALTER TABLE scribe_jobs ADD COLUMN recording_authorized_at TIMESTAMP(6) NULL;
+ALTER TABLE scribe_jobs ADD COLUMN last_error VARCHAR(500) NULL;
+ALTER TABLE scribe_jobs ADD COLUMN error_code VARCHAR(40) NULL;
+ALTER TABLE scribe_jobs ADD COLUMN error_http_status INTEGER NULL;
+ALTER TABLE scribe_jobs ADD COLUMN source_workflow VARCHAR(30) NOT NULL DEFAULT 'SCRIBE';
+ALTER TABLE scribe_jobs ADD COLUMN revision_of VARCHAR(36) NULL;
+ALTER TABLE scribe_jobs ADD COLUMN change_history LONGTEXT NULL;
+CREATE INDEX idx_scribe_doctor_created ON scribe_jobs (doctor_inpe, created_at);
