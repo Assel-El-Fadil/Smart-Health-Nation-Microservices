@@ -1,6 +1,6 @@
 package com.g3.msrecherche.service;
 
-import com.g3.msrecherche.client.EntrepotOmopClient;
+import com.g3.msrecherche.repository.EntrepotOmopRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,10 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CohorteService {
 
-    private final EntrepotOmopClient entrepotOmopClient;
+    private final EntrepotOmopRepository entrepotOmopRepository;
 
-    public CohorteService(EntrepotOmopClient entrepotOmopClient) {
-        this.entrepotOmopClient = entrepotOmopClient;
+    public CohorteService(EntrepotOmopRepository entrepotOmopRepository) {
+        this.entrepotOmopRepository = entrepotOmopRepository;
     }
 
     // TODO Personne 3 : statistiquesCohorte
