@@ -3,22 +3,17 @@ import AdminLayout from '../../shared/layout/PharmacyAdminLayout';
 import SessionRequired from '../../shared/auth/SessionRequired';
 import { getAccessToken, getTokenClaims } from '../../shared/auth/session';
 import ConsolidationPage from './pages/ConsolidationPage';
-import PharmacistShortagesPage from './pages/PharmacistShortagesPage';
-import PharmacovigilancePage from './pages/PharmacovigilancePage';
-import { adminConsolidation, pharmacistPharmacovigilance, pharmacistShortages } from './paths';
+import { adminConsolidation } from './paths';
 import './safety.css';
 
 export default function renderSafetyRoute(path) {
   const routes = {
     [adminConsolidation]: { role: 'ADMIN_PHARMACIE', label: 'Administration pharmacie', title: 'Consolidation territoriale des ruptures' },
-    [pharmacistShortages]: { role: 'PHARMACIEN', label: 'Pharmacien', title: 'Mes signalements de rupture' },
-    [pharmacistPharmacovigilance]: { role: 'PHARMACIEN', label: 'Pharmacien', title: 'Pharmacovigilance' },
   };
   const route = routes[path];
   if (!route) return null;
   const token = getAccessToken();
-  const Page = path === adminConsolidation ? ConsolidationPage
-    : path === pharmacistShortages ? PharmacistShortagesPage : PharmacovigilancePage;
+  const Page = ConsolidationPage;
   if (!token) return <AdminLayout compact title={route.title}><SessionRequired roleLabel={route.label} /></AdminLayout>;
   if (!(getTokenClaims(token).roles || []).includes(route.role)) {
     return <AdminLayout compact title={route.title}><section className="safety-notice" role="alert">
