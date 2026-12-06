@@ -6,6 +6,7 @@ import ma.smarthealth.g5.discharge.dto.request.CreateDischargeRequest;
 import ma.smarthealth.g5.discharge.dto.response.DischargeDetailsResponse;
 import ma.smarthealth.g5.discharge.dto.response.DischargeContextResponse;
 import ma.smarthealth.g5.discharge.dto.response.DischargeResponse;
+import ma.smarthealth.g5.discharge.dto.response.DischargeAdministrativeResponse;
 import ma.smarthealth.g5.discharge.exception.DischargeAlreadyExistsException;
 import ma.smarthealth.g5.discharge.exception.DischargeNotFoundException;
 import ma.smarthealth.g5.discharge.exception.DpiServiceUnavailableException;
@@ -51,7 +52,8 @@ public class MedicalDischargeService {
         CurrentUserContext user = users.requireDoctor();
         DischargeWorkflow workflow = authorizedWorkflow(id, user);
         return new DischargeDetailsResponse(workflowMapper.toResponse(workflow),
-                stepMapper.toResponseList(steps.findAllByDischarge_Id(id)));
+                stepMapper.toResponseList(steps.findAllByDischarge_Id(id)),
+                new DischargeAdministrativeResponse(workflow.getDepartureConfirmedAt(), workflow.getInvoiceStatus(), workflow.getInvoiceId()));
     }
 
     @Transactional(readOnly = true)

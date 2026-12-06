@@ -61,7 +61,11 @@ public class InvoiceGenerationService {
         GenerateInvoiceRequest request,
         ReceptionistContext ctx
     ) {
-        DischargeWorkflow workflow = loadAuthorizedWorkflow(dischargeId, ctx);
+        DischargeWorkflow workflow = workflowRepository.findLockedById(dischargeId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DISCHARGE_NOT_FOUND", "Dossier de sortie introuvable."));
+        if (!ctx.canAccessHospital(workflow.getHospitalId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "HOSPITAL_FORBIDDEN", "Accès interdit pour cet établissement.");
+        }
 
         // Idempotency: return existing active invoice instead of creating a duplicate
         Optional<DischargeInvoice> existing = invoiceRepository.findByDischargeId(dischargeId);

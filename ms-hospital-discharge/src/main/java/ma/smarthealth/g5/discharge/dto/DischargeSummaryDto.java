@@ -17,5 +17,14 @@ public record DischargeSummaryDto(
     String invoiceStatus,
     Instant departureConfirmedAt,
     String confirmedBy,
-    Instant updatedAt
-) {}
+    Instant updatedAt,
+    InvoiceStatus workflowInvoiceStatus
+) {
+    public DischargeSummaryDto(Long id, String patientIns, String encounterId, String doctorInpe, String hospitalId,
+            DischargeStatus status, Instant medicalValidatedAt, String invoiceId, String invoiceStatus,
+            Instant departureConfirmedAt, String confirmedBy, Instant updatedAt) {
+        this(id, patientIns, encounterId, doctorInpe, hospitalId, status, medicalValidatedAt, invoiceId, invoiceStatus,
+                departureConfirmedAt, confirmedBy, updatedAt,
+                "GENERATED".equals(invoiceStatus) ? InvoiceStatus.CREATED : InvoiceStatus.valueOf(invoiceStatus));
+    }
+}

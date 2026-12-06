@@ -42,6 +42,7 @@ const LABELS = {
     COMPLETED: 'Sortie finalisée',
     CANCELLED: 'Annulé',
     NOT_CREATED: 'Non générée',
+    CREATED: 'Facture générée',
     GENERATED: 'Facture générée',
     FAILED: 'Erreur',
     PENDING: 'En attente',
@@ -110,7 +111,7 @@ async function apiFetch(path, options = {}) {
 
 function statusBadge(status) {
     const text = labelOf(status);
-    if (status === 'COMPLETED' || status === 'GENERATED' || status === 'NOT_APPLICABLE' || status === 'finished') {
+    if (status === 'COMPLETED' || status === 'CREATED' || status === 'GENERATED' || status === 'NOT_APPLICABLE' || status === 'finished') {
         return `<span class="badge badge-mint">${text}</span>`;
     }
     if (status === 'WAITING_DEPARTURE' || status === 'WAITING_G4_SYNC' || status === 'in-progress') {
@@ -134,7 +135,7 @@ async function loadDashboard() {
         const all = await apiFetch('/discharges');
         const waitingCount = all.filter(d => d.status === 'WAITING_DEPARTURE').length;
         document.getElementById('kpi-waiting').textContent = waitingCount;
-        document.getElementById('kpi-invoiced').textContent = all.filter(d => d.invoiceStatus === 'GENERATED').length;
+        document.getElementById('kpi-invoiced').textContent = all.filter(d => (d.workflowInvoiceStatus || d.invoiceStatus) === 'CREATED' || d.invoiceStatus === 'GENERATED').length;
         document.getElementById('kpi-completed').textContent = all.filter(d => d.status === 'COMPLETED').length;
         document.getElementById('kpi-preparing').textContent = all.filter(d => d.status === 'PREPARING').length;
         document.getElementById('nav-pending-count').textContent = waitingCount;
@@ -168,7 +169,7 @@ function renderDischargesTable(items) {
                         <td><code>${d.patientIns}</code></td>
                         <td><code>${d.encounterId}</code></td>
                         <td>${statusBadge(d.status)}</td>
-                        <td>${statusBadge(d.invoiceStatus)} ${d.invoiceId ? `· <strong>${d.invoiceId}</strong>` : ''}</td>
+                        <td>${statusBadge(d.workflowInvoiceStatus || d.invoiceStatus)} ${d.invoiceId ? `· <strong>${d.invoiceId}</strong>` : ''}</td>
                         <td><button class="btn-ghost" onclick="openDischargeDetail(${d.id})">Ouvrir</button></td>
                     </tr>
                 `).join('')}
@@ -212,6 +213,7 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
                     </div>
                     <span class="badge badge-slate">${labelOf(patient.dataSource)}</span>
                 </div>
+
                 <table>
                     <thead>
                         <tr><th>Référence séjour</th><th>Type</th><th>Statut</th><th>Motif</th><th>Médecin</th></tr>
@@ -304,6 +306,7 @@ async function loadDischargeDetails(id) {
                     <div>${statusBadge(w.status)}</div>
                 </div>
 
+                ${!d.dpiContextAvailable ? '<p class="panel-sub" role="status">Contexte DPI indisponible ou incomplet ; les données administratives restent consultables.</p>' : ''}
                 <div class="detail-grid">
                     <div class="sub-box">
                         <h3>Validation médicale (lecture seule)</h3>
@@ -348,13 +351,13 @@ async function loadDischargeDetails(id) {
 
                 <div class="sand-callout">
                     <div>
-                        <div class="callout-title">Confirmation du départ effectif</div>
+                        <div class="callout-title">${w.status === 'WAITING_G4_SYNC' ? 'Synchronisation DPI en attente' : 'Confirmation du départ effectif'}</div>
                         <div class="callout-desc">
                             ${w.departureConfirmedAt ? `Départ confirmé le ${new Date(w.departureConfirmedAt).toLocaleString('fr-FR')} par ${w.confirmedBy}` : 'Vérifiez la facture et confirmez la sortie physique du patient.'}
                         </div>
                     </div>
                     <button class="btn-navy" ${canConfirm ? '' : 'disabled'} onclick="confirmDeparture(${w.id})">
-                        Confirmer le départ effectif
+                        ${w.status === 'WAITING_G4_SYNC' ? 'Réessayer la synchronisation DPI' : 'Confirmer le départ effectif'}
                     </button>
                 </div>
 
@@ -395,18 +398,20 @@ async function generateInvoice(dischargeId, stayOnInvoices = false) {
             await loadDischargeDetails(dischargeId);
         }
         loadDashboard();
+        loadDischarges();
     } catch (err) {
         showToast(err.message, 'error');
     }
 }
 
 async function confirmDeparture(dischargeId) {
-    if (!confirm('Confirmer le départ effectif du patient ?')) return;
+    if (!confirm('Confirmer le départ ou réessayer sa synchronisation DPI ?')) return;
     try {
         const res = await apiFetch(`/discharges/${dischargeId}/confirm-departure`, { method: 'POST' });
         showToast(res.message, res.g4SyncConfirmed ? 'success' : 'error');
         await loadDischargeDetails(dischargeId);
         loadDashboard();
+        loadDischarges();
     } catch (err) {
         showToast(err.message, 'error');
     }
@@ -416,11 +421,11 @@ async function confirmDeparture(dischargeId) {
 async function loadInvoicesPage() {
     try {
         const [waiting, invoices] = await Promise.all([
-            apiFetch('/discharges?status=WAITING_DEPARTURE'),
+            apiFetch('/discharges'),
             apiFetch('/invoices')
         ]);
 
-        const unbilled = waiting.filter(d => d.invoiceStatus !== 'GENERATED');
+        const unbilled = waiting.filter(d => ['WAITING_DEPARTURE','WAITING_G4_SYNC'].includes(d.status) && (d.workflowInvoiceStatus || d.invoiceStatus) !== 'CREATED' && d.invoiceStatus !== 'GENERATED');
         document.getElementById('unbilled-discharges-wrap').innerHTML = unbilled.length === 0
             ? '<p class="panel-sub">Tous les dossiers validés ont déjà une facture.</p>'
             : `<table>

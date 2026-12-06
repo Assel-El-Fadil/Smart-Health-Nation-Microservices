@@ -4,6 +4,7 @@ import ma.smarthealth.g5.discharge.client.G4DpiClient;
 import ma.smarthealth.g5.discharge.domain.DischargeEvent;
 import ma.smarthealth.g5.discharge.domain.DischargeInvoice;
 import ma.smarthealth.g5.discharge.domain.DischargeStatus;
+import ma.smarthealth.g5.discharge.domain.DischargeStatusTransitionPolicy;
 import ma.smarthealth.g5.discharge.domain.DischargeStep;
 import ma.smarthealth.g5.discharge.domain.DischargeWorkflow;
 import ma.smarthealth.g5.discharge.dto.DepartureConfirmationResponse;
@@ -16,6 +17,7 @@ import ma.smarthealth.g5.discharge.dto.EncounterSummaryDto;
 import ma.smarthealth.g5.discharge.dto.InvoiceResponseDto;
 import ma.smarthealth.g5.discharge.dto.PatientSummaryDto;
 import ma.smarthealth.g5.discharge.exception.ApiException;
+import ma.smarthealth.g5.discharge.exception.DpiServiceUnavailableException;
 import ma.smarthealth.g5.discharge.repository.DischargeEventRepository;
 import ma.smarthealth.g5.discharge.repository.DischargeInvoiceRepository;
 import ma.smarthealth.g5.discharge.repository.DischargeStepRepository;
@@ -24,6 +26,7 @@ import ma.smarthealth.g5.discharge.security.ReceptionistContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientException;
 
 import java.time.Instant;
 import java.util.List;
@@ -69,8 +72,16 @@ public class DischargeReceptionService {
     public DischargeDetailsDto getDetails(Long dischargeId, ReceptionistContext ctx) {
         DischargeWorkflow workflow = loadAuthorizedWorkflow(dischargeId, ctx);
 
-        PatientSummaryDto patient = g4DpiClient.findPatientByIns(workflow.getPatientIns()).orElse(null);
-        EncounterSummaryDto encounter = g4DpiClient.findEncounterById(workflow.getEncounterId()).orElse(null);
+        PatientSummaryDto patient = null;
+        EncounterSummaryDto encounter = null;
+        try {
+            patient = g4DpiClient.findPatientByIns(workflow.getPatientIns()).orElse(null);
+            encounter = g4DpiClient.findEncounterById(workflow.getEncounterId()).orElse(null);
+        } catch (DpiServiceUnavailableException | RestClientException ex) {
+            // The administrative workflow remains available while the DPI is unavailable.
+        } catch (ApiException ex) {
+            if (!ex.getStatus().is5xxServerError()) throw ex;
+        }
 
         List<DischargeStepDto> steps = stepRepository.findByDischargeIdOrderByIdAsc(dischargeId).stream()
             .map(this::toStepDto)
@@ -92,13 +103,18 @@ public class DischargeReceptionService {
             steps,
             invoiceDto,
             events,
-            kafkaPreview
+            kafkaPreview,
+            patient != null && encounter != null
         );
     }
 
     @Transactional
     public DepartureConfirmationResponse confirmDeparture(Long dischargeId, ReceptionistContext ctx) {
-        DischargeWorkflow workflow = loadAuthorizedWorkflow(dischargeId, ctx);
+        DischargeWorkflow workflow = workflowRepository.findLockedById(dischargeId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DISCHARGE_NOT_FOUND", "Dossier de sortie introuvable."));
+        if (!ctx.canAccessHospital(workflow.getHospitalId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "HOSPITAL_FORBIDDEN", "Accès interdit pour cet établissement.");
+        }
 
         if (workflow.getStatus() == DischargeStatus.COMPLETED) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_COMPLETED", "Le départ a déjà été confirmé.");
@@ -122,12 +138,24 @@ public class DischargeReceptionService {
             saveEvent(workflow, "DEPARTURE_CONFIRMATION_REQUESTED", ctx.uid(), "Confirmation administrative du départ");
         }
 
-        boolean g4Closed = g4DpiClient.closeEncounter(workflow.getEncounterId());
+        boolean g4Closed;
+        try {
+            g4Closed = g4DpiClient.closeEncounter(workflow.getEncounterId());
+        } catch (DpiServiceUnavailableException | RestClientException ex) {
+            g4Closed = false;
+        } catch (ApiException ex) {
+            if (!ex.getStatus().is5xxServerError()) throw ex;
+            g4Closed = false;
+        }
         if (g4Closed) {
+            DischargeStatusTransitionPolicy.requireAllowed(workflow.getStatus(), DischargeStatus.COMPLETED);
             workflow.setStatus(DischargeStatus.COMPLETED);
             saveEvent(workflow, "DEPARTURE_CONFIRMED", ctx.uid(), "Départ confirmé et séjour clôturé dans G4");
         } else {
-            workflow.setStatus(DischargeStatus.WAITING_G4_SYNC);
+            if (workflow.getStatus() != DischargeStatus.WAITING_G4_SYNC) {
+                DischargeStatusTransitionPolicy.requireAllowed(workflow.getStatus(), DischargeStatus.WAITING_G4_SYNC);
+                workflow.setStatus(DischargeStatus.WAITING_G4_SYNC);
+            }
             saveEvent(workflow, "G4_DEPARTURE_SYNC_FAILED", ctx.uid(), "Clôture G4 non confirmée; dossier en attente de synchronisation");
         }
 

@@ -65,6 +65,13 @@ public class DischargeChecklistService {
     }
     @Transactional
     public Checklist evaluate(long id) {
+        return evaluateInternal(id, null, false);
+    }
+    @Transactional
+    public Checklist evaluateWithEncounter(long id, G4EncounterDto encounter) {
+        return evaluateInternal(id, encounter, true);
+    }
+    private Checklist evaluateInternal(long id, G4EncounterDto suppliedEncounter, boolean supplied) {
         var user=users.requireDoctor();authorized(id,user);
         var w=workflows.findLockedById(id).orElseThrow(DischargeNotFoundException::new);
         if(!user.hospitalId().equals(w.getHospitalId()) || !user.doctorInpe().equals(w.getDoctorInpe())) throw new AccessDeniedException("Access denied.");
@@ -72,8 +79,13 @@ public class DischargeChecklistService {
         var reasons=new ArrayList<Reason>();var prerequisites=new ArrayList<Prerequisite>();
         boolean canEdit=editable(w);G4EncounterDto encounter=null;
         try {
-            var client=clients.getIfAvailable();if(client==null) throw new DpiServiceUnavailableException();
-            encounter=client.getEncounterById(w.getEncounterId());
+            if (supplied) {
+                if (suppliedEncounter == null) throw new DpiServiceUnavailableException();
+                encounter=suppliedEncounter;
+            } else {
+                var client=clients.getIfAvailable();if(client==null) throw new DpiServiceUnavailableException();
+                encounter=client.getEncounterById(w.getEncounterId());
+            }
             if(encounter==null || !w.getEncounterId().equals(encounter.encounterId()) || !w.getPatientIns().equals(encounter.patientIns())) {
                 reasons.add(new Reason("ENCOUNTER_INCONSISTENT","Le séjour ne correspond pas au dossier.",null,true));encounter=null;
             } else {
