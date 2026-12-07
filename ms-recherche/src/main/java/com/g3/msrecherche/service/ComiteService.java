@@ -26,7 +26,6 @@ import java.util.List;
  * Consultation des demandes et enregistrement des décisions du comité (espace Comité).
  * Responsable : Personne 2.
  * <p>
- * Audit : à brancher quand AuditService (Personne 3) sera prêt.
  */
 @Service
 @Transactional(readOnly = true)
@@ -35,13 +34,16 @@ public class ComiteService {
     private final ProjetRepository projetRepository;
     private final DecisionComiteRepository decisionComiteRepository;
     private final PerimetreRepository perimetreRepository;
+    private final AuditService auditService;
 
     public ComiteService(ProjetRepository projetRepository,
                          DecisionComiteRepository decisionComiteRepository,
-                         PerimetreRepository perimetreRepository) {
+                         PerimetreRepository perimetreRepository,
+                         AuditService auditService) {
         this.projetRepository = projetRepository;
         this.decisionComiteRepository = decisionComiteRepository;
         this.perimetreRepository = perimetreRepository;
+        this.auditService = auditService;
     }
 
     /**
@@ -117,7 +119,8 @@ public class ComiteService {
         projet.setStatut(request.decision() == TypeDecision.ACCEPTE ? StatutProjet.ACCEPTE : StatutProjet.REFUSE);
         projetRepository.save(projet);
 
-        // TODO audit : tracer la décision quand AuditService (Personne 3) sera prêt.
+        auditService.tracer(membreComiteId, "COMITE_RECHERCHE", "DECISION_COMITE", "projet:" + id,
+                "decision=" + request.decision());
         return ComiteMapper.toDecision(decision);
     }
 

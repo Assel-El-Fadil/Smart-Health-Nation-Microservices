@@ -1,7 +1,19 @@
 // Périmètre structuré d'un projet — miroir de com.g3.msrecherche.dto.perimetre.PerimetreRecherche.
 // Partagé entre l'espace Chercheur (saisie au dépôt) et l'espace Comité (affichage).
 
-export type Region = "FES" | "RABAT" | "TANGER";
+export type Region =
+  | "TANGER_TETOUAN_AL_HOCEIMA"
+  | "ORIENTAL"
+  | "FES_MEKNES"
+  | "RABAT_SALE_KENITRA"
+  | "BENI_MELLAL_KHENIFRA"
+  | "CASABLANCA_SETTAT"
+  | "MARRAKECH_SAFI"
+  | "DRAA_TAFILALET"
+  | "SOUSS_MASSA"
+  | "GUELMIM_OUED_NOUN"
+  | "LAAYOUNE_SAKIA_EL_HAMRA"
+  | "DAKHLA_OUED_ED_DAHAB";
 export type Sexe = "HOMME" | "FEMME";
 export type Domaine = "PERSON" | "VISIT" | "CONDITION" | "MEASUREMENT" | "DRUG";
 
@@ -29,9 +41,18 @@ export interface PerimetreRecherche {
 }
 
 export const LIBELLES_REGION: Record<Region, string> = {
-  FES: "Fès",
-  RABAT: "Rabat",
-  TANGER: "Tanger",
+  TANGER_TETOUAN_AL_HOCEIMA:  "Tanger-Tétouan-Al Hoceïma",
+  ORIENTAL:                    "L'Oriental",
+  FES_MEKNES:                  "Fès-Meknès",
+  RABAT_SALE_KENITRA:          "Rabat-Salé-Kénitra",
+  BENI_MELLAL_KHENIFRA:        "Béni Mellal-Khénifra",
+  CASABLANCA_SETTAT:           "Casablanca-Settat",
+  MARRAKECH_SAFI:              "Marrakech-Safi",
+  DRAA_TAFILALET:              "Drâa-Tafilalet",
+  SOUSS_MASSA:                 "Souss-Massa",
+  GUELMIM_OUED_NOUN:           "Guelmim-Oued Noun",
+  LAAYOUNE_SAKIA_EL_HAMRA:     "Laâyoune-Sakia El Hamra",
+  DAKHLA_OUED_ED_DAHAB:        "Dakhla-Oued Ed-Dahab",
 };
 
 export const LIBELLES_SEXE: Record<Sexe, string> = {

@@ -45,6 +45,8 @@ spring:
           audiences: ${JWT_AUDIENCE:platform-api}
 
 recherche:
+  confidentialite:
+    seuil-effectif: ${RECHERCHE_SEUIL_EFFECTIF:10}
   entrepot:
     # Entrepôt OMOP (data-hub-postgres), lu en direct avec le rôle en lecture seule ms_recherche_ro :
     # uniquement les vues du schéma recherche_vues. Dans Docker, le compose racine fournit ENTREPOT_DB_*.

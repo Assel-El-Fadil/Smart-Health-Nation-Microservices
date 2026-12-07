@@ -53,6 +53,9 @@ class ComiteServiceTest {
     @Mock
     private PerimetreRepository perimetreRepository;
 
+    @Mock
+    private AuditService auditService;
+
     @InjectMocks
     private ComiteService service;
 
@@ -142,7 +145,7 @@ class ComiteServiceTest {
     @Test
     void leDetailContientLePerimetreStructure() {
         Projet projet = projet(8L, StatutProjet.EN_EVALUATION);
-        PerimetreRecherche perimetre = new PerimetreRecherche(Set.of(Region.FES),
+        PerimetreRecherche perimetre = new PerimetreRecherche(Set.of(Region.FES_MEKNES),
                 new Periode(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)),
                 null, null, null, null, null, Set.of(Domaine.PERSON));
         when(projetRepository.findById(8L)).thenReturn(Optional.of(projet));
@@ -189,6 +192,8 @@ class ComiteServiceTest {
         assertThat(reponse.membreComiteId()).isEqualTo("comite-1");
         assertThat(reponse.commentaire()).isNull();
         verify(projetRepository).save(projet);
+        verify(auditService).tracer("comite-1", "COMITE_RECHERCHE", "DECISION_COMITE",
+                "projet:8", "decision=ACCEPTE");
     }
 
     @Test

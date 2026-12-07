@@ -3,11 +3,15 @@ eureka:
   client:
     enabled: ${EUREKA_ENABLED:false}
 
+# Clé symétrique HS256 pour les tokens de dev (SecurityConfig.jwtDecoder).
+# Doit faire au moins 32 caractères.
+DEV_JWT_SECRET: "dev-secret-32-chars-minimum-pad!!"
+
 recherche:
   seed:
-    # Projets de démo insérés au démarrage si la table projet est vide (DevDataSeeder).
     enabled: ${SEED_DEMO:true}
 
 logging:
   level:
     com.g3.msrecherche: DEBUG
+    org.springframework.security: DEBUG

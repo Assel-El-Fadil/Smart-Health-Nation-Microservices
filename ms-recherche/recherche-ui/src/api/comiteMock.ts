@@ -40,7 +40,7 @@ const projets: DemandeDetail[] = [
     perimetre: "Patients de 40 à 74 ans · Rabat et Fès · 2020-2025",
     perimetreStructure: perimetre(
       {
-        regions: ["RABAT", "FES"],
+        regions: ["RABAT_SALE_KENITRA", "FES_MEKNES"],
         tranchesAge: ["40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74"],
         diagnostics: [`${SNOMED}44054006`],
         mesures: [`${LOINC}4548-4`],
@@ -63,7 +63,7 @@ const projets: DemandeDetail[] = [
     perimetre: "Patients hypertendus · Toutes régions · 2018-2025",
     perimetreStructure: perimetre(
       {
-        regions: ["FES", "RABAT", "TANGER"],
+        regions: ["FES_MEKNES", "RABAT_SALE_KENITRA", "TANGER_TETOUAN_AL_HOCEIMA"],
         diagnostics: [`${SNOMED}59621000`],
         mesures: [`${LOINC}2160-0`],
         domaines: ["PERSON", "CONDITION", "MEASUREMENT"],
@@ -85,7 +85,7 @@ const projets: DemandeDetail[] = [
     perimetre: "Enfants de 0 à 14 ans · Tanger · 2022-2025",
     perimetreStructure: perimetre(
       {
-        regions: ["TANGER"],
+        regions: ["TANGER_TETOUAN_AL_HOCEIMA"],
         tranchesAge: ["0-4", "5-9", "10-14"],
         diagnostics: [`${SNOMED}195967001`],
         domaines: ["PERSON", "VISIT", "CONDITION"],
@@ -107,7 +107,7 @@ const projets: DemandeDetail[] = [
     perimetre: "Femmes de 30 à 64 ans · Fès · 2021-2025",
     perimetreStructure: perimetre(
       {
-        regions: ["FES"],
+        regions: ["FES_MEKNES"],
         sexes: ["FEMME"],
         tranchesAge: ["30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64"],
         domaines: ["PERSON", "VISIT"],
@@ -137,7 +137,10 @@ const projets: DemandeDetail[] = [
     objectif: "Recenser les variants génétiques les plus fréquents.",
     perimetre: "Tous patients · Toutes régions · Sans limite de période",
     perimetreStructure: perimetre(
-      { regions: ["FES", "RABAT", "TANGER"], domaines: ["PERSON", "VISIT", "CONDITION", "MEASUREMENT", "DRUG"] },
+      {
+        regions: ["FES_MEKNES", "RABAT_SALE_KENITRA", "TANGER_TETOUAN_AL_HOCEIMA"],
+        domaines: ["PERSON", "VISIT", "CONDITION", "MEASUREMENT", "DRUG"],
+      },
       1900,
       2025,
     ),

@@ -65,4 +65,15 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> forbidden(AccessDeniedException e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse("FORBIDDEN", "Accès refusé pour ce rôle."));
     }
+
+    @ExceptionHandler(IntegrationUnavailableException.class)
+    ResponseEntity<ErrorResponse> integrationUnavailable(IntegrationUnavailableException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse("DEPENDENCY_UNAVAILABLE", e.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ErrorResponse> invalidArgument(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION", e.getMessage()));
+    }
 }

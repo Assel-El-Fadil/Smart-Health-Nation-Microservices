@@ -55,6 +55,19 @@ Variables : `ENTREPOT_DB_URL`, `ENTREPOT_DB_USER`, `ENTREPOT_DB_PASSWORD` (par d
 Configuration : variables `RECHERCHE_POSTGRES_*` du `.env` **racine** (voir `.env.example` racine).
 Lancé depuis `ms-recherche/`, Spring Boot lit ce fichier automatiquement (`../.env`).
 
+## Cohortes, extractions et registres
+
+- `GET /api/v1/recherche/projects/{id}/cohort/stats` calcule le total et les répartitions par région, sexe et tranche
+  d'âge depuis le périmètre structuré du projet. Les effectifs ne sont pas masqués.
+- `POST /api/v1/recherche/projects/{id}/extractions?format=JSON|CSV` extrait un domaine autorisé d'un projet accepté.
+  Le corps contient uniquement `{"domaine":"CONDITION"}` ; le serveur applique le périmètre validé et limite le nombre
+  de lignes. `GET /api/v1/recherche/projects/{id}/extractions` renvoie l'historique sans les données.
+- `GET /api/v1/recherche/registres?pathologie=http%3A%2F%2Fsnomed.info%2Fsct%7C44054006` recherche un code SNOMED CT
+  exact dans `recherche_vues.v_condition` et renvoie les effectifs agrégés par région. L'entrepôt n'exposant pas de
+  vocabulaire de libellés, cette recherche utilise le code et non un nom de pathologie.
+- Les consultations de cohortes, extractions, historiques, registres et décisions du comité sont tracées dans
+  `journal_audit`.
+
 ## Lancer en local
 
 ```powershell

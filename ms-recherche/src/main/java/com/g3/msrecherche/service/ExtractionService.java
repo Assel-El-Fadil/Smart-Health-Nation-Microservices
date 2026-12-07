@@ -46,15 +46,18 @@ public class ExtractionService {
     private final RequeteOmopBuilder requeteOmopBuilder;
     private final EntrepotOmopRepository entrepotOmopRepository;
     private final ExtractionRepository extractionRepository;
+    private final AuditService auditService;
     private final int limiteLignes;
 
     public ExtractionService(AccesProjet accesProjet, RequeteOmopBuilder requeteOmopBuilder,
                              EntrepotOmopRepository entrepotOmopRepository,
-                             ExtractionRepository extractionRepository, RechercheProperties properties) {
+                             ExtractionRepository extractionRepository, RechercheProperties properties,
+                             AuditService auditService) {
         this.accesProjet = accesProjet;
         this.requeteOmopBuilder = requeteOmopBuilder;
         this.entrepotOmopRepository = entrepotOmopRepository;
         this.extractionRepository = extractionRepository;
+        this.auditService = auditService;
         this.limiteLignes = properties.entrepot().limiteLignes();
     }
 
@@ -89,7 +92,8 @@ public class ExtractionService {
         extraction.setTronquee(tronquee);
         extraction.setPerimetre(perimetre);
         extraction = extractionRepository.save(extraction);
-        // TODO audit (Personne 3) : EXTRACTION, projet, domaine, nombre de lignes
+        auditService.tracer(chercheurId, "CHERCHEUR", "EXTRACTION_DONNEES", "projet:" + projetId,
+                "domaine=" + domaine + ";nbLignes=" + lignes.size() + ";tronquee=" + tronquee);
 
         return new ExtractionResponse(extraction.getId(), projetId, domaine, requeteOmopBuilder.colonnes(domaine), lignes,
                 lignes.size(), tronquee, limiteLignes, extraction.getDateExtraction());
@@ -98,10 +102,14 @@ public class ExtractionService {
     /** Historique des extractions d'un projet : chercheur propriétaire ou comité. */
     public List<ExtractionHistoriqueResponse> historique(Long projetId, String utilisateurId, boolean membreComite) {
         accesProjet.verifierProjet(projetId, utilisateurId, membreComite);
-        return extractionRepository.findByProjetIdOrderByDateExtractionDesc(projetId).stream()
+        List<ExtractionHistoriqueResponse> historique = extractionRepository
+                .findByProjetIdOrderByDateExtractionDesc(projetId).stream()
                 .map(e -> new ExtractionHistoriqueResponse(e.getId(), e.getProjetId(), e.getChercheurId(),
                         e.getDomaine(), e.getNbLignes(), e.isTronquee(), e.getPerimetre(), e.getDateExtraction()))
                 .toList();
+        auditService.tracer(utilisateurId, membreComite ? "COMITE_RECHERCHE" : "CHERCHEUR",
+                "CONSULTATION_HISTORIQUE_EXTRACTIONS", "projet:" + projetId, "nombre=" + historique.size());
+        return historique;
     }
 
     /** Dates en Instant (ISO-8601 en JSON), région en nom d'enum, ordre des colonnes conservé. */
@@ -120,7 +128,7 @@ public class ExtractionService {
 
     private static String regionDepuisCode(String code) {
         for (Region region : Region.values()) {
-            if (region.code().equals(code)) {
+            if (region.code().equalsIgnoreCase(code) || region.name().equalsIgnoreCase(code)) {
                 return region.name();
             }
         }

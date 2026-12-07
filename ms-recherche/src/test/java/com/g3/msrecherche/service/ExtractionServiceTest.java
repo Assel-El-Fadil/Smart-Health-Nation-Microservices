@@ -46,10 +46,14 @@ class ExtractionServiceTest {
     @Mock
     private ExtractionRepository extractionRepository;
 
+    @Mock
+    private AuditService auditService;
+
     private ExtractionService service() {
         RechercheProperties properties = new RechercheProperties(
                 new RechercheProperties.Entrepot(LIMITE), null);
-        return new ExtractionService(accesProjet, new RequeteOmopBuilder(), entrepot, extractionRepository, properties);
+        return new ExtractionService(accesProjet, new RequeteOmopBuilder(), entrepot, extractionRepository,
+                properties, auditService);
     }
 
     private void projet(StatutProjet statut) {
@@ -116,6 +120,8 @@ class ExtractionServiceTest {
         assertThat(enregistree.getValue().getDomaine()).isEqualTo(Domaine.PERSON);
         assertThat(enregistree.getValue().getNbLignes()).isEqualTo(2);
         assertThat(enregistree.getValue().getPerimetre()).isEqualTo(AccesProjetTest.PERIMETRE);
+        org.mockito.Mockito.verify(auditService).tracer("chercheur-1", "CHERCHEUR", "EXTRACTION_DONNEES",
+                "projet:1", "domaine=PERSON;nbLignes=2;tronquee=false");
     }
 
     @Test
