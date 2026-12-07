@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
+  IS_DEMO_MODE,
   fetchIndicateurs,
   fetchSources,
+  getQualityReports,
+  getStats,
   triggerCollecte,
 } from "./api/client";
 import brandLogo from "./assets/smart-health-nation-logo.png";
 import { HistoriqueModal } from "./components/HistoriqueModal";
 import { IndicateurCard } from "./components/IndicateurCard";
+import { QualitePanel } from "./components/QualitePanel";
+import { VolumesPanel } from "./components/VolumesPanel";
+import type { QualityReportItem, StatsResponse } from "./types/quality";
 import type {
   ElementIndicateur,
   SourceEtat,
@@ -38,6 +44,12 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
+  const [qualityItems, setQualityItems] = useState<QualityReportItem[]>([]);
+  const [qualityLoading, setQualityLoading] = useState(true);
+  const [qualityError, setQualityError] = useState<string | null>(null);
+  const [statsData, setStatsData] = useState<StatsResponse | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState<string | null>(null);
   const [selection, setSelection] = useState<{
     source: string;
     element: ElementIndicateur;
@@ -50,24 +62,57 @@ export default function App() {
 
   const chargerDonnees = useCallback(async () => {
     setError(null);
-    try {
-      const [srcs, inds] = await Promise.all([fetchSources(), fetchIndicateurs()]);
+    setQualityError(null);
+    setStatsError(null);
+
+    const [supRes, qualRes, statsRes] = await Promise.allSettled([
+      Promise.all([fetchSources(), fetchIndicateurs()]),
+      getQualityReports(),
+      getStats(),
+    ]);
+
+    if (supRes.status === "fulfilled") {
+      const [srcs, inds] = supRes.value;
       setSources(srcs);
       setIndicateurs(inds);
       setSelectedSource((prev) => {
-        if (prev === "__all__") return prev;
+        if (prev === "__all__" || prev === "__qualite__") return prev;
         if (prev && inds.some((g) => g.source === prev)) return prev;
-        return inds[0]?.source ?? null;
+        return inds[0]?.source ?? "__qualite__";
       });
-    } catch (err) {
+    } else {
+      const err = supRes.reason;
       setError(
         err instanceof ApiError
           ? err.message
           : "Erreur inattendue lors du chargement des données.",
       );
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
+
+    if (qualRes.status === "fulfilled") {
+      setQualityItems(qualRes.value);
+    } else {
+      const err = qualRes.reason;
+      setQualityError(
+        err instanceof ApiError
+          ? err.message
+          : "Erreur lors du chargement des rapports de qualité.",
+      );
+    }
+    setQualityLoading(false);
+
+    if (statsRes.status === "fulfilled") {
+      setStatsData(statsRes.value);
+    } else {
+      const err = statsRes.reason;
+      setStatsError(
+        err instanceof ApiError
+          ? err.message
+          : "Erreur lors du chargement des volumes par région.",
+      );
+    }
+    setStatsLoading(false);
   }, []);
 
   useEffect(() => {
@@ -143,6 +188,11 @@ export default function App() {
       </header>
 
       <main className="main-content">
+        {IS_DEMO_MODE && (
+          <div className="alert-demo" role="status">
+            Mode démonstration : données fictives
+          </div>
+        )}
         {error && (
           <div className="alert-danger" role="alert">
             {error}
@@ -215,13 +265,11 @@ export default function App() {
           <h2 id="titre-indicateurs" className="section-title">
             Indicateurs
           </h2>
-          {loading ? (
+          {loading && qualityLoading ? (
             <p className="status-msg">Chargement des indicateurs…</p>
-          ) : indicateurs.length === 0 ? (
-            <p className="status-msg">Aucun indicateur disponible.</p>
           ) : (
             <>
-              <nav className="source-tabs" role="tablist" aria-label="Microservices">
+              <nav className="source-tabs" role="tablist" aria-label="Microservices et qualité">
                 {indicateurs.map((grp) => {
                   const active = selectedSource === grp.source;
                   const ok = grp.statut === "joignable";
@@ -243,48 +291,79 @@ export default function App() {
                     </button>
                   );
                 })}
+                {indicateurs.length > 0 && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedSource === "__all__"}
+                    className={`source-tab ${selectedSource === "__all__" ? "source-tab-active" : ""}`}
+                    onClick={() => setSelectedSource("__all__")}
+                  >
+                    <span>Toutes</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={selectedSource === "__all__"}
-                  className={`source-tab ${selectedSource === "__all__" ? "source-tab-active" : ""}`}
-                  onClick={() => setSelectedSource("__all__")}
+                  aria-selected={selectedSource === "__qualite__"}
+                  className={`source-tab ${selectedSource === "__qualite__" ? "source-tab-active" : ""}`}
+                  onClick={() => setSelectedSource("__qualite__")}
                 >
-                  <span>Toutes</span>
+                  <span>Qualité des données</span>
+                  {qualityItems.length > 0 && (
+                    <span className="tab-count">{qualityItems.length}</span>
+                  )}
                 </button>
               </nav>
 
-              {(selectedSource === "__all__"
-                ? indicateurs
-                : indicateurs.filter((grp) => grp.source === selectedSource)
-              ).map((grp) => (
-                <div key={grp.source} className="source-section">
-                  <div className="source-section-head">
-                    <h3>{grp.source}</h3>
-                    {grp.statut === "indisponible" && (
-                      <span
-                        className="badge badge-ko"
-                        aria-label={`Avertissement : donnée du ${formaterDate(grp.collecte_le)}`}
-                      >
-                        donnée du {formaterDate(grp.collecte_le)}
-                      </span>
-                    )}
+              {selectedSource === "__qualite__" ? (
+                <QualitePanel
+                  items={qualityItems}
+                  loading={qualityLoading}
+                  error={qualityError}
+                  hideTitle
+                />
+              ) : indicateurs.length === 0 ? (
+                <p className="status-msg">Aucun indicateur disponible.</p>
+              ) : (
+                (selectedSource === "__all__"
+                  ? indicateurs
+                  : indicateurs.filter((grp) => grp.source === selectedSource)
+                ).map((grp) => (
+                  <div key={grp.source} className="source-section">
+                    <div className="source-section-head">
+                      <h3>{grp.source}</h3>
+                      {grp.statut === "indisponible" && (
+                        <span
+                          className="badge badge-ko"
+                          aria-label={`Avertissement : donnée du ${formaterDate(grp.collecte_le)}`}
+                        >
+                          donnée du {formaterDate(grp.collecte_le)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="indicators-grid">
+                      {grp.elements.map((el) => (
+                        <IndicateurCard
+                          key={`${grp.source}-${el.code}`}
+                          source={grp.source}
+                          element={el}
+                          onSelect={(s, e) => setSelection({ source: s, element: e })}
+                        />
+                      ))}
+                    </div>
                   </div>
-                  <div className="indicators-grid">
-                    {grp.elements.map((el) => (
-                      <IndicateurCard
-                        key={`${grp.source}-${el.code}`}
-                        source={grp.source}
-                        element={el}
-                        onSelect={(s, e) => setSelection({ source: s, element: e })}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </>
           )}
         </section>
+
+        <VolumesPanel
+          stats={statsData}
+          loading={statsLoading}
+          error={statsError}
+        />
       </main>
 
       {selection && (
