@@ -1,8 +1,9 @@
 // Espace Chercheur — dépôt d'un projet de recherche (Personne 1).
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { creerProjet } from "../../api/projets";
+import { getMonProfil } from "../../api/chercheur";
 import PageBanner from "../../components/ui/PageBanner";
 import {
   LIBELLES_DOMAINE,
@@ -115,6 +116,22 @@ function valider(etat: EtatFormulaire): Record<string, string> {
 export default function SoumissionProjetPage() {
   const navigate = useNavigate();
 
+  // Vérification du profil au chargement de la page
+  const [modalProfil, setModalProfil] = useState(false);
+  const [profilVerifie, setProfilVerifie] = useState(false);
+
+  useEffect(() => {
+    getMonProfil()
+      .then(() => setProfilVerifie(true))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) {
+          setModalProfil(true); // profil absent → afficher le modal
+        } else {
+          setProfilVerifie(true); // erreur réseau → laisser accéder
+        }
+      });
+  }, []);
+
   const [etat, setEtat] = useState<EtatFormulaire>(ETAT_INITIAL);
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const [envoi, setEnvoi] = useState(false);
@@ -180,6 +197,68 @@ export default function SoumissionProjetPage() {
 
   return (
     <>
+      {/* Modal profil incomplet */}
+      {modalProfil && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-titre"
+          style={{
+            position: "fixed", inset: 0, zIndex: 1000,
+            background: "var(--color-overlay)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            padding: "1.5rem",
+          }}
+        >
+          <div style={{
+            background: "var(--color-surface)",
+            borderRadius: "var(--radius-xl)",
+            padding: "2rem",
+            maxWidth: "28rem",
+            width: "100%",
+            boxShadow: "var(--shadow-popover)",
+            display: "grid",
+            gap: "1rem",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+              <span style={{
+                display: "grid", placeItems: "center",
+                width: "3rem", height: "3rem", borderRadius: "50%",
+                background: "var(--color-blue-soft)", color: "var(--color-blue)",
+                flexShrink: 0,
+              }}>
+                <svg viewBox="0 0 24 24" style={{ width: "1.5rem", height: "1.5rem", stroke: "currentColor", fill: "none", strokeWidth: 2 }}>
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+                </svg>
+              </span>
+              <h2 id="modal-titre" style={{ margin: 0, fontSize: "var(--font-lg)", color: "var(--color-text)" }}>
+                Profil incomplet
+              </h2>
+            </div>
+            <p style={{ margin: 0, color: "var(--color-text-secondary)", lineHeight: 1.6 }}>
+              Avant de déposer un projet de recherche, vous devez compléter votre profil professionnel
+              (organisme, fonction, coordonnées).
+            </p>
+            <div style={{ display: "flex", gap: "0.75rem", justifyContent: "flex-end", marginTop: "0.5rem" }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => navigate("/chercheur")}
+              >
+                Retour à l'accueil
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => navigate("/chercheur/profil")}
+              >
+                Compléter mon profil
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <PageBanner
         surtitre="Espace Chercheur"
         titre="Déposer un projet"

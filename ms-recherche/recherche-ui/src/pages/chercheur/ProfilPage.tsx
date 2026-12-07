@@ -1,6 +1,6 @@
 // Espace Chercheur — formulaire de profil professionnel (Personne 1).
 import { useState, type FormEvent, type ChangeEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   type ChercheurRequest,
   type ChercheurResponse,
@@ -69,6 +69,9 @@ function profilVersFormulaire(p: ChercheurResponse): EtatFormulaire {
 // ---------------------------------------------------------------------------
 export default function ProfilPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // Si on vient d'une redirection (RequireProfil), retourner à la page d'origine
+  const retour = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? "/chercheur";
   const [etat, setEtat] = useState<EtatFormulaire>(ETAT_INITIAL);
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const [envoi, setEnvoi] = useState(false);
@@ -153,7 +156,7 @@ export default function ProfilPage() {
     try {
       await enregistrerProfil(request);
       setSucces(true);
-      window.setTimeout(() => navigate("/chercheur"), 1500);
+      window.setTimeout(() => navigate(retour), 1500);
     } catch (cause) {
       setErreurApi(cause instanceof ApiError ? cause.message : "Une erreur est survenue. Réessayez.");
     } finally {
