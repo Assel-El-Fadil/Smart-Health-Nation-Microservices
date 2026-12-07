@@ -14,6 +14,11 @@ x-fraude-runtime: &fraude-runtime
     FRAUDE_G5_BASE_URL: ${FRAUDE_G5_BASE_URL:-}
     FRAUDE_G4_TOKEN: ${FRAUDE_G4_TOKEN:-}
     FRAUDE_G5_TOKEN: ${FRAUDE_G5_TOKEN:-}
+    FRAUDE_G4_NGAP_VERIFIE: ${FRAUDE_G4_NGAP_VERIFIE:-false}
+    FRAUDE_INPE_BASE_URL: ${FRAUDE_INPE_BASE_URL:-}
+    FRAUDE_INPE_TOKEN: ${FRAUDE_INPE_TOKEN:-}
+    FRAUDE_INPE_PATH: ${FRAUDE_INPE_PATH:-}
+    FRAUDE_AMO_BASE_URL: ${FRAUDE_AMO_BASE_URL:-http://ms-facturation-amo:8002}
   networks:
     - smart-health-net
 
@@ -37,7 +42,9 @@ services:
       - smart-health-net
 
   ms-health-data-exchange:
-    build: ./ms-health-data-exchange/p1-portal
+    build:
+      context: .
+      dockerfile: ms-health-data-exchange/p1-portal/Dockerfile
     container_name: ms-health-data-exchange
     ports:
       - "${MS_HEALTH_DATA_EXCHANGE_PORT:-8013}:8013"
@@ -46,7 +53,9 @@ services:
       DATABASE_URL: jdbc:mysql://mysql:3306/exchange_db?useUnicode=true&serverTimezone=UTC
       DATABASE_USERNAME: ${DATABASE_USERNAME:-root}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-${MYSQL_ROOT_PASSWORD:-change-me-local}}
-      APP_AUTH_MODE: ${APP_AUTH_MODE:-mock}
+      SPRING_PROFILES_ACTIVE: ${P1_SPRING_PROFILES_ACTIVE:-}
+      APP_AUTH_MODE: ${APP_AUTH_MODE:-oidc}
+      SCRIBE_BASE_URL: ${SCRIBE_BASE_URL:-http://host.docker.internal:8015}
       APP_AUTH_MOCK_SECRET: ${APP_AUTH_MOCK_SECRET:-local-only-demo-secret-change-before-deployment}
       APP_G4_MODE: ${APP_G4_MODE:-mock}
       G4_BASE_URL: ${G4_BASE_URL:-http://host.docker.internal:8080/fhir/v1/mdp}
@@ -65,6 +74,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - smart-health-net
 
