@@ -1,5 +1,5 @@
 import React from 'react';
-import logo from '../assets/smart-health-nation-logo.png';
+import logo from '../assets/smart-health-nation-logo-transparent.png';
 import Icon from '../ui/Icon';
 import { clearDevToken, getAccessToken, getDevToken } from '../auth/session';
 
@@ -14,10 +14,10 @@ function profileFromToken() {
   }
 }
 
-export default function AppHeader({ dark, toggleTheme, expanded, toggleNavigation, home = '/admin/officines' }) {
+export default function AppHeader({ dark, toggleTheme, expanded, toggleNavigation, home = '/admin/officines', profileFallback, profileDetail, unreadNotifications = 0 }) {
   const profile = profileFromToken();
   const name = profile.name || [profile.given_name, profile.family_name].filter(Boolean).join(' ')
-    || (profile.roles?.includes('ADMIN_PHARMACIE') ? 'Administration pharmacie' : profile.roles?.includes('PHARMACIEN') ? 'Compte pharmacien' : 'Compte pharmacie');
+    || profileFallback || (profile.roles?.includes('ADMIN_PHARMACIE') ? 'Administration pharmacie' : profile.roles?.includes('PHARMACIEN') ? 'Compte pharmacien' : 'Compte pharmacie');
   const initials = name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   const portal = import.meta.env.VITE_PORTAL_URL;
 
@@ -31,10 +31,10 @@ export default function AppHeader({ dark, toggleTheme, expanded, toggleNavigatio
       <button type="button" className="admin-icon-button admin-theme" onClick={toggleTheme} aria-pressed={dark}
         aria-label={dark ? 'Activer le thème clair' : 'Activer le thème sombre'}><Icon name={dark ? 'sun' : 'moon'} /></button>
       <button type="button" className="admin-icon-button" disabled title="Notifications en attente de raccordement"
-        aria-label="Notifications indisponibles"><Icon name="bell" /></button>
+        aria-label={unreadNotifications > 0 ? unreadNotifications + " notifications non lues" : "Notifications indisponibles"}><Icon name="bell" />{unreadNotifications > 0 && <span className="pharmacy-notification-count" aria-hidden="true">{unreadNotifications}</span>}</button>
       <details className="admin-profile">
         <summary><span className="admin-avatar" aria-hidden="true">{initials}</span>
-          <span className="admin-profile-text"><strong>{name}</strong>{profile.email && <small>{profile.email}</small>}</span>
+          <span className="admin-profile-text"><strong>{name}</strong>{(profile.email || profileDetail) && <small>{profile.email || profileDetail}</small>}</span>
           <Icon name="chevron" />
         </summary>
         <div className="admin-profile-menu">

@@ -1,12 +1,19 @@
 import React, { useState } from 'react';
 import Button from '../../shared/ui/Button';
+import StatusBadge from '../../shared/ui/StatusBadge';
 import Icon from '../../shared/ui/Icon';
 import DataTableCard, { useRegistryTable } from '../../shared/ui/DataTableCard';
 import useData from '../../shared/hooks/useData';
-import { dateLabel, downloadCsv, matches, movementLabels, stockPath } from './stockDisplay';
+import { authorDetail, dateDetail, dateLabel, downloadCsv, matches, movementAuthor, movementLabels, stockPath, unitLabel } from './stockDisplay';
 
 const initialFilters = { query: '', kind: '', from: '', to: '' };
-const reference = row => row.dispensationId || String(row.id);
+function reference(row) {
+  if (row.deliveryNoteNumber || row.dispensationId) return row.deliveryNoteNumber || row.dispensationId;
+  if (row.kind === 'RESTOCK' && row.reason?.startsWith('Bon : ')) {
+    return row.reason.slice(6).split(' · ', 1)[0].trim() || null;
+  }
+  return null;
+}
 
 export default function StockJournal({ office, token }) {
   const journal = useData(stockPath(office) + '/movements', token);
@@ -35,29 +42,29 @@ export default function StockJournal({ office, token }) {
           {Object.entries(movementLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>
-      {[['from', 'Date de début'], ['to', 'Date de fin']].map(([key, label]) => <label className="stock-date" key={key}>
-        <span className="visually-hidden">{label}</span>
+      {[['from', 'Du'], ['to', 'Au']].map(([key, label]) => <label className="stock-date" key={key}>
+        <span>{label}</span>
         <input type="date" value={filters[key]} onChange={event => update(key, event.target.value)} />
       </label>)}
       <Button onClick={() => { setFilters(initialFilters); table.pagination.setPage(1); }}>Réinitialiser</Button>
       <Button disabled={!rows.length} onClick={() => downloadCsv('mouvements.csv',
         ['Date', 'Type', 'Produit', 'Variation', 'Solde après', 'Unité', 'Motif', 'Auteur', 'Référence'],
-        rows.map(row => [row.occurredAt, movementLabels[row.kind], row.name, row.variation, row.newQuantity, row.unit, row.reason, row.actorUid, reference(row)]))}>
+        rows.map(row => [row.occurredAt, movementLabels[row.kind], row.name, row.variation, row.newQuantity, row.unit, row.reason, movementAuthor(row), reference(row)]))}>
         <Icon name="download" />Exporter CSV
       </Button>
     </div>
   </div>;
 
-  return <DataTableCard title="Journal des mouvements" note={office.name} toolbar={toolbar} loading={journal.loading}
+  return <DataTableCard title="Entrées, sorties et corrections" toolbar={toolbar} loading={journal.loading}
     error={journal.error} empty={!rows.length && 'Aucun mouvement ne correspond à cette recherche.'} pagination={table.pagination}>
     <table className="registry-table registry-table-compact stock-table">
       <thead><tr>{['Date et heure', 'Type', 'Produit', 'Variation', 'Solde après', 'Motif', 'Auteur', 'Référence'].map(label =>
         <th scope="col" key={label}>{label}</th>)}</tr></thead>
       <tbody>{table.rows.map(row => <tr key={row.id}>
-        <td>{dateLabel(row.occurredAt)}</td><td><span className={'registry-badge ' + (row.kind === 'CORRECTION' ? 'stock-correction' : 'positive')}><span />{movementLabels[row.kind]}</span></td>
+        <td title={dateDetail(row.occurredAt)}>{dateLabel(row.occurredAt)}</td><td><StatusBadge tone={"movement-" + row.kind.toLowerCase()} label={movementLabels[row.kind]} /></td>
         <td><strong>{row.name}</strong><small>{row.code}</small></td>
-        <td className={row.variation < 0 ? 'stock-negative' : 'stock-positive'}>{row.variation > 0 ? '+' : ''}{row.variation}</td>
-        <td>{row.newQuantity} {row.unit}</td><td>{row.reason || '—'}</td><td>{row.actorUid}</td><td><code>{reference(row)}</code></td>
+        <td className={row.variation < 0 ? 'stock-negative' : row.variation > 0 ? 'stock-positive' : 'registry-muted'}>{row.kind === 'INITIAL' && row.variation === 0 ? 'Initialisé à 0' : row.variation > 0 ? '+' + row.variation : String(row.variation).replace('-', '−')}</td>
+        <td>{row.newQuantity} {unitLabel(row.unit, row.newQuantity)}</td><td>{row.reason || '—'}</td><td title={authorDetail(row)}>{movementAuthor(row)}</td><td title={"Mouvement · " + row.id}>{reference(row) || "—"}</td>
       </tr>)}</tbody>
     </table>
   </DataTableCard>;
