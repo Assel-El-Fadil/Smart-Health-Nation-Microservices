@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.routers.supervision as sup_router
+import app.services.journal_supervision as journal_mod
 from app.main import app
 from app.security.jwt_auth import verify_jwt
 from app.services.collecte import collecte_lock
@@ -126,9 +127,9 @@ class FakeWriteCursor:
     def execute(self, query: str, params=None):
         if self.state.get("journal_fail"):
             raise RuntimeError("Erreur DB journal simulée")
-        appele_le, client_sub, route, source = params
+        client_sub, route, source = params
         self.state["journal_supervision"].append(
-            {"appele_le": appele_le, "client_sub": client_sub, "route": route, "source": source}
+            {"client_sub": client_sub, "route": route, "source": source}
         )
 
 
@@ -175,7 +176,7 @@ def fake_state(monkeypatch):
     }
     monkeypatch.delenv("SOURCES_STATS", raising=False)
     monkeypatch.setattr(sup_router, "get_read_connection", lambda: FakeReadConn(state))
-    monkeypatch.setattr(sup_router, "get_connection", lambda: FakeWriteConn(state))
+    monkeypatch.setattr(journal_mod, "get_connection", lambda: FakeWriteConn(state))
     app.dependency_overrides[verify_jwt] = lambda: {"sub": "super-admin-1", "roles": ["SUPER_ADMIN"]}
     try:
         yield state

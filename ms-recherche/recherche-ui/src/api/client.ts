@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 /** Appel HTTP vers ms-recherche avec le jeton Bearer. */
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetchResponse(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getToken();
   const response = await fetch(`${BASE_URL}${path}`, {
     ...init,
@@ -26,5 +26,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     const body = await response.json().catch(() => null);
     throw new ApiError(response.status, body?.message ?? response.statusText);
   }
+  return response;
+}
+
+/** Appel HTTP vers ms-recherche avec décodage JSON et jeton Bearer. */
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await apiFetchResponse(path, init);
   return (response.status === 204 ? undefined : await response.json()) as T;
 }

@@ -70,7 +70,6 @@ function Detail({ demande }: { demande: DemandeDetail }) {
 
       <div className="page-section">
         <LienRetour />
-
         {decisionEnregistree && (
           <div className="notice notice-success notice-wide" role="status">
             <h2>Décision enregistrée</h2>
