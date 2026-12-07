@@ -135,15 +135,53 @@ function showError(target, message) {
 }
 
 async function apiFetch(path, options = {}) {
+    const token = sessionStorage.getItem('g5.accessToken');
+    const hospital = sessionStorage.getItem('g5.activeHospitalId');
     const res = await fetch(`${API_BASE}${path}`, {
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-        ...options
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}),
+            ...(token && hospital ? { 'Authorization': `Bearer ${token}`, 'X-Active-Hospital-Id': hospital } : {}) }
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         throw new Error(data.detail || data.message || `Erreur HTTP ${res.status}`);
     }
     return data;
+}
+
+// In the same-origin local portal, PDF requests need the same authenticated session.
+document.addEventListener('click', async event => {
+    const link = event.target.closest('a[href^="/api/reception/"][href$="/pdf"]');
+    const token = sessionStorage.getItem('g5.accessToken');
+    const hospital = sessionStorage.getItem('g5.activeHospitalId');
+    if (!link || !token || !hospital) return;
+    event.preventDefault();
+    try {
+        const response = await fetch(link.getAttribute('href'), {headers: {'Authorization': `Bearer ${token}`, 'X-Active-Hospital-Id': hospital}});
+        if (!response.ok) throw new Error(`Erreur HTTP ${response.status}`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const download = document.createElement('a'); download.href = url; download.download = 'facture.pdf'; download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) { showToast(error.message, 'error'); }
+});
+
+if (window.parent !== window && location.pathname === '/local-reception/index.html') {
+    document.getElementById('ins-input').value = 'INS-DEMO-001';
+    document.getElementById('ins-input').placeholder = 'Saisir l’INS (ex : INS-DEMO-001)';
+    document.getElementById('enc-ins').value = 'INS-DEMO-001';
+    document.getElementById('enc-doctor').value = 'INPE-DEMO-001';
+    const chips = document.querySelector('.quick-chips');
+    chips.replaceChildren();
+    for (const ins of ['INS-DEMO-001', 'INS-DEMO-002']) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'chip'; button.textContent = ins;
+        button.addEventListener('click', () => quickSearchIns(ins)); chips.append(button);
+    }
+    window.addEventListener('message', event => {
+        if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'g5:reception-page') return;
+        if (Object.prototype.hasOwnProperty.call(PAGE_META, event.data.page)) navigateTo(event.data.page);
+    });
 }
 
 function statusBadge(status) {
@@ -245,6 +283,10 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
             apiFetch(`/patients/${encodeURIComponent(ins)}/encounters`)
         ]);
         lastPatientResult = {patient, encounters};
+        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
+            document.getElementById('enc-ins').value = patient.ins;
+            window.parent.postMessage({type: 'g5:reception-patient', patientIns: patient.ins}, location.origin);
+        }
         renderPatientResult(patient, encounters);
     } catch (err) {
         lastPatientResult = null;
@@ -273,7 +315,7 @@ function renderPatientResult(patient, allEncounters) {
                     <tbody>
                         ${encounters.length === 0 ? '<tr><td colspan="5">Aucune prise en charge ne correspond à ce filtre.</td></tr>' : encounters.map(enc => `
                             <tr>
-                                <td><code>${escapeHtml(enc.encounterId)}</code></td>
+                                <td>${window.parent !== window && location.pathname === '/local-reception/index.html' ? `<button type="button" class="btn-ghost" data-select-encounter="${escapeHtml(enc.encounterId)}">${escapeHtml(enc.encounterId)}</button>` : `<code>${escapeHtml(enc.encounterId)}</code>`}</td>
                                 <td>${escapeHtml(labelOf(enc.encounterClass))}</td>
                                 <td>${statusBadge(enc.status)}</td>
                                 <td>${escapeHtml(enc.motif || '-')}</td>
@@ -284,6 +326,13 @@ function renderPatientResult(patient, allEncounters) {
                 </table>
             </div>
         `;
+    target.querySelectorAll('[data-select-encounter]').forEach(button => button.addEventListener('click', () => {
+        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
+            window.parent.postMessage({type: 'g5:reception-patient', patientIns: patient.ins,
+                encounterId: button.dataset.selectEncounter}, location.origin);
+        }
+        target.querySelectorAll('[data-select-encounter]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    }));
 }
 
 // NOUVELLE PRISE EN CHARGE
@@ -304,6 +353,13 @@ document.getElementById('new-encounter-form').addEventListener('submit', async (
             })
         });
         showToast(`Prise en charge ${created.encounterId} enregistrée.`);
+        if (lastPatientResult && lastPatientResult.patient.ins === created.patientIns) {
+            lastPatientResult.encounters.unshift(created);
+        }
+        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
+            window.parent.postMessage({type: 'g5:reception-patient', patientIns: created.patientIns,
+                encounterId: created.encounterId}, location.origin);
+        }
         target.removeAttribute('aria-busy');
         target.innerHTML = `
             <div class="sub-box">

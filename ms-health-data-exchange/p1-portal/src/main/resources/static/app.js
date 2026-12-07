@@ -93,32 +93,16 @@ async function request(path, options = {}) {
 }
 
 async function initialize() {
-  let localDemo = false;
-  if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).has("dischargeMode")) {
-    try { const response = await fetch("/__local_discharge_preview", { cache: "no-store" }); const config = await response.json(); localDemo = response.ok && config.localDischargePreview === true; } catch { /* The static preview is not running. */ }
-    if (!localDemo) try { const response = await fetch(`${API}/auth/config`); const config = await response.json(); localDemo = response.ok && config.mockLoginEnabled === true; } catch { /* No local profile: continue with normal authentication. */ }
-  }
-  if (localDemo && new URLSearchParams(location.search).get("dischargeMode") === "local") {
-    const localRequest = async (path, options = {}) => {
-      const headers = new Headers(options.headers || {});
-      headers.set("X-Local-Role", "MEDECIN");
-      headers.set("X-Active-Hospital", "HOSP-001");
-      if (options.body) headers.set("Content-Type", "application/json");
-      const response = await fetch(`http://localhost:8014/api/v1${path}`, { ...options, headers });
-      if (!response.ok) { let message = "Le service de sortie est indisponible ou a refusé la requête."; try { const problem = await response.json(); message = problem.detail || problem.message || message; } catch {} throw Object.assign(new Error(message), { status: response.status }); }
-      return response.json();
-    };
-    showLocalDischargeShell();
-    window.G5Discharge.open({ user: window.G5DischargeApi.demoUser, hospitalId: "HOSP-001", hospitalName: "Hôpital Démo Tanger", demoOnly: true,
-      request: localRequest, logout: () => {}, openPatients: () => {}, openExchange: () => {} });
-    return;
-  }
-  if (localDemo && new URLSearchParams(location.search).get("dischargeMode") === "mock") {
-    const fixture = window.G5DischargeApi.demoUser;
-    showLocalDischargeShell();
-    window.G5Discharge.open({ user: fixture, hospitalId: "HOSP-001", hospitalName: "Hôpital Démo Tanger", demoOnly: true,
-      request: () => { throw new Error("HTTP indisponible en démonstration"); }, logout: () => {}, openPatients: () => {}, openExchange: () => {} });
-    return;
+  // The old static preview cannot provide P1/P2/P5/P6 or an authenticated session.
+  // Send it to the common portal; the query string never selects an identity.
+  if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && location.port !== "8013") {
+    try {
+      const response = await fetch("/__local_discharge_preview", {cache: "no-store"});
+      if (response.ok && (await response.json()).localDischargePreview === true) {
+        location.replace(`http://${location.hostname}:8013/`);
+        return;
+      }
+    } catch { /* The common portal does not expose the preview marker. */ }
   }
   try {
     const config = await fetch(`${API}/auth/config`).then(response => response.json());
@@ -169,19 +153,6 @@ async function initialize() {
       state.token = null;
     }
   }
-}
-
-function showLocalDischargeShell() {
-  elements.loginView.classList.add("hidden");
-  elements.workspaceView.classList.remove("hidden");
-  document.body.classList.add("professional");
-  document.querySelector("#professional-sidebar").classList.remove("hidden");
-  document.querySelector("#sidebar-user-name").textContent = window.G5DischargeApi.demoUser.displayName;
-  elements.userRole.textContent = "ESPACE MÉDECIN · DÉMONSTRATION";
-  elements.hospitalSelect.replaceChildren(new Option("Hôpital Démo Tanger", "HOSP-001"));
-  elements.hospitalSelect.disabled = true;
-  for (const id of ["nav-patients", "open-exchange-list", "nav-scribe"]) document.getElementById(id).disabled = true;
-  const discharge = document.getElementById("open-discharge"); discharge.classList.remove("hidden"); discharge.disabled = true;
 }
 
 async function login() {
@@ -538,6 +509,7 @@ async function openEncounter(encounterId) {
         <div class="encounter-toolbar"><button id="back-to-record" class="button button-quiet" type="button">← Retour au dossier</button><span class="status-chip">${escapeHtml(encounter.status)}</span></div>
         <h2>${escapeHtml(encounter.type)}</h2>
         <p>${escapeHtml(formatDate(encounter.start))} · ${escapeHtml(encounter.practitioner || "Praticien non renseigné")} · ${escapeHtml(encounter.reason || "")}</p>
+        <div id="prepare-discharge-action"></div>
         <div class="overview-grid" style="margin-top:18px">
           <section class="info-card"><h3>Observations</h3>${renderItems(detail.observations, "Aucune observation pour cette rencontre.")}</section>
           <section class="info-card"><h3>Diagnostics et antécédents</h3>${renderItems(detail.conditions, "Aucun diagnostic retourné.")}</section>
@@ -546,6 +518,13 @@ async function openEncounter(encounterId) {
           <section class="info-card"><h3>Documents et résultats</h3>${renderItems([...detail.diagnosticReports, ...detail.documents], "Aucun document ou résultat retourné.")}</section>
         </div>
       </article>`;
+    if (state.user.role === "MEDECIN" && encounter.status === "in-progress" && encounter.type === "Hospitalisation") {
+      document.querySelector("#prepare-discharge-action").append(window.G5Discharge.createPrepareButton(encounterId, {
+        user: state.user, hospitalId: state.activeHospitalId,
+        hospitalName: hospitalNames[state.activeHospitalId] || state.activeHospitalId,
+        request, logout, openPatients: () => {}, openExchange: openExchangeList
+      }));
+    }
     document.querySelector("#back-to-record").addEventListener("click", () => {
       elements.encounterView.classList.add("hidden");
       state.selectedEncounterId = state.summary.activeEncounter?.encounterId || null;

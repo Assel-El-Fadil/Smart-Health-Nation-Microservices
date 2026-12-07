@@ -115,11 +115,12 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/medical-scribe/**", "/branding/smart-health-nation-logo.png",
                                 "/discharge/discharge.css", "/discharge/discharge-api.js", "/discharge/discharge-ui.js",
-                                "/api/v1/auth/config", "/favicon.ico").permitAll()
+                                "/api/v1/auth/config", "/favicon.ico", "/local-reception/**", "/local-reception-nav.js").permitAll()
                         .requestMatchers("/api/v1/auth/mock-login").permitAll()
                         .requestMatchers("/api/v1/auth/oidc/token", "/oauth2/callback").permitAll()
                         .requestMatchers("/api/v1/auth/me").authenticated()
                         .requestMatchers("/api/v1/scribe/**", "/api/v1/discharge", "/api/v1/discharge/**").hasRole("MEDECIN")
+                        .requestMatchers("/api/reception", "/api/reception/**").hasRole("RECEPTIONNISTE")
                         .requestMatchers("/api/v1/patients/**", "/api/v1/encounters/**",
                                 "/api/v1/exchange/**")
                         .hasAnyRole("MEDECIN", "RECEPTIONNISTE")

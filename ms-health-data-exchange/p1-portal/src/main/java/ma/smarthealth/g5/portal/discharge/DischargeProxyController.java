@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.List;
 import ma.smarthealth.g5.portal.security.UserContextResolver;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.*;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,10 +24,11 @@ public class DischargeProxyController {
     private final UserContextResolver users;
     private final RestClient client;
     private final String baseUrl;
+    private final ObjectProvider<LocalDischargeToken> localTokens;
 
-    public DischargeProxyController(UserContextResolver users,
+    public DischargeProxyController(UserContextResolver users, ObjectProvider<LocalDischargeToken> localTokens,
             @Value("${app.discharge.base-url:http://localhost:8014}") String configuredUrl) {
-        this.users = users;
+        this.users = users; this.localTokens=localTokens;
         URI uri = URI.create(configuredUrl);
         if (!List.of("http", "https").contains(uri.getScheme()) || uri.getHost() == null ||
                 uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null)
@@ -38,14 +40,18 @@ public class DischargeProxyController {
         this.client = RestClient.builder().requestFactory(factory).build();
     }
 
-    @RequestMapping(value = {"/api/v1/discharge", "/api/v1/discharge/**"},
+    @RequestMapping(value = {"/api/v1/discharge", "/api/v1/discharge/**", "/api/reception", "/api/reception/**"},
             method = {RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT})
     public ResponseEntity<byte[]> forward(HttpServletRequest request, @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(name = "X-Active-Hospital-Id", required = false) String hospital) throws IOException {
         var user = users.resolve(jwt, hospital, true);
-        if (!user.roles().contains("MEDECIN")) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Physician required");
         String path = request.getRequestURI();
-        if (!(path.equals("/api/v1/discharge") || path.startsWith("/api/v1/discharge/")) ||
+        boolean reception = path.equals("/api/reception") || path.startsWith("/api/reception/");
+        if (!user.roles().contains(reception ? "RECEPTIONNISTE" : "MEDECIN"))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Role required");
+        var local = localTokens.getIfAvailable();
+        String token = local == null ? user.accessToken() : local.forUser(user, jwt);
+        if (!(reception || path.equals("/api/v1/discharge") || path.startsWith("/api/v1/discharge/")) ||
                 path.contains("..") || path.contains("%") || path.contains("\\"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid discharge route");
         byte[] body = request.getInputStream().readNBytes(MAX_BODY + 1);
@@ -53,7 +59,7 @@ public class DischargeProxyController {
         URI target = URI.create(baseUrl + path + (request.getQueryString() == null ? "" : "?" + request.getQueryString()));
         try {
             var call = client.method(HttpMethod.valueOf(request.getMethod())).uri(target).headers(headers -> {
-                headers.setBearerAuth(user.accessToken());
+                headers.setBearerAuth(token);
                 for (String name : List.of("Content-Type", "Accept")) {
                     String value = request.getHeader(name); if (value != null) headers.set(name, value);
                 }
@@ -62,6 +68,7 @@ public class DischargeProxyController {
             return call.exchange((sent, response) -> {
                 HttpHeaders headers = new HttpHeaders();
                 if (response.getHeaders().containsHeader("Content-Type")) headers.put("Content-Type", response.getHeaders().get("Content-Type"));
+                if (response.getHeaders().containsHeader("Content-Disposition")) headers.put("Content-Disposition", response.getHeaders().get("Content-Disposition"));
                 headers.setCacheControl("no-store");
                 return new ResponseEntity<>(response.getBody().readAllBytes(), headers, response.getStatusCode());
             });

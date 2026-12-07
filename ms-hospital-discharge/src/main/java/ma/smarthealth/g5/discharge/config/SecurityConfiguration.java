@@ -16,6 +16,13 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
@@ -34,6 +41,15 @@ public class SecurityConfiguration {
 
     @Bean @Profile("local & !mysql & !prod & !production")
     LocalIdentityFilter localIdentityFilter() { return new LocalIdentityFilter(); }
+
+    @Bean @Profile("local & !mysql & !prod & !production")
+    JwtDecoder localJwtDecoder(@Value("${APP_AUTH_MOCK_SECRET:local-only-demo-secret-change-before-deployment}") String secret) {
+        byte[] key=secret.getBytes(StandardCharsets.UTF_8);
+        if (key.length<32) throw new IllegalStateException("Local JWT secret must contain at least 32 bytes");
+        var decoder=NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key,"HmacSHA256")).macAlgorithm(MacAlgorithm.HS256).build();
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("g5-local-mock"));
+        return decoder;
+    }
 
     @Bean @Profile("local & !mysql & !prod & !production")
     FilterRegistrationBean<LocalIdentityFilter> disableServletRegistration(LocalIdentityFilter filter) {
