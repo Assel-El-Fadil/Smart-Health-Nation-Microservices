@@ -112,7 +112,7 @@ Tout ce qui se passe pendant une visite patient : identité du soignant, observa
 | `motif` | string | ❌ | Motif de la consultation |
 | `startDate` | dateTime | ✅ | Début de la consultation |
 | `endDate` | dateTime | ❌ | Fin de la consultation |
-| `doctor` | object | ✅ | Médecin — voir 2.2.1 |
+| `doctor` | object | ✅ | Médecin (voir 2.2.1). Absent à la création (`POST Encounter`), associé ensuite par la réception via `PATCH Encounter` (voir §4.2 et §4.3). |
 | `organization` | object | ✅ | Établissement — voir 2.2.2 |
 | `observations[]` | list | ❌ | Mesures cliniques — voir 2.2.3 |
 | `diagnoses[]` | list | ❌ | Diagnostics posés pour cette visite — voir 2.2.4 |

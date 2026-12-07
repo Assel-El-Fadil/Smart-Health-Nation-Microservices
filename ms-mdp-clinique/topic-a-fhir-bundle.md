@@ -52,7 +52,7 @@ References between resources use `ResourceType/id` (e.g. `Encounter.subject = "P
 
 ## Notes
 
-- **Blood pressure** is currently a single `valueString` (`"140/90"`, LOINC `85354-9`), not split into systolic/diastolic components. To revisit if G3 needs the two numeric components.
+- **Blood pressure** is currently a single `valueString` (`"140/90"`, LOINC `85354-9`), not split into systolic/diastolic components. G3 confirmed 2026-12-07 the single value is fine; revisit only if they later need the two numeric components.
 - **Practitioner** is referenced (e.g. `MedicationRequest.requester`, `Encounter.participant`) by `Practitioner/{inpe}`; the master Practitioner record is G1-owned.
 
 ## Example — one consented patient (Salma)

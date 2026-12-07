@@ -129,7 +129,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 **Person 2 — first write + enforcement** (done)
 - Insurance is S4-owned: `Patient.insurance` lives only in our `patients` collection and every dossier carries it (project-simulation decision: seed data always has it; later Patient-create flows must too). Encounter create looks up the patient, builds the `Consultation` and saves; 404 and audit (outcome 4) when the patient is absent. No outbound call to `ms-identite-ins`.
 - The permission matrix uses G1's uppercase role values directly (`RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`); `AuditEvent.agent.role` stores the same shape.
-- `POST /fhir/v1/mdp/Encounter` creates a `Consultation` in Mongo; id from the `counters` collection (`cons-NNN`, atomic `findAndModify $inc`). `doctor` is empty at create and assigned by a later PATCH (DPI_Reference §2.2 to be reworded with Person 1).
+- `POST /fhir/v1/mdp/Encounter` creates a `Consultation` in Mongo; id from the `counters` collection (`cons-NNN`, atomic `findAndModify $inc`). `doctor` is empty at create and assigned by a later PATCH (DPI_Reference §2.2 reworded to match, agreed with Person 1).
 - `PermissionMatrixFilter` enforces DPI_Reference §4.3 for Encounter writes: Réception (`RECEPTIONNISTE`) only. Médecin is `PATCH` only in §4.3.
 - `AuditEventService.record(...)` writes both success (outcome 0) and refusal (outcome 4). `agent.identity` is the JWT `uid`, else the token subject (machines); `inpe` and `etablissement_actif` are stored beside it (changed 2026-12-06: it used to be the `inpe`, else `uid:<uid>`).
 - Write-side `EncounterMapper` (FHIR payload → internal `Consultation`).
@@ -322,8 +322,8 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `etablissements.csv` referential | G1 + G3 | 🔸 Open | Use Salma's `CHU-TET-01` + `PHARM-TET-012` as hardcoded values until shared |
 | G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
 | PATIENT accounts in G1 (`Role.PATIENT` not stored in `users`, no tokens issued today) | G1 | 🔸 Open — blocks Phase 4b end-to-end | Stub PATIENT JWTs locally for portal + consent dev; ask G1 on GC when patient accounts land |
-| Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | 🔸 Open — soft ask | Interim: use the fallback rule in `conventions.md` §4 (role used to pass the matrix); revisit convention wording once G1 decides |
-| G3 adds Kafka consumer for Topic A (G3 README still describes the old HTTP ingest path) | G3 | 🔸 Open — raise in GC | Publish anyway on Topic A; G3 cutover is on their side |
+| Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | ✅ Decided 2026-12-07 — not pursued | Final rule = the fallback in `conventions.md` §4 (role used to pass the matrix); it labels the audit line only |
+| G3 adds Kafka consumer for Topic A | G3 | ✅ Done — G3 confirmed 2026-12-07 their Topic A reader is built | Topic name is an env var (`KAFKA_TOPIC_A`); still confirm the exact name with G3 |
 | `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; our producer behavior is unchanged |
 | `stats.read` service scope for G3's Hub client | G1 | 🔸 Open — ask on GC | `/stats` is built; until the scope exists, test with a dev-minted token carrying it. Not yet exercised with a real G1 token |
 | G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | ✅ Sent; G3 confirmed Dec 5 they will add our source, `stats.json` and URL | Our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting). A real collection by the Hub is still to be tested |

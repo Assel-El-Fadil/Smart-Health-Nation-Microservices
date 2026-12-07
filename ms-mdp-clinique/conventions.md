@@ -128,11 +128,11 @@ With several roles the widest view that admits the request applies, in this orde
 
 **Minimal read-logging** (added for S3 M4 + anomaly detection — reverses the earlier "implicit by role" stance): one `R` event per **dossier access** (a Patient / `$everything` / Encounter-list read), carrying `uid`, `recorded`, `entity.patient_id`, `etablissement_actif` and the caller IP. Per-sub-resource reads (an individual Observation, etc.) are **not** logged — only the dossier-level access, to keep volume down. The scoped reads listed above (pharmacist, patient self, S3 forensic) are still logged as their own entries.
 
-**`agent.role` resolution**: single value, stored in G1's uppercase shape (e.g. `RECEPTIONNISTE`), taken from the JWT's `etablissement_actif` role binding. If multi-role without active binding, fall back to the role actually used to pass the matrix for this operation.
+**`agent.role` resolution**: a single value in G1's uppercase shape (e.g. `RECEPTIONNISTE`). The JWT carries no role binding (`etablissement_actif` is only the establishment id), so we record the role actually used to pass the matrix for this operation. This only labels the audit line; permissions always use the union of all the caller's roles.
 
-> ⚠️ **TODO — wording to revisit.** `etablissement_actif` in the JWT is just the establishment ID, not a role binding. Actual role resolution requires a lookup against `affectation_etablissement(user_id, etablissement_actif)` — or a new `role_actif` claim from G1. Deferred; interim behavior = the fallback rule above.
+> **Settled 2026-12-07.** `etablissement_actif` is just the establishment id, not a role binding; a precise resolution would need an `affectation_etablissement` lookup or a `role_actif` claim from G1. We will not pursue either — the fallback above is the final rule, and it affects only the audit label.
 
-**Proposed, pending Person 1's agreement** (implemented 2026-12-06):
+**Agreed with Person 1** (implemented 2026-12-06):
 - `agent.identity` (agent key): the G1 **`uid`** — always in the JWT, stable, and the forensic search key for S3 M4. Supersedes the earlier `inpe`-preferred rule (`inpe` is absent for reception/patient/analyst, so it can't be the universal key). `inpe` is kept as an optional secondary business id where present; machine callers use the token `sub`.
 - `agent.network`: the TCP peer address; `X-Forwarded-For` is not trusted yet.
 - `agent.etablissement`: `etablissement_actif` from the JWT, captured on every event → exposed as FHIR `source.site` (M4). Empty for roles without it (pharmacist, patient, machine).
@@ -150,7 +150,7 @@ With several roles the widest view that admits the request applies, in this orde
 
 - `agent.inpe` is stored when present; the FHIR `AuditEvent` exposes only `uid` as `agent.who`. Events written before 2026-12-06 keep the old `agent.identity` form (INPE for doctors, `uid:<n>` for others) and are not migrated.
 - Refused Encounter create: `action=C`, `outcome=4`, `entity.resource=Consultation`, `entity.id=null`, `entity.patient_id` from `subject.reference` when well-formed, `scope=encounter.write`, `reason=permission_denied` or `patient_not_found`. Success: same with `outcome=0`, the new id, `reason=encounter_created`.
-- `Consultation.doctor` is empty at create and set by a later PATCH (DPI_Reference §2.2 marks it mandatory: to be reworded together).
+- `Consultation.doctor` is empty at create and set by a later PATCH; `DPI_Reference.md` §2.2 now says so (reworded with Person 1, 2026-12-07).
 - `PATCH Encounter`: `action=U`, `scope=encounter.write`. Success (`outcome=0`): `doctor_assigned` or `encounter_updated`. Refused (`outcome=4`): `permission_denied`, `encounter_not_found`, `forbidden_field`, `invalid_status_transition`. Badly formed bodies (`400`) are not audited, as for create.
 
 - `POST Observation`: `action=C`, `scope=observation.write`, `entity.resource=Observation`. Success (`outcome=0`): `observation_created`, with the new id. Refused (`outcome=4`, `entity.id=null`): `permission_denied`, `encounter_not_found`, `patient_mismatch`, `invalid_status_transition` (cancelled), `concurrent_update`. Badly formed bodies (`400`) are not audited.
