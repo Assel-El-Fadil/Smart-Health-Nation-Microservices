@@ -106,24 +106,34 @@ function SpaceIcon({ path }: { path: string }) {
   );
 }
 
-function destinationEspace(path: string) {
-  return path === "/inspecteur-amo"
-    ? new URL(path, import.meta.env.VITE_G1_PORTAL_URL ||
-        (import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5173` : location.origin))
-    : new URL(path, location.origin);
+// Espaces servis par une autre application. Chacune demande le jeton par postMessage
+// ("<canal>:session-demandee") et le reçoit dans { type: "<canal>:session", jeton }.
+const ESPACES_EXTERNES: Record<string, { canal: string; base: () => string }> = {
+  "/inspecteur-amo": { canal: "amo", base: () => urlApplication(import.meta.env.VITE_G1_PORTAL_URL, 5173) },
+  "/chercheur": { canal: "recherche", base: () => urlApplication(import.meta.env.VITE_RECHERCHE_UI_URL, 5175) },
+  "/comite": { canal: "recherche", base: () => urlApplication(import.meta.env.VITE_RECHERCHE_UI_URL, 5175) },
+};
+
+function urlApplication(configuree: string | undefined, portDev: number) {
+  return configuree || (import.meta.env.DEV ? `${location.protocol}//${location.hostname}:${portDev}` : location.origin);
 }
 
-function ouvrirInspecteur(destination: URL) {
-  if (destination.origin === location.origin) {
+function destinationEspace(path: string) {
+  return new URL(path, ESPACES_EXTERNES[path]?.base() ?? location.origin);
+}
+
+function ouvrirEspace(path: string, destination: URL) {
+  const canal = ESPACES_EXTERNES[path]?.canal;
+  if (!canal || destination.origin === location.origin) {
     location.assign(destination.href);
     return;
   }
   const portail = window.open(destination.href, "_blank");
   if (!portail) return;
   const recevoir = (event: MessageEvent) => {
-    if (event.source !== portail || event.origin !== destination.origin || event.data !== "amo:session-demandee") return;
+    if (event.source !== portail || event.origin !== destination.origin || event.data !== `${canal}:session-demandee`) return;
     const jeton = getToken();
-    if (jeton) portail.postMessage({ type: "amo:session", jeton }, destination.origin);
+    if (jeton) portail.postMessage({ type: `${canal}:session`, jeton }, destination.origin);
     window.removeEventListener("message", recevoir);
   };
   window.addEventListener("message", recevoir);
@@ -237,8 +247,7 @@ export default function App() {
       if (destination) {
         event.preventDefault();
         rememberSpace(destination.path);
-        if (destination.path === "/inspecteur-amo") ouvrirInspecteur(destinationEspace(destination.path));
-        else window.location.assign(destination.path);
+        ouvrirEspace(destination.path, destinationEspace(destination.path));
       }
     }
 
@@ -520,10 +529,8 @@ export default function App() {
                     aria-keyshortcuts={shortcut}
                     onClick={(event) => {
                       rememberSpace(space.path);
-                      if (space.path === "/inspecteur-amo") {
-                        event.preventDefault();
-                        ouvrirInspecteur(destination);
-                      }
+                      event.preventDefault();
+                      ouvrirEspace(space.path, destination);
                     }}
                   >
                     <div className="space-card-top">
