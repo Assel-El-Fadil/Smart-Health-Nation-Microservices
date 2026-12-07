@@ -95,12 +95,14 @@ async function request(path, options = {}) {
 async function initialize() {
   let localDemo = false;
   if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).has("dischargeMode")) {
-    try { const response = await fetch(`${API}/auth/config`); const config = await response.json(); localDemo = response.ok && config.mockLoginEnabled === true; } catch { /* No local profile: continue with normal authentication. */ }
+    try { const response = await fetch("/__local_discharge_preview", { cache: "no-store" }); const config = await response.json(); localDemo = response.ok && config.localDischargePreview === true; } catch { /* The static preview is not running. */ }
+    if (!localDemo) try { const response = await fetch(`${API}/auth/config`); const config = await response.json(); localDemo = response.ok && config.mockLoginEnabled === true; } catch { /* No local profile: continue with normal authentication. */ }
   }
   if (localDemo && new URLSearchParams(location.search).get("dischargeMode") === "local") {
     const localRequest = async (path, options = {}) => {
       const headers = new Headers(options.headers || {});
       headers.set("X-Local-Role", "MEDECIN");
+      headers.set("X-Active-Hospital", "HOSP-001");
       if (options.body) headers.set("Content-Type", "application/json");
       const response = await fetch(`http://localhost:8014/api/v1${path}`, { ...options, headers });
       if (!response.ok) { let message = "Le service de sortie est indisponible ou a refusé la requête."; try { const problem = await response.json(); message = problem.detail || problem.message || message; } catch {} throw Object.assign(new Error(message), { status: response.status }); }

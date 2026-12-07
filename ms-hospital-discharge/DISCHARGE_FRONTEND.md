@@ -9,11 +9,18 @@ Le module est intégré au portail professionnel existant de P1/P2 dans `ms-heal
 - `src/main/resources/static/discharge/discharge.css` : styles préfixés `d-` et contenus dans `#discharge-root`.
 - `src/test/discharge/` : tests Node et serveur d'aperçu statique local.
 
-Les fichiers communs `index.html` et `app.js` intègrent la navigation et transmettent le contexte du portail. Le mode fictif exige désormais une origine loopback et la configuration d'authentification fictive du portail sous le profil local. Ces changements sont à coordonner avec P1.
+Les fichiers communs `index.html` et `app.js` intègrent la navigation et transmettent le contexte du portail. L'aperçu P3 exige une origine loopback et soit le serveur statique de démonstration, soit le portail Spring en mode d'authentification local. Ces changements sont à coordonner avec P1.
 
 ## Démarrage et routes
 
-Historique : l'aperçu statique autonome ci-dessous n'est plus activé. Les modes fictifs demandent désormais le portail Spring sous le profil `local`, sur une origine loopback ; voir [SECURITE_G1.md](SECURITE_G1.md). Le serveur statique ne fournit pas le contrôle de profil et ne permet plus d'ouvrir une identité fictive.
+Pour le parcours P3 local sans portail Spring, démarrer le backend H2 avec le profil `local`, puis dans un second terminal :
+
+```powershell
+cd ms-health-data-exchange/p1-portal
+node src/test/discharge/static-demo-server.js
+```
+
+Ouvrir `http://127.0.0.1:4173/?dischargeMode=local`. Le serveur est lié à `127.0.0.1` et fournit uniquement les fichiers et un indicateur d'aperçu. Le navigateur appelle réellement `http://localhost:8014/api/v1/discharge/**` avec le rôle et l'établissement locaux ; l'identité `TEST-INPE-001` est fournie et autorisée uniquement par le filtre du profil local du backend. Aucun service G1 ni MySQL n'est nécessaire. Le serveur statique ne fournit pas l'authentification P1/P2.
 
 Sur le portail local, `?dischargeMode=mock#/doctor/discharges` conserve l'aperçu fictif en mémoire ; `?dischargeMode=local` utilise le backend Discharge sous son propre profil `local`. Ces modes ne constituent pas une session réelle. Ne pas utiliser de données réelles.
 
@@ -27,4 +34,4 @@ Le composant DOM réutilisable `window.G5Discharge.createPrepareButton(encounter
 
 ## Vérification
 
-Le serveur statique seul ne satisfait plus le contrôle de profil local. Les tests isolés ne valident ni les droits G1 réels ni les requêtes MySQL. Les contrats DPI et la publication clinique réelle restent à confirmer.
+L'aperçu statique seul ne fournit ni backend ni données médicales ; `dischargeMode=local` nécessite le backend H2 local. Les tests isolés ne valident ni les droits G1 réels ni les requêtes MySQL. Les contrats DPI et la publication clinique réelle restent à confirmer.

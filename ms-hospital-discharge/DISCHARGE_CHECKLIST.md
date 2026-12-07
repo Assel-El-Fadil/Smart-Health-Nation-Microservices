@@ -24,6 +24,6 @@ Une étape normalement en attente génère une raison `REPORT_INCOMPLETE`, `PRES
 
 Les documents locaux disparaissent au redémarrage ; les statuts H2 disparaissent également avec le profil local. Aucun stockage G4 réel n'est intégré ; si un document ne peut être vérifié, l'éligibilité est refusée. Les contrats G1/G4, les délégations médicales, la concurrence entre instances et MySQL restent à confirmer. La checklist ne remplace pas le jugement clinique.
 
-Pour les démarrages et contraintes actuels, voir [README.md](README.md) et [SECURITE_G1.md](SECURITE_G1.md). Le serveur statique seul ne peut plus activer le mode local du portail.
+Pour les démarrages et contraintes actuels, voir [README.md](README.md), [DISCHARGE_FRONTEND.md](DISCHARGE_FRONTEND.md) et [SECURITE_G1.md](SECURITE_G1.md). L'aperçu P3 statique appelle le backend H2 local, démarré séparément.
 
 Les anciens résultats de tests de l'étape 11 sont historiques ; ils ne valident pas l'état actuel, un refus G1 réel, une panne G4 réseau ou la concurrence multi-instance.
