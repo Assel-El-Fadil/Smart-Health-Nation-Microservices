@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,6 +32,7 @@ from app.database import get_collecte_connection
 logger = logging.getLogger(__name__)
 
 _MARGE_EXPIRATION_S = 30.0
+collecte_lock = threading.Lock()
 _cache_jeton: dict[str, Any] = {
     "cle_cache": None,
     "jeton": None,
