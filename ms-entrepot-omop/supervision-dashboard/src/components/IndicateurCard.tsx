@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Bar,
   BarChart,
@@ -20,6 +21,7 @@ import {
   type PeriodeObjet,
 } from "../lib/normalizers";
 import type { ElementIndicateur } from "../types/supervision";
+import { Pagination, paginer } from "./Pagination";
 
 const COULEURS_SERIES = [
   "var(--color-blue)",
@@ -42,7 +44,10 @@ interface IndicateurCardProps {
   onSelect: (source: string, element: ElementIndicateur) => void;
 }
 
+const PAGE_SIZE_TABLE_CARD = 5;
+
 export function IndicateurCard({ source, element, onSelect }: IndicateurCardProps) {
+  const [tablePage, setTablePage] = useState(1);
   const titre = element.libelle || element.code;
   const aff = element.affichage?.toLowerCase();
 
@@ -153,6 +158,7 @@ export function IndicateurCard({ source, element, onSelect }: IndicateurCardProp
     if (aff === "tableau") {
       const tab = normaliserTableau(element.donnees);
       if (tab) {
+        const lignesPage = paginer(tab.lignes, tablePage, PAGE_SIZE_TABLE_CARD);
         return (
           <div className="table-wrap">
             <table className="data-table">
@@ -164,7 +170,7 @@ export function IndicateurCard({ source, element, onSelect }: IndicateurCardProp
                 </tr>
               </thead>
               <tbody>
-                {tab.lignes.map((ligne, i) => (
+                {lignesPage.map((ligne, i) => (
                   <tr key={i}>
                     {ligne.map((cell, j) => (
                       <td key={j}>{cell}</td>
@@ -173,6 +179,13 @@ export function IndicateurCard({ source, element, onSelect }: IndicateurCardProp
                 ))}
               </tbody>
             </table>
+            <Pagination
+              totalItems={tab.lignes.length}
+              pageSize={PAGE_SIZE_TABLE_CARD}
+              currentPage={tablePage}
+              onPageChange={setTablePage}
+              ariaLabel={`Pagination de ${titre}`}
+            />
           </div>
         );
       }

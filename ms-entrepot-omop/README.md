@@ -186,12 +186,14 @@ Le script idempotent `db/02_roles_readonly.sql` crée le rôle `entrepot_readonl
 - `CONNECT` sur la base, `USAGE` et `SELECT` (tables actuelles et futures) sur `region_fes`, `region_rabat`, `region_tanger` (et `vocab` s'il existe).
 - Aucun droit d'écriture (`INSERT`, `UPDATE`, `DELETE`) et révocation explicite de tout accès à `admin` (ainsi que `analytics` et `dwh` s'ils existent).
 
-Exécution et configuration (voir `.env.example` pour le placeholder de dev) :
+Dans le Compose racine, `db/02_roles_readonly.sql` s'exécute après la création des schémas régionaux et de `dwh`/`admin`. Le mot de passe initial vient de `DATA_HUB_READONLY_PASSWORD` dans le `.env` racine (valeur d'exemple seulement dans `.env.example`). Sur une base déjà initialisée, exécuter le script manuellement :
 ```bash
-psql "$DATABASE_URL" -f db/02_roles_readonly.sql
+docker compose exec -T data-hub-postgres psql -U hdh -d hdh \
+  -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/02_roles_readonly.sql
 # Côté ms-recherche / ms-ia-complications :
 # DATABASE_URL=postgresql://entrepot_readonly:<mot_de_passe>@data-hub-postgres:5432/hdh
 ```
+Si `vocab` ou un schéma protégé comme `analytics` est créé ultérieurement, relancer le script pour appliquer les droits. Les scripts d'initialisation Compose ne sont pas rejoués sur un volume PostgreSQL déjà initialisé.
 
 ## 9. Ce dont nous avons besoin des autres groupes
 
