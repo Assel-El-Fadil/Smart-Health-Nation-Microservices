@@ -1,15 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { getCohortStats, type CohortStats } from "../../api/cohortes";
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.status === 404) return "Projet introuvable ou accès non autorisé.";
-    if (error.status === 409) return "Le projet doit être accepté pour consulter sa cohorte.";
-    return error.message || `Erreur API (${error.status}).`;
-  }
-  return "Impossible de charger les données. Réessayez.";
-}
+import PageBanner from "../../components/ui/PageBanner";
+import { Chargement, ErreurNotice, Vide } from "../../components/ui/Etats";
 
 function formatEffectif(value: number | null): string {
   if (value === null || value < 10) return "Masqué (< 10)";
@@ -19,10 +12,8 @@ function formatEffectif(value: number | null): string {
 export default function CohortesPage() {
   const [projectIdInput, setProjectIdInput] = useState("");
   const [stats, setStats] = useState<CohortStats | null>(null);
-  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">(
-    "idle",
-  );
-  const [error, setError] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [error, setError] = useState<Error | null>(null);
 
   const chartMaximum = useMemo(
     () =>
@@ -30,7 +21,7 @@ export default function CohortesPage() {
         1,
         ...((stats?.byRegion ?? [])
           .map(({ count }) => count)
-          .filter((count): count is number => count !== null && count >= 10)),
+          .filter((c): c is number => c !== null && c >= 10)),
       ),
     [stats],
   );
@@ -39,167 +30,150 @@ export default function CohortesPage() {
     event.preventDefault();
     const projectId = Number(projectIdInput);
     if (!Number.isSafeInteger(projectId) || projectId <= 0) return;
-
     setStats(null);
-    setError("");
+    setError(null);
     setState("loading");
     try {
       setStats(await getCohortStats(projectId));
       setState("ready");
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(cause instanceof Error ? cause : new Error("Erreur inconnue"));
       setState("error");
     }
   }
 
   return (
-    <section className="p3-page">
-      <header className="p3-page-header">
-        <p className="p3-eyebrow">Espace Chercheur</p>
-        <h2>Cohortes et statistiques</h2>
-        <p>
-          Consultez les effectifs agrégés d’un projet accepté. Les effectifs
-          inférieurs à 10 sont masqués.
-        </p>
-      </header>
+    <>
+      <PageBanner
+        surtitre="Espace Chercheur"
+        titre="Cohortes et statistiques"
+        description="Consultez les effectifs agrégés d'un projet accepté. Les effectifs inférieurs à 10 sont masqués."
+      />
 
-      <form className="p3-toolbar p3-project-form" onSubmit={handleSubmit}>
-        <label htmlFor="cohort-project">Identifiant du projet</label>
-        <input
-          id="cohort-project"
-          type="number"
-          min="1"
-          step="1"
-          value={projectIdInput}
-          onChange={(event) => setProjectIdInput(event.target.value)}
-          placeholder="Saisissez l’identifiant du projet"
-          required
-        />
-        <button
-          className="p3-button"
-          type="submit"
-          disabled={
-            state === "loading" ||
-            !Number.isSafeInteger(Number(projectIdInput)) ||
-            Number(projectIdInput) <= 0
-          }
-        >
-          {state === "loading" ? "Actualisation…" : "Actualiser"}
-        </button>
-      </form>
+      <div className="page-section">
 
-      {state === "idle" && (
-        <div className="p3-feedback p3-guidance" role="status">
-          <span className="p3-guidance-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M12 8v.01M12 11v5m9-4a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-            </svg>
-          </span>
-          <div>
-            <strong>Votre aperçu de cohorte apparaîtra ici</strong>
-            <p>
-              Entrez l’identifiant d’un projet accepté pour consulter les
-              effectifs agrégés auxquels vous avez accès.
-            </p>
-          </div>
-        </div>
-      )}
-      {state === "loading" && (
-        <p className="p3-feedback" role="status">
-          Chargement des statistiques…
-        </p>
-      )}
-      {state === "error" && (
-        <div className="p3-feedback p3-error" role="alert">
-          <strong>Statistiques indisponibles</strong>
-          <p>{error}</p>
-        </div>
-      )}
-
-      {state === "ready" && stats && (
-        <div className="p3-results">
-          <div className="p3-kpi-grid">
-            <article className="p3-kpi">
-              <span>Effectif patient</span>
-              <strong>{formatEffectif(stats.patientCount)}</strong>
-              <small>Patients de la cohorte</small>
-            </article>
-            <article className="p3-kpi">
-              <span>Régions</span>
-              <strong>{stats.byRegion.length}</strong>
-              <small>Répartition disponible</small>
-            </article>
-            <article className="p3-kpi">
-              <span>Indicateurs</span>
-              <strong>{stats.aggregates.length}</strong>
-              <small>Données agrégées</small>
-            </article>
-          </div>
-
-          <section className="p3-panel">
-            <div className="p3-panel-heading">
-              <div>
-                <h3>Répartition des effectifs par région</h3>
-                <p>
-                  Les groupes de moins de 10 personnes ne sont pas représentés.
-                </p>
-              </div>
-              {stats.updatedAt && (
-                <time dateTime={stats.updatedAt}>
-                  Mis à jour le{" "}
-                  {new Intl.DateTimeFormat("fr-MA", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }).format(new Date(stats.updatedAt))}
-                </time>
-              )}
+        {/* Formulaire de recherche */}
+        <div className="card">
+          <form onSubmit={handleSubmit} style={{ display: "flex", gap: "1rem", alignItems: "flex-end", flexWrap: "wrap" }}>
+            <div className="form-field" style={{ flex: 1, minWidth: "14rem" }}>
+              <label htmlFor="cohort-project">Identifiant du projet</label>
+              <input
+                id="cohort-project"
+                type="number"
+                min="1"
+                step="1"
+                value={projectIdInput}
+                onChange={(e) => setProjectIdInput(e.target.value)}
+                placeholder="Saisissez l'identifiant du projet"
+                required
+              />
             </div>
-            {stats.byRegion.length === 0 ? (
-              <p className="p3-empty">
-                Aucune répartition régionale disponible.
-              </p>
-            ) : (
-              <ul className="p3-bars">
-                {stats.byRegion.map(({ region, count }) => (
-                  <li key={region}>
-                    <span>{region}</span>
-                    <div className="p3-bar-track" aria-hidden="true">
-                      {count !== null && count >= 10 && (
-                        <span
-                          className="p3-bar"
-                          style={{
-                            width: `${Math.max(3, (count / chartMaximum) * 100)}%`,
-                          }}
-                        />
-                      )}
-                    </div>
-                    <strong>{formatEffectif(count)}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="p3-panel">
-            <h3>Indicateurs agrégés</h3>
-            {stats.aggregates.length === 0 ? (
-              <p className="p3-empty">Aucun indicateur disponible.</p>
-            ) : (
-              <dl className="p3-indicator-list">
-                {stats.aggregates.map((item) => (
-                  <div key={item.label}>
-                    <dt>{item.label}</dt>
-                    <dd>
-                      {formatEffectif(item.value)}
-                      {item.unit ? ` ${item.unit}` : ""}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </section>
+            <button
+              className="btn btn-primary"
+              type="submit"
+              disabled={state === "loading" || !Number.isSafeInteger(Number(projectIdInput)) || Number(projectIdInput) <= 0}
+            >
+              {state === "loading" ? "Actualisation…" : "Actualiser"}
+            </button>
+          </form>
         </div>
-      )}
-    </section>
+
+        {/* États */}
+        {state === "idle" && (
+          <div className="notice" role="status">
+            <h2>Votre aperçu de cohorte apparaîtra ici</h2>
+            <p>Entrez l'identifiant d'un projet accepté pour consulter les effectifs agrégés auxquels vous avez accès.</p>
+          </div>
+        )}
+
+        {state === "loading" && <Chargement message="Chargement des statistiques…" />}
+
+        {state === "error" && error && (
+          <ErreurNotice erreur={error} onReessayer={() => setState("idle")} />
+        )}
+
+        {state === "ready" && stats && (
+          <>
+            {/* KPI */}
+            <ul className="stats-grid" style={{ marginTop: "1.5rem" }}>
+              <li>
+                <div className="stat-card stat-blue">
+                  <strong className="stat-value">{formatEffectif(stats.patientCount)}</strong>
+                  <span className="stat-label">Patients de la cohorte</span>
+                </div>
+              </li>
+              <li>
+                <div className="stat-card stat-turquoise">
+                  <strong className="stat-value">{stats.byRegion.length}</strong>
+                  <span className="stat-label">Régions</span>
+                </div>
+              </li>
+              <li>
+                <div className="stat-card">
+                  <strong className="stat-value">{stats.aggregates.length}</strong>
+                  <span className="stat-label">Indicateurs agrégés</span>
+                </div>
+              </li>
+            </ul>
+
+            {/* Répartition régionale */}
+            <section className="home-section" aria-labelledby="regions-heading" style={{ marginTop: "1.5rem" }}>
+              <div className="section-heading">
+                <div>
+                  <span className="section-eyebrow">Données régionales</span>
+                  <h2 id="regions-heading">Répartition des effectifs par région</h2>
+                  <p>Les groupes de moins de 10 personnes ne sont pas représentés.</p>
+                </div>
+                {stats.updatedAt && (
+                  <time className="pending-date" dateTime={stats.updatedAt}>
+                    Mis à jour le {new Intl.DateTimeFormat("fr-MA", { dateStyle: "medium" }).format(new Date(stats.updatedAt))}
+                  </time>
+                )}
+              </div>
+
+              {stats.byRegion.length === 0 ? (
+                <Vide titre="Aucune répartition disponible" />
+              ) : (
+                <ul style={{ display: "grid", gap: "0.75rem", margin: 0, padding: 0, listStyle: "none" }}>
+                  {stats.byRegion.map(({ region, count }) => (
+                    <li key={region} style={{ display: "grid", gridTemplateColumns: "10rem 1fr 8rem", alignItems: "center", gap: "1rem" }}>
+                      <span style={{ fontSize: "var(--font-sm)", color: "var(--color-text-secondary)" }}>{region}</span>
+                      <div style={{ height: "0.6rem", borderRadius: "999px", background: "var(--color-surface-muted)", overflow: "hidden" }}>
+                        {count !== null && count >= 10 && (
+                          <span style={{ display: "block", height: "100%", borderRadius: "inherit", background: "var(--color-blue)", width: `${Math.max(3, (count / chartMaximum) * 100)}%` }} />
+                        )}
+                      </div>
+                      <strong style={{ textAlign: "right", fontSize: "var(--font-sm)" }}>{formatEffectif(count)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Indicateurs */}
+            {stats.aggregates.length > 0 && (
+              <section className="home-section" aria-labelledby="indicators-heading" style={{ marginTop: "1.5rem" }}>
+                <div className="section-heading">
+                  <div>
+                    <span className="section-eyebrow">Données agrégées</span>
+                    <h2 id="indicators-heading">Indicateurs agrégés</h2>
+                  </div>
+                </div>
+                <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(12rem, 1fr))", gap: "1rem", margin: 0 }}>
+                  {stats.aggregates.map((item) => (
+                    <div key={item.label} className="stat-card">
+                      <dt className="stat-label">{item.label}</dt>
+                      <dd style={{ margin: 0 }} className="stat-value" style={{ fontSize: "var(--font-xl)" }}>
+                        {formatEffectif(item.value)}{item.unit ? ` ${item.unit}` : ""}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 }

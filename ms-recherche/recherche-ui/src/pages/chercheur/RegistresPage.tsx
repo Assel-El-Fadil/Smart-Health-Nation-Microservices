@@ -1,22 +1,21 @@
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { searchRegistry, type RegistryResult } from "../../api/cohortes";
+import PageBanner from "../../components/ui/PageBanner";
+import { Chargement, ErreurNotice } from "../../components/ui/Etats";
 
 export default function RegistresPage() {
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<RegistryResult | null>(null);
-  const [state, setState] = useState<
-    "idle" | "loading" | "ready" | "empty" | "error"
-  >("idle");
-  const [error, setError] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "ready" | "empty" | "error">("idle");
+  const [error, setError] = useState<Error | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const pathology = query.trim();
     if (!pathology) return;
-
     setResult(null);
-    setError("");
+    setError(null);
     setState("loading");
     try {
       setResult(await searchRegistry(pathology));
@@ -26,107 +25,103 @@ export default function RegistresPage() {
         setState("empty");
         return;
       }
-      setError(
-        cause instanceof ApiError
-          ? cause.message || `Erreur API (${cause.status}).`
-          : "Impossible de consulter le registre. Réessayez.",
-      );
+      setError(cause instanceof Error ? cause : new Error("Erreur inconnue"));
       setState("error");
     }
   }
 
   return (
-    <section className="p3-page">
-      <header className="p3-page-header">
-        <p className="p3-eyebrow">Espace Chercheur</p>
-        <h2>Registres de pathologies</h2>
-        <p>
-          Recherchez un registre et consultez les informations agrégées mises à
-          disposition.
-        </p>
-      </header>
+    <>
+      <PageBanner
+        surtitre="Espace Chercheur"
+        titre="Registres de pathologies"
+        description="Recherchez un registre et consultez les informations agrégées mises à disposition."
+      />
 
-      <form className="p3-toolbar p3-search-form" onSubmit={handleSubmit}>
-        <label htmlFor="registry-query">Pathologie</label>
-        <input
-          id="registry-query"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Ex. diabète de type 2"
-          autoComplete="off"
-          required
-        />
-        <button
-          className="p3-button"
-          type="submit"
-          disabled={!query.trim() || state === "loading"}
-        >
-          {state === "loading" ? "Recherche…" : "Rechercher"}
-        </button>
-      </form>
+      <div className="page-section">
 
-      {state === "idle" && (
-        <div className="p3-feedback p3-guidance" role="status">
-          <span className="p3-guidance-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M12 8v.01M12 11v5m9-4a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-            </svg>
-          </span>
-          <div>
-            <strong>Recherchez un registre de pathologie</strong>
-            <p>
-              Saisissez un nom de pathologie pour consulter les informations
-              agrégées mises à disposition.
-            </p>
+        {/* Formulaire */}
+        <div className="card">
+          <form onSubmit={handleSubmit} style={{ display: "flex", gap: "1rem", alignItems: "flex-end", flexWrap: "wrap" }}>
+            <div className="form-field" style={{ flex: 1, minWidth: "14rem" }}>
+              <label htmlFor="registry-query">Pathologie</label>
+              <input
+                id="registry-query"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Ex. diabète de type 2"
+                autoComplete="off"
+                required
+              />
+            </div>
+            <button
+              className="btn btn-primary"
+              type="submit"
+              disabled={!query.trim() || state === "loading"}
+            >
+              {state === "loading" ? "Recherche…" : "Rechercher"}
+            </button>
+          </form>
+        </div>
+
+        {/* États */}
+        {state === "idle" && (
+          <div className="notice" role="status">
+            <h2>Recherchez un registre de pathologie</h2>
+            <p>Saisissez un nom de pathologie pour consulter les informations agrégées mises à disposition.</p>
           </div>
-        </div>
-      )}
-      {state === "loading" && (
-        <p className="p3-feedback" role="status">
-          Recherche dans les registres…
-        </p>
-      )}
-      {state === "empty" && (
-        <div className="p3-feedback" role="status">
-          Aucun registre trouvé pour « {query.trim()} ».
-        </div>
-      )}
-      {state === "error" && (
-        <div className="p3-feedback p3-error" role="alert">
-          <strong>Recherche indisponible</strong>
-          <p>{error}</p>
-        </div>
-      )}
-      {state === "ready" && result && (
-        <article className="p3-panel p3-registry-result">
-          <p className="p3-eyebrow">Registre de pathologie</p>
-          <h3>{result.libelle}</h3>
-          <p className="p3-muted">{result.pathologie}</p>
-          {result.description && <p>{result.description}</p>}
+        )}
 
-          <h4>Indicateurs agrégés</h4>
-          {result.indicators.length === 0 ? (
-            <p className="p3-empty">
-              Aucun indicateur agrégé n’est disponible pour ce registre.
-            </p>
-          ) : (
-            <dl className="p3-indicator-list">
-              {result.indicators.map((item) => (
-                <div key={item.label}>
-                  <dt>{item.label}</dt>
-                  <dd>
-                    {item.value === null || item.value < 10
-                      ? "Masqué (< 10)"
-                      : new Intl.NumberFormat("fr-MA").format(item.value)}
-                    {item.unit ? ` ${item.unit}` : ""}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </article>
-      )}
-    </section>
+        {state === "loading" && <Chargement message="Recherche dans les registres…" />}
+
+        {state === "empty" && (
+          <div className="notice" role="status">
+            <h2>Aucun résultat</h2>
+            <p>Aucun registre trouvé pour « {query.trim()} ».</p>
+          </div>
+        )}
+
+        {state === "error" && error && (
+          <ErreurNotice erreur={error} onReessayer={() => setState("idle")} />
+        )}
+
+        {/* Résultat */}
+        {state === "ready" && result && (
+          <section className="home-section" style={{ marginTop: "1.5rem" }} aria-labelledby="registry-heading">
+            <div className="section-heading">
+              <div>
+                <span className="section-eyebrow">Registre de pathologie</span>
+                <h2 id="registry-heading">{result.libelle}</h2>
+                <p>{result.pathologie}</p>
+                {result.description && (
+                  <p style={{ color: "var(--color-text-secondary)", lineHeight: 1.6 }}>{result.description}</p>
+                )}
+              </div>
+            </div>
+
+            <h3 style={{ fontSize: "var(--font-base)", fontWeight: 700, marginBottom: "1rem" }}>
+              Indicateurs agrégés
+            </h3>
+
+            {result.indicators.length === 0 ? (
+              <p className="form-hint">Aucun indicateur agrégé disponible pour ce registre.</p>
+            ) : (
+              <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(12rem, 1fr))", gap: "1rem", margin: 0 }}>
+                {result.indicators.map((item) => (
+                  <div key={item.label} className="stat-card">
+                    <dt className="stat-label">{item.label}</dt>
+                    <dd style={{ margin: 0, fontWeight: 700, fontSize: "var(--font-xl)", color: "var(--color-text)" }}>
+                      {item.value === null || item.value < 10 ? "Masqué (< 10)" : new Intl.NumberFormat("fr-MA").format(item.value)}
+                      {item.unit ? ` ${item.unit}` : ""}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+        )}
+      </div>
+    </>
   );
 }
