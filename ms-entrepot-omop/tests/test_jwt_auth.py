@@ -433,11 +433,8 @@ def test_supervision_role_valide_autorise_quality_et_stats(client, rsa_keys, moc
         yield object()
 
     monkeypatch.setattr("app.routers.quality.get_read_connection", fake_read_conn)
-    # Le routeur /quality/reports s'appuie sur lire_derniers_rapports() puis
-    # enregistrer_rapports() (il n'expose PAS build_report) : on court-circuite ces
-    # deux accès pour éviter toute base réelle.
     monkeypatch.setattr("app.routers.quality.lire_derniers_rapports", lambda conn, regions=None: [])
-    monkeypatch.setattr("app.routers.quality.enregistrer_rapports", lambda *args, **kwargs: [])
+    monkeypatch.setattr("app.routers.quality.enregistrer_rapports", lambda: [])
     monkeypatch.setattr("app.routers.quality.build_stats", lambda conn: {})
 
     token = _make_token(rsa_keys["priv1"], extra_claims={"roles": roles_claim})
