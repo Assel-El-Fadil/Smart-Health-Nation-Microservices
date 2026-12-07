@@ -29,6 +29,18 @@ _INGEST_SCOPE_DEFAUT = "entrepot.ingest"
 _OPPOSITION_SCOPE_DEFAUT = "entrepot.opposition"
 _ROLE_SUPERVISION_DEFAUT = "SUPER_ADMIN"
 
+# Kafka — consommateur d'ingestion (étape 6). Le topic d'entrée reçoit des
+# Bundles FHIR R4 publiés par le DPI ; le topic DLQ ne conserve que des
+# métadonnées techniques non sensibles (ni INS, ni pseudonyme, ni donnée médicale).
+_KAFKA_BOOTSTRAP_SERVERS_DEFAUT = "kafka:9092"
+_KAFKA_TOPIC_INGEST_DEFAUT = "g4.dossier.research-consented"
+_KAFKA_TOPIC_DLQ_DEFAUT = "g4.dossier.research-consented.dlq"
+_KAFKA_GROUP_ID_DEFAUT = "ms-entrepot-omop-ingest"
+_KAFKA_MAX_MESSAGE_BYTES_DEFAUT = 1048576
+_KAFKA_RETRY_MAX_DEFAUT = 3
+_KAFKA_DLQ_FLUSH_S_DEFAUT = 10.0
+_KAFKA_AUTO_OFFSET_RESET_DEFAUT = "earliest"
+
 
 def get_database_url() -> str:
     url = os.environ.get("DATABASE_URL")
@@ -155,3 +167,43 @@ def get_collecte_taille_max_octets() -> int:
 
 def get_collecte_intervalle_min() -> int:
     return int(os.environ.get("COLLECTE_INTERVALLE_MIN") or 60)
+
+
+def get_kafka_bootstrap_servers() -> str:
+    """Liste d'amorçage du broker Kafka (host:port[,host:port])."""
+    return os.environ.get("KAFKA_BOOTSTRAP_SERVERS") or _KAFKA_BOOTSTRAP_SERVERS_DEFAUT
+
+
+def get_kafka_topic_ingest() -> str:
+    """Topic d'entrée des Bundles FHIR R4 publiés par le DPI."""
+    return os.environ.get("KAFKA_TOPIC_INGEST") or _KAFKA_TOPIC_INGEST_DEFAUT
+
+
+def get_kafka_topic_dlq() -> str:
+    """Topic DLQ (métadonnées techniques non sensibles uniquement)."""
+    return os.environ.get("KAFKA_TOPIC_DLQ") or _KAFKA_TOPIC_DLQ_DEFAUT
+
+
+def get_kafka_group_id() -> str:
+    """Groupe de consommateurs Kafka (porte la persistance des offsets)."""
+    return os.environ.get("KAFKA_GROUP_ID") or _KAFKA_GROUP_ID_DEFAUT
+
+
+def get_kafka_max_message_bytes() -> int:
+    """Taille maximale acceptée d'un message avant envoi en DLQ."""
+    return int(os.environ.get("KAFKA_MAX_MESSAGE_BYTES") or _KAFKA_MAX_MESSAGE_BYTES_DEFAUT)
+
+
+def get_kafka_retry_max() -> int:
+    """Nombre maximal de tentatives pour une erreur temporaire."""
+    return int(os.environ.get("KAFKA_RETRY_MAX") or _KAFKA_RETRY_MAX_DEFAUT)
+
+
+def get_kafka_dlq_flush_s() -> float:
+    """Délai maximal d'attente de confirmation d'écriture dans la DLQ (secondes)."""
+    return float(os.environ.get("KAFKA_DLQ_FLUSH_S") or _KAFKA_DLQ_FLUSH_S_DEFAUT)
+
+
+def get_kafka_auto_offset_reset() -> str:
+    """Politique de positionnement initial (earliest | latest)."""
+    return os.environ.get("KAFKA_AUTO_OFFSET_RESET") or _KAFKA_AUTO_OFFSET_RESET_DEFAUT

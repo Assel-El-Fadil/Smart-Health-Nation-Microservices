@@ -11,6 +11,14 @@ export default defineConfig({
         target: "http://localhost:8006",
         changeOrigin: true,
       },
+      "/quality": {
+        target: "http://localhost:8006",
+        changeOrigin: true,
+      },
+      "/stats": {
+        target: "http://localhost:8006",
+        changeOrigin: true,
+      },
     },
   },
 });

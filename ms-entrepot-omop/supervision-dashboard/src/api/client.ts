@@ -1,4 +1,13 @@
 import { getToken } from "../auth/token";
+import {
+  getDemoCollecte,
+  getDemoHistorique,
+  getDemoIndicateurs,
+  getDemoQualityReports,
+  getDemoSources,
+  getDemoStats,
+} from "../data/demo/demoData";
+import type { QualityReportItem, StatsResponse } from "../types/quality";
 import type {
   CollecteResponse,
   HistoriqueResponse,
@@ -7,6 +16,7 @@ import type {
 } from "../types/supervision";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
 export class ApiError extends Error {
   status: number;
@@ -65,10 +75,12 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function fetchSources(): Promise<SourceEtat[]> {
+  if (IS_DEMO_MODE) return Promise.resolve(getDemoSources());
   return apiFetch<SourceEtat[]>("/supervision/sources");
 }
 
 export function fetchIndicateurs(source?: string, code?: string): Promise<SourceIndicateurs[]> {
+  if (IS_DEMO_MODE) return Promise.resolve(getDemoIndicateurs(source, code));
   const params = new URLSearchParams();
   if (source) params.set("source", source);
   if (code) params.set("code", code);
@@ -83,6 +95,7 @@ export function fetchHistorique(
   au?: string,
   limite = 1000,
 ): Promise<HistoriqueResponse> {
+  if (IS_DEMO_MODE) return Promise.resolve(getDemoHistorique(source, code, du, au, limite));
   const params = new URLSearchParams({ source, code, limite: String(limite) });
   if (du) params.set("du", du);
   if (au) params.set("au", au);
@@ -90,5 +103,17 @@ export function fetchHistorique(
 }
 
 export function triggerCollecte(): Promise<CollecteResponse> {
+  if (IS_DEMO_MODE) return Promise.resolve(getDemoCollecte());
   return apiFetch<CollecteResponse>("/supervision/collecte", { method: "POST" });
+}
+
+export function getQualityReports(region?: string): Promise<QualityReportItem[]> {
+  if (IS_DEMO_MODE) return Promise.resolve(getDemoQualityReports(region));
+  const qs = region ? `?region=${encodeURIComponent(region)}` : "";
+  return apiFetch<QualityReportItem[]>(`/quality/reports${qs}`);
+}
+
+export function getStats(): Promise<StatsResponse> {
+  if (IS_DEMO_MODE) return Promise.resolve(getDemoStats());
+  return apiFetch<StatsResponse>("/stats");
 }
