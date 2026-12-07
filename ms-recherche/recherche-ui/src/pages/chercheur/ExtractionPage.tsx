@@ -127,9 +127,17 @@ export default function ExtractionPage() {
         <button
           className="p3-button"
           type="submit"
-          disabled={state === "loading" || !Number.isSafeInteger(Number(projectIdInput)) || Number(projectIdInput) <= 0}
+          disabled={
+            state === "loading" ||
+            !Number.isSafeInteger(Number(projectIdInput)) ||
+            Number(projectIdInput) <= 0
+          }
         >
-          {state === "loading" ? "Extraction…" : format === "CSV" ? "Télécharger le CSV" : "Lancer l’extraction"}
+          {state === "loading"
+            ? "Extraction…"
+            : format === "CSV"
+              ? "Télécharger le CSV"
+              : "Lancer l’extraction"}
         </button>
       </form>
 
@@ -147,7 +155,9 @@ export default function ExtractionPage() {
         </div>
       )}
       {state === "loading" && (
-        <p className="p3-feedback" role="status">Vérification du périmètre et extraction des données…</p>
+        <p className="p3-feedback" role="status">
+          Vérification du périmètre et extraction des données…
+        </p>
       )}
       {state === "error" && (
         <div className="p3-feedback p3-error" role="alert">
@@ -175,8 +185,11 @@ export default function ExtractionPage() {
             </div>
           </div>
           <p className="p3-muted">
-            Extraite le {new Intl.DateTimeFormat("fr-MA", { dateStyle: "medium", timeStyle: "short" })
-              .format(new Date(result.dateExtraction))}
+            Extraite le{" "}
+            {new Intl.DateTimeFormat("fr-MA", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            }).format(new Date(result.dateExtraction))}
             {result.tronquee && ` · Limite de ${result.limiteLignes} lignes atteinte`}
           </p>
           {result.lignes.length === 0 ? (

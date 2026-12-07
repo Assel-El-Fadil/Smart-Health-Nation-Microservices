@@ -1,31 +1,19 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { MODE_DEMO } from "../../api/client";
+import { getUtilisateur } from "../../auth/token";
 import brandLogo from "../../assets/smart-health-nation-logo.png";
+import { useTheme } from "../../hooks/useTheme";
 
-type Theme = "light" | "dark";
-type NavigationIconName =
-  | "home"
-  | "add"
-  | "folder"
-  | "chart"
-  | "download"
-  | "search"
-  | "inbox";
+type NavigationIconName = "home" | "plus" | "folder" | "chart" | "download" | "search" | "user" | "inbox";
 type NavigationLink = {
   to: string;
   label: string;
   icon: NavigationIconName;
   end?: boolean;
 };
-const THEME_KEY = "shn-theme";
 
-function getInitialTheme(): Theme {
-  const savedTheme = window.localStorage.getItem(THEME_KEY);
-  if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
+const CASTING_URL = import.meta.env.VITE_CASTING_URL || "/";
 
 const navigationIcons: Record<NavigationIconName, ReactNode> = {
   home: (
@@ -34,7 +22,7 @@ const navigationIcons: Record<NavigationIconName, ReactNode> = {
       <path d="M5 9v12h14V9m-10 12v-7h6v7" />
     </>
   ),
-  add: (
+  plus: (
     <>
       <rect x="4" y="4" width="16" height="16" rx="2" />
       <path d="M12 8v8m-4-4h8" />
@@ -64,6 +52,12 @@ const navigationIcons: Record<NavigationIconName, ReactNode> = {
       <path d="m16 16 4.5 4.5" />
     </>
   ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+    </>
+  ),
   inbox: (
     <>
       <path d="M4 4h16l2 10v5H2v-5Z" />
@@ -72,35 +66,14 @@ const navigationIcons: Record<NavigationIconName, ReactNode> = {
   ),
 };
 
-function NavigationIcon({ name }: { name: NavigationIconName }) {
-  return (
-    <svg
-      className="nav-icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {navigationIcons[name]}
-    </svg>
-  );
-}
-
 const chercheurLinks: NavigationLink[] = [
   { to: "/chercheur", label: "Accueil", icon: "home", end: true },
-  {
-    to: "/chercheur/projets/nouveau",
-    label: "Déposer un projet",
-    icon: "add",
-  },
-  {
-    to: "/chercheur/projets",
-    label: "Mes projets",
-    icon: "folder",
-    end: true,
-  },
+  { to: "/chercheur/projets/nouveau", label: "Déposer un projet", icon: "plus" },
+  { to: "/chercheur/projets", label: "Mes projets", icon: "folder", end: true },
   { to: "/chercheur/cohortes", label: "Cohortes", icon: "chart" },
   { to: "/chercheur/extraction", label: "Extraction", icon: "download" },
   { to: "/chercheur/registres", label: "Registres", icon: "search" },
+  { to: "/chercheur/profil", label: "Mon profil", icon: "user" },
 ];
 
 const comiteLinks: NavigationLink[] = [
@@ -108,15 +81,33 @@ const comiteLinks: NavigationLink[] = [
   { to: "/comite/demandes", label: "Demandes", icon: "inbox" },
 ];
 
+function NavigationIcon({ name }: { name: NavigationIconName }) {
+  return (
+    <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {navigationIcons[name]}
+    </svg>
+  );
+}
+
+function initiales(nom: string | null, email: string | null): string {
+  if (nom) {
+    return nom
+      .replace(/^(dr\.?|pr\.?)\s+/i, "")
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((partie) => partie.charAt(0))
+      .join("")
+      .toUpperCase();
+  }
+  return email?.charAt(0).toUpperCase() ?? "U";
+}
+
 export default function Layout() {
   const isComite = useLocation().pathname.startsWith("/comite");
   const links = isComite ? comiteLinks : chercheurLinks;
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem(THEME_KEY, theme);
-  }, [theme]);
+  const { theme, basculer } = useTheme();
+  const { nom, email } = getUtilisateur();
+  const affichage = nom ?? email ?? "Utilisateur connecté";
 
   return (
     <div className="layout">
@@ -126,28 +117,28 @@ export default function Layout() {
           to={isComite ? "/comite" : "/chercheur"}
           aria-label="Health Data Hub — accueil de l’espace"
         >
-          <img
-            className="brand-logo"
-            src={brandLogo}
-            alt="Maroc Smart Health Nation"
-          />
-          <span className="brand-copy">
-            Plateforme hospitalière nationale · Maroc 2030
-          </span>
+          <img className="brand-logo" src={brandLogo} alt="Maroc Smart Health Nation" />
+          <span className="brand-copy">Plateforme hospitalière nationale · Maroc 2030</span>
         </NavLink>
         <div className="topbar-actions">
+          {MODE_DEMO && (
+            <span className="demo-badge" title="Données simulées, sans backend">
+              Mode démo
+            </span>
+          )}
           <span className="workspace-badge">
             <span className="workspace-dot" aria-hidden="true" />
             {isComite ? "Espace Comité" : "Espace Chercheur"}
           </span>
+          <a className="header-link" href={CASTING_URL} title="Retour au choix des espaces">
+            <span>Changer d’espace</span>
+          </a>
           <button
             className="theme-toggle"
             type="button"
             aria-label={`Passer au thème ${theme === "light" ? "sombre" : "clair"}`}
             title={`Thème ${theme === "light" ? "sombre" : "clair"}`}
-            onClick={() =>
-              setTheme((current) => (current === "light" ? "dark" : "light"))
-            }
+            onClick={basculer}
           >
             {theme === "light" ? (
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -160,6 +151,13 @@ export default function Layout() {
               </svg>
             )}
           </button>
+          <div className="profile-trigger" aria-label={`Connecté : ${affichage}`}>
+            <span className="profile-avatar" aria-hidden="true">{initiales(nom, email)}</span>
+            <span className="profile-copy">
+              <span className="profile-name">{affichage}</span>
+              <span className="profile-caption">{isComite ? "Espace Comité" : "Espace Chercheur"}</span>
+            </span>
+          </div>
         </div>
       </header>
 

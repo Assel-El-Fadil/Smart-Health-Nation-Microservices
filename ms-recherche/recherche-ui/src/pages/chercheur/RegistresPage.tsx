@@ -5,9 +5,7 @@ import { searchRegistry, type RegistryResult } from "../../api/cohortes";
 export default function RegistresPage() {
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<RegistryResult | null>(null);
-  const [state, setState] = useState<
-    "idle" | "loading" | "ready" | "empty" | "error"
-  >("idle");
+  const [state, setState] = useState<"idle" | "loading" | "ready" | "empty" | "error">("idle");
   const [error, setError] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -42,7 +40,7 @@ export default function RegistresPage() {
         <h2>Registres de pathologies</h2>
         <p>
           Consultez les effectifs agrégés par région pour un code de pathologie
-          présent dans l’entrepôt.
+          présent dans l’entrepôt. Les effectifs inférieurs à 10 sont masqués.
         </p>
       </header>
 
@@ -83,9 +81,7 @@ export default function RegistresPage() {
         </div>
       )}
       {state === "loading" && (
-        <p className="p3-feedback" role="status">
-          Recherche dans les registres…
-        </p>
+        <p className="p3-feedback" role="status">Recherche dans les registres…</p>
       )}
       {state === "empty" && (
         <div className="p3-feedback" role="status">
@@ -107,17 +103,15 @@ export default function RegistresPage() {
 
           <h4>Indicateurs agrégés</h4>
           {result.indicators.length === 0 ? (
-            <p className="p3-empty">
-              Aucun indicateur agrégé n’est disponible pour ce registre.
-            </p>
+            <p className="p3-empty">Aucun indicateur agrégé n’est disponible pour ce registre.</p>
           ) : (
             <dl className="p3-indicator-list">
               {result.indicators.map((item) => (
                 <div key={item.label}>
                   <dt>{item.label}</dt>
                   <dd>
-                    {item.value === null
-                      ? "—"
+                    {item.value === null || item.value < 10
+                      ? "< 10"
                       : new Intl.NumberFormat("fr-MA").format(item.value)}
                     {item.unit ? ` ${item.unit}` : ""}
                   </dd>

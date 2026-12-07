@@ -56,4 +56,19 @@ public class PerimetreRepository {
             throw new IllegalStateException("Périmètre impossible à sérialiser", e);
         }
     }
+
+    /**
+     * Enregistre le périmètre structuré d'un projet (colonne {@code perimetre_structure}).
+     * Le projet doit déjà exister (créé via JPA) : la colonne JSONB n'est pas mappée dans l'entité.
+     *
+     * @throws ResourceNotFoundException si aucun projet ne porte cet identifiant
+     */
+    public void enregistrer(Long projetId, PerimetreRecherche perimetre) {
+        int lignes = jdbc.update(
+                "UPDATE recherche.projet SET perimetre_structure = ?::jsonb WHERE id = ?",
+                versJson(perimetre), projetId);
+        if (lignes == 0) {
+            throw new ResourceNotFoundException("Projet " + projetId + " introuvable");
+        }
+    }
 }

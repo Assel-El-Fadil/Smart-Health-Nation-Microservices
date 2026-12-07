@@ -5,7 +5,7 @@ import {
   getCohortStatsMock,
   searchRegistryMock,
 } from "./cohortesMock";
-import type { Domaine, PerimetreRecherche } from "../types/perimetre";
+import { LIBELLES_REGION, type Domaine, type PerimetreRecherche, type Region } from "../types/perimetre";
 
 export interface CohortAggregate {
   label: string;
@@ -24,10 +24,10 @@ export interface CohortStats {
 interface StatistiquesCohorte {
   projetId: number;
   perimetre: PerimetreRecherche;
-  total: number;
-  parRegion: { valeur: string; effectif: number }[];
-  parSexe: { valeur: string; effectif: number }[];
-  parTrancheAge: { valeur: string; effectif: number }[];
+  total: number | null;
+  parRegion: { valeur: string; effectif: number | null }[];
+  parSexe: { valeur: string; effectif: number | null }[];
+  parTrancheAge: { valeur: string; effectif: number | null }[];
   calculeLe: string;
 }
 
@@ -56,13 +56,24 @@ export interface RegistryResult {
   indicators: CohortAggregate[];
 }
 
+function estRegion(region: string): region is Region {
+  return Object.prototype.hasOwnProperty.call(LIBELLES_REGION, region);
+}
+
+function libelleRegion(region: string): string {
+  return estRegion(region) ? LIBELLES_REGION[region] : region;
+}
+
 export async function getCohortStats(projectId: number): Promise<CohortStats> {
   if (MODE_DEMO) return getCohortStatsMock(projectId);
   const stats = await apiFetch<StatistiquesCohorte>(`/projects/${projectId}/cohort/stats`);
   return {
     projectId: stats.projetId,
     patientCount: stats.total,
-    byRegion: stats.parRegion.map(({ valeur, effectif }) => ({ region: valeur, count: effectif })),
+    byRegion: stats.parRegion.map(({ valeur, effectif }) => ({
+      region: libelleRegion(valeur),
+      count: effectif,
+    })),
     aggregates: [
       ...stats.parSexe.map(({ valeur, effectif }) => ({
         label: `Par sexe · ${valeur}`,

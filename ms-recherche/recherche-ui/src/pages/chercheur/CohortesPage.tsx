@@ -12,16 +12,14 @@ function errorMessage(error: unknown): string {
 }
 
 function formatEffectif(value: number | null): string {
-  if (value === null) return "—";
+  if (value === null || value < 10) return "< 10";
   return new Intl.NumberFormat("fr-MA").format(value);
 }
 
 export default function CohortesPage() {
   const [projectIdInput, setProjectIdInput] = useState("");
   const [stats, setStats] = useState<CohortStats | null>(null);
-  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">(
-    "idle",
-  );
+  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [error, setError] = useState("");
 
   const chartMaximum = useMemo(
@@ -30,7 +28,7 @@ export default function CohortesPage() {
         1,
         ...((stats?.byRegion ?? [])
           .map(({ count }) => count)
-          .filter((count): count is number => count !== null)),
+          .filter((count): count is number => count !== null && count >= 10)),
       ),
     [stats],
   );
@@ -59,7 +57,7 @@ export default function CohortesPage() {
         <h2>Cohortes et statistiques</h2>
         <p>
           Consultez les effectifs agrégés calculés selon le périmètre structuré
-          de votre projet.
+          de votre projet. Les effectifs inférieurs à 10 sont masqués.
         </p>
       </header>
 
@@ -140,7 +138,7 @@ export default function CohortesPage() {
             <div className="p3-panel-heading">
               <div>
                 <h3>Répartition des effectifs par région</h3>
-                <p>Les effectifs calculés sont affichés sans seuil de masquage.</p>
+                <p>Les effectifs inférieurs à 10 sont masqués.</p>
               </div>
               {stats.updatedAt && (
                 <time dateTime={stats.updatedAt}>
@@ -153,16 +151,14 @@ export default function CohortesPage() {
               )}
             </div>
             {stats.byRegion.length === 0 ? (
-              <p className="p3-empty">
-                Aucune répartition régionale disponible.
-              </p>
+              <p className="p3-empty">Aucune répartition régionale disponible.</p>
             ) : (
               <ul className="p3-bars">
                 {stats.byRegion.map(({ region, count }) => (
                   <li key={region}>
                     <span>{region}</span>
                     <div className="p3-bar-track" aria-hidden="true">
-                      {count !== null && (
+                      {count !== null && count >= 10 && (
                         <span
                           className="p3-bar"
                           style={{

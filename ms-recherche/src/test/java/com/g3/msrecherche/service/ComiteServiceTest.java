@@ -145,7 +145,7 @@ class ComiteServiceTest {
     @Test
     void leDetailContientLePerimetreStructure() {
         Projet projet = projet(8L, StatutProjet.EN_EVALUATION);
-        PerimetreRecherche perimetre = new PerimetreRecherche(Set.of(Region.FES),
+        PerimetreRecherche perimetre = new PerimetreRecherche(Set.of(Region.FES_MEKNES),
                 new Periode(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)),
                 null, null, null, null, null, Set.of(Domaine.PERSON));
         when(projetRepository.findById(8L)).thenReturn(Optional.of(projet));

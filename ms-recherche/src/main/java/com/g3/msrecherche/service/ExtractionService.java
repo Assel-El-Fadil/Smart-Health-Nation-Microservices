@@ -128,7 +128,7 @@ public class ExtractionService {
 
     private static String regionDepuisCode(String code) {
         for (Region region : Region.values()) {
-            if (region.code().equals(code)) {
+            if (region.code().equalsIgnoreCase(code) || region.name().equalsIgnoreCase(code)) {
                 return region.name();
             }
         }

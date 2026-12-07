@@ -33,7 +33,7 @@ class PerimetreRechercheTest {
     }
 
     private static PerimetreRecherche perimetre(Set<String> tranches, Set<String> diagnostics, Periode periode) {
-        return new PerimetreRecherche(Set.of(Region.FES), periode, Set.of(Sexe.FEMME), tranches,
+        return new PerimetreRecherche(Set.of(Region.FES_MEKNES), periode, Set.of(Sexe.FEMME), tranches,
                 diagnostics, Set.of("http://loinc.org|4548-4"),
                 Set.of("http://www.nlm.nih.gov/research/umls/rxnorm|860975"), Set.of(Domaine.CONDITION));
     }

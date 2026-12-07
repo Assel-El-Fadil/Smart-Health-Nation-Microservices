@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class AccesProjetTest {
 
-    static final PerimetreRecherche PERIMETRE = new PerimetreRecherche(Set.of(Region.FES),
+    static final PerimetreRecherche PERIMETRE = new PerimetreRecherche(Set.of(Region.FES_MEKNES),
             new Periode(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)),
             null, null, null, null, null, Set.of(Domaine.PERSON));
 

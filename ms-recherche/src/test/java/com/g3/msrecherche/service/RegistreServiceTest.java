@@ -38,11 +38,31 @@ class RegistreServiceTest {
                     List.of(new SimpleGrantedAuthority("ROLE_CHERCHEUR")));
 
     private RegistreService service() {
-        return new RegistreService(entrepot, auditService);
+        return new RegistreService(entrepot, auditService, new ConfidentialityPolicy(10));
     }
 
     @Test
     void rechercheUnCodeSnomedEtRenvoieLesEffectifsAgreges() {
+        when(entrepot.lignes(contains("condition_source_value = :pathology"), any()))
+                .thenReturn(List.of(
+                        Map.of("region", "fes", "effectif", 13L),
+                        Map.of("region", "rabat", "effectif", 15L)));
+
+        RegistryResponse response = service().consulterRegistre(CODE, authentication);
+
+        assertThat(response.pathologie()).isEqualTo(CODE);
+        assertThat(response.indicators()).extracting("label")
+                .containsExactly("Effectif total", "Région FES", "Région RABAT");
+        assertThat(response.indicators()).extracting("value").containsExactly(28L, 13L, 15L);
+
+        ArgumentCaptor<SqlParameterSource> parameters = ArgumentCaptor.forClass(SqlParameterSource.class);
+        verify(entrepot).lignes(contains("condition_source_value = :pathology"), parameters.capture());
+        assertThat(parameters.getValue().getValue("pathology")).isEqualTo(CODE);
+        verify(auditService).tracer(authentication, "CONSULTATION_REGISTRE", "registres", "codeSNOMED=" + CODE);
+    }
+
+    @Test
+    void masqueLesEffectifsSousLeSeuilDansLeRegistre() {
         when(entrepot.lignes(contains("condition_source_value = :pathology"), any()))
                 .thenReturn(List.of(
                         Map.of("region", "fes", "effectif", 3L),
@@ -50,15 +70,7 @@ class RegistreServiceTest {
 
         RegistryResponse response = service().consulterRegistre(CODE, authentication);
 
-        assertThat(response.pathologie()).isEqualTo(CODE);
-        assertThat(response.indicators()).extracting("label")
-                .containsExactly("Effectif total", "Région FES", "Région RABAT");
-        assertThat(response.indicators()).extracting("value").containsExactly(8L, 3L, 5L);
-
-        ArgumentCaptor<SqlParameterSource> parameters = ArgumentCaptor.forClass(SqlParameterSource.class);
-        verify(entrepot).lignes(contains("condition_source_value = :pathology"), parameters.capture());
-        assertThat(parameters.getValue().getValue("pathology")).isEqualTo(CODE);
-        verify(auditService).tracer(authentication, "CONSULTATION_REGISTRE", "registres", "codeSNOMED=" + CODE);
+        assertThat(response.indicators()).extracting("value").containsExactly(null, null, null);
     }
 
     @Test

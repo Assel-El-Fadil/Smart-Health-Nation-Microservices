@@ -6,12 +6,12 @@ import java.util.List;
 /** Contrat agrégé des statistiques d'une cohorte de projet. */
 public record CohortStatsResponse(
         Long projectId,
-        Integer patientCount,
+        Long patientCount,
         List<RegionalCount> byRegion,
         List<Aggregate> aggregates,
         Instant updatedAt) {
 
-    public record RegionalCount(String region, Integer count) {
+    public record RegionalCount(String region, Long count) {
     }
 
     public record Aggregate(String label, Long value, String unit) {

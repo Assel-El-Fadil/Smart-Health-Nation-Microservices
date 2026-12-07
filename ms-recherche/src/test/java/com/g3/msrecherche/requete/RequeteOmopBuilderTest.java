@@ -24,7 +24,7 @@ class RequeteOmopBuilderTest {
     private final RequeteOmopBuilder builder = new RequeteOmopBuilder();
 
     private static PerimetreRecherche perimetre(Set<Sexe> sexes, Set<String> tranches, Set<String> diagnostics) {
-        return new PerimetreRecherche(Set.of(Region.FES, Region.RABAT),
+        return new PerimetreRecherche(Set.of(Region.FES_MEKNES, Region.RABAT_SALE_KENITRA),
                 new Periode(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)),
                 sexes, tranches, diagnostics, Set.of("http://loinc.org|4548-4"), Set.of(),
                 Set.of(Domaine.PERSON, Domaine.CONDITION, Domaine.MEASUREMENT));
