@@ -39,6 +39,7 @@ public class SecurityConfig {
             "/login",
             "/login/**",       // CIN + one-time-password steps (/login/otp, /login/otp/send)
             "/logout",
+            "/connect/logout", // OIDC logout of the frontends (ends the identity session)
             "/actuator/health",
             "/actuator/health/**",
             "/actuator/info"

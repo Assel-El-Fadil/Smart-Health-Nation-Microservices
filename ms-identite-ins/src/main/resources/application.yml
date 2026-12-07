@@ -81,6 +81,12 @@ identity:
       redirect-uris: ${SENTINEL_REDIRECT_URIS:}
       access-token-ttl: ${SENTINEL_ACCESS_TOKEN_TTL:15m}
       refresh-token-ttl: ${SENTINEL_REFRESH_TOKEN_TTL:8h}   # rotated at each use
+    g1-portal:                        # G1 frontends (space-selector-ui, g1-portal-ui): public client, single sign-on between them
+      client-id: ${G1_PORTAL_CLIENT_ID:g1-portal}
+      redirect-uris: ${G1_PORTAL_REDIRECT_URIS:}
+      post-logout-redirect-uris: ${G1_PORTAL_POST_LOGOUT_REDIRECT_URIS:}   # after /connect/logout (the selector's home page)
+      access-token-ttl: ${G1_PORTAL_ACCESS_TOKEN_TTL:15m}
+      refresh-token-ttl: ${G1_PORTAL_REFRESH_TOKEN_TTL:8h}  # rotated at each use
 
   # CIN + one-time-password login (every role except SUPER_ADMIN). The code is e-mailed through
   # SMTP_HOST; without it no code can be delivered (dev: logged instead, see application-dev.yml).

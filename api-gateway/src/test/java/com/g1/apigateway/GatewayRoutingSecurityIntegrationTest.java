@@ -167,6 +167,10 @@ class GatewayRoutingSecurityIntegrationTest {
         webTestClient.post().uri("/login/otp/send").bodyValue("cin=AB123456").exchange().expectStatus().isOk();
         assertThat(LAST_REQUEST.get().method()).isEqualTo("POST");
         assertThat(LAST_REQUEST.get().path()).isEqualTo("/login/otp/send");
+
+        // OIDC logout of the frontends: public, forwarded to the identity service
+        webTestClient.get().uri("/connect/logout?id_token_hint=x").exchange().expectStatus().isOk();
+        assertThat(LAST_REQUEST.get().path()).isEqualTo("/connect/logout");
     }
 
     @Test
