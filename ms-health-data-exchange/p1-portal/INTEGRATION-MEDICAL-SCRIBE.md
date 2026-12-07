@@ -26,6 +26,8 @@ Depuis la racine :
 
 Ce script compile **les composants Scribe existants** dans `ms-health-data-exchange/p1-portal/target/generated-resources/static/medical-scribe`. Maven les inclut dans le service HDE au prochain lancement/packaging. Node est nécessaire à la compilation, pas à l'exécution des deux services. Aucune nouvelle application ni copie de composants métier n'est créée.
 
+Avec le service Compose `ms-health-data-exchange`, l'image est construite depuis la racine du dépôt et compile les ressources Scribe dans une étape Node avant le packaging Maven. `SCRIBE_BASE_URL` désigne le backend Scribe ; la valeur Compose par défaut `http://host.docker.internal:8015` vise une instance démarrée sur l'hôte. Pour une démonstration P1 fictive, utiliser explicitement `APP_AUTH_MODE=mock` et `P1_SPRING_PROFILES_ACTIVE=local` ; sinon le mode par défaut est OIDC.
+
 Si vous faites `mvn clean`, exécutez cette compilation **après le nettoyage et avant `package` ou `spring-boot:run`** : le nettoyage supprime les ressources générées. Exemple de packaging depuis `ms-medical-scribe` :
 
 ```powershell
@@ -65,7 +67,7 @@ Ouvrez **http://localhost:8013**. Connectez-vous au portail, ouvrez un patient p
 
 ## Authentification et accès
 
-- HDE conserve sa validation de jetons existante : comptes mock si `APP_AUTH_MODE=mock`, G1/JWKS si `APP_AUTH_MODE=oidc`.
+- HDE conserve sa validation de jetons existante : comptes mock avec le profil `local` et `APP_AUTH_MODE=mock`, G1/JWKS si `APP_AUTH_MODE=oidc`.
 - La façade Scribe est réservée au rôle médecin. Elle transmet le jeton validé, l'établissement contrôlé par `UserContextResolver` et l'INS sélectionné ; aucune clé Groq ne passe dans le navigateur.
 - Scribe vérifie le jeton auprès de HDE et reprend l'INPE renvoyé par `/auth/me`. Ce champ `professionalId` est un ajout au contrat existant. Aucun compte, INS ou établissement n'est codé en dur dans l'intégration.
 - Le nouvel endpoint HDE `GET /api/v1/patients/{INS}/scribe-context` utilise les méthodes existantes de `PatientRecordService` et son connecteur G4. Il renvoie uniquement les rencontres autorisées de l'établissement actif.

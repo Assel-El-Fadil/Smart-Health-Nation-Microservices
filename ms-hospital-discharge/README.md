@@ -1,54 +1,50 @@
-# ms-hospital-discharge — Partie P4 (Réception, Facturation de sortie & Départ)
+# ms-hospital-discharge
 
-| Information | Valeur |
-| :--- | :--- |
-| Service Name | `ms-hospital-discharge` |
-| Groupe | G5 — Interopérabilité & Parcours Hospitalier |
-| Périmètre implémenté | P4 : Espace Réceptionniste, recherche patient INS, facturation de sortie G5, confirmation du départ, aperçu événement Kafka |
-| Port | `8014` |
-| Interface locale | `http://localhost:8014/` |
-| OpenAPI / Swagger | `http://localhost:8014/docs` |
+Microservice G5 de préparation médicale P3 et de finalisation administrative P4. Java 21, Maven, Spring Boot 3.5 ; port `8014` par défaut. [API_REFERENCE.md](API_REFERENCE.md) décrit les routes, DTO, erreurs, rôles, transitions et dépendances. Swagger UI : `http://localhost:8014/docs` ; OpenAPI JSON : `http://localhost:8014/v3/api-docs`.
 
-## Lancement en local (profil `local` par défaut)
+Les opérations médicales nécessitent le rôle `MEDECIN`, le même INPE et le même établissement actif que le dossier ; la réception nécessite `RECEPTIONNISTE` et le même établissement actif. Hors profil local, le service valide un JWT G1. La page P4 est accessible, mais son navigateur ne propage pas encore de Bearer ni aux liens PDF : un client/proxy authentifié est nécessaire hors local. Voir [SECURITE_G1.md](SECURITE_G1.md).
 
-Le profil `local` utilise une base H2 en mémoire (`discharge_db` en mode MySQL) et un jeu de données fictives (`TEST-INS-001`, `TEST-INS-002`, `TEST-INS-003`) pour tester immédiatement sans dépendre des autres services :
+## Démarrage H2 local
+
+Dans PowerShell, à partir de la racine du dépôt :
 
 ```powershell
 cd ms-hospital-discharge
-mvn spring-boot:run
+mvn spring-boot:run '-Dspring-boot.run.profiles=local'
 ```
 
-Puis ouvrir :
-- UI Réceptionniste : `http://localhost:8014/`
-- Swagger UI : `http://localhost:8014/docs`
-- Console H2 : `http://localhost:8014/h2-console` (`jdbc:h2:mem:discharge_db`, user `sa`, sans mot de passe)
+Le profil `local` utilise H2 en mémoire et `create-drop` : données perdues à l'arrêt. Identités, DPI et documents médicaux sont fictifs ; le filtre local attribue par défaut le rôle réceptionniste, et `X-Local-Role: MEDECIN` sélectionne le médecin de démonstration. Ne pas exposer ce profil sur un réseau non fiable. L'interface P3 est intégrée au portail P1 ; son mode fictif exige aussi son profil `local`. H2 ne valide pas MySQL.
 
-Pour lancer les tests :
+## Démarrage MySQL
+
+Créer la base et les trois tables du périmètre officiel avec [les instructions et le script local](MYSQL_G4_INTEGRATION.md). Les tables de facturation P4 ne figurent pas dans le SQL officiel : leur proposition séparée exige l'accord préalable G1/P4. Sans elles, `ddl-auto=validate` échouera. Le service ne lance pas de migration ni de script SQL. Ne pas combiner `mysql` et `local`.
 
 ```powershell
 cd ms-hospital-discharge
-mvn test
+$dischargeCredential = Get-Credential -Message 'Compte MySQL de discharge_db'
+$env:MYSQL_USER = $dischargeCredential.UserName
+$env:MYSQL_PASSWORD = $dischargeCredential.GetNetworkCredential().Password
+$env:MYSQL_HOST = 'localhost'
+$env:MYSQL_PORT = '3306'
+$env:MYSQL_DB = 'discharge_db'
+$env:EUREKA_CLIENT_ENABLED = 'false'
+mvn spring-boot:run '-Dspring-boot.run.profiles=mysql'
 ```
 
-## Lancement avec MySQL et API G4 réelle
+Configurer également les paramètres G1 et G4 ci-dessous. Retirer ensuite `Env:MYSQL_PASSWORD` et fermer le terminal. Les brouillons médicaux et la validation finale hors local restent indisponibles faute de contrat de stockage/publication G4 ; l'adaptateur HTTP de réception utilise des routes de lecture historiques non confirmées, sans clôture réelle confirmée. La facturation existante utilise des tarifs de démonstration et n'est pas un contrat G1 de facturation.
 
-Activer le profil `mysql` :
+## Configuration par environnement
 
-```powershell
-mvn spring-boot:run -Dspring-boot.run.profiles=mysql
-```
+| Variable | Usage |
+|---|---|
+| `SERVER_PORT` | Port HTTP, défaut `8014`. |
+| `MYSQL_USER`, `MYSQL_PASSWORD` | Identifiants obligatoires du profil `mysql`, sans valeur par défaut. |
+| `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DB` | Hôte, port et base ; défauts `localhost`, `3306`, `discharge_db`. |
+| `MYSQL_URL` | Remplace l'URL JDBC complète ; la valeur par défaut utilise UTC. |
+| `IDENTITY_JWK_SET_URI`, `IDENTITY_ISSUER`, `JWT_AUDIENCE` | JWKS, émetteur et audience du JWT G1 ; défauts de développement dans `application.yml`. |
+| `G4_DPI_BASE_URL` | URL de base de l'adaptateur HTTP historique, défaut `http://localhost:8012` ; routes non confirmées. |
+| `EUREKA_URL`, `EUREKA_PREFER_IP_ADDRESS`, `EUREKA_CLIENT_ENABLED` | Découverte Eureka ; le profil local désactive le client. |
 
-Variables utiles : `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DB`, `MYSQL_USER`, `MYSQL_PASSWORD`, `G4_DPI_BASE_URL`.
+Les propriétés `discharge.billing.*`, `discharge.g4.*` et `discharge.kafka.*` sont configurables par les conventions Spring Boot. Les tarifs sont fictifs ; l'événement Kafka est un aperçu, pas une publication. L'adaptateur HTTP utilise les délais `discharge.g4.connect-timeout-ms` et `read-timeout-ms`.
 
-## Endpoints P4 exposés
-
-| Méthode | Route | Rôle |
-|---|---|---|
-| `GET` | `/api/reception/patients/{ins}` | Recherche patient par INS (adaptateur G4) |
-| `GET` | `/api/reception/patients/{ins}/encounters` | Liste des séjours/consultations du patient |
-| `GET` | `/api/reception/discharges?status=...` | Liste des dossiers de sortie de l'établissement actif |
-| `GET` | `/api/reception/discharges/{id}` | Détail administratif + étapes P3 (lecture seule) + facture + aperçu Kafka |
-| `POST` | `/api/reception/discharges/{id}/invoice` | Générer la facture de sortie dans G5 (idempotent) |
-| `GET` | `/api/reception/discharges/{id}/invoice` | Consulter la facture du dossier |
-| `GET` | `/api/reception/invoices/{invoiceId}` | Consulter une facture par ID |
-| `POST` | `/api/reception/discharges/{id}/confirm-departure` | Confirmer le départ effectif et synchroniser G4 |
+Pour les décisions ouvertes G1/G4 et la liste des contrats déjà constatés, consulter [API_REFERENCE.md](API_REFERENCE.md) et [SECURITE_G1.md](SECURITE_G1.md). Les documents de passation et audits sont historiques ; la référence actuelle fait foi.

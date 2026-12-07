@@ -30,7 +30,7 @@ public record DischargeDossierUpdatedEvent(
     public record InvoicePayload(
         String id,
         String number,
-        InvoiceStatus status,
+        String status,
         BigDecimal total,
         String currency
     ) {}

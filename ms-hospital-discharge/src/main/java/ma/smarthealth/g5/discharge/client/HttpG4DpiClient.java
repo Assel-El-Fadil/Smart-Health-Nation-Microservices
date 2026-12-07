@@ -10,7 +10,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
@@ -20,10 +22,11 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Real HTTP FHIR R4 client for G4 (ms-mdp-clinique).
+ * Provisional HTTP adapter. Existing patient/list routes are assumptions, not confirmed G4 contracts.
  * Activated when discharge.g4.use-local-adapter=false.
  */
 @Component
+@Profile("!local & !dev & !test")
 @ConditionalOnProperty(name = "discharge.g4.use-local-adapter", havingValue = "false")
 public class HttpG4DpiClient implements G4DpiClient {
 
@@ -33,8 +36,12 @@ public class HttpG4DpiClient implements G4DpiClient {
     private final RestClient restClient;
 
     public HttpG4DpiClient(DischargeProperties properties) {
+        var requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(properties.getG4().getConnectTimeoutMs());
+        requestFactory.setReadTimeout(properties.getG4().getReadTimeoutMs());
         this.restClient = RestClient.builder()
             .baseUrl(properties.getG4().getBaseUrl())
+            .requestFactory(requestFactory)
             .build();
     }
 
@@ -57,8 +64,10 @@ public class HttpG4DpiClient implements G4DpiClient {
             ));
         } catch (HttpClientErrorException.NotFound ex) {
             return Optional.empty();
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden ex) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "G4_ACCESS_DENIED", "Accès au DPI refusé.");
         } catch (Exception ex) {
-            log.warn("G4 patient lookup failed for ins={}: {}", ins, ex.getMessage());
+            log.warn("G4 patient lookup failed");
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "G4_UNAVAILABLE", "Service DPI G4 indisponible.");
         }
     }
@@ -81,15 +90,17 @@ public class HttpG4DpiClient implements G4DpiClient {
                 }
             }
             return result;
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden ex) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "G4_ACCESS_DENIED", "Accès au DPI refusé.");
         } catch (Exception ex) {
-            log.warn("G4 encounter list failed for ins={}: {}", ins, ex.getMessage());
+            log.warn("G4 encounter list failed");
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "G4_UNAVAILABLE", "Service DPI G4 indisponible.");
         }
     }
 
     @Override
     public Optional<EncounterSummaryDto> findEncounterById(String encounterId) {
-        // G4 FHIR read by Encounter id can be wired once confirmed with G4.
+        // Legacy placeholder: this empty result is not evidence that an encounter does not exist.
         return Optional.empty();
     }
 
@@ -106,7 +117,7 @@ public class HttpG4DpiClient implements G4DpiClient {
     public boolean closeEncounter(String encounterId) {
         // G4 write/close endpoint is not yet confirmed in G4 documentation.
         // Returns false so workflow safely stays in WAITING_G4_SYNC until G4 confirms API or Kafka consumption.
-        log.info("G4 Encounter closure endpoint not yet configured; keeping encounterId={} pending G4 sync.", encounterId);
+        log.info("G4 Encounter closure endpoint not yet configured; keeping synchronization pending.");
         return false;
     }
 

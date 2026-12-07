@@ -49,7 +49,7 @@ public class DischargeInvoice {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
-    private InvoiceStatus status = InvoiceStatus.GENERATED;
+    private InvoiceRecordStatus status = InvoiceRecordStatus.GENERATED;
 
     @Column(name = "issued_at", nullable = false, updatable = false)
     private Instant issuedAt;
@@ -133,11 +133,11 @@ public class DischargeInvoice {
         this.totalAmount = totalAmount;
     }
 
-    public InvoiceStatus getStatus() {
+    public InvoiceRecordStatus getStatus() {
         return status;
     }
 
-    public void setStatus(InvoiceStatus status) {
+    public void setStatus(InvoiceRecordStatus status) {
         this.status = status;
     }
 

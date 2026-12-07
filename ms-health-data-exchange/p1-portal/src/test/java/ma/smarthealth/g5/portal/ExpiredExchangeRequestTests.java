@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(properties = "app.exchange.authorization.mock-decision=EXPIRED")
-@ActiveProfiles("test")
+@ActiveProfiles({"local", "test"})
 @AutoConfigureMockMvc
 class ExpiredExchangeRequestTests {
     @Autowired private MockMvc mockMvc;

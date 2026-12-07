@@ -1,6 +1,6 @@
 package ma.smarthealth.g5.discharge.dto;
 
-import ma.smarthealth.g5.discharge.domain.InvoiceStatus;
+import ma.smarthealth.g5.discharge.domain.InvoiceRecordStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -15,7 +15,7 @@ public record InvoiceResponseDto(
     String hospitalId,
     String currency,
     BigDecimal totalAmount,
-    InvoiceStatus status,
+    InvoiceRecordStatus status,
     Instant issuedAt,
     String issuedBy,
     List<InvoiceLineDto> lines

@@ -20,7 +20,7 @@ import java.time.Instant;
 @Entity
 @Table(
     name = "discharge_steps",
-    uniqueConstraints = @UniqueConstraint(name = "uk_discharge_step_type", columnNames = {"discharge_id", "step_type"})
+    uniqueConstraints = @UniqueConstraint(name = "uq_discharge_step", columnNames = {"discharge_id", "step_type"})
 )
 public class DischargeStep {
 

@@ -1,7 +1,15 @@
+FROM node:22-alpine AS scribe-ui
+WORKDIR /workspace/ms-medical-scribe
+COPY ms-medical-scribe/frontend-integration ./frontend-integration
+COPY space-selector-ui/src/assets/smart-health-nation-logo.png /workspace/space-selector-ui/src/assets/smart-health-nation-logo.png
+RUN npm install --prefix target/local-preview --no-audit --no-fund --package-lock=false react react-dom esbuild \
+    && node frontend-integration/build-portal.cjs
+
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /workspace
-COPY pom.xml .
-COPY src ./src
+COPY ms-health-data-exchange/p1-portal/pom.xml .
+COPY ms-health-data-exchange/p1-portal/src ./src
+COPY --from=scribe-ui /workspace/ms-health-data-exchange/p1-portal/target/generated-resources ./target/generated-resources
 RUN mvn -B -DskipTests package
 
 FROM eclipse-temurin:17-jre

@@ -85,14 +85,25 @@ async function request(path, options = {}) {
     let message = `Erreur du service (${response.status}).`;
     try {
       const problem = await response.json();
-      message = problem.detail || problem.title || message;
+      message = problem.detail || problem.message || problem.title || message;
     } catch { /* La réponse peut ne pas contenir un document JSON. */ }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return response.status === 204 ? null : response.json();
 }
 
 async function initialize() {
+  // The old static preview cannot provide P1/P2/P5/P6 or an authenticated session.
+  // Send it to the common portal; the query string never selects an identity.
+  if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && location.port !== "8013") {
+    try {
+      const response = await fetch("/__local_discharge_preview", {cache: "no-store"});
+      if (response.ok && (await response.json()).localDischargePreview === true) {
+        location.replace(`http://${location.hostname}:8013/`);
+        return;
+      }
+    } catch { /* The common portal does not expose the preview marker. */ }
+  }
   try {
     const config = await fetch(`${API}/auth/config`).then(response => response.json());
     state.authMode = config.mode;
@@ -253,13 +264,16 @@ function showWorkspace() {
   elements.hospitalSelect.disabled = state.user.role === "RECEPTIONNISTE"
     || (state.authMode === "OIDC" && Boolean(state.user.activeHospitalId));
   elements.openExchangeList.classList.toggle("hidden", state.user.role !== "MEDECIN");
+  document.querySelector("#open-discharge").classList.toggle("hidden", state.user.role !== "MEDECIN");
   sessionStorage.setItem("g5.activeHospitalId", selected);
   persistPatientContext();
   if (state.user.role === "MEDECIN") loadExchangeRequests();
   window.dispatchEvent(new CustomEvent("g5:session", {detail: {displayName: state.user.displayName, role: state.user.role}}));
+  if (state.user.role === "MEDECIN" && location.hash.startsWith("#/doctor/discharges")) document.querySelector("#open-discharge").click();
 }
 
 function logout(message = "") {
+  window.G5Discharge.closeAndReset();
   state.token = null;
   state.user = null;
   state.patient = null;
@@ -369,7 +383,8 @@ async function openPatient(patientReference, patientIns) {
     state.summary = summary;
     state.encounters = encounters;
     state.patientIns = patientIns;
-    state.selectedEncounterId = summary.activeEncounter?.encounterId || null;
+    // A patient alone does not select a consultation for Medical Scribe.
+    state.selectedEncounterId = null;
     state.activeTab = "overview";
     persistPatientContext(state.selectedEncounterId);
     renderPatient();
@@ -495,6 +510,7 @@ async function openEncounter(encounterId) {
         <div class="encounter-toolbar"><button id="back-to-record" class="button button-quiet" type="button">← Retour au dossier</button><span class="status-chip">${escapeHtml(encounter.status)}</span></div>
         <h2>${escapeHtml(encounter.type)}</h2>
         <p>${escapeHtml(formatDate(encounter.start))} · ${escapeHtml(encounter.practitioner || "Praticien non renseigné")} · ${escapeHtml(encounter.reason || "")}</p>
+        <div id="prepare-discharge-action"></div>
         <div class="overview-grid" style="margin-top:18px">
           <section class="info-card"><h3>Observations</h3>${renderItems(detail.observations, "Aucune observation pour cette rencontre.")}</section>
           <section class="info-card"><h3>Diagnostics et antécédents</h3>${renderItems(detail.conditions, "Aucun diagnostic retourné.")}</section>
@@ -503,9 +519,16 @@ async function openEncounter(encounterId) {
           <section class="info-card"><h3>Documents et résultats</h3>${renderItems([...detail.diagnosticReports, ...detail.documents], "Aucun document ou résultat retourné.")}</section>
         </div>
       </article>`;
+    if (state.user.role === "MEDECIN" && encounter.status === "in-progress" && encounter.type === "Hospitalisation") {
+      document.querySelector("#prepare-discharge-action").append(window.G5Discharge.createPrepareButton(encounterId, {
+        user: state.user, hospitalId: state.activeHospitalId,
+        hospitalName: hospitalNames[state.activeHospitalId] || state.activeHospitalId,
+        request, logout, openPatients: () => {}, openExchange: openExchangeList
+      }));
+    }
     document.querySelector("#back-to-record").addEventListener("click", () => {
       elements.encounterView.classList.add("hidden");
-      state.selectedEncounterId = state.summary.activeEncounter?.encounterId || null;
+      state.selectedEncounterId = null;
       persistPatientContext(state.selectedEncounterId);
     });
   } catch (error) {
@@ -815,6 +838,11 @@ elements.loginButton.addEventListener("click", login);
 elements.logoutButton.addEventListener("click", () => logout());
 elements.searchForm.addEventListener("submit", searchPatient);
 elements.openExchangeList.addEventListener("click", openExchangeList);
+document.querySelector("#open-discharge").addEventListener("click", () => window.G5Discharge.open({
+  user: state.user, hospitalId: state.activeHospitalId,
+  hospitalName: hospitalNames[state.activeHospitalId] || state.activeHospitalId,
+  request, logout, openPatients: () => {}, openExchange: openExchangeList
+}));
 elements.hospitalSelect.addEventListener("change", event => {
   state.activeHospitalId = event.target.value;
   sessionStorage.setItem("g5.activeHospitalId", state.activeHospitalId);

@@ -18,6 +18,6 @@ public record ReceptionistContext(
             return false;
         }
         return hospitalId.equals(activeHospitalId)
-            && (authorizedHospitals == null || authorizedHospitals.isEmpty() || authorizedHospitals.contains(hospitalId));
+            && authorizedHospitals != null && authorizedHospitals.contains(hospitalId);
     }
 }

@@ -6,20 +6,32 @@ import ma.smarthealth.g5.discharge.dto.PatientSummaryDto;
 
 import java.util.List;
 import java.util.Optional;
+import ma.smarthealth.g5.discharge.client.g4.dto.*;
+import ma.smarthealth.g5.discharge.dto.request.*;
+import ma.smarthealth.g5.discharge.exception.DpiServiceUnavailableException;
 
 public interface G4DpiClient {
 
-    Optional<PatientSummaryDto> findPatientByIns(String ins);
+    default Optional<PatientSummaryDto> findPatientByIns(String ins) { throw new UnsupportedOperationException(); }
 
-    List<EncounterSummaryDto> findEncountersByPatientIns(String ins);
+    default List<EncounterSummaryDto> findEncountersByPatientIns(String ins) { throw new UnsupportedOperationException(); }
 
-    Optional<EncounterSummaryDto> findEncounterById(String encounterId);
+    default Optional<EncounterSummaryDto> findEncounterById(String encounterId) { throw new UnsupportedOperationException(); }
 
-    EncounterSummaryDto createEncounter(CreateEncounterRequest request, String hospitalId);
+    default EncounterSummaryDto createEncounter(CreateEncounterRequest request, String hospitalId) { throw new UnsupportedOperationException(); }
 
     /**
      * Attempts to close an Encounter in G4 (status = finished).
      * Returns true when G4 confirms closure, false if G4 write endpoint is not yet available or fails.
      */
-    boolean closeEncounter(String encounterId);
+    default boolean closeEncounter(String encounterId) { throw new UnsupportedOperationException(); }
+
+    default G4PatientDto getPatientByIns(String patientIns) { throw new DpiServiceUnavailableException(); }
+    default G4EncounterDto getEncounterById(String encounterId) { throw new DpiServiceUnavailableException(); }
+    default G4ClinicalSummaryDto getClinicalSummary(String encounterId) { throw new DpiServiceUnavailableException(); }
+    default List<G4DocumentReferenceDto> getDocuments(String encounterId) { throw new DpiServiceUnavailableException(); }
+    default G4DocumentReferenceDto getDocument(String encounterId, String documentId) { throw new DpiServiceUnavailableException(); }
+    default G4DocumentReferenceDto saveDischargeReport(String encounterId, DischargeReportRequest request) { throw new DpiServiceUnavailableException(); }
+    default G4DocumentReferenceDto saveDischargePrescription(String encounterId, DischargePrescriptionRequest request) { throw new DpiServiceUnavailableException(); }
+    default G4DocumentReferenceDto saveDischargeInstructions(String encounterId, DischargeInstructionsRequest request) { throw new DpiServiceUnavailableException(); }
 }

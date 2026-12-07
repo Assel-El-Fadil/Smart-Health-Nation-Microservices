@@ -21,7 +21,7 @@ import java.time.temporal.ChronoUnit;
  * Seeds fictional workflows in local H2 mode so P4 can test the Receptionist workflow immediately.
  */
 @Component
-@Profile("local")
+@Profile("local & !mysql & !prod & !production")
 public class ReceptionDataSeeder implements CommandLineRunner {
 
     private final DischargeWorkflowRepository workflowRepository;

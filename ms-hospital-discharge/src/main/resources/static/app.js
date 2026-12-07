@@ -1,4 +1,17 @@
 const API_BASE = '/api/reception';
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+const safeId = value => /^\d+$/.test(String(value)) ? String(value) : '';
+
+// Local-only simulation selector: the backend ignores this cookie outside the explicit local profile.
+const localHospital = new URLSearchParams(location.search).get('localHospital');
+if (['localhost', '127.0.0.1'].includes(location.hostname) && ['HOSP-001', 'CHU-TET-01'].includes(localHospital)) {
+    document.cookie = `g5_local_hospital=${localHospital}; Path=/; SameSite=Strict`;
+}
+const selectedLocalHospital = document.cookie.match(/(?:^|;\s*)g5_local_hospital=(HOSP-001|CHU-TET-01)(?:;|$)/)?.[1];
+if (selectedLocalHospital) {
+    const pill = document.querySelector('.topbar-actions .pill');
+    if (pill) pill.textContent = `Établissement de démonstration : ${selectedLocalHospital}`;
+}
 
 const PAGE_META = {
     dashboard: {
@@ -8,6 +21,14 @@ const PAGE_META = {
     patients: {
         title: 'Recherche patient',
         subtitle: 'Identification administrative par INS et historique des séjours'
+    },
+    consultations: {
+        title: 'Consultations',
+        subtitle: 'Consultez les prises en charge ambulatoires du patient recherché'
+    },
+    hospitalisations: {
+        title: 'Hospitalisations',
+        subtitle: 'Consultez les hospitalisations du patient recherché'
     },
     'new-encounter': {
         title: 'Nouvelle prise en charge',
@@ -31,6 +52,7 @@ const LABELS = {
     COMPLETED: 'Sortie finalisée',
     CANCELLED: 'Annulé',
     NOT_CREATED: 'Non générée',
+    CREATED: 'Facture générée',
     GENERATED: 'Facture générée',
     FAILED: 'Erreur',
     PENDING: 'En attente',
@@ -55,16 +77,30 @@ function labelOf(key) {
     return LABELS[key] || key || '-';
 }
 
+let encounterFilter = '';
+let lastPatientResult = null;
 function navigateTo(pageName) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.nav-item[data-page]').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
 
+    const patientPage = ['patients', 'consultations', 'hospitalisations'].includes(pageName);
+    encounterFilter = pageName === 'consultations' ? 'AMB' : pageName === 'hospitalisations' ? 'IMP' : '';
     document.getElementById(`page-${pageName}`).classList.add('active');
     const activeBtn = document.querySelector(`.nav-item[data-page="${pageName}"]`);
-    if (activeBtn) activeBtn.classList.add('active');
+    if (activeBtn) { activeBtn.classList.add('active'); activeBtn.setAttribute('aria-current', 'page'); }
 
     document.getElementById('topbar-title').textContent = PAGE_META[pageName].title;
     document.getElementById('topbar-subtitle').textContent = PAGE_META[pageName].subtitle;
+
+    if (patientPage) {
+        const target = document.getElementById(pageName === 'patients' ? 'patient-result' : `${pageName}-result`);
+        if (lastPatientResult) {
+            renderPatientResult(lastPatientResult.patient, lastPatientResult.encounters, target);
+        } else {
+            target.innerHTML = '<div class="panel"><p class="empty-state" role="status">Recherchez un patient par son INS pour consulter ses prises en charge.</p><button type="button" class="btn-navy" data-find-patient>Rechercher un patient</button></div>';
+            target.querySelector('[data-find-patient]').addEventListener('click', () => navigateTo('patients'));
+        }
+    }
 
     if (pageName === 'dashboard') loadDashboard();
     if (pageName === 'discharges') {
@@ -78,34 +114,86 @@ document.querySelectorAll('.nav-item[data-page]').forEach(btn => {
     btn.addEventListener('click', () => navigateTo(btn.dataset.page));
 });
 
+let toastTimer;
 function showToast(message, type = 'success') {
     const toast = document.getElementById('toast');
     toast.textContent = message;
     toast.className = `toast ${type}`;
-    setTimeout(() => toast.classList.add('hidden'), 5000);
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.add('hidden'), 5000);
+}
+
+function showLoading(target, message) {
+    target.setAttribute('aria-busy', 'true');
+    target.innerHTML = '<div class="loading-state" role="status"></div>';
+    target.firstElementChild.textContent = message;
+}
+function showError(target, message) {
+    target.removeAttribute('aria-busy');
+    target.innerHTML = '<div class="toast error" role="alert"></div>';
+    target.firstElementChild.textContent = message || 'Une erreur est survenue. Veuillez réessayer.';
 }
 
 async function apiFetch(path, options = {}) {
+    const token = sessionStorage.getItem('g5.accessToken');
+    const hospital = sessionStorage.getItem('g5.activeHospitalId');
     const res = await fetch(`${API_BASE}${path}`, {
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-        ...options
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}),
+            ...(token && hospital ? { 'Authorization': `Bearer ${token}`, 'X-Active-Hospital-Id': hospital } : {}) }
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        throw new Error(data.message || `Erreur HTTP ${res.status}`);
+        throw new Error(data.detail || data.message || `Erreur HTTP ${res.status}`);
     }
     return data;
 }
 
+// In the same-origin local portal, PDF requests need the same authenticated session.
+document.addEventListener('click', async event => {
+    const link = event.target.closest('a[href^="/api/reception/"][href$="/pdf"]');
+    const token = sessionStorage.getItem('g5.accessToken');
+    const hospital = sessionStorage.getItem('g5.activeHospitalId');
+    if (!link || !token || !hospital) return;
+    event.preventDefault();
+    try {
+        const response = await fetch(link.getAttribute('href'), {headers: {'Authorization': `Bearer ${token}`, 'X-Active-Hospital-Id': hospital}});
+        if (!response.ok) throw new Error(`Erreur HTTP ${response.status}`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const download = document.createElement('a'); download.href = url; download.download = 'facture.pdf'; download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) { showToast(error.message, 'error'); }
+});
+
+if (window.parent !== window && location.pathname === '/local-reception/index.html') {
+    document.getElementById('ins-input').value = 'INS-DEMO-001';
+    document.getElementById('ins-input').placeholder = 'Saisir l’INS (ex : INS-DEMO-001)';
+    document.getElementById('enc-ins').value = 'INS-DEMO-001';
+    document.getElementById('enc-doctor').value = 'INPE-DEMO-001';
+    const chips = document.querySelector('.quick-chips');
+    chips.replaceChildren();
+    for (const ins of ['INS-DEMO-001', 'INS-DEMO-002']) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'chip'; button.textContent = ins;
+        button.addEventListener('click', () => quickSearchIns(ins)); chips.append(button);
+    }
+    window.addEventListener('message', event => {
+        if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'g5:reception-page') return;
+        if (Object.prototype.hasOwnProperty.call(PAGE_META, event.data.page)) navigateTo(event.data.page);
+    });
+}
+
 function statusBadge(status) {
-    const text = labelOf(status);
-    if (status === 'COMPLETED' || status === 'GENERATED' || status === 'NOT_APPLICABLE' || status === 'finished') {
+    const text = escapeHtml(labelOf(status));
+    if (status === 'COMPLETED' || status === 'WAITING_DEPARTURE' || status === 'CREATED' || status === 'GENERATED' || status === 'NOT_APPLICABLE' || status === 'finished') {
         return `<span class="badge badge-mint">${text}</span>`;
     }
-    if (status === 'WAITING_DEPARTURE' || status === 'WAITING_G4_SYNC' || status === 'in-progress') {
+    if (status === 'PREPARING' || status === 'WAITING_MEDICAL_VALIDATION' || status === 'WAITING_G4_SYNC' || status === 'in-progress') {
         return `<span class="badge badge-warn">${text}</span>`;
     }
-    return `<span class="badge badge-slate">${text}</span>`;
+    return `<span class="badge ${status === 'FAILED' ? 'badge-error' : 'badge-slate'}">${text}</span>`;
 }
 
 function stepStatusBadge(status) {
@@ -119,24 +207,27 @@ function stepStatusBadge(status) {
 }
 
 async function loadDashboard() {
+    const target = document.getElementById('dashboard-table-wrap');
+    showLoading(target, 'Chargement des dossiers…');
     try {
         const all = await apiFetch('/discharges');
-        const waitingCount = all.filter(d => d.status === 'WAITING_DEPARTURE').length;
+        const waitingCount = all.filter(d => d.status === 'WAITING_DEPARTURE' || d.status === 'WAITING_G4_SYNC').length;
         document.getElementById('kpi-waiting').textContent = waitingCount;
-        document.getElementById('kpi-invoiced').textContent = all.filter(d => d.invoiceStatus === 'GENERATED').length;
+        document.getElementById('kpi-invoiced').textContent = all.filter(d => (d.workflowInvoiceStatus || d.invoiceStatus) === 'CREATED' || d.invoiceStatus === 'GENERATED').length;
         document.getElementById('kpi-completed').textContent = all.filter(d => d.status === 'COMPLETED').length;
         document.getElementById('kpi-preparing').textContent = all.filter(d => d.status === 'PREPARING').length;
         document.getElementById('nav-pending-count').textContent = waitingCount;
 
-        document.getElementById('dashboard-table-wrap').innerHTML = renderDischargesTable(all);
+        target.innerHTML = renderDischargesTable(all);
+        target.removeAttribute('aria-busy');
     } catch (err) {
-        showToast(err.message, 'error');
+        showError(target, err.message);
     }
 }
 
 function renderDischargesTable(items) {
     if (!items.length) {
-        return '<p class="panel-sub">Aucun dossier trouvé.</p>';
+        return '<p class="empty-state" role="status">Aucun dossier ne correspond à cette recherche.</p>';
     }
     return `
         <table>
@@ -153,12 +244,12 @@ function renderDischargesTable(items) {
             <tbody>
                 ${items.map(d => `
                     <tr>
-                        <td><strong>#${d.id}</strong></td>
-                        <td><code>${d.patientIns}</code></td>
-                        <td><code>${d.encounterId}</code></td>
+                        <td><strong>#${escapeHtml(d.id)}</strong></td>
+                        <td><code>${escapeHtml(d.patientIns)}</code></td>
+                        <td><code>${escapeHtml(d.encounterId)}</code></td>
                         <td>${statusBadge(d.status)}</td>
-                        <td>${statusBadge(d.invoiceStatus)} ${d.invoiceId ? `· <strong>${d.invoiceId}</strong>` : ''}</td>
-                        <td><button class="btn-ghost" onclick="openDischargeDetail(${d.id})">Ouvrir</button></td>
+                        <td>${statusBadge(d.workflowInvoiceStatus || d.invoiceStatus)} ${d.invoiceId ? `· <strong>${escapeHtml(d.invoiceId)}</strong>` : ''}</td>
+                        <td><button class="btn-ghost" onclick="openDischargeDetail('${safeId(d.id)}')" ${safeId(d.id) ? '' : 'disabled'}>Ouvrir</button></td>
                     </tr>
                 `).join('')}
             </tbody>
@@ -186,48 +277,71 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
     e.preventDefault();
     const ins = document.getElementById('ins-input').value.trim();
     const target = document.getElementById('patient-result');
-    target.innerHTML = '<div class="panel">Recherche en cours...</div>';
+    showLoading(target, 'Recherche du patient…');
     try {
         const [patient, encounters] = await Promise.all([
             apiFetch(`/patients/${encodeURIComponent(ins)}`),
             apiFetch(`/patients/${encodeURIComponent(ins)}/encounters`)
         ]);
-        target.innerHTML = `
+        lastPatientResult = {patient, encounters};
+        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
+            document.getElementById('enc-ins').value = patient.ins;
+            window.parent.postMessage({type: 'g5:reception-patient', patientIns: patient.ins}, location.origin);
+        }
+        renderPatientResult(patient, encounters);
+    } catch (err) {
+        lastPatientResult = null;
+        showError(target, err.message);
+    }
+});
+
+function renderPatientResult(patient, allEncounters, target = document.getElementById('patient-result')) {
+    const encounters = encounterFilter ? allEncounters.filter(enc => enc.encounterClass === encounterFilter) : allEncounters;
+    target.removeAttribute('aria-busy');
+    target.innerHTML = `
             <div class="panel">
                 <div class="panel-header">
                     <div>
-                        <h2>${patient.prenom} ${patient.nom}</h2>
-                        <p class="panel-sub">INS : <code>${patient.ins}</code> · Né(e) le ${patient.birthDate} · Sexe : ${patient.gender}</p>
+                        <h2>${escapeHtml(patient.prenom)} ${escapeHtml(patient.nom)}</h2>
+                        <p class="panel-sub">INS : <code>${escapeHtml(patient.ins)}</code> · Né(e) le ${escapeHtml(patient.birthDate)} · Sexe : ${escapeHtml(patient.gender)}</p>
                     </div>
-                    <span class="badge badge-slate">${labelOf(patient.dataSource)}</span>
+                    <span class="badge badge-slate">${escapeHtml(labelOf(patient.dataSource))}</span>
                 </div>
+
                 <table>
                     <thead>
                         <tr><th>Référence séjour</th><th>Type</th><th>Statut</th><th>Motif</th><th>Médecin</th></tr>
                     </thead>
                     <tbody>
-                        ${encounters.length === 0 ? '<tr><td colspan="5">Aucune prise en charge trouvée.</td></tr>' : encounters.map(enc => `
+                        ${encounters.length === 0 ? '<tr><td colspan="5">Aucune prise en charge ne correspond à ce filtre.</td></tr>' : encounters.map(enc => `
                             <tr>
-                                <td><code>${enc.encounterId}</code></td>
-                                <td>${labelOf(enc.encounterClass)}</td>
+                                <td>${window.parent !== window && location.pathname === '/local-reception/index.html' ? `<button type="button" class="btn-ghost" data-select-encounter="${escapeHtml(enc.encounterId)}">${escapeHtml(enc.encounterId)}</button>` : `<code>${escapeHtml(enc.encounterId)}</code>`}</td>
+                                <td>${escapeHtml(labelOf(enc.encounterClass))}</td>
                                 <td>${statusBadge(enc.status)}</td>
-                                <td>${enc.motif || '-'}</td>
-                                <td>${enc.doctorName || enc.doctorInpe || '-'}</td>
+                                <td>${escapeHtml(enc.motif || '-')}</td>
+                                <td>${escapeHtml(enc.doctorName || enc.doctorInpe || '-')}</td>
                             </tr>
                         `).join('')}
                     </tbody>
                 </table>
             </div>
         `;
-    } catch (err) {
-        target.innerHTML = `<div class="toast error">${err.message}</div>`;
-    }
-});
+    target.querySelectorAll('[data-select-encounter]').forEach(button => button.addEventListener('click', () => {
+        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
+            window.parent.postMessage({type: 'g5:reception-patient', patientIns: patient.ins,
+                encounterId: button.dataset.selectEncounter}, location.origin);
+        }
+        target.querySelectorAll('[data-select-encounter]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    }));
+}
 
 // NOUVELLE PRISE EN CHARGE
 document.getElementById('new-encounter-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const target = document.getElementById('new-encounter-result');
+    const submit = e.currentTarget.querySelector('[type=submit]');
+    submit.disabled = true;
+    showLoading(target, 'Enregistrement de la prise en charge…');
     try {
         const created = await apiFetch('/encounters', {
             method: 'POST',
@@ -239,17 +353,25 @@ document.getElementById('new-encounter-form').addEventListener('submit', async (
             })
         });
         showToast(`Prise en charge ${created.encounterId} enregistrée.`);
+        if (lastPatientResult && lastPatientResult.patient.ins === created.patientIns) {
+            lastPatientResult.encounters.unshift(created);
+        }
+        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
+            window.parent.postMessage({type: 'g5:reception-patient', patientIns: created.patientIns,
+                encounterId: created.encounterId}, location.origin);
+        }
+        target.removeAttribute('aria-busy');
         target.innerHTML = `
             <div class="sub-box">
                 <h3>Prise en charge enregistrée</h3>
-                <p>Référence : <code>${created.encounterId}</code> · Type : <strong>${labelOf(created.encounterClass)}</strong> · Statut : ${statusBadge(created.status)}</p>
-                <p>Patient : <code>${created.patientIns}</code> · Médecin : <code>${created.doctorInpe}</code> · Établissement : ${created.hospitalId}</p>
+                <p>Référence : <code>${escapeHtml(created.encounterId)}</code> · Type : <strong>${escapeHtml(labelOf(created.encounterClass))}</strong> · Statut : ${statusBadge(created.status)}</p>
+                <p>Patient : <code>${escapeHtml(created.patientIns)}</code> · Médecin : <code>${escapeHtml(created.doctorInpe)}</code> · Établissement : ${escapeHtml(created.hospitalId)}</p>
             </div>
         `;
     } catch (err) {
         showToast(err.message, 'error');
-        target.innerHTML = `<div class="toast error">${err.message}</div>`;
-    }
+        showError(target, err.message);
+    } finally { submit.disabled = false; }
 });
 
 // SORTIES À FINALISER
@@ -258,11 +380,14 @@ document.getElementById('status-filter').addEventListener('change', loadDischarg
 async function loadDischarges() {
     const status = document.getElementById('status-filter').value;
     const query = status ? `?status=${encodeURIComponent(status)}` : '';
+    const target = document.getElementById('discharges-table-wrap');
+    showLoading(target, 'Chargement des sorties…');
     try {
         const items = await apiFetch(`/discharges${query}`);
-        document.getElementById('discharges-table-wrap').innerHTML = renderDischargesTable(items);
+        target.innerHTML = renderDischargesTable(items);
+        target.removeAttribute('aria-busy');
     } catch (err) {
-        showToast(err.message, 'error');
+        showError(target, err.message);
     }
 }
 
@@ -270,7 +395,7 @@ async function loadDischargeDetails(id) {
     document.getElementById('discharges-list-panel').classList.add('hidden');
     const detailEl = document.getElementById('discharge-detail-panel');
     detailEl.classList.remove('hidden');
-    detailEl.innerHTML = '<div class="panel">Chargement du dossier...</div>';
+    showLoading(detailEl, 'Chargement du dossier…');
 
     try {
         const d = await apiFetch(`/discharges/${id}`);
@@ -278,27 +403,29 @@ async function loadDischargeDetails(id) {
         const canBill = w.status === 'WAITING_DEPARTURE' || w.status === 'WAITING_G4_SYNC';
         const canConfirm = w.status === 'WAITING_DEPARTURE' || w.status === 'WAITING_G4_SYNC';
 
+        detailEl.removeAttribute('aria-busy');
         detailEl.innerHTML = `
             <div class="panel">
                 <div class="panel-header">
                     <div>
                         <button class="btn-ghost" onclick="backToDischargeList()">← Retour à la liste</button>
-                        <h2 style="margin-top:14px;">Dossier #${w.id} — ${d.patient ? `${d.patient.prenom} ${d.patient.nom}` : w.patientIns}</h2>
+                        <h2 style="margin-top:14px;">Dossier #${escapeHtml(w.id)} — ${escapeHtml(d.patient ? `${d.patient.prenom} ${d.patient.nom}` : w.patientIns)}</h2>
                         <div class="meta-pills">
-                            <span class="meta-pill">INS : <strong>${w.patientIns}</strong></span>
-                            <span class="meta-pill">Séjour : <strong>${w.encounterId}</strong></span>
-                            <span class="meta-pill">Établissement : <strong>${w.hospitalId}</strong></span>
+                            <span class="meta-pill">INS : <strong>${escapeHtml(w.patientIns)}</strong></span>
+                            <span class="meta-pill">Séjour : <strong>${escapeHtml(w.encounterId)}</strong></span>
+                            <span class="meta-pill">Établissement : <strong>${escapeHtml(w.hospitalId)}</strong></span>
                         </div>
                     </div>
                     <div>${statusBadge(w.status)}</div>
                 </div>
 
+                ${!d.dpiContextAvailable ? '<p class="panel-sub" role="status">Contexte DPI indisponible ou incomplet ; les données administratives restent consultables.</p>' : ''}
                 <div class="detail-grid">
                     <div class="sub-box">
                         <h3>Validation médicale (lecture seule)</h3>
                         ${d.medicalSteps.map(s => `
                             <div class="step-row">
-                                <span class="step-name"><span class="step-dot"></span>${labelOf(s.stepType)}</span>
+                                <span class="step-name"><span class="step-dot"></span>${escapeHtml(labelOf(s.stepType))}</span>
                                 ${stepStatusBadge(s.status)}
                             </div>
                         `).join('')}
@@ -308,27 +435,27 @@ async function loadDischargeDetails(id) {
                         <h3>Facture de sortie</h3>
                         ${d.invoice ? `
                             <div style="display:flex;justify-content:space-between;align-items:center;">
-                                <strong>${d.invoice.invoiceNumber}</strong>
+                                <strong>${escapeHtml(d.invoice.invoiceNumber)}</strong>
                                 ${statusBadge(d.invoice.status)}
                             </div>
                             <div class="invoice-summary-box">
                                 <span class="invoice-total-label">Total à régler</span>
-                                <span class="invoice-total-amount">${d.invoice.totalAmount} ${d.invoice.currency}</span>
+                                <span class="invoice-total-amount">${escapeHtml(d.invoice.totalAmount)} ${escapeHtml(d.invoice.currency)}</span>
                             </div>
                             <div style="margin-bottom:12px;">
                                 ${d.invoice.lines.map(l => `
                                     <div class="step-row">
-                                        <span>${l.label} (x${l.quantity})</span>
-                                        <strong>${l.lineTotal} ${d.invoice.currency}</strong>
+                                        <span>${escapeHtml(l.label)} (x${escapeHtml(l.quantity)})</span>
+                                        <strong>${escapeHtml(l.lineTotal)} ${escapeHtml(d.invoice.currency)}</strong>
                                     </div>
                                 `).join('')}
                             </div>
-                            <a class="btn-blue" href="${API_BASE}/discharges/${w.id}/invoice/pdf" target="_blank" rel="noopener">
+                            <a class="btn-blue" href="${API_BASE}/discharges/${safeId(w.id)}/invoice/pdf" target="_blank" rel="noopener">
                                 Télécharger la facture PDF
                             </a>
                         ` : `
                             <p class="panel-sub" style="margin-bottom:14px;">Aucune facture générée pour ce dossier.</p>
-                            <button class="btn-navy" ${canBill ? '' : 'disabled'} onclick="generateInvoice(${w.id})">
+                            <button class="btn-navy" ${canBill && safeId(w.id) ? '' : 'disabled'} onclick="generateInvoice('${safeId(w.id)}')">
                                 Générer la facture de sortie
                             </button>
                         `}
@@ -337,13 +464,13 @@ async function loadDischargeDetails(id) {
 
                 <div class="sand-callout">
                     <div>
-                        <div class="callout-title">Confirmation du départ effectif</div>
+                        <div class="callout-title">${w.status === 'WAITING_G4_SYNC' ? 'Synchronisation DPI en attente' : 'Confirmation du départ effectif'}</div>
                         <div class="callout-desc">
-                            ${w.departureConfirmedAt ? `Départ confirmé le ${new Date(w.departureConfirmedAt).toLocaleString('fr-FR')} par ${w.confirmedBy}` : 'Vérifiez la facture et confirmez la sortie physique du patient.'}
+                            ${w.departureConfirmedAt ? `Départ confirmé le ${escapeHtml(new Date(w.departureConfirmedAt).toLocaleString('fr-FR'))} par ${escapeHtml(w.confirmedBy)}` : 'Vérifiez la facture et confirmez la sortie physique du patient.'}
                         </div>
                     </div>
-                    <button class="btn-navy" ${canConfirm ? '' : 'disabled'} onclick="confirmDeparture(${w.id})">
-                        Confirmer le départ effectif
+                    <button class="btn-navy" ${canConfirm && safeId(w.id) ? '' : 'disabled'} onclick="confirmDeparture('${safeId(w.id)}', ${w.status === 'WAITING_G4_SYNC'})">
+                        ${w.status === 'WAITING_G4_SYNC' ? 'Réessayer la synchronisation DPI' : 'Confirmer le départ effectif'}
                     </button>
                 </div>
 
@@ -357,10 +484,10 @@ async function loadDischargeDetails(id) {
                             <tbody>
                                 ${d.events.map(ev => `
                                     <tr>
-                                        <td><strong>${ev.eventType}</strong></td>
-                                        <td><code>${ev.actorId || '-'}</code></td>
-                                        <td>${ev.details || '-'}</td>
-                                        <td>${new Date(ev.createdAt).toLocaleString('fr-FR')}</td>
+                                        <td><strong>${escapeHtml(ev.eventType)}</strong></td>
+                                        <td><code>${escapeHtml(ev.actorId || '-')}</code></td>
+                                        <td>${escapeHtml(ev.details || '-')}</td>
+                                        <td>${escapeHtml(new Date(ev.createdAt).toLocaleString('fr-FR'))}</td>
                                     </tr>
                                 `).join('')}
                             </tbody>
@@ -370,11 +497,15 @@ async function loadDischargeDetails(id) {
             </div>
         `;
     } catch (err) {
-        showToast(err.message, 'error');
+        showError(detailEl, err.message);
+        const back = document.createElement('button'); back.className = 'btn-ghost'; back.textContent = 'Retour aux sorties'; back.addEventListener('click', backToDischargeList); detailEl.append(back);
     }
 }
 
+let actionPending = false;
 async function generateInvoice(dischargeId, stayOnInvoices = false) {
+    if (actionPending) return;
+    actionPending = true;
     try {
         const inv = await apiFetch(`/discharges/${dischargeId}/invoice`, { method: 'POST', body: '{}' });
         showToast(`Facture ${inv.invoiceNumber} générée (${inv.totalAmount} ${inv.currency}).`);
@@ -384,32 +515,39 @@ async function generateInvoice(dischargeId, stayOnInvoices = false) {
             await loadDischargeDetails(dischargeId);
         }
         loadDashboard();
+        loadDischarges();
     } catch (err) {
         showToast(err.message, 'error');
-    }
+    } finally { actionPending = false; }
 }
 
-async function confirmDeparture(dischargeId) {
-    if (!confirm('Confirmer le départ effectif du patient ?')) return;
+async function confirmDeparture(dischargeId, retry = false) {
+    if (actionPending || !confirm(retry ? 'Réessayer la synchronisation du départ avec le DPI ?' : 'Confirmer le départ effectif du patient ?')) return;
+    actionPending = true;
     try {
         const res = await apiFetch(`/discharges/${dischargeId}/confirm-departure`, { method: 'POST' });
-        showToast(res.message, res.g4SyncConfirmed ? 'success' : 'error');
+        showToast(res.message, res.g4SyncConfirmed ? 'success' : 'warning');
         await loadDischargeDetails(dischargeId);
         loadDashboard();
+        loadDischarges();
     } catch (err) {
         showToast(err.message, 'error');
-    }
+    } finally { actionPending = false; }
 }
 
 // FACTURATION & PDF
 async function loadInvoicesPage() {
+    const unbilledTarget = document.getElementById('unbilled-discharges-wrap');
+    const invoicesTarget = document.getElementById('invoices-table-wrap');
+    showLoading(unbilledTarget, 'Chargement des dossiers…');
+    showLoading(invoicesTarget, 'Chargement des factures…');
     try {
         const [waiting, invoices] = await Promise.all([
-            apiFetch('/discharges?status=WAITING_DEPARTURE'),
+            apiFetch('/discharges'),
             apiFetch('/invoices')
         ]);
 
-        const unbilled = waiting.filter(d => d.invoiceStatus !== 'GENERATED');
+        const unbilled = waiting.filter(d => ['WAITING_DEPARTURE','WAITING_G4_SYNC'].includes(d.status) && (d.workflowInvoiceStatus || d.invoiceStatus) !== 'CREATED' && d.invoiceStatus !== 'GENERATED');
         document.getElementById('unbilled-discharges-wrap').innerHTML = unbilled.length === 0
             ? '<p class="panel-sub">Tous les dossiers validés ont déjà une facture.</p>'
             : `<table>
@@ -417,10 +555,10 @@ async function loadInvoicesPage() {
                 <tbody>
                     ${unbilled.map(d => `
                         <tr>
-                            <td><strong>#${d.id}</strong></td>
-                            <td><code>${d.patientIns}</code></td>
-                            <td><code>${d.encounterId}</code></td>
-                            <td><button class="btn-navy" onclick="generateInvoice(${d.id}, true)">Générer la facture</button></td>
+                            <td><strong>#${escapeHtml(d.id)}</strong></td>
+                            <td><code>${escapeHtml(d.patientIns)}</code></td>
+                            <td><code>${escapeHtml(d.encounterId)}</code></td>
+                            <td><button class="btn-navy" onclick="generateInvoice('${safeId(d.id)}', true)" ${safeId(d.id) ? '' : 'disabled'}>Générer la facture</button></td>
                         </tr>
                     `).join('')}
                 </tbody>
@@ -435,12 +573,12 @@ async function loadInvoicesPage() {
                 <tbody>
                     ${invoices.map(inv => `
                         <tr>
-                            <td><strong>${inv.invoiceNumber}</strong></td>
-                            <td><code>${inv.patientIns}</code></td>
-                            <td><code>${inv.encounterId}</code></td>
-                            <td><strong>${inv.totalAmount} ${inv.currency}</strong></td>
+                            <td><strong>${escapeHtml(inv.invoiceNumber)}</strong></td>
+                            <td><code>${escapeHtml(inv.patientIns)}</code></td>
+                            <td><code>${escapeHtml(inv.encounterId)}</code></td>
+                            <td><strong>${escapeHtml(inv.totalAmount)} ${escapeHtml(inv.currency)}</strong></td>
                             <td>
-                                <a class="btn-blue" href="${API_BASE}/invoices/${inv.id}/pdf" target="_blank" rel="noopener">
+                                <a class="btn-blue" href="${API_BASE}/invoices/${safeId(inv.id)}/pdf" target="_blank" rel="noopener">
                                     Télécharger PDF
                                 </a>
                             </td>
@@ -448,9 +586,10 @@ async function loadInvoicesPage() {
                     `).join('')}
                 </tbody>
             </table>`;
+        unbilledTarget.removeAttribute('aria-busy'); invoicesTarget.removeAttribute('aria-busy');
     } catch (err) {
-        showToast(err.message, 'error');
+        showError(unbilledTarget, err.message); showError(invoicesTarget, err.message);
     }
 }
 
-loadDashboard();
+navigateTo('dashboard');

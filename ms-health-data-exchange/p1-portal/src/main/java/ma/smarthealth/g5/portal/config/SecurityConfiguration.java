@@ -10,6 +10,8 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -49,11 +51,18 @@ public class SecurityConfiguration {
             @Value("${app.auth.mode}") String authMode,
             @Value("${app.auth.g1.issuer-uri:}") String issuerUri,
             @Value("${app.auth.g1.jwks-uri:}") String jwksUri,
-            @Value("${app.auth.g1.audience:}") String audience) {
+            @Value("${app.auth.g1.audience:}") String audience,
+            Environment environment) {
         if ("mock".equalsIgnoreCase(authMode)) {
+            if (!environment.acceptsProfiles(Profiles.of("local & !prod & !production & !mysql"))) {
+                throw new IllegalStateException("Mock authentication requires the isolated local profile");
+            }
             return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                     .macAlgorithm(MacAlgorithm.HS256)
                     .build();
+        }
+        if (!"oidc".equalsIgnoreCase(authMode)) {
+            throw new IllegalStateException("Unsupported authentication mode");
         }
         if (issuerUri.isBlank() || audience.isBlank()) {
             throw new IllegalStateException("G1 issuer URI and audience are required when app.auth.mode=oidc");
@@ -90,9 +99,9 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    JwtAuthenticationConverter jwtAuthenticationConverter() {
+    JwtAuthenticationConverter jwtAuthenticationConverter(@Value("${app.auth.mode}") String authMode) {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(this::authoritiesFrom);
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> authoritiesFrom(jwt, "oidc".equalsIgnoreCase(authMode)));
         return converter;
     }
 
@@ -105,11 +114,13 @@ public class SecurityConfiguration {
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/medical-scribe/**", "/branding/smart-health-nation-logo.png",
-                                "/api/v1/auth/config", "/favicon.ico").permitAll()
+                                "/discharge/discharge.css", "/discharge/discharge-api.js", "/discharge/discharge-ui.js",
+                                "/api/v1/auth/config", "/favicon.ico", "/local-reception/**", "/local-reception-nav.js").permitAll()
                         .requestMatchers("/api/v1/auth/mock-login").permitAll()
                         .requestMatchers("/api/v1/auth/oidc/token", "/oauth2/callback").permitAll()
                         .requestMatchers("/api/v1/auth/me").authenticated()
-                        .requestMatchers("/api/v1/scribe/**").hasRole("MEDECIN")
+                        .requestMatchers("/api/v1/scribe/**", "/api/v1/discharge", "/api/v1/discharge/**").hasRole("MEDECIN")
+                        .requestMatchers("/api/reception", "/api/reception/**").hasRole("RECEPTIONNISTE")
                         .requestMatchers("/api/v1/patients/**", "/api/v1/encounters/**",
                                 "/api/v1/exchange/**")
                         .hasAnyRole("MEDECIN", "RECEPTIONNISTE")
@@ -119,10 +130,10 @@ public class SecurityConfiguration {
                 .build();
     }
 
-    private Collection<GrantedAuthority> authoritiesFrom(Jwt jwt) {
+    private Collection<GrantedAuthority> authoritiesFrom(Jwt jwt, boolean oidcMode) {
         List<String> roles = new ArrayList<>();
         Object role = jwt.getClaim("role");
-        if (role instanceof String value) {
+        if (!oidcMode && role instanceof String value) {
             roles.add(value);
         }
         Object roleList = jwt.getClaim("roles");
@@ -130,7 +141,7 @@ public class SecurityConfiguration {
             values.stream().filter(String.class::isInstance).map(String.class::cast).forEach(roles::add);
         }
         Object realmAccess = jwt.getClaim("realm_access");
-        if (realmAccess instanceof java.util.Map<?, ?> realm
+        if (!oidcMode && realmAccess instanceof java.util.Map<?, ?> realm
                 && realm.get("roles") instanceof Collection<?> values) {
             values.stream().filter(String.class::isInstance).map(String.class::cast).forEach(roles::add);
         }

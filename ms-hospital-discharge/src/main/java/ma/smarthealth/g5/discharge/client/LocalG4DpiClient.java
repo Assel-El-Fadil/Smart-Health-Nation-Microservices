@@ -7,6 +7,11 @@ import ma.smarthealth.g5.discharge.exception.ApiException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
+import ma.smarthealth.g5.discharge.client.g4.MockG4DpiClient;
+import ma.smarthealth.g5.discharge.client.g4.G4ResourceNotFoundException;
+import ma.smarthealth.g5.discharge.client.g4.dto.*;
+import ma.smarthealth.g5.discharge.dto.request.*;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -21,8 +26,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Uses strictly fictional TEST-INS / ENC-DEMO records.
  */
 @Component
-@ConditionalOnProperty(name = "discharge.g4.use-local-adapter", havingValue = "true", matchIfMissing = true)
+@Profile("local & !mysql & !prod & !production")
 public class LocalG4DpiClient implements G4DpiClient {
+
+    private final MockG4DpiClient medical = new MockG4DpiClient();
 
     private static final String SOURCE = "LOCAL_ADAPTER";
     private final AtomicInteger encounterSeq = new AtomicInteger(100);
@@ -30,10 +37,32 @@ public class LocalG4DpiClient implements G4DpiClient {
     private final Map<String, PatientSummaryDto> patients = Map.of(
         "TEST-INS-001", new PatientSummaryDto("TEST-INS-001", "Alaoui", "Salma", "F", "1990-05-14", SOURCE),
         "TEST-INS-002", new PatientSummaryDto("TEST-INS-002", "Bennani", "Karim", "M", "1978-11-02", SOURCE),
-        "TEST-INS-003", new PatientSummaryDto("TEST-INS-003", "El Idrissi", "Nadia", "F", "1985-03-22", SOURCE)
+        "TEST-INS-003", new PatientSummaryDto("TEST-INS-003", "El Idrissi", "Nadia", "F", "1985-03-22", SOURCE),
+        "INS-DEMO-001", new PatientSummaryDto("INS-DEMO-001", "Exemple", "Amine", "male", "1985-04-12", SOURCE),
+        "INS-DEMO-002", new PatientSummaryDto("INS-DEMO-002", "Fictive", "Nadia", "female", "1978-09-23", SOURCE)
     );
 
     private final List<EncounterSummaryDto> encounters = new CopyOnWriteArrayList<>(List.of(
+        new EncounterSummaryDto(
+            "encounter-fhir-demo-501", "INS-DEMO-001", "IMP", "in-progress", "Suivi de démonstration",
+            Instant.parse("2026-12-03T08:30:00Z"), null, "INPE-DEMO-001", "Dr Amine Démo",
+            "HOSPITAL-RABAT", "Hôpital de démonstration Rabat", List.of(), SOURCE
+        ),
+        new EncounterSummaryDto(
+            "encounter-fhir-demo-499", "INS-DEMO-001", "AMB", "finished", "Consultation de démonstration",
+            Instant.parse("2026-10-10T10:00:00Z"), Instant.parse("2026-10-10T10:35:00Z"), "INPE-DEMO-001", "Dr Amine Démo",
+            "HOSPITAL-RABAT", "Hôpital de démonstration Rabat", List.of(), SOURCE
+        ),
+        new EncounterSummaryDto(
+            "encounter-fhir-demo-498", "INS-DEMO-002", "AMB", "finished", "Consultation de démonstration",
+            Instant.parse("2026-09-18T09:00:00Z"), Instant.parse("2026-09-18T09:25:00Z"), "INPE-DEMO-001", "Dr Amine Démo",
+            "HOSPITAL-RABAT", "Hôpital de démonstration Rabat", List.of(), SOURCE
+        ),
+        new EncounterSummaryDto(
+            "ENC-001", "TEST-INS-001", "IMP", "in-progress", "Hospitalisation fictive de démonstration",
+            Instant.parse("2026-12-01T08:00:00Z"), null, "TEST-INPE-001", "Médecin fictif",
+            "HOSP-001", "Hôpital Démo Tanger", List.of(), SOURCE
+        ),
         new EncounterSummaryDto(
             "ENC-DEMO-001", "TEST-INS-001", "IMP", "in-progress",
             "Hospitalisation cardiologie — suivi HTA",
@@ -62,6 +91,28 @@ public class LocalG4DpiClient implements G4DpiClient {
             SOURCE
         )
     ));
+
+    @Override public G4PatientDto getPatientByIns(String ins) {
+        return findPatientByIns(ins).map(p -> new G4PatientDto(p.ins(), p.ins(), p.prenom(), p.nom(),
+                p.birthDate() == null || p.birthDate().isBlank() ? null : java.time.LocalDate.parse(p.birthDate()), p.gender()))
+                .orElseThrow(() -> new G4ResourceNotFoundException(G4ResourceNotFoundException.Resource.PATIENT));
+    }
+    @Override public G4EncounterDto getEncounterById(String id) {
+        var match = findEncounterById(id);
+        if (match.isEmpty()) return medical.getEncounterById(id);
+        var e = match.get();
+        return new G4EncounterDto(e.encounterId(), e.patientIns(), e.hospitalId(), e.doctorInpe(), "ENC-001".equals(e.encounterId()) ? "Cardiologie" : null,
+                e.encounterClass(), e.status(), e.startDate(), e.endDate());
+    }
+    private void registerMedicalEncounter(String id) {
+        if (findEncounterById(id).isPresent()) medical.registerLocalEncounter(getEncounterById(id));
+    }
+    @Override public G4ClinicalSummaryDto getClinicalSummary(String id) { registerMedicalEncounter(id); return medical.getClinicalSummary(id); }
+    @Override public List<G4DocumentReferenceDto> getDocuments(String id) { registerMedicalEncounter(id); return medical.getDocuments(id); }
+    @Override public G4DocumentReferenceDto getDocument(String id, String doc) { registerMedicalEncounter(id); return medical.getDocument(id, doc); }
+    @Override public G4DocumentReferenceDto saveDischargeReport(String id, DischargeReportRequest request) { registerMedicalEncounter(id); return medical.saveDischargeReport(id, request); }
+    @Override public G4DocumentReferenceDto saveDischargePrescription(String id, DischargePrescriptionRequest request) { registerMedicalEncounter(id); return medical.saveDischargePrescription(id, request); }
+    @Override public G4DocumentReferenceDto saveDischargeInstructions(String id, DischargeInstructionsRequest request) { registerMedicalEncounter(id); return medical.saveDischargeInstructions(id, request); }
 
     @Override
     public Optional<PatientSummaryDto> findPatientByIns(String ins) {
@@ -110,7 +161,15 @@ public class LocalG4DpiClient implements G4DpiClient {
     }
 
     @Override
-    public boolean closeEncounter(String encounterId) {
-        return encounterId != null && !encounterId.toUpperCase().endsWith("-SYNCFAIL");
+    public synchronized boolean closeEncounter(String encounterId) {
+        if (encounterId == null || encounterId.toUpperCase().endsWith("-SYNCFAIL")) return false;
+        for (int i=0;i<encounters.size();i++) {
+            var e=encounters.get(i);
+            if (e.encounterId().equalsIgnoreCase(encounterId.trim())) {
+                if (!"finished".equals(e.status())) encounters.set(i,new EncounterSummaryDto(e.encounterId(),e.patientIns(),e.encounterClass(),"finished",e.motif(),e.startDate(),Instant.now(),e.doctorInpe(),e.doctorName(),e.hospitalId(),e.hospitalName(),e.procedureLabels(),e.dataSource()));
+                return true;
+            }
+        }
+        return false;
     }
 }

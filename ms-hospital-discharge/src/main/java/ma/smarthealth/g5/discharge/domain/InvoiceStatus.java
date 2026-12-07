@@ -1,7 +1,3 @@
 package ma.smarthealth.g5.discharge.domain;
-
-public enum InvoiceStatus {
-    NOT_CREATED,
-    GENERATED,
-    FAILED
-}
+/** Status persisted in discharge_workflows, as specified by the official schema. */
+public enum InvoiceStatus { NOT_CREATED, CREATED, FAILED }

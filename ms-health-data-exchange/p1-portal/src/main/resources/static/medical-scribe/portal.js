@@ -17,7 +17,7 @@
 
   function updateContext() {
     button.classList.toggle('hidden', role !== 'MEDECIN');
-    button.disabled = role !== 'MEDECIN' || !context?.encounterId;
+    button.disabled = role !== 'MEDECIN' || !context?.patientIns || !context?.encounterId;
     button.title = button.disabled ? 'Ouvrez un dossier patient puis une consultation.' : 'Dicter et rédiger le compte rendu';
     document.querySelector('#sidebar-patient-ins').textContent = context?.patientIns || 'Aucun patient sélectionné';
     document.querySelector('#sidebar-encounter').textContent = context?.encounterId || 'Ouvrez un dossier puis une consultation.';
@@ -57,7 +57,7 @@
   }
 
   button.addEventListener('click', () => {
-    if (!context?.encounterId || role !== 'MEDECIN' || panel) return;
+    if (!context?.patientIns || !context?.encounterId || role !== 'MEDECIN' || panel) return;
     const workspace = document.querySelector('#workspace-view');
     hidden = Array.from(workspace.children).map(element => [element, element.classList.contains('hidden')]);
     hidden.forEach(([element]) => element.classList.add('hidden'));
@@ -86,14 +86,16 @@
   patients.addEventListener('click', () => {
     if (!close()) return;
     document.querySelector('#exchange-view').classList.add('hidden');
-    document.querySelector('#patient-view').classList.toggle('hidden', !context);
+    document.querySelector('#encounter-view')?.classList.add('hidden');
+    document.querySelector('#patient-view').classList.toggle('hidden', !context?.patientIns);
+    if (context?.patientIns) document.querySelector('#search-results')?.classList.add('hidden');
     active('patients');
-    if (!context) document.querySelector('#ins-input').focus();
+    if (!context?.patientIns) document.querySelector('#ins-input').focus();
   });
 
   // Run before existing HDE handlers so unsaved audio/text can cancel navigation.
-  for (const [element, type] of [[exchange, 'click'], [document.querySelector('#logout-button'), 'click'], [document.querySelector('#hospital-select'), 'change']]) {
-    element.addEventListener(type, event => {
+  for (const [element, type] of [[exchange, 'click'], [document.querySelector('#open-discharge'), 'click'], [document.querySelector('#logout-button'), 'click'], [document.querySelector('#hospital-select'), 'change']]) {
+    element?.addEventListener(type, event => {
       if (!close()) {
         if (type === 'change' && context?.activeHospitalId) element.value = context.activeHospitalId;
         event.preventDefault(); event.stopImmediatePropagation();

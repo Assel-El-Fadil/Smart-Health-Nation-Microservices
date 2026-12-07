@@ -34,7 +34,11 @@ public class ReceptionController {
 
     @GetMapping("/patients/{ins}")
     public PatientSummaryDto findPatient(@PathVariable String ins, HttpServletRequest request) {
-        contextProvider.resolve(request);
+        ReceptionistContext ctx = contextProvider.resolve(request);
+        // Until G1/G4 provide a patient-access policy, fail closed when no stay is tied to the active hospital.
+        boolean assigned = g4DpiClient.findEncountersByPatientIns(ins).stream()
+            .anyMatch(e -> ins.equalsIgnoreCase(e.patientIns()) && ctx.canAccessHospital(e.hospitalId()));
+        if (!assigned) throw new ApiException(HttpStatus.FORBIDDEN, "PATIENT_ACCESS_UNCONFIRMED", "Accès patient non confirmé pour cet établissement.");
         return g4DpiClient.findPatientByIns(ins)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Aucun patient trouvé pour l'INS " + ins));
     }
@@ -43,7 +47,7 @@ public class ReceptionController {
     public List<EncounterSummaryDto> listPatientEncounters(@PathVariable String ins, HttpServletRequest request) {
         ReceptionistContext ctx = contextProvider.resolve(request);
         return g4DpiClient.findEncountersByPatientIns(ins).stream()
-            .filter(e -> e.hospitalId() == null || e.hospitalId().isBlank() || ctx.canAccessHospital(e.hospitalId()))
+            .filter(e -> ins.equalsIgnoreCase(e.patientIns()) && ctx.canAccessHospital(e.hospitalId()))
             .toList();
     }
 

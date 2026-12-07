@@ -19,3 +19,7 @@ spring:
 logging:
   level:
     ma.smarthealth.g5.discharge: INFO
+
+eureka:
+  client:
+    enabled: false

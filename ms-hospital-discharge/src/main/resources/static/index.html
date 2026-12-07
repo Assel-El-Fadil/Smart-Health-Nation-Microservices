@@ -20,7 +20,7 @@
             </div>
         </div>
 
-        <nav class="sidebar-nav">
+        <nav class="sidebar-nav" aria-label="Navigation réception">
             <div class="nav-group-label">Accueil</div>
             <button class="nav-item active" data-page="dashboard">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
@@ -31,6 +31,14 @@
             <button class="nav-item" data-page="patients">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
                 <span>Recherche patient</span>
+            </button>
+            <button class="nav-item" data-page="consultations">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span>Consultations</span>
+            </button>
+            <button class="nav-item" data-page="hospitalisations">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V5h16v16M9 21v-5h6v5M12 7v6M9 10h6"/></svg>
+                <span>Hospitalisations</span>
             </button>
             <button class="nav-item" data-page="new-encounter">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
@@ -53,7 +61,7 @@
             <div class="user-avatar">AC</div>
             <div class="user-meta">
                 <div class="user-name">Agent d'accueil</div>
-                <div class="user-hospital">CHU Tétouan · Réception</div>
+                <div class="user-hospital">Réception</div>
             </div>
         </div>
     </aside>
@@ -67,7 +75,7 @@
             </div>
             <div class="topbar-actions">
                 <button class="btn-blue" onclick="navigateTo('new-encounter')">+ Nouvelle prise en charge</button>
-                <span class="pill pill-mint">Établissement : CHU-TET-01</span>
+                <span class="pill pill-mint">Établissement actif</span>
             </div>
         </header>
 
@@ -80,7 +88,7 @@
                     <div class="kpi-card">
                         <div class="kpi-label">Sorties à finaliser</div>
                         <div class="kpi-value" id="kpi-waiting">-</div>
-                        <div class="kpi-hint">Validées par le médecin</div>
+                        <div class="kpi-hint">Départ ou synchronisation en attente</div>
                     </div>
                     <div class="kpi-card">
                         <div class="kpi-label">Factures générées</div>
@@ -126,6 +134,7 @@
                         </div>
                     </div>
                     <form id="patient-search-form" class="search-row">
+                        <label class="sr-only" for="ins-input">Identifiant national de santé du patient</label>
                         <input type="text" id="ins-input" placeholder="Saisir l'INS (ex : TEST-INS-001)" value="TEST-INS-001" required>
                         <button type="submit" class="btn-navy">Rechercher</button>
                     </form>
@@ -138,6 +147,17 @@
                 </div>
 
                 <div id="patient-result" class="mt-20"></div>
+            </section>
+
+            <section id="page-consultations" class="page">
+                <h1>Consultations</h1>
+                <p class="panel-sub">Consultations du patient sélectionné.</p>
+                <div id="consultations-result"></div>
+            </section>
+            <section id="page-hospitalisations" class="page">
+                <h1>Hospitalisations</h1>
+                <p class="panel-sub">Hospitalisations du patient sélectionné.</p>
+                <div id="hospitalisations-result"></div>
             </section>
 
             <!-- PAGE 3: NOUVELLE PRISE EN CHARGE -->
@@ -186,12 +206,15 @@
                             <p class="panel-sub">Filtrez par statut pour traiter les sorties validées par le médecin.</p>
                         </div>
                         <div class="toolbar">
+                            <label class="sr-only" for="status-filter">Filtrer les dossiers par statut</label>
                             <select id="status-filter">
                                 <option value="WAITING_DEPARTURE">Prêts pour départ</option>
                                 <option value="">Tous les statuts</option>
                                 <option value="PREPARING">En préparation médicale</option>
+                                <option value="WAITING_MEDICAL_VALIDATION">En attente de validation médicale</option>
                                 <option value="WAITING_G4_SYNC">Attente synchronisation DPI</option>
                                 <option value="COMPLETED">Sorties finalisées</option>
+                                <option value="CANCELLED">Sorties annulées</option>
                             </select>
                             <button class="btn-ghost" onclick="loadDischarges()">Actualiser</button>
                         </div>

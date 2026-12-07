@@ -8,6 +8,7 @@ import ma.smarthealth.g5.discharge.domain.DischargeInvoiceLine;
 import ma.smarthealth.g5.discharge.domain.DischargeStatus;
 import ma.smarthealth.g5.discharge.domain.DischargeWorkflow;
 import ma.smarthealth.g5.discharge.domain.InvoiceStatus;
+import ma.smarthealth.g5.discharge.domain.InvoiceRecordStatus;
 import ma.smarthealth.g5.discharge.dto.BillableItemDto;
 import ma.smarthealth.g5.discharge.dto.EncounterSummaryDto;
 import ma.smarthealth.g5.discharge.dto.GenerateInvoiceRequest;
@@ -60,7 +61,11 @@ public class InvoiceGenerationService {
         GenerateInvoiceRequest request,
         ReceptionistContext ctx
     ) {
-        DischargeWorkflow workflow = loadAuthorizedWorkflow(dischargeId, ctx);
+        DischargeWorkflow workflow = workflowRepository.findLockedById(dischargeId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DISCHARGE_NOT_FOUND", "Dossier de sortie introuvable."));
+        if (!ctx.canAccessHospital(workflow.getHospitalId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "HOSPITAL_FORBIDDEN", "Accès interdit pour cet établissement.");
+        }
 
         // Idempotency: return existing active invoice instead of creating a duplicate
         Optional<DischargeInvoice> existing = invoiceRepository.findByDischargeId(dischargeId);
@@ -77,6 +82,9 @@ public class InvoiceGenerationService {
                 "La sortie doit être médicalement validée (WAITING_DEPARTURE) avant de générer la facture."
             );
         }
+        if (workflow.getMedicalValidatedAt() == null) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "MEDICAL_VALIDATION_MISSING", "La validation médicale est requise avant la facturation.");
+        }
 
         Optional<EncounterSummaryDto> encounterOpt = g4DpiClient.findEncounterById(workflow.getEncounterId());
 
@@ -87,7 +95,7 @@ public class InvoiceGenerationService {
         invoice.setHospitalId(workflow.getHospitalId());
         invoice.setCurrency(properties.getBilling().getCurrency());
         invoice.setIssuedBy(ctx.uid());
-        invoice.setStatus(InvoiceStatus.GENERATED);
+        invoice.setStatus(InvoiceRecordStatus.GENERATED);
         invoice.setInvoiceNumber(buildInvoiceNumber(workflow.getId()));
 
         addBaseLines(invoice, encounterOpt.orElse(null));
@@ -101,13 +109,16 @@ public class InvoiceGenerationService {
             .map(DischargeInvoiceLine::getLineTotal)
             .reduce(BigDecimal.ZERO, BigDecimal::add)
             .setScale(2, RoundingMode.HALF_UP);
+        if (totalAmount.precision() > 12) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVOICE_AMOUNT_INVALID", "Montant de facture trop élevé.");
+        }
 
         invoice.setTotalAmount(totalAmount);
 
         DischargeInvoice saved = invoiceRepository.save(invoice);
 
         workflow.setInvoiceId(saved.getInvoiceNumber());
-        workflow.setInvoiceStatus(InvoiceStatus.GENERATED);
+        workflow.setInvoiceStatus(InvoiceStatus.CREATED);
         workflowRepository.save(workflow);
 
         DischargeEvent event = new DischargeEvent();
@@ -185,6 +196,9 @@ public class InvoiceGenerationService {
     ) {
         BigDecimal normalizedUnit = unitPrice.setScale(2, RoundingMode.HALF_UP);
         BigDecimal lineTotal = normalizedUnit.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
+        if (normalizedUnit.signum() < 0 || normalizedUnit.precision() > 12 || lineTotal.precision() > 12) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVOICE_AMOUNT_INVALID", "Montant de facture invalide.");
+        }
 
         DischargeInvoiceLine line = new DischargeInvoiceLine();
         line.setItemCode(code);

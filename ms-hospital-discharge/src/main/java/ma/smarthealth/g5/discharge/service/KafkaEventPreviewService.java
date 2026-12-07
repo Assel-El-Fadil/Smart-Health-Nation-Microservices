@@ -27,14 +27,14 @@ public class KafkaEventPreviewService {
             ? new DischargeDossierUpdatedEvent.InvoicePayload(
                 workflow.getInvoiceId(),
                 null,
-                workflow.getInvoiceStatus(),
+                workflow.getInvoiceStatus() == ma.smarthealth.g5.discharge.domain.InvoiceStatus.CREATED ? "GENERATED" : workflow.getInvoiceStatus().name(),
                 null,
                 properties.getBilling().getCurrency()
             )
             : new DischargeDossierUpdatedEvent.InvoicePayload(
                 String.valueOf(invoice.getId()),
                 invoice.getInvoiceNumber(),
-                invoice.getStatus(),
+                invoice.getStatus().name(),
                 invoice.getTotalAmount(),
                 invoice.getCurrency()
             );
