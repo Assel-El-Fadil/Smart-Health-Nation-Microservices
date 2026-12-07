@@ -38,7 +38,7 @@ class RegistreServiceTest {
                     List.of(new SimpleGrantedAuthority("ROLE_CHERCHEUR")));
 
     private RegistreService service() {
-        return new RegistreService(entrepot, auditService, new ConfidentialityPolicy(10));
+        return new RegistreService(entrepot, auditService);
     }
 
     @Test
@@ -62,7 +62,7 @@ class RegistreServiceTest {
     }
 
     @Test
-    void masqueLesEffectifsSousLeSeuilDansLeRegistre() {
+    void petitsEffectifsNonMasquesDansLeRegistre() {
         when(entrepot.lignes(contains("condition_source_value = :pathology"), any()))
                 .thenReturn(List.of(
                         Map.of("region", "fes", "effectif", 3L),
@@ -70,7 +70,7 @@ class RegistreServiceTest {
 
         RegistryResponse response = service().consulterRegistre(CODE, authentication);
 
-        assertThat(response.indicators()).extracting("value").containsExactly(null, null, null);
+        assertThat(response.indicators()).extracting("value").containsExactly(8L, 3L, 5L);
     }
 
     @Test

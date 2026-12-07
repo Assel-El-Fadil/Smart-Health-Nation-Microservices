@@ -25,13 +25,10 @@ public class RegistreService {
 
     private final EntrepotOmopRepository entrepotOmopRepository;
     private final AuditService auditService;
-    private final ConfidentialityPolicy confidentialityPolicy;
 
-    public RegistreService(EntrepotOmopRepository entrepotOmopRepository, AuditService auditService,
-                           ConfidentialityPolicy confidentialityPolicy) {
+    public RegistreService(EntrepotOmopRepository entrepotOmopRepository, AuditService auditService) {
         this.entrepotOmopRepository = entrepotOmopRepository;
         this.auditService = auditService;
-        this.confidentialityPolicy = confidentialityPolicy;
     }
 
     public RegistryResponse consulterRegistre(String pathology, Authentication authentication) {
@@ -59,10 +56,10 @@ public class RegistreService {
             long effectif = ((Number) ligne.get("effectif")).longValue();
             total += effectif;
             indicateurs.add(new CohortStatsResponse.Aggregate("Région " + region.toUpperCase(),
-                    confidentialityPolicy.maskCount(effectif), "personnes"));
+                    effectif, "personnes"));
         }
         indicateurs.add(0, new CohortStatsResponse.Aggregate("Effectif total",
-                confidentialityPolicy.maskCount(total), "personnes"));
+                total, "personnes"));
 
         return new RegistryResponse(code, code,
                 "Effectifs agrégés par région pour ce code SNOMED CT.", indicateurs);

@@ -40,7 +40,7 @@ export default function RegistresPage() {
         <h2>Registres de pathologies</h2>
         <p>
           Consultez les effectifs agrégés par région pour un code de pathologie
-          présent dans l’entrepôt. Les effectifs inférieurs à 10 sont masqués.
+          présent dans l’entrepôt.
         </p>
       </header>
 
@@ -110,8 +110,8 @@ export default function RegistresPage() {
                 <div key={item.label}>
                   <dt>{item.label}</dt>
                   <dd>
-                    {item.value === null || item.value < 10
-                      ? "< 10"
+                    {item.value === null
+                      ? "—"
                       : new Intl.NumberFormat("fr-MA").format(item.value)}
                     {item.unit ? ` ${item.unit}` : ""}
                   </dd>
