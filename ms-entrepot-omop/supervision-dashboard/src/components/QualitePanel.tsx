@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -14,6 +14,7 @@ import {
   synthetiserQualite,
 } from "../lib/quality";
 import type { QualityReportItem } from "../types/quality";
+import { Pagination, paginer } from "./Pagination";
 
 interface QualitePanelProps {
   items: QualityReportItem[];
@@ -22,9 +23,12 @@ interface QualitePanelProps {
   hideTitle?: boolean;
 }
 
+const PAGE_SIZE_QUALITE = 5;
+
 export function QualitePanel({ items, loading, error, hideTitle = false }: QualitePanelProps) {
   const [regionFilter, setRegionFilter] = useState("");
   const [anomaliesOnly, setAnomaliesOnly] = useState(false);
+  const [page, setPage] = useState(1);
 
   const regionsDisponibles = useMemo(
     () => [...new Set(items.map((i) => i.region))],
@@ -39,6 +43,15 @@ export function QualitePanel({ items, loading, error, hideTitle = false }: Quali
         return true;
       }),
     [items, regionFilter, anomaliesOnly],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [regionFilter, anomaliesOnly, items]);
+
+  const itemsPage = useMemo(
+    () => paginer(itemsFiltres, page, PAGE_SIZE_QUALITE),
+    [itemsFiltres, page],
   );
 
   const synthese = useMemo(() => synthetiserQualite(itemsFiltres), [itemsFiltres]);
@@ -171,12 +184,12 @@ export function QualitePanel({ items, loading, error, hideTitle = false }: Quali
                 </tr>
               </thead>
               <tbody>
-                {itemsFiltres.length === 0 ? (
+                {itemsPage.length === 0 ? (
                   <tr>
                     <td colSpan={7}>Aucune ligne ne correspond aux filtres.</td>
                   </tr>
                 ) : (
-                  itemsFiltres.map((item, idx) => {
+                  itemsPage.map((item, idx) => {
                     const taux = calculerTauxAnomalies(item.total, item.defects);
                     const estBloquant = item.bloquant === true;
                     const hasDefects = (item.defects ?? 0) > 0;
@@ -214,6 +227,13 @@ export function QualitePanel({ items, loading, error, hideTitle = false }: Quali
                 )}
               </tbody>
             </table>
+            <Pagination
+              totalItems={itemsFiltres.length}
+              pageSize={PAGE_SIZE_QUALITE}
+              currentPage={page}
+              onPageChange={setPage}
+              ariaLabel="Pagination du tableau qualité"
+            />
           </div>
         </div>
       )}

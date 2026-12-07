@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { ApiError, fetchHistorique } from "../api/client";
 import type { ElementIndicateur, HistoriqueResponse } from "../types/supervision";
+import { Pagination, paginer } from "./Pagination";
 
 interface HistoriqueModalProps {
   source: string;
@@ -27,9 +28,12 @@ function extraireValeurNumerique(donnees: unknown): number | null {
   return null;
 }
 
+const PAGE_SIZE_HIST = 10;
+
 export function HistoriqueModal({ source, element, onClose }: HistoriqueModalProps) {
   const [du, setDu] = useState("");
   const [au, setAu] = useState("");
+  const [page, setPage] = useState(1);
   const [data, setData] = useState<HistoriqueResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +46,7 @@ export function HistoriqueModal({ source, element, onClose }: HistoriqueModalPro
       const auIso = auVal ? new Date(auVal).toISOString() : undefined;
       const res = await fetchHistorique(source, element.code, duIso, auIso);
       setData(res);
+      setPage(1);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erreur lors du chargement de l'historique.");
     } finally {
@@ -170,7 +175,7 @@ export function HistoriqueModal({ source, element, onClose }: HistoriqueModalPro
                       <td colSpan={2}>Aucun point sur cette période.</td>
                     </tr>
                   ) : (
-                    data.points.map((pt, idx) => (
+                    paginer(data.points, page, PAGE_SIZE_HIST).map((pt, idx) => (
                       <tr key={idx}>
                         <td>{new Date(pt.collecte_le).toLocaleString("fr-FR")}</td>
                         <td>
@@ -181,6 +186,13 @@ export function HistoriqueModal({ source, element, onClose }: HistoriqueModalPro
                   )}
                 </tbody>
               </table>
+              <Pagination
+                totalItems={data.points.length}
+                pageSize={PAGE_SIZE_HIST}
+                currentPage={page}
+                onPageChange={setPage}
+                ariaLabel="Pagination de l'historique"
+              />
             </div>
           </>
         )}
