@@ -142,13 +142,33 @@ Tous les endpoints sont servis **sous le préfixe `/api/v1/entrepot`**, car la g
 
 **Réponses de `POST /ingest/fhir`**
 
-| Code  | Cas                                                                                                                                                                                      |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200` | Bundle traité : `{"statut": "accepte", "region": "region_fes", "nb_recues": 128, "nb_gardees": 120, "nb_ecartees": 8}`. Un patient opposé renvoie aussi `200`, avec `"statut": "exclu"`. |
-| `400` | Bundle qui n'est pas du FHIR R4 valide                                                                                                                                                   |
-| `401` | Jeton absent ou invalide                                                                                                                                                                 |
-| `403` | Jeton valide, mais client non autorisé                                                                                                                                                   |
-| `422` | Établissement inconnu : la région ne peut pas être déterminée                                                                                                                            |
+> ⚠️ **Changement de contrat HTTP ** — à communiquer 
+> consommateur de l'API : le succès renvoie désormais **`200`** (et non `201`) avec le
+> nouveau format ci-dessous ; les rejets utilisent `400` / `422` ; une erreur interne
+> renvoie `500`. Les codes `401` / `403` (sécurité JWT) sont inchangés.
+
+Corps de réponse en cas de succès (`200`) :
+
+```json
+{
+  "statut": "accepte",
+  "regions": ["region_fes"],
+  "inseres":  {"region_fes": {"person": 1, "visit_occurrence": 2}},
+  "supprimes": {"region_fes": {"person": 0}},
+  "nb_anomalies": 3
+}
+```
+
+| Code  | Cas                                                                                                                                                                                                                                             |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200` | Bundle traité. `"statut": "accepte"` : données écrites (voir le format ci-dessus). `"statut": "sans_region"` : aucune région n'a pu être déterminée depuis le référentiel → `regions: []`, aucune écriture ; **ce n'est pas une ingestion réussie**, c'est un trou de référentiel signalé explicitement. |
+| `400` | Bundle **illisible** (pas un FHIR R4 exploitable).                                                                                                                                                                                              |
+| `401` | Jeton absent ou invalide.                                                                                                                                                                                                                       |
+| `403` | Jeton valide, mais scope d'ingestion (`INGEST_SCOPE`) absent.                                                                                                                                                                                    |
+| `422` | Bundle **inutilisable** (structure FHIR lisible mais inexploitable : entrées invalides, etc.).                                                                                                                                                  |
+| `500` | Erreur interne (écriture OMOP, journal d'ingestion, erreur de programmation). Réponse **générique**, sans aucune donnée sensible (ni INS, ni pseudonyme, ni contenu médical).                                                                    |
+
+Les réponses d'erreur (`400`, `422`, `500`) ont la forme générique `{"detail": "..."}` et n'exposent **jamais** de donnée patient ni d'identifiant interne. Un JSON syntaxiquement invalide est rejeté directement par FastAPI (`422`).
 
 Le contrat détaillé sera publié dans `doc/payloads/g3-ms-entrepot-omop.json`.
 

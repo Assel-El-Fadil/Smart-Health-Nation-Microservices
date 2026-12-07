@@ -262,14 +262,16 @@ def _lignes_mesure(observation, id_fhir, person_id, visit_occurrence_id, concept
         return [
             {
                 **base,
-                "measurement_id": id_deterministe("measurement", id_fhir, "systolique"),
+                "measurement_id": id_deterministe(
+                    "measurement", person_id, id_fhir, "systolique"),
                 "measurement_concept_id": concept_fn(LOINC_SYSTOLIQUE, "http://loinc.org"),
                 "value_as_number": systolique,
                 "measurement_source_value": f"http://loinc.org|{LOINC_SYSTOLIQUE}",
             },
             {
                 **base,
-                "measurement_id": id_deterministe("measurement", id_fhir, "diastolique"),
+                "measurement_id": id_deterministe(
+                    "measurement", person_id, id_fhir, "diastolique"),
                 "measurement_concept_id": concept_fn(LOINC_DIASTOLIQUE, "http://loinc.org"),
                 "value_as_number": diastolique,
                 "measurement_source_value": f"http://loinc.org|{LOINC_DIASTOLIQUE}",
@@ -282,7 +284,7 @@ def _lignes_mesure(observation, id_fhir, person_id, visit_occurrence_id, concept
     unite = value_quantity.get("unit") if isinstance(value_quantity, dict) else None
     return [
         {
-            "measurement_id": id_deterministe("measurement", id_fhir),
+            "measurement_id": id_deterministe("measurement", person_id, id_fhir),
             "person_id": person_id,
             "visit_occurrence_id": visit_occurrence_id,
             "measurement_concept_id": concept,
@@ -308,6 +310,11 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
     patient = (bundle_lu.ressources.get("Patient") or [{}])[0]
     pseudonyme = pseudonymiser(bundle_lu.ins)
     person_id = id_deterministe("person", pseudonyme)
+    # Les ids des tables portées par le patient (visit, condition, measurement,
+    # drug, procedure) incluent person_id : deux patients réutilisant le MÊME id
+    # de ressource FHIR ne peuvent donc jamais entrer en collision. ``person_id``
+    # ne dépend que du pseudonyme, ``care_site_id`` que de l'établissement (il est
+    # partagé entre patients).
 
     gender = patient.get("gender")
     if gender == "male":
@@ -349,7 +356,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
             if id_fhir:
                 encounters_ecartes.add(id_fhir)
             continue
-        identifiant_visite = id_deterministe("visit_occurrence", id_fhir)
+        identifiant_visite = id_deterministe("visit_occurrence", person_id, id_fhir)
         if id_fhir:
             visit_id[id_fhir] = identifiant_visite
         for region in cibles:
@@ -395,7 +402,8 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
             identifiant_visite = visit_id.get(id_encounter)
         for region in cibles:
             par_region[region]["condition_occurrence"].append({
-                "condition_occurrence_id": id_deterministe("condition_occurrence", id_fhir),
+                "condition_occurrence_id": id_deterministe(
+                    "condition_occurrence", person_id, id_fhir),
                 "person_id": person_id,
                 "visit_occurrence_id": identifiant_visite,
                 "condition_concept_id": concept,
@@ -430,7 +438,8 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
         identifiant_visite = visit_id.get(id_encounter) if id_encounter else None
         for region in cibles:
             par_region[region]["procedure_occurrence"].append({
-                "procedure_occurrence_id": id_deterministe("procedure_occurrence", id_fhir),
+                "procedure_occurrence_id": id_deterministe(
+                    "procedure_occurrence", person_id, id_fhir),
                 "person_id": person_id,
                 "visit_occurrence_id": identifiant_visite,
                 "procedure_concept_id": concept,
@@ -451,7 +460,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
             debut = demande.get("authored_on")
             jours = _duree_jours(demande.get("expected_supply_duration"))
             ligne = {
-                "drug_exposure_id": id_deterministe("drug_exposure", id_fhir),
+                "drug_exposure_id": id_deterministe("drug_exposure", person_id, id_fhir),
                 "person_id": person_id,
                 "visit_occurrence_id": visit_id.get(id_encounter) if id_encounter else None,
                 "drug_concept_id": concept,
@@ -478,7 +487,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
             jours = _duree_jours(delivrance.get("days_supply"))
             quantite = delivrance.get("quantity")
             ligne = {
-                "drug_exposure_id": id_deterministe("drug_exposure", id_fhir),
+                "drug_exposure_id": id_deterministe("drug_exposure", person_id, id_fhir),
                 "person_id": person_id,
                 "visit_occurrence_id": None,  # une dispensation n'appartient pas à la consultation
                 "drug_concept_id": concept,

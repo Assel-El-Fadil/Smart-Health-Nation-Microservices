@@ -384,15 +384,14 @@ def test_sans_region_patient_deja_charge(schema):
 # ---------------------------------------------------------------------------
 # 5. Échec d'écriture (violation de clé) : rollback + journal « erreur »
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("autocommit", [True, False])
-def test_echec_ecriture_rollback_et_journal_erreur(schema, autocommit):
+def test_echec_ecriture_rollback_et_journal_erreur(schema):
     ins = "INS-5B-CONFLIT"
     pseudo, person_id = _pseudo_et_id(ins)
     payload = _payload_ins(_charger("bundle_dpi_complet.json"), ins)
     # Une personne d'un AUTRE dossier occupe DÉJÀ ce person_id -> clé primaire violée.
     _ecrire_doublon(schema, "region_rabat", person_id, "P-AUTRE-DOSSIER")
 
-    with psycopg.connect(schema, autocommit=autocommit) as conn:
+    with psycopg.connect(schema, autocommit=True) as conn:
         with pytest.raises(tb.ErreurTraitement) as exc:
             tb.traiter_bundle(payload, conn, "kafka", concept_fn=faux_concept,
                               horloge=_horloge_fixe)
@@ -457,9 +456,16 @@ def test_echec_ecriture_et_journal_chaine(schema, monkeypatch):
                               horloge=_horloge_fixe)
         assert str(exc.value) == tb._MESSAGE_JOURNAL
         assert ins not in str(exc.value)
-        # Chaînage conservé (cause d'origine), sans aucune valeur de donnée.
-        assert exc.value.__cause__ is not None
-        assert ins not in (str(exc.value.__cause__) or "")
+        # __cause__ = échec du JOURNAL (B4) ; l'erreur d'ÉCRITURE reste accessible
+        # dans la chaîne via le contexte de cette cause.
+        cause = exc.value.__cause__
+        assert isinstance(cause, RuntimeError)
+        assert "journal indisponible" in str(cause)
+        ecriture = cause.__context__
+        assert isinstance(ecriture, tb.ErreurEcriture)
+        # Aucune donnée sensible nulle part dans la chaîne d'exceptions.
+        for erreur in (exc.value, cause, ecriture):
+            assert ins not in (str(erreur) or "")
 
 
 # ---------------------------------------------------------------------------
@@ -583,3 +589,129 @@ def test_duree_ms_calculee(schema):
             (resultat.journal_id,),
         ).fetchone()[0]
         assert duree == 1500
+
+
+# ---------------------------------------------------------------------------
+# 11. Finalisation 5B : contrat autocommit, remplacement multi-régions,
+#     ressources écartées, échec de conversion
+# ---------------------------------------------------------------------------
+def test_autocommit_false_refuse_avant_ecriture(schema):
+    payload = _payload_ins(_charger("bundle_dpi_complet.json"), "INS-5B-AUTOCOMMIT")
+    _, person_id = _pseudo_et_id("INS-5B-AUTOCOMMIT")
+    with psycopg.connect(schema, autocommit=True) as conn:
+        avant = _nb_journaux(conn)
+    with psycopg.connect(schema, autocommit=False) as conn:
+        with pytest.raises(ValueError) as exc:
+            tb.traiter_bundle(payload, conn, "http", concept_fn=faux_concept,
+                              horloge=_horloge_fixe)
+        assert "autocommit" in str(exc.value)
+    # Ni données ni journal écrits : vérifié depuis une connexion NEUVE.
+    with psycopg.connect(schema, autocommit=True) as conn:
+        assert _nb_journaux(conn) == avant
+        for region in REGIONS:
+            assert _comptage_patient(conn, region, person_id)["person"] == 0, region
+
+
+def test_succes_commite_journal_et_donnees(schema):
+    payload = _payload_ins(_charger("bundle_dpi_complet.json"), "INS-5B-COMMIT")
+    pseudo, person_id = _pseudo_et_id("INS-5B-COMMIT")
+    with psycopg.connect(schema, autocommit=True) as conn:
+        resultat = tb.traiter_bundle(payload, conn, "http", concept_fn=faux_concept,
+                                     horloge=_horloge_fixe)
+        assert resultat.statut == "accepte"
+    # Vue depuis une AUTRE connexion : données ET journal sont bien validés.
+    with psycopg.connect(schema, autocommit=True) as conn:
+        assert _comptage_patient(conn, "region_rabat", person_id)["person"] == 1
+        assert _comptage_patient(conn, "region_tanger", person_id)["person"] == 1
+        ligne = conn.execute(
+            "SELECT statut, pseudonyme FROM admin.journal_ingestion WHERE id = %s",
+            (resultat.journal_id,),
+        ).fetchone()
+        assert ligne == ("accepte", pseudo)
+
+
+def test_remplacement_dossier_complet_purge_region_absente(schema):
+    pseudo, person_id = _pseudo_et_id(INS_COMPLET)
+    complet = _charger("bundle_dpi_complet.json")
+
+    # 2e dépôt = dossier COMPLET ACTUALISÉ : plus aucune ressource de Tanger.
+    ids_tanger = {"HOP-TNG-01", "cons-043", "cons-044",
+                  "obs-cons042-01", "obs-cons042-03", "dr-cons042-01"}
+    actualise = json.loads(json.dumps(complet))
+    actualise["entry"] = [
+        entree for entree in actualise["entry"]
+        if (entree.get("resource") or {}).get("id") not in ids_tanger
+    ]
+
+    with psycopg.connect(schema, autocommit=True) as conn:
+        # 1er dépôt : dossier complet AVEC Tanger.
+        premier = tb.traiter_bundle(complet, conn, "http", concept_fn=faux_concept,
+                                    horloge=_horloge_fixe)
+        assert premier.statut == "accepte"
+        assert premier.regions == ("region_rabat", "region_tanger")
+        assert _comptage_patient(conn, "region_tanger", person_id)["visit_occurrence"] == 2
+
+        # 2e dépôt : dossier complet ACTUALISÉ, SANS Tanger.
+        second = tb.traiter_bundle(actualise, conn, "http", concept_fn=faux_concept,
+                                   horloge=_horloge_fixe)
+        assert second.statut == "accepte"
+        assert second.regions == ("region_rabat",)
+
+        # Tanger purgée : plus AUCUNE ligne de ce patient.
+        for table in ("person",) + TABLES_PATIENT:
+            assert _comptage_patient(conn, "region_tanger", person_id)[table] == 0, table
+
+        # Rabat reste conforme au dossier actuel.
+        for table, nb in ATTENDU["region_rabat"].items():
+            assert _comptage_patient(conn, "region_rabat", person_id)[table] == nb, table
+
+
+def test_sans_region_conserve_ressources_ecartees(schema):
+    payload = {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+            {"resource": {"resourceType": "Patient", "id": "pat",
+                          "identifier": [{"system": "urn:ma:ins", "value": "INS-5B-ECARTEES"}],
+                          "gender": "male", "birthDate": "1990-01-01"}},
+            {"resource": {"resourceType": "AllergyIntolerance", "id": "aller-1",
+                          "code": {"coding": [{"system": "http://snomed.info/sct",
+                                               "code": "372687004"}]}}},
+        ],
+    }
+    with psycopg.connect(schema, autocommit=True) as conn:
+        resultat = tb.traiter_bundle(payload, conn, "http", concept_fn=faux_concept,
+                                     horloge=_horloge_fixe)
+        assert resultat.statut == "sans_region"
+        assert resultat.ecartees.get("AllergyIntolerance") == 1
+        ecartees_journal = conn.execute(
+            "SELECT ressources_ecartees FROM admin.journal_ingestion WHERE id = %s",
+            (resultat.journal_id,),
+        ).fetchone()[0]
+        assert ecartees_journal.get("AllergyIntolerance") == 1
+
+
+def test_echec_conversion_journalise_erreur(schema, monkeypatch):
+    payload = _payload_ins(_charger("bundle_dpi_complet.json"), "INS-5B-CONVERSION")
+    pseudo, person_id = _pseudo_et_id("INS-5B-CONVERSION")
+
+    def _convertir_ko(*args, **kwargs):
+        raise RuntimeError("bug de conversion")
+
+    monkeypatch.setattr(tb, "convertir", _convertir_ko)
+    with psycopg.connect(schema, autocommit=True) as conn:
+        avant = _nb_journaux(conn)
+        with pytest.raises(tb.ErreurTraitement) as exc:
+            tb.traiter_bundle(payload, conn, "http", concept_fn=faux_concept,
+                              horloge=_horloge_fixe)
+        assert str(exc.value) == tb._MESSAGE_ERREUR
+        # Journal « erreur » écrit MALGRÉ l'absence d'écriture de données.
+        assert _nb_journaux(conn) == avant + 1
+        journal = _dernier_journal(conn)
+        assert journal[1] == "erreur"
+        assert journal[2] == pseudo          # INS lu avant l'échec -> pseudonyme connu
+        assert journal[3] == "RuntimeError"  # nom d'exception seul (jamais str(e))
+        assert journal[4] == []              # régions vides : aucune écriture
+        # Aucune donnée écrite.
+        for region in REGIONS:
+            assert _comptage_patient(conn, region, person_id)["person"] == 0, region

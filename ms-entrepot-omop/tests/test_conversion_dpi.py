@@ -291,6 +291,52 @@ def test_person_id_differents_pour_deux_ins():
             != _lignes(second, "region_rabat", "person")[0]["person_id"])
 
 
+# Colonne d'identifiant OMOP, par table portée par le patient.
+COLONNE_ID = {
+    "visit_occurrence": "visit_occurrence_id",
+    "condition_occurrence": "condition_occurrence_id",
+    "measurement": "measurement_id",
+    "drug_exposure": "drug_exposure_id",
+    "procedure_occurrence": "procedure_occurrence_id",
+}
+
+
+def _dossier_avec_ins(ins):
+    """Le dossier de référence, avec l'INS du Patient remplacé (rien d'autre)."""
+    payload = _charger("bundle_dpi_complet.json")
+    for entree in payload.get("entry", []):
+        ressource = entree.get("resource") or {}
+        if ressource.get("resourceType") == "Patient":
+            for identifiant in ressource.get("identifier", []):
+                if identifiant.get("system") == INS_SYSTEM:
+                    identifiant["value"] = ins
+    return payload
+
+
+def test_aucun_id_patient_partage_entre_deux_ins_mais_meme_care_site():
+    """Le MÊME dossier avec deux INS différents : aucun id commun dans les tables
+    portées par le patient, mais le MÊME care_site_id (établissement partagé)."""
+    premier = _convertir(_dossier_avec_ins("INS-0000000001"))
+    second = _convertir(_dossier_avec_ins("INS-0000000002"))
+
+    assert set(premier.regions) == set(second.regions)
+
+    for table, colonne in COLONNE_ID.items():
+        ids_premier = {ligne[colonne]
+                       for region in premier.regions
+                       for ligne in _lignes(premier, region, table)}
+        ids_second = {ligne[colonne]
+                      for region in second.regions
+                      for ligne in _lignes(second, region, table)}
+        assert ids_premier, table           # la table est bien produite (test utile)
+        assert ids_premier.isdisjoint(ids_second), table
+
+    for region in premier.regions:
+        care_premier = {ligne["care_site_id"] for ligne in _lignes(premier, region, "care_site")}
+        care_second = {ligne["care_site_id"] for ligne in _lignes(second, region, "care_site")}
+        assert care_premier and care_premier == care_second, region
+
+
 def test_id_deterministe_stable_positif_et_sur_63_bits():
     valeur = id_deterministe("measurement", "obs-1")
     assert valeur == id_deterministe("measurement", "obs-1")

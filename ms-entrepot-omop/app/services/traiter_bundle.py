@@ -16,9 +16,22 @@ Sécurité :
   - ``id_ressource_fhir`` / ``etablissement_id`` ne sont écrits que s'ils ont la
     forme d'un identifiant (sinon ``'invalide'``) : aucun texte libre.
 
-Atomicité : l'écriture des données et celle du journal sont DEUX transactions
-DISTINCTES ; le journal est écrit APRÈS et dans TOUS les cas (y compris après un
-rollback des données), afin qu'un rejeu soit possible.
+Atomicité : ``traiter_bundle`` EXIGE une connexion ``autocommit=True`` (voir
+``conn``). Dans ce mode, l'écriture des données et celle du journal sont DEUX
+transactions serveur DISTINCTES ; le journal est écrit APRÈS et dans TOUS les cas
+(y compris après un rollback des données), afin qu'un rejeu soit possible. Une
+connexion en ``autocommit=False`` est refusée (``ValueError``) avant toute
+écriture.
+
+Mapping HTTP (étape 5C — la route branche ``traiter_bundle``) :
+  - ``accepte`` / ``sans_region`` -> ``code_http`` 200 ;
+  - ``rejete`` -> ``code_http`` 400 (illisible) ou 422 (inutilisable) ;
+  - ``ErreurTraitement`` -> HTTP 500 (données NON écrites ; ligne de journal
+    ``erreur`` DÉJÀ présente) ;
+  - ``ErreurJournal``    -> HTTP 500 (données éventuellement écrites ; journal
+    absent ou en échec) ;
+  - ``ValueError`` (source inconnue, connexion non autocommit) -> HTTP 500
+    (erreur de programmation).
 """
 
 from __future__ import annotations
@@ -107,6 +120,8 @@ def traiter_bundle(payload, conn, source, concept_fn=None, horloge=None) -> Resu
     """
     if source not in SOURCES:
         raise ValueError("Source inconnue : attendu 'kafka' ou 'http'.")
+    if not conn.autocommit:
+        raise ValueError("traiter_bundle exige une connexion autocommit=True.")
     if concept_fn is None:
         concept_fn = vocab.concept_id
     if horloge is None:
@@ -117,17 +132,29 @@ def traiter_bundle(payload, conn, source, concept_fn=None, horloge=None) -> Resu
     # 1. Lecture tolérante (aucune donnée écrite en cas de rejet).
     try:
         bundle_lu = lire_bundle(payload)
-    except BundleIllisible:
-        return _rejeter(conn, source, t0, horloge, code_http=400, erreur="BundleIllisible")
-    except BundleInutilisable:
-        return _rejeter(conn, source, t0, horloge, code_http=422, erreur="BundleInutilisable")
+    except BundleIllisible as exc:
+        return _rejeter(conn, source, t0, horloge, code_http=400, erreur=type(exc).__name__)
+    except BundleInutilisable as exc:
+        return _rejeter(conn, source, t0, horloge, code_http=422, erreur=type(exc).__name__)
 
     # 2. Pseudonyme : l'INS ne sert QU'À cela (même fonction que ``convertir``).
     pseudonyme = pseudonymiser(bundle_lu.ins)
 
-    # 3. Routage puis conversion (fonctions pures).
-    routage = router_ressources(bundle_lu)
-    resultat = convertir(bundle_lu, routage, concept_fn=concept_fn)
+    # 3. Routage puis conversion (fonctions pures). Un bug ici est journalisé
+    #    comme une erreur (régions vides : aucune écriture n'a eu lieu).
+    try:
+        routage = router_ressources(bundle_lu)
+        resultat = convertir(bundle_lu, routage, concept_fn=concept_fn)
+    except Exception as exc:
+        try:
+            _ecrire_journal(
+                conn, source=source, pseudonyme=pseudonyme, regions=(),
+                lignes_par_table={}, ressources_ecartees={}, statut=STATUT_ERREUR,
+                t0=t0, horloge=horloge, erreur=type(exc).__name__, anomalies=(),
+            )
+        except Exception as exc_journal:
+            raise ErreurJournal(_MESSAGE_JOURNAL) from exc_journal
+        raise ErreurTraitement(_MESSAGE_ERREUR) from exc
 
     ecartees = {"entrees_invalides": bundle_lu.entrees_invalides}
     ecartees.update(bundle_lu.ecartees)
@@ -137,7 +164,7 @@ def traiter_bundle(payload, conn, source, concept_fn=None, horloge=None) -> Resu
     if routage.aucune_region or not resultat.regions:
         journal_id = _ecrire_journal(
             conn, source=source, pseudonyme=pseudonyme, regions=(),
-            lignes_par_table={}, ressources_ecartees={}, statut=STATUT_SANS_REGION,
+            lignes_par_table={}, ressources_ecartees=ecartees, statut=STATUT_SANS_REGION,
             t0=t0, horloge=horloge, erreur=None, anomalies=anomalies,
         )
         return ResultatTraitement(
@@ -158,7 +185,7 @@ def traiter_bundle(payload, conn, source, concept_fn=None, horloge=None) -> Resu
                 t0=t0, horloge=horloge, erreur=_nom_exception(exc), anomalies=anomalies,
             )
         except Exception as exc_journal:  # écriture ET journal en échec : on chaîne
-            raise ErreurJournal(_MESSAGE_JOURNAL) from exc
+            raise ErreurJournal(_MESSAGE_JOURNAL) from exc_journal
         raise ErreurTraitement(_MESSAGE_ERREUR) from exc
 
     # 6. Journal de succès (transaction séparée et postérieure).
