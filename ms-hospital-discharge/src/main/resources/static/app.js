@@ -22,6 +22,14 @@ const PAGE_META = {
         title: 'Recherche patient',
         subtitle: 'Identification administrative par INS et historique des séjours'
     },
+    consultations: {
+        title: 'Consultations',
+        subtitle: 'Consultez les prises en charge ambulatoires du patient recherché'
+    },
+    hospitalisations: {
+        title: 'Hospitalisations',
+        subtitle: 'Consultez les hospitalisations du patient recherché'
+    },
     'new-encounter': {
         title: 'Nouvelle prise en charge',
         subtitle: 'Enregistrer une consultation ou une hospitalisation pour un patient'
@@ -69,16 +77,29 @@ function labelOf(key) {
     return LABELS[key] || key || '-';
 }
 
+let encounterFilter = '';
+let lastPatientResult = null;
 function navigateTo(pageName) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.nav-item[data-page]').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
 
-    document.getElementById(`page-${pageName}`).classList.add('active');
+    const patientPage = ['patients', 'consultations', 'hospitalisations'].includes(pageName);
+    encounterFilter = pageName === 'consultations' ? 'AMB' : pageName === 'hospitalisations' ? 'IMP' : '';
+    document.getElementById(`page-${patientPage ? 'patients' : pageName}`).classList.add('active');
     const activeBtn = document.querySelector(`.nav-item[data-page="${pageName}"]`);
     if (activeBtn) { activeBtn.classList.add('active'); activeBtn.setAttribute('aria-current', 'page'); }
 
     document.getElementById('topbar-title').textContent = PAGE_META[pageName].title;
     document.getElementById('topbar-subtitle').textContent = PAGE_META[pageName].subtitle;
+
+    if (patientPage) {
+        const currentIns = document.getElementById('ins-input').value.trim().toUpperCase();
+        if (lastPatientResult && currentIns === String(lastPatientResult.patient.ins).toUpperCase()) {
+            renderPatientResult(lastPatientResult.patient, lastPatientResult.encounters);
+        } else {
+            document.getElementById('patient-result').innerHTML = '<p class="empty-state" role="status">Recherchez un patient par son INS pour consulter ses prises en charge.</p>';
+        }
+    }
 
     if (pageName === 'dashboard') loadDashboard();
     if (pageName === 'discharges') {
@@ -223,8 +244,19 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
             apiFetch(`/patients/${encodeURIComponent(ins)}`),
             apiFetch(`/patients/${encodeURIComponent(ins)}/encounters`)
         ]);
-        target.removeAttribute('aria-busy');
-        target.innerHTML = `
+        lastPatientResult = {patient, encounters};
+        renderPatientResult(patient, encounters);
+    } catch (err) {
+        lastPatientResult = null;
+        showError(target, err.message);
+    }
+});
+
+function renderPatientResult(patient, allEncounters) {
+    const target = document.getElementById('patient-result');
+    const encounters = encounterFilter ? allEncounters.filter(enc => enc.encounterClass === encounterFilter) : allEncounters;
+    target.removeAttribute('aria-busy');
+    target.innerHTML = `
             <div class="panel">
                 <div class="panel-header">
                     <div>
@@ -239,7 +271,7 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
                         <tr><th>Référence séjour</th><th>Type</th><th>Statut</th><th>Motif</th><th>Médecin</th></tr>
                     </thead>
                     <tbody>
-                        ${encounters.length === 0 ? '<tr><td colspan="5">Aucune prise en charge trouvée.</td></tr>' : encounters.map(enc => `
+                        ${encounters.length === 0 ? '<tr><td colspan="5">Aucune prise en charge ne correspond à ce filtre.</td></tr>' : encounters.map(enc => `
                             <tr>
                                 <td><code>${escapeHtml(enc.encounterId)}</code></td>
                                 <td>${escapeHtml(labelOf(enc.encounterClass))}</td>
@@ -252,10 +284,7 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
                 </table>
             </div>
         `;
-    } catch (err) {
-        showError(target, err.message);
-    }
-});
+}
 
 // NOUVELLE PRISE EN CHARGE
 document.getElementById('new-encounter-form').addEventListener('submit', async (e) => {
