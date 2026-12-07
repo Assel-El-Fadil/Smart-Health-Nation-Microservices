@@ -85,7 +85,7 @@ function navigateTo(pageName) {
 
     const patientPage = ['patients', 'consultations', 'hospitalisations'].includes(pageName);
     encounterFilter = pageName === 'consultations' ? 'AMB' : pageName === 'hospitalisations' ? 'IMP' : '';
-    document.getElementById(`page-${patientPage ? 'patients' : pageName}`).classList.add('active');
+    document.getElementById(`page-${pageName}`).classList.add('active');
     const activeBtn = document.querySelector(`.nav-item[data-page="${pageName}"]`);
     if (activeBtn) { activeBtn.classList.add('active'); activeBtn.setAttribute('aria-current', 'page'); }
 
@@ -93,11 +93,12 @@ function navigateTo(pageName) {
     document.getElementById('topbar-subtitle').textContent = PAGE_META[pageName].subtitle;
 
     if (patientPage) {
-        const currentIns = document.getElementById('ins-input').value.trim().toUpperCase();
-        if (lastPatientResult && currentIns === String(lastPatientResult.patient.ins).toUpperCase()) {
-            renderPatientResult(lastPatientResult.patient, lastPatientResult.encounters);
+        const target = document.getElementById(pageName === 'patients' ? 'patient-result' : `${pageName}-result`);
+        if (lastPatientResult) {
+            renderPatientResult(lastPatientResult.patient, lastPatientResult.encounters, target);
         } else {
-            document.getElementById('patient-result').innerHTML = '<p class="empty-state" role="status">Recherchez un patient par son INS pour consulter ses prises en charge.</p>';
+            target.innerHTML = '<div class="panel"><p class="empty-state" role="status">Recherchez un patient par son INS pour consulter ses prises en charge.</p><button type="button" class="btn-navy" data-find-patient>Rechercher un patient</button></div>';
+            target.querySelector('[data-find-patient]').addEventListener('click', () => navigateTo('patients'));
         }
     }
 
@@ -294,8 +295,7 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
     }
 });
 
-function renderPatientResult(patient, allEncounters) {
-    const target = document.getElementById('patient-result');
+function renderPatientResult(patient, allEncounters, target = document.getElementById('patient-result')) {
     const encounters = encounterFilter ? allEncounters.filter(enc => enc.encounterClass === encounterFilter) : allEncounters;
     target.removeAttribute('aria-busy');
     target.innerHTML = `

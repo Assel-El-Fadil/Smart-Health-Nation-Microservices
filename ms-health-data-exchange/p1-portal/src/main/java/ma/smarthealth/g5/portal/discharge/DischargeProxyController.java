@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import ma.smarthealth.g5.portal.security.UserContextResolver;
 import org.springframework.beans.factory.annotation.Value;
@@ -66,6 +67,11 @@ public class DischargeProxyController {
             });
             if (body.length > 0) call.body(body);
             return call.exchange((sent, response) -> {
+                if (response.getStatusCode().value() == 401) {
+                    String problem = "{\"detail\":\"Le service de sortie a refusé la session transmise. Vérifiez son profil actif et le secret local partagé.\"}";
+                    return ResponseEntity.status(HttpStatus.BAD_GATEWAY).contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                            .body(problem.getBytes(StandardCharsets.UTF_8));
+                }
                 HttpHeaders headers = new HttpHeaders();
                 if (response.getHeaders().containsHeader("Content-Type")) headers.put("Content-Type", response.getHeaders().get("Content-Type"));
                 if (response.getHeaders().containsHeader("Content-Disposition")) headers.put("Content-Disposition", response.getHeaders().get("Content-Disposition"));

@@ -383,7 +383,8 @@ async function openPatient(patientReference, patientIns) {
     state.summary = summary;
     state.encounters = encounters;
     state.patientIns = patientIns;
-    state.selectedEncounterId = summary.activeEncounter?.encounterId || null;
+    // A patient alone does not select a consultation for Medical Scribe.
+    state.selectedEncounterId = null;
     state.activeTab = "overview";
     persistPatientContext(state.selectedEncounterId);
     renderPatient();
@@ -527,7 +528,7 @@ async function openEncounter(encounterId) {
     }
     document.querySelector("#back-to-record").addEventListener("click", () => {
       elements.encounterView.classList.add("hidden");
-      state.selectedEncounterId = state.summary.activeEncounter?.encounterId || null;
+      state.selectedEncounterId = null;
       persistPatientContext(state.selectedEncounterId);
     });
   } catch (error) {

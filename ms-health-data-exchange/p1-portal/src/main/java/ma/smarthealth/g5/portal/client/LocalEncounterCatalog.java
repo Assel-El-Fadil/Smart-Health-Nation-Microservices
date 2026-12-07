@@ -16,6 +16,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Reads the shared in-memory catalogue using the verified local physician identity. */
@@ -46,6 +47,11 @@ public class LocalEncounterCatalog {
                     e.startDate() == null ? null : e.startDate().toString(),
                     e.endDate() == null ? null : e.endDate().toString(), e.hospitalId(),
                     e.doctorName() == null ? e.doctorInpe() : e.doctorName(), e.motif())).toList();
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 401)
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Le service de sortie refuse la session locale : vérifiez son profil actif et le secret partagé.", e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Catalogue local des séjours indisponible", e);
         } catch (RestClientException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Catalogue local des séjours indisponible", e);
         }
