@@ -6,6 +6,7 @@ import {
   fetchSources,
   getQualityReports,
   getStats,
+  getSupervisionHub,
   triggerCollecte,
 } from "./api/client";
 import brandLogo from "./assets/smart-health-nation-logo.png";
@@ -13,16 +14,22 @@ import { HistoriqueModal } from "./components/HistoriqueModal";
 import { IndicateurCard } from "./components/IndicateurCard";
 import { QualitePanel } from "./components/QualitePanel";
 import { VolumesPanel } from "./components/VolumesPanel";
+import {
+  extraireDateHub,
+  filtrerIndicateursHorsHub,
+  filtrerSourcesHorsHub,
+} from "./lib/hub";
 import type { QualityReportItem, StatsResponse } from "./types/quality";
 import type {
   ElementIndicateur,
+  HubEnvelope,
   SourceEtat,
   SourceIndicateurs,
 } from "./types/supervision";
 
 const THEME_KEY = "shn-theme";
 type Theme = "light" | "dark";
-type PageId = "services" | "qualite" | "volumes";
+type PageId = "services" | "hub" | "qualite" | "volumes";
 
 function getInitialTheme(): Theme {
   const saved = window.localStorage.getItem(THEME_KEY);
@@ -40,6 +47,17 @@ function IconActivity() {
   return (
     <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+    </svg>
+  );
+}
+
+function IconHub() {
+  return (
+    <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
     </svg>
   );
 }
@@ -116,6 +134,9 @@ export default function App() {
   const [statsData, setStatsData] = useState<StatsResponse | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [statsError, setStatsError] = useState<string | null>(null);
+  const [hubData, setHubData] = useState<HubEnvelope | null>(null);
+  const [hubLoading, setHubLoading] = useState(true);
+  const [hubError, setHubError] = useState<string | null>(null);
   const [selection, setSelection] = useState<{
     source: string;
     element: ElementIndicateur;
@@ -130,21 +151,25 @@ export default function App() {
     setError(null);
     setQualityError(null);
     setStatsError(null);
+    setHubError(null);
 
-    const [supRes, qualRes, statsRes] = await Promise.allSettled([
+    const [supRes, hubRes, qualRes, statsRes] = await Promise.allSettled([
       Promise.all([fetchSources(), fetchIndicateurs()]),
+      getSupervisionHub(),
       getQualityReports(),
       getStats(),
     ]);
 
     if (supRes.status === "fulfilled") {
       const [srcs, inds] = supRes.value;
-      setSources(srcs);
-      setIndicateurs(inds);
+      const srcsFiltrees = filtrerSourcesHorsHub(srcs);
+      const indsFiltres = filtrerIndicateursHorsHub(inds);
+      setSources(srcsFiltrees);
+      setIndicateurs(indsFiltres);
       setSelectedSource((prev) => {
         if (prev === "__all__") return prev;
-        if (prev && inds.some((g) => g.source === prev)) return prev;
-        return inds[0]?.source ?? null;
+        if (prev && indsFiltres.some((g) => g.source === prev)) return prev;
+        return indsFiltres[0]?.source ?? null;
       });
     } else {
       const err = supRes.reason;
@@ -155,6 +180,18 @@ export default function App() {
       );
     }
     setLoading(false);
+
+    if (hubRes.status === "fulfilled") {
+      setHubData(hubRes.value);
+    } else {
+      const err = hubRes.reason;
+      setHubError(
+        err instanceof ApiError
+          ? err.message
+          : "Erreur lors du chargement des indicateurs du Hub.",
+      );
+    }
+    setHubLoading(false);
 
     if (qualRes.status === "fulfilled") {
       setQualityItems(qualRes.value);
@@ -226,6 +263,10 @@ export default function App() {
       title: "Activité des services",
       subtitle: "Disponibilité en temps réel et indicateurs collectés des microservices",
     },
+    hub: {
+      title: "Health Data Hub",
+      subtitle: "Indicateurs analytiques agrégés de l’entrepôt OMOP",
+    },
     qualite: {
       title: "Qualité des données",
       subtitle: "Contrôles de complétude, cohérence et codage OMOP par région",
@@ -235,6 +276,8 @@ export default function App() {
       subtitle: "Répartition des données dans les schémas régionaux de l’entrepôt",
     },
   };
+
+  const hubDate = extraireDateHub(hubData);
 
   return (
     <div className="dashboard-layout">
@@ -266,6 +309,17 @@ export default function App() {
                 {nbSourcesKo}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activePage === "hub"}
+            className={`sidebar-link ${activePage === "hub" ? "sidebar-link-active" : ""}`}
+            onClick={() => setActivePage("hub")}
+          >
+            <IconHub />
+            <span className="sidebar-link-label">Health Data Hub</span>
           </button>
 
           <button
@@ -487,6 +541,42 @@ export default function App() {
                 )}
               </section>
             </>
+          )}
+
+          {activePage === "hub" && (
+            <section className="section-block" aria-labelledby="titre-hub">
+              <div className="panel-head">
+                <h2 id="titre-hub" className="section-title">
+                  Indicateurs du Health Data Hub
+                </h2>
+                {hubDate && (
+                  <span className="hub-meta-date">
+                    Généré le : {formaterDate(hubDate)}
+                  </span>
+                )}
+              </div>
+
+              {hubLoading && <p className="status-msg">Chargement des indicateurs du Hub…</p>}
+              {hubError && (
+                <div className="alert-danger" role="alert">
+                  {hubError}
+                </div>
+              )}
+              {!hubLoading && !hubError && (!hubData || hubData.elements.length === 0) && (
+                <p className="status-msg">Aucun indicateur du Hub disponible.</p>
+              )}
+              {!hubLoading && !hubError && hubData && hubData.elements.length > 0 && (
+                <div className="indicators-grid">
+                  {hubData.elements.map((el) => (
+                    <IndicateurCard
+                      key={`hub-${el.code}`}
+                      source={hubData.source}
+                      element={el}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
           )}
 
           {activePage === "qualite" && (
