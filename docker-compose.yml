@@ -251,10 +251,14 @@ services:
       - "${DATA_HUB_POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - data-hub-pgdata:/var/lib/postgresql/data
-      # Scripts d'initialisation, exécutés dans l'ordre de leur nom (00 → 01 → 10), sur un volume vide.
+      # Scripts d'initialisation, exécutés dans l'ordre de leur nom (00 → 01 → 10 → 20), sur un volume vide.
       - ./ms-entrepot-omop/db/omop_schema.sql:/docker-entrypoint-initdb.d/00_omop_schema.sql:ro
       - ./ms-entrepot-omop/db/01_supervision_dwh.sh:/docker-entrypoint-initdb.d/01_supervision_dwh.sh:ro
       - ./ms-entrepot-omop/db/init/10_recherche_vues.sh:/docker-entrypoint-initdb.d/10_recherche_vues.sh:ro
+      # Vues Analytics du Hub (étape 7). Ajouté en sous-étape 3C : sur un volume vide
+      # le script s'exécute automatiquement ; sur une base déjà initialisée, le montage
+      # seul ne rejoue PAS le script (voir RECAP_ETAPES.md — application manuelle idempotente).
+      - ./ms-entrepot-omop/db/migrations/004_analytics.sql:/docker-entrypoint-initdb.d/20_analytics.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
