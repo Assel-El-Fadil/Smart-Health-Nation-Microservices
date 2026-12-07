@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import Icon from '../ui/Icon';
 
 function Breadcrumb({ section, home }) {
@@ -11,11 +11,25 @@ function Breadcrumb({ section, home }) {
   </nav>;
 }
 
-export default function PageBanner({ title, subtitle, action, section, home }) {
+export default function PageBanner({ title, subtitle, action, section, home, detail }) {
+  const patternId = useId();
   return <section className="admin-banner">
-    <Breadcrumb section={section} home={home} />
-    <div className="admin-banner-title">
-      <div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+    <svg className="admin-banner-pattern" aria-hidden="true" focusable="false">
+      <defs>
+        <pattern id={patternId} width="56" height="97" patternUnits="userSpaceOnUse">
+          <path d="M0 16.167L28 0 56 16.167V48.5L28 64.667 0 48.5V16.167 M28 64.667V97"
+            fill="none" stroke="currentColor" strokeWidth="1" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+    </svg>
+    <div className="admin-banner-content">
+      <div className="admin-banner-copy">
+        <Breadcrumb section={section} home={home} />
+        <h1>{title}</h1>
+        {subtitle && <p>{subtitle}</p>}
+        {detail}
+      </div>
       {action}
     </div>
   </section>;
