@@ -134,6 +134,64 @@ class LoginAndTokenIntegrationTest {
     }
 
     @Test
+    void publicFrontendClientLogsInWithPkceAndRefreshesWithoutSecret() throws Exception {
+        String sentinel = "http://localhost:5173/auth/callback";
+        String email = "admin.pharma." + RUN + "@example.ma";
+        String cin = cin(7);
+        HttpResponse<String> created = api("POST", "/api/v1/ins/comptes/admins-pharmacie", """
+                {"nom": "Sentinel", "prenom": "Admin", "cin": "%s", "email": "%s"}
+                """.formatted(cin, email));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+
+        PkceCode code = authorize(openLoginPage("pharmacy-sentinel", sentinel, null), cin, email, true);
+        assertThat(code).isNotNull();
+        // what the React app sends: client_id + code_verifier in the body, no secret, no Basic header
+        HttpResponse<String> token = http.send(HttpRequest.newBuilder(URI.create(url("/oauth2/token")))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("grant_type=authorization_code&client_id=pharmacy-sentinel&code="
+                        + code.code() + "&redirect_uri=" + enc(sentinel) + "&code_verifier=" + code.verifier()))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(token.body());
+        String refreshToken = body.path("refresh_token").asText();
+        assertThat(refreshToken).as("public clients get a refresh token").isNotBlank();
+        JsonNode claims = claims(body.path("access_token").asText());
+        assertThat(claims.path("roles").toString()).isEqualTo("[\"ADMIN_PHARMACIE\"]");
+        assertThat(claims.path("aud").toString()).contains("platform-api");
+
+        // refresh in the browser: client_id only, no secret; the refresh token is rotated
+        HttpResponse<String> refreshed = publicForm("/oauth2/token",
+                "grant_type=refresh_token&client_id=pharmacy-sentinel&refresh_token=" + enc(refreshToken));
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        JsonNode renewed = objectMapper.readTree(refreshed.body());
+        String nextRefreshToken = renewed.path("refresh_token").asText();
+        assertThat(nextRefreshToken).isNotBlank().isNotEqualTo(refreshToken);
+        assertThat(claims(renewed.path("access_token").asText()).path("roles").toString())
+                .isEqualTo("[\"ADMIN_PHARMACIE\"]");
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=pharmacy-sentinel&refresh_token="
+                + enc(refreshToken)).statusCode()).as("a rotated refresh token works once").isEqualTo(400);
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=platform-dev-client&refresh_token="
+                + enc(nextRefreshToken)).statusCode()).as("confidential client without its secret").isEqualTo(401);
+
+        // logout: the app revokes its refresh token, which then stops working
+        assertThat(publicForm("/oauth2/revoke", "client_id=pharmacy-sentinel&token_type_hint=refresh_token&token="
+                + enc(nextRefreshToken)).statusCode()).isEqualTo(200);
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=pharmacy-sentinel&refresh_token="
+                + enc(nextRefreshToken)).statusCode()).isEqualTo(400);
+
+        // an unregistered return URL is refused before any login page
+        HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpResponse<String> wrong = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=pharmacy-sentinel"
+                + "&scope=openid&redirect_uri=" + enc("http://evil.example/cb") + "&code_challenge=" + challenge(randomVerifier())
+                + "&code_challenge_method=S256")), HttpResponse.BodyHandlers.ofString());
+        assertThat(wrong.statusCode()).isEqualTo(400);
+        // without PKCE the public client gets nothing
+        HttpResponse<String> noPkce = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=pharmacy-sentinel"
+                + "&scope=openid&redirect_uri=" + enc(sentinel))), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(noPkce)).as(noPkce.body()).startsWith(sentinel).contains("error=");
+    }
+
+    @Test
     void doctorLogsInWithCinAndOneTimePasswordAndGetsAccountClaims() throws Exception {
         String email = "dr.login." + RUN + "@example.ma";
         String cin = cin(1);
@@ -177,8 +235,16 @@ class LoginAndTokenIntegrationTest {
         assertThat(claims.path("etablissements").toString()).isEqualTo("[\"CHU_M_" + RUN + "\"]");
         assertThat(claims.path("inpe").asText()).isEqualTo(String.format("INPE%09d", id));
 
-        // removing one role keeps the account and the other role
+        // removing one role keeps the account and the other role; a refresh reflects it at once
+        HttpResponse<String> beforeRemoval = exchange(authorize(cin, email, true, null));
+        String refreshToken = objectMapper.readTree(beforeRemoval.body()).path("refresh_token").asText();
+        assertThat(refreshToken).as("confidential client gets a refresh token").isNotBlank();
         assertThat(api("DELETE", "/api/v1/ins/comptes/pharmaciens/" + id, null).statusCode()).isEqualTo(204);
+        HttpResponse<String> refreshed = tokenRequest("platform-dev-client", "dev-secret",
+                "grant_type=refresh_token&refresh_token=" + enc(refreshToken));
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        assertThat(claims(objectMapper.readTree(refreshed.body()).path("access_token").asText()).path("roles").toString())
+                .isEqualTo("[\"MEDECIN\"]");
         claims = claims(objectMapper.readTree(exchange(authorize(cin, email, true, null)).body())
                 .path("access_token").asText());
         assertThat(claims.path("roles").toString()).isEqualTo("[\"MEDECIN\"]");
@@ -291,6 +357,14 @@ class LoginAndTokenIntegrationTest {
         assertThat(claims.path("ins").asText()).isEqualTo(ins);
     }
 
+    /** A form POST as a browser app sends it: no Authorization header. */
+    private HttpResponse<String> publicForm(String path, String form) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(url(path)))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private void insertIdentity(String ins, String cnie, String statut, String mergedInto) {
         jdbcTemplate.update("INSERT INTO patient (ins, cnie, nom, prenom, date_naissance, sexe, statut, merged_into_ins, "
                         + "organisme_amo, droits_ouverts, statut_ald) VALUES (?, ?, 'Patient', 'Test', '1900-01-01', 'F', ?, ?, 'CNSS', true, false)",
@@ -345,18 +419,22 @@ class LoginAndTokenIntegrationTest {
     record PkceCode(String code, String verifier) {
     }
 
-    private record Browser(HttpClient client, String verifier) {
+    private record Browser(HttpClient client, String verifier, String redirectUri) {
     }
 
     /** Starts the flow and lands on the login page; returns the browser and the CSRF token of the page. */
     private Map.Entry<Browser, String> openLoginPage(String etablissement) throws Exception {
+        return openLoginPage("platform-dev-client", REDIRECT_URI, etablissement);
+    }
+
+    private Map.Entry<Browser, String> openLoginPage(String clientId, String redirectUri, String etablissement) throws Exception {
         HttpClient client = HttpClient.newBuilder()
                 .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         String verifier = randomVerifier();
-        String authorize = url("/oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=openid"
-                + "&redirect_uri=" + enc(REDIRECT_URI) + "&state=st-" + RUN
+        String authorize = url("/oauth2/authorize?response_type=code&client_id=" + clientId + "&scope=openid"
+                + "&redirect_uri=" + enc(redirectUri) + "&state=st-" + RUN
                 + "&code_challenge=" + challenge(verifier) + "&code_challenge_method=S256"
                 + (etablissement != null ? "&etablissement_id=" + enc(etablissement) : ""));
 
@@ -367,12 +445,15 @@ class LoginAndTokenIntegrationTest {
         HttpResponse<String> loginPage = client.send(htmlGet(url("/login")), HttpResponse.BodyHandlers.ofString());
         assertThat(loginPage.statusCode()).isEqualTo(200);
         assertThat(loginPage.body()).contains("CIN");
-        return Map.entry(new Browser(client, verifier), csrf(loginPage));
+        return Map.entry(new Browser(client, verifier, redirectUri), csrf(loginPage));
     }
 
     /** CIN + one-time password; returns the authorization code, or null if the login is refused. */
     private PkceCode authorize(String cin, String email, boolean rightCode, String etablissement) throws Exception {
-        Map.Entry<Browser, String> start = openLoginPage(etablissement);
+        return authorize(openLoginPage(etablissement), cin, email, rightCode);
+    }
+
+    private PkceCode authorize(Map.Entry<Browser, String> start, String cin, String email, boolean rightCode) throws Exception {
         Browser browser = start.getKey();
 
         SENT_CODES.remove(email);
@@ -414,7 +495,7 @@ class LoginAndTokenIntegrationTest {
                 htmlGet(URI.create(url("/")).resolve(location(loggedIn)).toString()), HttpResponse.BodyHandlers.ofString());
         assertThat(toClient.statusCode()).as(toClient.body()).isEqualTo(302);
         String callback = location(toClient);
-        assertThat(callback).startsWith(REDIRECT_URI).contains("state=st-" + RUN);
+        assertThat(callback).startsWith(browser.redirectUri()).contains("state=st-" + RUN);
         Matcher code = Pattern.compile("[?&]code=([^&]+)").matcher(callback);
         assertThat(code.find()).isTrue();
         return new PkceCode(code.group(1), browser.verifier());
