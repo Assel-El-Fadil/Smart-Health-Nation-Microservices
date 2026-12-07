@@ -12,6 +12,7 @@ const chercheurLinks = [
   { to: "/chercheur/cohortes", label: "Cohortes", icon: "chart" },
   { to: "/chercheur/extraction", label: "Extraction", icon: "download" },
   { to: "/chercheur/registres", label: "Registres", icon: "search" },
+  { to: "/chercheur/profil", label: "Mon profil", icon: "user" },
 ];
 
 const comiteLinks = [
@@ -47,6 +48,12 @@ const ICONS: Record<string, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
     </>
   ),
 };
