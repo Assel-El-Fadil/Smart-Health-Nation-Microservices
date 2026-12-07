@@ -74,7 +74,7 @@ public class CohorteService {
 
     private static String region(String code) {
         for (Region region : Region.values()) {
-            if (region.code().equals(code)) {
+            if (region.name().equalsIgnoreCase(code)) {
                 return region.name();
             }
         }

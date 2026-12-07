@@ -63,7 +63,7 @@ public class DevDataSeeder implements CommandLineRunner {
                         + "de type 2 suivis dans les CHU.",
                 "Identifier les facteurs associés aux amputations et aux rétinopathies sévères.",
                 "Patients de 40 à 74 ans · Rabat et Fès · 2020-2025",
-                new PerimetreRecherche(Set.of(Region.RABAT, Region.FES), periode(2020, 2025), Set.of(),
+                new PerimetreRecherche(Set.of(Region.RABAT_SALE_KENITRA, Region.FES_MEKNES), periode(2020, 2025), Set.of(),
                         Set.of("40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74"),
                         Set.of(SNOMED + "44054006"), Set.of(LOINC + "4548-4"), Set.of(),
                         Set.of(Domaine.PERSON, Domaine.CONDITION, Domaine.MEASUREMENT)),
@@ -82,7 +82,7 @@ public class DevDataSeeder implements CommandLineRunner {
                 "Corrélation entre les pics de pollution et les hospitalisations pour crise d'asthme.",
                 "Quantifier le risque d'hospitalisation lors des pics de particules fines.",
                 "Enfants de 0 à 14 ans · Tanger · 2022-2025",
-                new PerimetreRecherche(Set.of(Region.TANGER), periode(2022, 2025), Set.of(),
+                new PerimetreRecherche(Set.of(Region.TANGER_TETOUAN_AL_HOCEIMA), periode(2022, 2025), Set.of(),
                         Set.of("0-4", "5-9", "10-14"), Set.of(SNOMED + "195967001"), Set.of(), Set.of(),
                         Set.of(Domaine.PERSON, Domaine.VISIT, Domaine.CONDITION)),
                 "chercheur-tazi", "EN_EVALUATION", 10, 2);
@@ -91,7 +91,7 @@ public class DevDataSeeder implements CommandLineRunner {
                 "Évaluation de la couverture du dépistage et du délai de prise en charge.",
                 "Réduire le délai entre dépistage positif et première consultation spécialisée.",
                 "Femmes de 30 à 64 ans · Fès · 2021-2025",
-                new PerimetreRecherche(Set.of(Region.FES), periode(2021, 2025), Set.of(Sexe.FEMME),
+                new PerimetreRecherche(Set.of(Region.FES_MEKNES), periode(2021, 2025), Set.of(Sexe.FEMME),
                         Set.of("30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64"),
                         Set.of(), Set.of(), Set.of(), Set.of(Domaine.PERSON, Domaine.VISIT)),
                 "chercheur-alaoui", "ACCEPTE", 20, 12);
