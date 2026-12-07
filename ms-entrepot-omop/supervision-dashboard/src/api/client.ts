@@ -2,6 +2,7 @@ import { getToken } from "../auth/token";
 import {
   getDemoCollecte,
   getDemoHistorique,
+  getDemoHub,
   getDemoIndicateurs,
   getDemoQualityReports,
   getDemoSources,
@@ -11,6 +12,7 @@ import type { QualityReportItem, StatsResponse } from "../types/quality";
 import type {
   CollecteResponse,
   HistoriqueResponse,
+  HubEnvelope,
   SourceEtat,
   SourceIndicateurs,
 } from "../types/supervision";
@@ -116,4 +118,18 @@ export function getQualityReports(region?: string): Promise<QualityReportItem[]>
 export function getStats(): Promise<StatsResponse> {
   if (IS_DEMO_MODE) return Promise.resolve(getDemoStats());
   return apiFetch<StatsResponse>("/stats");
+}
+
+export function getSupervisionHub(
+  region?: string,
+  du?: string,
+  au?: string,
+): Promise<HubEnvelope> {
+  if (IS_DEMO_MODE) return Promise.resolve(getDemoHub());
+  const params = new URLSearchParams();
+  if (region) params.set("region", region);
+  if (du) params.set("du", du);
+  if (au) params.set("au", au);
+  const qs = params.toString();
+  return apiFetch<HubEnvelope>(`/supervision/hub${qs ? `?${qs}` : ""}`);
 }

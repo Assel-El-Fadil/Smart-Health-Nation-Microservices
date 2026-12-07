@@ -1,6 +1,10 @@
 # Supervision Dashboard — `ms-entrepot-omop`
 
-Interface de supervision du super administrateur pour le Health Data Hub (`ms-entrepot-omop`), reprenant le style de `space-selector-ui`.
+Interface de supervision du super administrateur pour le Health Data Hub (`ms-entrepot-omop`), reprenant le style de `space-selector-ui` :
+- **Activité des services** : état des sources (`/supervision/sources`), indicateurs collectés (`/supervision/indicateurs`) et historique (`/supervision/historique`).
+- **Health Data Hub** : indicateurs analytiques agrégés (`/supervision/hub`).
+- **Qualité des données** : rapports de qualité (`/quality/reports`).
+- **Volumes par région** : volumétrie des schémas OMOP (`/stats`).
 
 ## Installation
 
