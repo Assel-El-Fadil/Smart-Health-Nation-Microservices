@@ -7,9 +7,9 @@ import {
   STATUT_RECO_TON,
   dateCourte,
   nomEtablissement,
-  type StatutRecommandation,
+  type StatutRecommandation
 } from "../domain";
-import { DevNote, PageHead } from "../layout";
+import { PageHead } from "../layout";
 import { useStore } from "../store";
 import { Badge, Button, Card, Deadline, Field, Icon, Pagination, SeverityBadge, Status, Text, rowProps, usePagination } from "../ui";
 import { TAILLE_PAGE } from "../api";
@@ -89,11 +89,6 @@ export function MesRecommandationsReferent() {
         </Text>
       </div>
       <ListeRecommandations recos={s.recommandations.filter((r) => r.destinataire_type === "GROUPE" && r.service === ref?.service)} />
-      <DevNote title="Espace référent" api={["reco-lister", "reco-detail"]}>
-        Pas de rôle G1 dédié : l’uid du jeton est cherché dans la table des référents de S3 (POST
-        /admin/referents). Le serveur filtre sur le service du référent ; une recommandation d’un autre service
-        renvoie 404 RECOMMANDATION_INCONNUE.
-      </DevNote>
     </>
   );
 }
@@ -160,7 +155,7 @@ export function RecommandationDetail() {
             <div className="empty-state">
               <Icon name={r.statut === "CONFIRMEE" ? "check" : "x"} size={30} />
               <Text className="strong">{r.statut === "CONFIRMEE" ? "Correction confirmée" : "Recommandation annulée par l’analyste"}</Text>
-              <Text className="muted">{r.statut === "ANNULEE" ? "Elle ne peut plus être confirmée (422 TRANSITION_INTERDITE)." : "Aucune autre action n’est attendue."}</Text>
+              <Text className="muted">{r.statut === "ANNULEE" ? "Elle ne peut plus être confirmée." : "Aucune autre action n’est attendue."}</Text>
             </div>
           ) : (
             <>
@@ -181,10 +176,6 @@ export function RecommandationDetail() {
           )}
         </Card>
       </div>
-      <DevNote title="Confirmation par le destinataire" api={["reco-detail", "reco-confirmer"]}>
-        Corps : {"{ \"statut\": \"CONFIRMEE\" | \"BLOQUEE\", \"commentaire\": \"…\" }"} (commentaire obligatoire).
-        BLOQUEE ramène l’incident EN_TRAITEMENT et prévient l’analyste. Idempotency-Key obligatoire.
-      </DevNote>
     </>
   );
 }
@@ -249,10 +240,6 @@ export function SuiviRecommandations() {
           </div>
         )}
       </Card>
-      <DevNote title="Suivi transversal" api={["reco-lister"]}>
-        GET /recommandations?en_retard=true est ouvert à ANALYSTE_CERT (toutes les recommandations). « En retard »
-        n’est pas un statut : c’est A_FAIRE avec une échéance dépassée, calculé par le serveur.
-      </DevNote>
     </>
   );
 }

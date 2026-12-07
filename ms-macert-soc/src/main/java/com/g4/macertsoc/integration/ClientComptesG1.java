@@ -15,8 +15,11 @@ import java.util.Set;
  */
 public interface ClientComptesG1 {
 
-    /** Compte par {@code uid} ; vide si G1 répond 404 (compte inexistant). */
+    /** Compte par {@code uid}, quel que soit son rôle ; vide si G1 ne le connaît pas (404). */
     Optional<CompteG1> lireCompte(String uid);
+
+    /** Compte par {@code uid}, cherché parmi les comptes de ce rôle G1 seulement ; vide s'il n'en fait pas partie. */
+    Optional<CompteG1> lireCompte(String uid, String role);
 
     /** Comptes {@code ANALYSTE_CERT} actifs. */
     List<CompteG1> listerAnalystes();

@@ -13,7 +13,7 @@ public interface ClientRegistreIaS1 {
 
     Optional<InfoIaS1> lireIa(String iaId);
 
-    /** Réponse attendue de {@code GET {S1}/api/v1/ai-grc/ia/{ia_id}} (§10.4). */
+    /** Ce que S3 retient de {@code GET {S1}/api/v1/ai-grc/ai-systems/{aiId}} (§10.4). */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record InfoIaS1(
             String iaId,

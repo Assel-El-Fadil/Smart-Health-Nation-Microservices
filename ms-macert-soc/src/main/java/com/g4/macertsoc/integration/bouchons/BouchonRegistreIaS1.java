@@ -18,9 +18,9 @@ public class BouchonRegistreIaS1 implements ClientRegistreIaS1 {
 
     private static final Map<String, InfoIaS1> REGISTRE = Map.of(
             "RADIOSCAN", new InfoIaS1("RADIOSCAN", "RadioScan", "2.1", ClasseRisqueIa.ELEVE, "PUBLIEE"),
-            "DERMASCAN", new InfoIaS1("DERMASCAN", "DermaScan", "1.4", ClasseRisqueIa.LIMITE, "PUBLIEE"),
+            "DERMASCAN", new InfoIaS1("DERMASCAN", "DermaScan", "1.4", ClasseRisqueIa.MOYEN, "PUBLIEE"),
             "IA-COMPLICATIONS", new InfoIaS1("IA-COMPLICATIONS", "Prédiction des complications", "0.9", ClasseRisqueIa.ELEVE, "PUBLIEE"),
-            "MEDICAL-SCRIBE", new InfoIaS1("MEDICAL-SCRIBE", "Medical Scribe", "1.0", ClasseRisqueIa.LIMITE, "PUBLIEE"));
+            "MEDICAL-SCRIBE", new InfoIaS1("MEDICAL-SCRIBE", "Medical Scribe", "1.0", ClasseRisqueIa.MOYEN, "PUBLIEE"));
 
     @Override
     public Optional<InfoIaS1> lireIa(String iaId) {

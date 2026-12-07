@@ -1,7 +1,7 @@
 {
   "service": "ms-macert-soc",
   "groupe": "G4",
-  "version_contrat": "2.3",
+  "version_contrat": "2.4",
   "port": 8011,
   "route_api_gateway": "/api/v1/macert/**",
   "documentation": "doc/g4-ms-macert-soc-integration.md",
@@ -176,10 +176,15 @@
     {
       "id": "lister_incidents",
       "method": "GET",
-      "endpoint": "/api/v1/macert/incidents?statut=&gravite=&type=&etablissement=&du=&au=&page=&size=&sort=",
+      "endpoint": "/api/v1/macert/incidents?statut=&gravite=&type=&etablissement=&du=&au=&analyste=&en_retard=&m2=&page=&size=&sort=",
       "roles": [
         "DECLARANT_HOPITAL (son établissement)",
-        "ANALYSTE_CERT"
+        "ANALYSTE_CERT",
+        "SUPER_ADMIN (avec m2=true seulement)"
+      ],
+      "regles": [
+        "m2=true : incidents concernés par une notification M2 (statut M2 différent de NON_APPLICABLE)",
+        "SUPER_ADMIN sans m2=true : 403 FORBIDDEN"
       ]
     },
     {
@@ -587,6 +592,58 @@
       ]
     },
     {
+      "id": "moi",
+      "method": "GET",
+      "endpoint": "/api/v1/macert/moi",
+      "roles": [
+        "Tout jeton utilisateur valide"
+      ],
+      "response_200_example": {
+        "sub": "y.idrissi@chu-tetouan.ma",
+        "uid": "1187",
+        "roles": [
+          "DECLARANT_HOPITAL"
+        ],
+        "etablissements": [
+          "CHU_TETOUAN",
+          "HOPITAL_MEDIOUNA"
+        ],
+        "etablissement_actif": "CHU_TETOUAN",
+        "services_referent": [
+          {
+            "groupe": "G2",
+            "service": "ms-pharmacy-sentinel"
+          }
+        ]
+      },
+      "regles": [
+        "Ce que S3 retient du jeton G1, plus les services dont le compte est référent (D8)",
+        "Le front en déduit les espaces à ouvrir (RSSI, analyste, référent, administrateur)"
+      ]
+    },
+    {
+      "id": "analystes",
+      "method": "GET",
+      "endpoint": "/api/v1/macert/analystes",
+      "roles": [
+        "ANALYSTE_CERT"
+      ],
+      "response_200_example": [
+        {
+          "uid": "2210",
+          "nom": "Salma Benali"
+        },
+        {
+          "uid": "2215",
+          "nom": "Omar Chraibi"
+        }
+      ],
+      "regles": [
+        "Analystes ACTIF lus chez G1 (comptes-g1-analystes) ; cache 5 min, jamais en base",
+        "G1 ne répond pas : 502 IDENTITE_INDISPONIBLE"
+      ]
+    },
+    {
       "id": "indicateurs",
       "method": "GET",
       "endpoint": "/api/v1/macert/indicateurs?du=&au=",
@@ -925,6 +982,12 @@
         "Réponse en moins de 2 s",
         "S2 décide seul de la suspension du certificat",
         "Informer S3 de chaque décision du comité via POST /api/v1/macert/incidents/{numero}/decisions-s2"
+      ],
+      "valeurs_classe_risque": [
+        "FAIBLE",
+        "MOYEN",
+        "ELEVE",
+        null
       ]
     },
     {
@@ -933,7 +996,7 @@
       "method": "GET",
       "endpoint": "/fhir/v1/mdp/AuditEvent?agent={uid}&date=ge{debut}&date=le{fin}&_count=100",
       "authentification": "Jeton client_credentials, sub = ms-macert-soc, autorisé sur AuditEvent uniquement",
-      "reponse_attendue": "Bundle FHIR R4 searchset d'AuditEvent trié par date, lien next si d'autres résultats",
+      "reponse_attendue": "Bundle FHIR R4 searchset d’AuditEvent trié par date, lien next si d’autres résultats (absolu ou relatif, ex. /fhir/v1/mdp/AuditEvent?_count=100&_page=1 : S3 le complète avec l’adresse de S4)",
       "champs_utilises": [
         "recorded",
         "action",
@@ -952,15 +1015,25 @@
       "id": "LECTURE_IA",
       "vers": "ms-ai-grc (S1)",
       "method": "GET",
-      "endpoint": "/api/v1/ai-grc/ia/{ia_id}",
-      "authentification": "Jeton client_credentials, sub = ms-macert-soc",
-      "robustesse": "Non bloquant, délai d'attente 2 s ; si S1 ne répond pas, M2 part avec classe_risque null",
+      "endpoint": "/api/v1/ai-grc/ai-systems/{aiId}",
+      "authentification": "Jeton client_credentials, sub = ms-macert-soc (S1 doit l’élargir : route réservée aujourd’hui à CHERCHEUR et AGENT_AGENCE)",
+      "robustesse": "Non bloquant, délai d’attente 2 s ; si S1 ne répond pas ou refuse, M2 part avec classe_risque null",
       "response_attendue_200": {
-        "ia_id": "RADIOSCAN",
-        "nom": "RadioScan",
+        "aiId": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
+        "name": "RadioScan",
         "version": "2.1",
-        "classe_risque": "ELEVE",
-        "statut_registre": "PUBLIEE"
+        "organization": "Éditeur RadioScan",
+        "publicSector": true,
+        "riskClass": "HIGH",
+        "status": "REGISTERED",
+        "certificationRequired": true,
+        "ownerUid": "4410"
+      },
+      "correspondance_classe_risque": {
+        "LOW": "FAIBLE",
+        "MEDIUM": "MOYEN",
+        "HIGH": "ELEVE",
+        "null": null
       }
     },
     {
@@ -979,24 +1052,67 @@
       "id": "comptes-g1-analystes",
       "vers": "ms-identite-ins (G1)",
       "method": "GET",
-      "endpoint": "/api/v1/ins/comptes/analystes-cert?statut=ACTIF",
-      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.lecture",
-      "but": "Liste des analystes assignables ; cache 5 min, jamais en base"
+      "endpoint": "/api/v1/ins/comptes/analystes-cert?page=&size=100&sort=id",
+      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.gestion (lecture seule dès que G1 en propose un)",
+      "but": "Liste des analystes assignables (GET /analystes) ; toutes les pages (10 au plus) ; comptes non ACTIF écartés par S3 ; cache 5 min, jamais en base",
+      "response_200_example": {
+        "content": [
+          {
+            "compte": {
+              "id": 2210,
+              "nom": "Benali",
+              "prenom": "Salma",
+              "roles": [
+                "ANALYSTE_CERT"
+              ],
+              "statut_compte": "ACTIF"
+            }
+          }
+        ],
+        "page": 0,
+        "size": 100,
+        "total_elements": 1,
+        "total_pages": 1
+      }
     },
     {
       "id": "comptes-g1-compte",
       "vers": "ms-identite-ins (G1)",
       "method": "GET",
-      "endpoint": "/api/v1/ins/comptes/{uid}",
-      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.lecture",
-      "but": "Vérifier un analyste assigné (ACTIF + ANALYSTE_CERT) ou un référent (ACTIF) avant de l'enregistrer",
+      "endpoint": "/api/v1/ins/comptes/{route}/{id}",
+      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.gestion (lecture seule dès que G1 en propose un)",
+      "but": "Vérifier un analyste assigné (route analystes-cert, ACTIF) ou un référent (ACTIF) avant de l'enregistrer",
+      "routes_essayees_pour_un_referent": [
+        "analystes-cert",
+        "declarants-hopital",
+        "agents-agence",
+        "admins-pharmacie",
+        "pharmaciens",
+        "medecins",
+        "analystes-fraude",
+        "agents-amo",
+        "membres-comite-certification",
+        "chercheurs",
+        "membres-comite-recherche",
+        "receptionnistes"
+      ],
       "response_200_example": {
-        "uid": "2047",
-        "statut": "ACTIF",
-        "roles": [
-          "AGENT_AGENCE"
-        ]
+        "compte": {
+          "id": 2047,
+          "nom": "Alaoui",
+          "prenom": "Karim",
+          "roles": [
+            "AGENT_AGENCE"
+          ],
+          "statut_compte": "ACTIF"
+        }
       },
+      "regles": [
+        "Routes existantes de ms-identite-ins, sans modification ; S3 n'appelle que les GET",
+        "S3 ne garde que id (= uid), prenom + nom, roles et statut_compte",
+        "Référent : routes essayées dans l'ordre jusqu'au premier compte trouvé ; jamais patients ni super-admins",
+        "uid non numérique : inconnu, sans appel"
+      ],
       "erreurs": [
         "404 : compte inexistant -> 400 VALIDATION_ERROR côté S3",
         "Pas de réponse en 3 s (1 nouvelle tentative) -> 502 IDENTITE_INDISPONIBLE côté S3"

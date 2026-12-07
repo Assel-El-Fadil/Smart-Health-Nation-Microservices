@@ -67,6 +67,7 @@ macert:
   client:
     id: ${MACERT_CLIENT_ID:ms-macert-soc}
     secret: ${MACERT_CLIENT_SECRET:}         # fourni par G1, jamais dans Git
+    scope-comptes: ${MACERT_SCOPE_COMPTES:comptes.gestion}   # scope G1 des routes /api/v1/ins/comptes/* (lecture seule dès que G1 en propose un)
   services:
     identity-base-url: ${IDENTITY_BASE_URL:${IDENTITY_ISSUER:http://localhost:8001}}   # G1 joignable (jeton système, comptes)
     s1-base-url: ${S1_BASE_URL:http://localhost:8009}

@@ -454,38 +454,11 @@ button {
 .deadline-danger {
   color: var(--critical);
 }
-.dev-note {
-  position: fixed;
-  z-index: 30;
-  right: 12px;
-  bottom: 12px;
-  width: 260px;
-  padding: 14px 16px;
-  border-radius: 8px;
-  background: #fff6bd;
-  color: #5d4a00;
-  border: 1px solid #e7d56e;
-  box-shadow: 0 10px 30px rgba(50, 40, 0, 0.17);
-  transform: translateX(calc(100% - 32px));
-  transition: transform 0.2s;
-}
-.dev-note:hover {
-  transform: translateX(0);
-}
-.dev-label {
-  font-size: 9px;
-  letter-spacing: 0.8px;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-.dev-title {
-  font-weight: 700;
-  margin: 4px 0;
-}
-.dev-copy {
-  font-size: 11px;
-  line-height: 1.5;
-}
+
+
+
+
+
 .stats-grid {
   display: grid;
   gap: 14px;
@@ -1978,56 +1951,18 @@ code {
   border-radius: 5px;
   background: var(--surface-2);
 }
-.ds-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-.ds-grid .span-2 {
-  grid-column: span 2;
-}
-.ds-title {
-  font-size: 16px;
-  font-weight: 700;
-  margin-bottom: 18px;
-}
-.swatches {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 9px;
-}
-.swatch i {
-  display: block;
-  height: 52px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  margin-bottom: 7px;
-}
-.swatch span,
-.swatch small {
-  display: block;
-}
-.swatch span {
-  font-size: 11px;
-  font-weight: 600;
-}
-.swatch small {
-  color: var(--muted);
-  font-size: 9px;
-  margin-top: 2px;
-}
-.swatch.navy i {
-  background: #1f3a5f;
-}
-.swatch.bg i {
-  background: #f5f7fa;
-}
-.swatch.white i {
-  background: #fff;
-}
-.swatch.teal i {
-  background: #087e8b;
-}
+
+
+
+
+
+
+
+
+
+
+
+
 .type-24 {
   font-size: 24px;
   font-weight: 700;
@@ -2529,26 +2464,9 @@ code {
 .toast-error {
   background: var(--critical);
 }
-.guide-bubble {
-  position: fixed;
-  z-index: 90;
-  right: 24px;
-  bottom: 82px;
-  width: 330px;
-  padding: 17px;
-  border: 2px solid #e4c64c;
-  border-radius: 11px;
-  color: #4f430d;
-  background: #fff6bd;
-  box-shadow: 0 16px 45px rgba(46, 38, 0, 0.24);
-}
-.guide-bubble > div:nth-child(2) {
-  margin: 10px 0;
-  line-height: 1.5;
-}
-.guide-bubble .btn {
-  padding-left: 0;
-}
+
+
+
 .auth-loading {
   min-height: 100vh;
   display: flex;
@@ -2583,14 +2501,7 @@ code {
   font-size: 9px;
   text-align: center;
 }
-.json-preview {
-  grid-column: 1 / -1;
-  display: block;
-  padding: 10px;
-  color: #c9e7e8;
-  background: var(--navy-3);
-  white-space: pre-wrap;
-}
+
 .playbook-suggestions button {
   display: inline-block;
   margin: 5px 5px 0 0;
@@ -2687,9 +2598,7 @@ code {
     width: calc(100% - 32px);
     margin: 40px 16px;
   }
-  .dev-note {
-    display: none;
-  }
+
 }
 
 @media (max-width: 430px) {
@@ -2800,15 +2709,9 @@ code {
   .standalone-top {
     padding-left: 18px;
   }
-  .ds-grid {
-    grid-template-columns: 1fr;
-  }
-  .ds-grid .span-2 {
-    grid-column: span 1;
-  }
-  .swatches {
-    grid-template-columns: 1fr 1fr;
-  }
+
+
+
   .notification-panel {
     position: fixed;
     top: 62px;
@@ -2822,12 +2725,7 @@ code {
   .modal {
     padding: 18px;
   }
-  .guide-bubble {
-    left: 12px;
-    right: 12px;
-    bottom: 72px;
-    width: auto;
-  }
+
 }
 
 /* ================================================================== */
@@ -2847,13 +2745,8 @@ tr[role="button"]:focus-visible {
 .muted {
   color: var(--muted);
 }
-.dev-api {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.dev-api code,
+
+
 .chip-row code,
 td code {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
@@ -2905,34 +2798,9 @@ td code {
   text-transform: inherit;
   letter-spacing: inherit;
 }
-.json-block {
-  margin: 14px 0 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: #0f1b2d;
-  color: #d6e2f0;
-  overflow: hidden;
-}
-.json-block summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #9fd8de;
-}
-.json-block pre {
-  margin: 0;
-  padding: 12px 14px;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.5;
-  max-height: 320px;
-  overflow: auto;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
+
+
+
 .field-hint {
   color: var(--muted);
   font-size: 12px;
@@ -3312,11 +3180,7 @@ td code {
   font-size: 12px;
   margin: 10px 0 6px;
 }
-.role-switch.simulation-active select {
-  border-color: var(--amber);
-  background: #fff4e0;
-  font-weight: 600;
-}
+
 .login-card .notice {
   margin: 6px 0 14px;
   text-align: left;

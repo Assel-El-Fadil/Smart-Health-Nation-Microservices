@@ -1,33 +1,17 @@
-/** Espace d'administration (rôle SUPER_ADMIN) : référents, sources, référentiels. */
+/** Espace d’administration (rôle SUPER_ADMIN) : référents, sources, supervision M2. */
 import { useState } from "react";
-import {
-  DECISIONS_S2,
-  DECISION_S2_LIBELLE,
-  ECHEANCE_RECO_MIN,
+import { libelleIa } from "../data";
+import { DECISION_S2_LIBELLE,
   M2_PLANNING_S,
   STATUT_M2_LIBELLE,
-  EVENEMENT_LIBELLE,
-  EVENEMENT_VERS_INCIDENT,
-  GRAVITES,
   GROUPES,
   GROUPE_LIBELLE,
   SERVICES_DESTINATAIRES,
   SOURCES,
-  STATUTS_INCIDENT,
-  STATUTS_M2,
-  STATUTS_RECOMMANDATION,
-  STATUT_LIBELLE,
-  TYPES_INCIDENT,
-  TYPE_LIBELLE,
   dateCourte,
-  delaiQualificationMin,
-  dureeLisible,
   nomEtablissement,
-  MINUTE,
-  type Groupe,
-  type TypeEvenement,
-} from "../domain";
-import { DevNote, JsonBloc, PageHead, StatCard } from "../layout";
+  type Groupe} from "../domain";
+import { PageHead, StatCard } from "../layout";
 import { useStore } from "../store";
 import { Badge, Button, Card, Field, Icon, Select, SeverityBadge, Status, Text } from "../ui";
 
@@ -57,7 +41,7 @@ export function Referents() {
           <Icon name="alert" />
           <div>
             <Text className="notice-title">{sansReferent.length} service(s) sans référent titulaire</Text>
-            <Text>{sansReferent.map((x) => `${x.groupe} · ${x.service}`).join(", ")}. Demandez au groupe de désigner un référent et un suppléant (§12.2).</Text>
+            <Text>{sansReferent.map((x) => `${x.groupe} · ${x.service}`).join(", ")}. Enregistrez le référent du groupe sur ce service (ou demandez au groupe d’en désigner un).</Text>
           </div>
         </div>
       )}
@@ -117,13 +101,8 @@ export function Referents() {
           <Button icon="plus" onClick={ajouter}>
             Enregistrer
           </Button>
-          <JsonBloc titre="POST /api/v1/macert/admin/referents" valeur={{ uid, groupe, service }} />
         </Card>
       </div>
-      <DevNote title="Référents" api={["referents"]}>
-        GET /admin/referents, POST {"{ uid, groupe, service }"}, DELETE /admin/referents/{"{uid}"}. Un même uid ne
-        peut être référent que d’un service. Le nom est affiché pour la démo ; en production il vient de G1.
-      </DevNote>
     </>
   );
 }
@@ -139,7 +118,7 @@ export function Sources() {
             <thead>
               <tr>
                 <th>Groupe</th>
-                <th>Service (client_id = sub du jeton)</th>
+                <th>Service</th>
                 <th>Types autorisés</th>
                 <th>Dernière alerte</th>
                 <th>État</th>
@@ -181,104 +160,6 @@ export function Sources() {
           </table>
         </div>
       </Card>
-      <DevNote title="Sources" api={["sources"]}>
-        GET /admin/sources, PUT /admin/sources/{"{service}"} {"{ \"active\": false }"}. La liste initiale vient de
-        MACERT_SOURCES_AUTORISEES. Les types autorisés par source sont fixés par le contrat (§11.4) et ne sont pas
-        modifiables ici : un nouveau type passe par une nouvelle version du contrat.
-      </DevNote>
-    </>
-  );
-}
-
-export function Referentiels() {
-  return (
-    <>
-      <PageHead title="Référentiels" subtitle="Listes de valeurs et délais du contrat (GET /referentiels). Lecture seule : ils changent avec le contrat, pas par l’interface." />
-      <div className="ds-grid">
-        <Card>
-          <h2 className="ds-title">Gravités et délais</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Gravité</th>
-                <th>Qualification</th>
-                <th>Échéance d’une recommandation</th>
-              </tr>
-            </thead>
-            <tbody>
-              {GRAVITES.map((g) => (
-                <tr key={g}>
-                  <td><SeverityBadge level={g} /></td>
-                  <td>{delaiQualificationMin(g) === 30 ? "30 min" : "4 h"}</td>
-                  <td>{dureeLisible(ECHEANCE_RECO_MIN[g] * MINUTE)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-        <Card>
-          <h2 className="ds-title">Statuts</h2>
-          <Text className="label">INCIDENT</Text>
-          <div className="chip-row">{STATUTS_INCIDENT.map((x) => <code key={x}>{x}</code>)}</div>
-          <Text className="label">RECOMMANDATION</Text>
-          <div className="chip-row">{STATUTS_RECOMMANDATION.map((x) => <code key={x}>{x}</code>)}</div>
-          <Text className="label">NOTIFICATION M2</Text>
-          <div className="chip-row">{STATUTS_M2.map((x) => <code key={x}>{x}</code>)}</div>
-          <Text className="label">DÉCISION S2</Text>
-          <div className="chip-row">{DECISIONS_S2.map((x) => <code key={x}>{x}</code>)}</div>
-        </Card>
-        <Card className="span-2">
-          <h2 className="ds-title">Types d’incident</h2>
-          <div className="chip-row">
-            {TYPES_INCIDENT.map((t) => (
-              <Badge key={t} tone="neutral">
-                {t} · {TYPE_LIBELLE[t]}
-              </Badge>
-            ))}
-          </div>
-        </Card>
-        <Card className="span-2">
-          <h2 className="ds-title">Types d’alerte par source et incident créé</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Type d’alerte</th>
-                <th>Libellé</th>
-                <th>Incident créé si non regroupée</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(SOURCES).flatMap(([src, def]) =>
-                def.types.map((t) => (
-                  <tr key={`${src}-${t}`}>
-                    <td><Badge tone={def.groupe.toLowerCase()}>{def.groupe}</Badge> {src}</td>
-                    <td><code>{t}</code></td>
-                    <td>{EVENEMENT_LIBELLE[t as TypeEvenement]}</td>
-                    <td>{STATUT_LIBELLE.DECLARE} · {TYPE_LIBELLE[EVENEMENT_VERS_INCIDENT[t as TypeEvenement]]}</td>
-                  </tr>
-                )),
-              )}
-            </tbody>
-          </table>
-        </Card>
-        <Card className="span-2">
-          <h2 className="ds-title">Services destinataires de recommandations</h2>
-          <div className="chip-row">
-            {SERVICES_DESTINATAIRES.map((x) => (
-              <Badge key={x.service} tone={x.groupe.toLowerCase()}>
-                {x.groupe} · {x.service}
-                {x.source ? " · source" : ""}
-              </Badge>
-            ))}
-          </div>
-          <Text className="muted">Ainsi que tout établissement (destinataire : son RSSI).</Text>
-        </Card>
-      </div>
-      <DevNote title="Référentiels" api={["referentiels"]}>
-        Le front charge GET /referentiels une fois au démarrage pour remplir les listes ; les libellés français sont
-        dans src/domain.ts. Une valeur ajoutée n’est pas un changement cassant.
-      </DevNote>
     </>
   );
 }
@@ -334,7 +215,7 @@ export function SupervisionM2() {
                   return (
                     <tr key={i.numero}>
                       <td><strong>{i.numero}</strong><small>{nomEtablissement(i.etablissement_id)}</small></td>
-                      <td>{i.ia_id}<small>{i.certificat_id}</small></td>
+                      <td>{libelleIa(i.ia_id ?? "", s.modeReel)}<small>{i.certificat_id}</small></td>
                       <td><SeverityBadge level={i.gravite} /></td>
                       <td><Status tone={TON_M2[i.notification_m2.statut]}>{STATUT_M2_LIBELLE[i.notification_m2.statut]}</Status></td>
                       <td>{i.notification_m2.tentatives} / {M2_PLANNING_S.length}{i.notification_m2.derniere_tentative && <small>{dateCourte(i.notification_m2.derniere_tentative)}</small>}</td>
@@ -348,11 +229,6 @@ export function SupervisionM2() {
           </div>
         )}
       </Card>
-      <DevNote title="Supervision M2" api={["lister", "m2-get"]}>
-        SUPER_ADMIN lit GET /incidents/{"{numero}"}/notifications-m2 (contrat §9.1) mais ne peut ni relancer
-        (POST …/renvoi réservé à ANALYSTE_CERT) ni ouvrir le poste de l’incident. Une notification en ÉCHEC
-        apparaît aussi dans les notifications de l’analyste.
-      </DevNote>
     </>
   );
 }

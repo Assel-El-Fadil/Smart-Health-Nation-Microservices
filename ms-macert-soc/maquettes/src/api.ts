@@ -1,6 +1,6 @@
 /**
  * Contrat d'API de S3 côté front : types d'échange (snake_case, identiques au JSON)
- * et catalogue des endpoints (§9.1 du document v2.2).
+ * et catalogue des endpoints (§9.1 du document v2.4).
  *
  * La maquette n'appelle pas le réseau : chaque écran indique l'endpoint qu'il utilisera
  * (voir la page « Contrat API » et les notes pour les développeurs). Le front définitif
@@ -61,7 +61,7 @@ export type NotificationM2 = {
   tentatives: number;
   reference_s2?: string;
   derniere_tentative?: string;
-  classe_risque?: "MINIMAL" | "LIMITE" | "ELEVE" | "INACCEPTABLE" | null;
+  classe_risque?: "FAIBLE" | "MOYEN" | "ELEVE" | null;
 };
 
 export type DecisionS2Recue = {
@@ -195,8 +195,8 @@ export const TAILLE_PAGE = 10;
 /* Erreurs (§8.4, §15) et leur traitement à l'écran                    */
 /* ------------------------------------------------------------------ */
 
-/** Réponses d'erreur que l'on peut simuler depuis la barre du haut (« Démo : prochain appel »). */
-export type ModeApi = "" | "lent" | "401" | "403" | "404" | "409" | "422" | "429" | "503" | "500";
+/** Codes HTTP d'erreur affichés avec un titre et un conseil (§8.4, §15). */
+export type CodeErreurHttp = "401" | "403" | "404" | "409" | "422" | "429" | "503" | "500";
 
 export type ErreurAffichee = ErreurApi & {
   correlation_id: string;
@@ -206,7 +206,7 @@ export type ErreurAffichee = ErreurApi & {
   rejouable: boolean;
 };
 
-export const ERREURS: Record<Exclude<ModeApi, "" | "lent">, Omit<ErreurAffichee, "path" | "timestamp" | "correlation_id">> = {
+export const ERREURS: Record<CodeErreurHttp, Omit<ErreurAffichee, "path" | "timestamp" | "correlation_id">> = {
   "401": { status: 401, error: "Unauthorized", code: "UNAUTHENTICATED", message: "Jeton expiré.", titre: "Votre session a expiré", conseil: "Reconnectez-vous avec Smart Health ID : vous reviendrez sur cette page.", rejouable: true },
   "403": { status: 403, error: "Forbidden", code: "FORBIDDEN", message: "Rôle insuffisant pour cette ressource.", titre: "Accès refusé", conseil: "Votre rôle ne permet pas cette action. La tentative est tracée.", rejouable: false },
   "404": { status: 404, error: "Not Found", code: "INCIDENT_INCONNU", message: "Incident inexistant ou d’un autre établissement.", titre: "Incident introuvable", conseil: "Ce numéro n’existe pas, ou il appartient à un autre établissement que le vôtre.", rejouable: false },
@@ -217,67 +217,3 @@ export const ERREURS: Record<Exclude<ModeApi, "" | "lent">, Omit<ErreurAffichee,
   "500": { status: 500, error: "Internal Server Error", code: "ERREUR_INTERNE", message: "Erreur non prévue.", titre: "Erreur inattendue", conseil: "Réessayez plus tard. Si l’erreur persiste, transmettez la référence ci-dessous à l’équipe G4.", rejouable: true },
 };
 
-export const MODES_API: { value: ModeApi; label: string }[] = [
-  { value: "", label: "Réponse normale" },
-  { value: "lent", label: "Réponse lente (chargement)" },
-  { value: "401", label: "401 Session expirée" },
-  { value: "403", label: "403 Accès refusé" },
-  { value: "404", label: "404 Incident inconnu" },
-  { value: "409", label: "409 Conflit de version" },
-  { value: "422", label: "422 Transition interdite" },
-  { value: "429", label: "429 Trop de requêtes" },
-  { value: "503", label: "503 S3 indisponible" },
-  { value: "500", label: "500 Erreur interne" },
-];
-
-/* ------------------------------------------------------------------ */
-/* Catalogue des endpoints (§9.1)                                      */
-/* ------------------------------------------------------------------ */
-
-export type Endpoint = {
-  id: string;
-  methode: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
-  route: string;
-  roles: string;
-  ecrans: string;
-};
-
-export const ENDPOINTS: Endpoint[] = [
-  { id: "declarer", methode: "POST", route: "/incidents", roles: "DECLARANT_HOPITAL", ecrans: "Déclarer un incident" },
-  { id: "lister", methode: "GET", route: "/incidents?statut=&gravite=&type=&etablissement=&du=&au=", roles: "DECLARANT_HOPITAL (son établissement), ANALYSTE_CERT", ecrans: "Accueil RSSI, Mes incidents, File des incidents, Tableau de bord SOC" },
-  { id: "detail", methode: "GET", route: "/incidents/{numero}", roles: "idem", ecrans: "Suivi d’un incident, Poste de l’analyste" },
-  { id: "assigner", methode: "POST", route: "/incidents/{numero}/assignation", roles: "ANALYSTE_CERT", ecrans: "File des incidents, Fenêtre « Assigner »" },
-  { id: "qualifier", methode: "POST", route: "/incidents/{numero}/qualification", roles: "ANALYSTE_CERT", ecrans: "Fenêtre « Qualifier »" },
-  { id: "fausse-alerte", methode: "POST", route: "/incidents/{numero}/fausse-alerte", roles: "ANALYSTE_CERT", ecrans: "Fenêtre « Fausse alerte »" },
-  { id: "messages-post", methode: "POST", route: "/incidents/{numero}/messages", roles: "DECLARANT_HOPITAL (son incident), ANALYSTE_CERT", ecrans: "Échanges RSSI ↔ analyste" },
-  { id: "messages-get", methode: "GET", route: "/incidents/{numero}/messages", roles: "idem", ecrans: "Échanges RSSI ↔ analyste" },
-  { id: "pj-post", methode: "POST", route: "/incidents/{numero}/pieces-jointes", roles: "DECLARANT_HOPITAL (son incident), ANALYSTE_CERT", ecrans: "Déclaration (étape 3), onglet Pièces jointes, preuve M4" },
-  { id: "pj-get", methode: "GET", route: "/incidents/{numero}/pieces-jointes", roles: "idem", ecrans: "Onglet Pièces jointes" },
-  { id: "pj-telecharger", methode: "GET", route: "/pieces-jointes/{id}", roles: "idem", ecrans: "Onglet Pièces jointes" },
-  { id: "audit-post", methode: "POST", route: "/incidents/{numero}/audits", roles: "ANALYSTE_CERT", ecrans: "Onglet Enquête M4" },
-  { id: "audit-get", methode: "GET", route: "/incidents/{numero}/audits", roles: "ANALYSTE_CERT", ecrans: "Onglet Enquête M4" },
-  { id: "m2-get", methode: "GET", route: "/incidents/{numero}/notifications-m2", roles: "ANALYSTE_CERT, SUPER_ADMIN", ecrans: "Onglet Notification M2, Administration › Supervision M2" },
-  { id: "m2-renvoi", methode: "POST", route: "/incidents/{numero}/notifications-m2/renvoi", roles: "ANALYSTE_CERT", ecrans: "Onglet Notification M2 (après ECHEC)" },
-  { id: "reco-post", methode: "POST", route: "/incidents/{numero}/recommandations", roles: "ANALYSTE_CERT", ecrans: "Fenêtre « Nouvelle recommandation »" },
-  { id: "rattacher", methode: "POST", route: "/incidents/{numero}/evenements/{evenement_id}", roles: "ANALYSTE_CERT", ecrans: "Onglet Alertes regroupées" },
-  { id: "detacher", methode: "DELETE", route: "/incidents/{numero}/evenements/{evenement_id}", roles: "ANALYSTE_CERT", ecrans: "Onglet Alertes regroupées" },
-  { id: "cloturer", methode: "POST", route: "/incidents/{numero}/cloture", roles: "ANALYSTE_CERT", ecrans: "Fenêtre « Clôturer »" },
-  { id: "reco-lister", methode: "GET", route: "/recommandations?groupe=&service=&statut=&en_retard=", roles: "Référent (son service), DECLARANT_HOPITAL (son établissement), ANALYSTE_CERT", ecrans: "Mes recommandations, Suivi des recommandations" },
-  { id: "reco-detail", methode: "GET", route: "/recommandations/{id}", roles: "Référent, DECLARANT_HOPITAL (destinataires), ANALYSTE_CERT", ecrans: "Détail d’une recommandation" },
-  { id: "reco-patch", methode: "PATCH", route: "/recommandations/{id}", roles: "ANALYSTE_CERT", ecrans: "Onglet Recommandations (modifier, annuler)" },
-  { id: "reco-confirmer", methode: "POST", route: "/recommandations/{id}/confirmation", roles: "Référent, DECLARANT_HOPITAL", ecrans: "Confirmer / signaler un blocage" },
-  { id: "evenement-post", methode: "POST", route: "/evenements", roles: "Jeton système d’une source autorisée", ecrans: "— (appelé par les 7 services sources)" },
-  { id: "evenements-get", methode: "GET", route: "/evenements?source=&rattache=&du=&au=", roles: "ANALYSTE_CERT", ecrans: "Alertes entrantes, flux du SOC" },
-  { id: "evenement-get", methode: "GET", route: "/evenements/{id}", roles: "La source émettrice, ANALYSTE_CERT", ecrans: "Détail d’une alerte" },
-  { id: "decision-s2", methode: "POST", route: "/incidents/{numero}/decisions-s2", roles: "Jeton système sub = ms-certification-dm-ia", ecrans: "— (appelé par S2) ; affiché dans l’onglet M2" },
-  { id: "referentiels", methode: "GET", route: "/referentiels", roles: "Tout jeton valide", ecrans: "Listes déroulantes, page Référentiels" },
-  { id: "indicateurs", methode: "GET", route: "/indicateurs?du=&au=", roles: "ANALYSTE_CERT, SUPER_ADMIN, DECLARANT_HOPITAL (son établissement)", ecrans: "Indicateurs (analyste, admin, RSSI), Accueil RSSI, Tableau de bord SOC" },
-  { id: "rapport-pdf", methode: "GET", route: "/indicateurs/rapport.pdf?du=&au=", roles: "ANALYSTE_CERT, SUPER_ADMIN", ecrans: "Bouton « Exporter le rapport (PDF) »" },
-  { id: "referents", methode: "GET", route: "/admin/referents · POST · DELETE /admin/referents/{uid}", roles: "SUPER_ADMIN", ecrans: "Administration › Référents" },
-  { id: "sources", methode: "GET", route: "/admin/sources · PUT /admin/sources/{service}", roles: "SUPER_ADMIN", ecrans: "Administration › Sources autorisées" },
-];
-
-export const endpoint = (id: string) => {
-  const e = ENDPOINTS.find((item) => item.id === id);
-  return e ? `${e.methode} ${PREFIXE}${e.route.split(" · ")[0].split("?")[0]}` : id;
-};

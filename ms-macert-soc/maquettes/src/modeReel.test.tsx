@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { navigation } from "./client/auth";
 import { jetonDeTest, seance } from "./client/testOutils";
 
 type Appel = { methode: string; chemin: string; entetes: Record<string, string>; corps: unknown };
@@ -38,6 +39,7 @@ let appels: Appel[];
 let statut: string;
 let declare = false;
 let profil: Record<string, unknown>;
+let panne: { chemin: string; status: number; code: string } | null = null;
 
 function backend(url: string, init: RequestInit = {}): Response {
   const methode = init.method ?? "GET";
@@ -48,6 +50,8 @@ function backend(url: string, init: RequestInit = {}): Response {
   const ok = (c: unknown, s = 200) => new Response(JSON.stringify(c), { status: s, headers: { "Content-Type": "application/json" } });
   if (u.pathname === "/oauth2/token") return ok({ error: "invalid_grant" }, 400);
   const p = u.pathname.replace("/api/v1/macert", "");
+  if (panne && p === panne.chemin)
+    return ok({ status: panne.status, error: "", code: panne.code, message: panne.code, path: u.pathname, timestamp: il(0) }, panne.status);
   if (p === "/moi") return profil.erreur ? ok({ status: 401, code: "UNAUTHENTICATED" }, 401) : ok(profil);
   if (p === "/analystes") return ok([{ uid: "2210", nom: "Salma Benali" }, { uid: "2215", nom: "Omar Chraibi" }]);
   if (p === "/incidents" && methode === "GET")
@@ -78,6 +82,7 @@ beforeEach(() => {
   appels = [];
   statut = "DECLARE";
   declare = false;
+  panne = null;
   profil = { sub: "s.benali@cert.ma", uid: "2210", roles: ["ANALYSTE_CERT"], etablissements: [], etablissement_actif: null, services_referent: [] };
   sessionStorage.clear();
   window.history.replaceState(null, "", "/");
@@ -179,6 +184,25 @@ describe("mode réel", () => {
     expect(posts[1].entetes["Idempotency-Key"]).not.toBe(posts[0].entetes["Idempotency-Key"]);
   });
 
+  it("RSSI de plusieurs établissements sans établissement actif : choix, puis nouveau jeton G1 avec etablissement_id", async () => {
+    const aller = vi.spyOn(navigation, "aller").mockImplementation(() => {});
+    profil = { sub: "n.amrani@chu.ma", uid: "1190", roles: ["DECLARANT_HOPITAL"], etablissements: ["CHU_TETOUAN", "CHU_FES"], etablissement_actif: null, services_referent: [] };
+    seance(jetonDeTest({ sub: "n.amrani@chu.ma", uid: "1190", roles: ["DECLARANT_HOPITAL"] }));
+    render(<App modeReel />);
+    await titre("Choisissez votre établissement actif");
+    expect(appels.map((a) => a.chemin)).toEqual(["/api/v1/macert/moi"]);
+
+    fireEvent.click(screen.getByRole("radio", { name: /CHU Hassan II de Fès/ }));
+    fireEvent.click(screen.getByText("Continuer vers maCERT-Santé"));
+    await waitFor(() => expect(aller).toHaveBeenCalled());
+    const url = new URL(aller.mock.calls[0][0]);
+    expect(url.pathname).toBe("/oauth2/authorize");
+    expect(url.searchParams.get("etablissement_id")).toBe("CHU_FES");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(appels.some((a) => a.chemin === "/oauth2/revoke")).toBe(true);
+    expect(sessionStorage.getItem("macert.session")).toBeNull();
+  });
+
   it("référent : espace ouvert grâce à GET /moi, confirmation envoyée à S3", async () => {
     profil = { sub: "k.alaoui@g1.ma", uid: "2047", roles: ["AGENT_AGENCE"], etablissements: [], etablissement_actif: null, services_referent: [{ groupe: "G1", service: "ms-identite-ins" }] };
     seance(jetonDeTest({ sub: "k.alaoui@g1.ma", uid: "2047", email: "k.alaoui@g1.ma", roles: ["AGENT_AGENCE"] }));
@@ -191,5 +215,53 @@ describe("mode réel", () => {
     expect(post.chemin).toBe("/api/v1/macert/recommandations/REC-2026-0001/confirmation");
     expect(post.corps).toEqual({ statut: "CONFIRMEE", commentaire: "Compte suspendu à 21:15" });
     expect(await screen.findByText(/Correction confirmée/)).toBeTruthy();
+  });
+
+  it("analyste : incident d’IA qualifié avec l’identifiant S1 (UUID) de l’IA", async () => {
+    seance(jetonDeTest({ sub: "s.benali@cert.ma", uid: "2210", roles: ["ANALYSTE_CERT"] }));
+    render(<App modeReel />);
+    await titre("Tableau de bord SOC");
+    menu("File des incidents");
+    fireEvent.click(await screen.findByText("INC-2026-0001"));
+    fireEvent.click(await screen.findByText("Qualifier l’incident"));
+    fireEvent.change(document.querySelectorAll<HTMLSelectElement>(".modal select")[0], { target: { value: "INCIDENT_IA" } });
+    fireEvent.change(screen.getByPlaceholderText("Pourquoi ce type et cette gravité ?"), { target: { value: "IA défaillante" } });
+    const champIa = screen.getByPlaceholderText("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx");
+    fireEvent.change(champIa, { target: { value: "RADIOSCAN" } });
+    fireEvent.click(screen.getByText("Qualifier"));
+    expect(screen.getByText("Identifiant S1 (UUID) obligatoire.")).toBeTruthy();
+    expect(appels.some((a) => a.methode === "POST")).toBe(false);
+
+    fireEvent.change(champIa, { target: { value: "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f" } });
+    expect(screen.getByText(/S3 lira la classe de risque de l’IA chez S1/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Qualifier et notifier S2"));
+    await waitFor(() => expect(appels.some((a) => a.methode === "POST")).toBe(true));
+    expect(appels.find((a) => a.methode === "POST")!.corps).toMatchObject({ type: "INCIDENT_IA", ia_id: "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f" });
+  });
+
+  it("409 sur une action : fenêtre d’erreur et saisie conservée", async () => {
+    panne = { chemin: "/incidents/INC-2026-0001/qualification", status: 409, code: "CONFLIT_VERSION" };
+    seance(jetonDeTest({ sub: "s.benali@cert.ma", uid: "2210", roles: ["ANALYSTE_CERT"] }));
+    render(<App modeReel />);
+    await titre("Tableau de bord SOC");
+    menu("File des incidents");
+    fireEvent.click(await screen.findByText("INC-2026-0001"));
+    fireEvent.click(await screen.findByText("Qualifier l’incident"));
+    fireEvent.change(screen.getByPlaceholderText("Pourquoi ce type et cette gravité ?"), { target: { value: "Compte partagé" } });
+    fireEvent.click(screen.getByText("Qualifier"));
+    expect(await screen.findByText(/L’incident a été modifié entre-temps/)).toBeTruthy();
+    expect((screen.getByPlaceholderText("Pourquoi ce type et cette gravité ?") as HTMLTextAreaElement).value).toBe("Compte partagé");
+  });
+
+  it("503 sur une page : message d’indisponibilité et « Réessayer »", async () => {
+    seance(jetonDeTest({ sub: "s.benali@cert.ma", uid: "2210", roles: ["ANALYSTE_CERT"] }));
+    render(<App modeReel />);
+    await titre("Tableau de bord SOC");
+    panne = { chemin: "/evenements", status: 503, code: "SERVICE_INDISPONIBLE" };
+    menu("Alertes entrantes");
+    expect(await screen.findByText("maCERT-Santé est momentanément indisponible")).toBeTruthy();
+    panne = null;
+    fireEvent.click(screen.getByText("Réessayer"));
+    await titre("Alertes entrantes");
   });
 });

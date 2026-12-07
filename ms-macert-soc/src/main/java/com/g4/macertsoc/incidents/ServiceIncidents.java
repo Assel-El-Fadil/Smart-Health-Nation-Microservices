@@ -251,7 +251,7 @@ public class ServiceIncidents {
         String cible = demande == null || !aTexte(demande.analysteUid()) ? analyste.uid() : demande.analysteUid().trim();
         if (!cible.equals(analyste.uid())) {
             // Assignation à un autre analyste : vérifiée chez G1 (502 IDENTITE_INDISPONIBLE si G1 ne répond pas)
-            var compte = comptes.lireCompte(cible);
+            var compte = comptes.lireCompte(cible, "ANALYSTE_CERT");
             if (compte.isEmpty()) {
                 throw ApiException.validation("analyste_uid", "Compte inconnu chez G1.");
             }

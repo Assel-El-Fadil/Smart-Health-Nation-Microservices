@@ -165,12 +165,12 @@ class ClientJetonEtBouchonsT6Test {
         // S1 : réponse valide puis 503 non bloquante
         RestClient.Builder builderAval = builderJeton.clone();
         MockRestServiceServer serveurAval = MockRestServiceServer.bindTo(builderAval).build();
-        serveurAval.expect(requestTo("http://s1.local:8009/api/v1/ai-grc/ia/RADIOSCAN"))
+        serveurAval.expect(requestTo("http://s1.local:8009/api/v1/ai-grc/ai-systems/RADIOSCAN"))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer jeton-sys"))
                 .andRespond(withSuccess(
                         "{\"ia_id\":\"RADIOSCAN\",\"nom\":\"RadioScan\",\"version\":\"2.1\",\"classe_risque\":\"ELEVE\",\"statut_registre\":\"PUBLIEE\"}",
                         MediaType.APPLICATION_JSON));
-        serveurAval.expect(requestTo("http://s1.local:8009/api/v1/ai-grc/ia/INCONNUE"))
+        serveurAval.expect(requestTo("http://s1.local:8009/api/v1/ai-grc/ai-systems/INCONNUE"))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 
         ClientRegistreIaS1 clientS1 = creerClientS1(builderAval.build());

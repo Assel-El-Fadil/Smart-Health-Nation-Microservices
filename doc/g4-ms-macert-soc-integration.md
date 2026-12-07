@@ -2,7 +2,7 @@
 
 > **Groupe :** G4 (Gouvernance IA, Cybersécurité & DPI)
 > **Service :** `ms-macert-soc` · port `8011` · route gateway `/api/v1/macert/**` · IP Proxmox `192.168.1.14`
-> **Version :** 2.3 · décisions arrêtées (v2.3 : statistiques de supervision `GET /stats` pour le Health Data Hub, lecture seule des comptes G1 par S3 ; v2.2 : pièces jointes, rattachement manuel des alertes, rapport PDF, suivi des recommandations par l'analyste, regroupement sur cible identifiée, assignation à un autre analyste)
+> **Version :** 2.4 · décisions arrêtées (v2.4 : un référent par groupe, enregistré sur chacun de ses services ; lecture d'une IA sur la route existante de S1 `GET /api/v1/ai-grc/ai-systems/{aiId}`, classe de risque sur trois niveaux `FAIBLE`, `MOYEN`, `ELEVE` comme S1 et S2, lien `next` relatif de S4 accepté ; comptes G1 lus sur les routes existantes de `ms-identite-ins` (plus de route ni de scope nouveaux à créer chez G1), client de connexion `macert-soc` pour le front, routes `GET /moi` et `GET /analystes`, filtre `m2=true` pour la supervision M2 par l'administrateur ; v2.3 : statistiques de supervision `GET /stats` pour le Health Data Hub, lecture seule des comptes G1 par S3 ; v2.2 : pièces jointes, rattachement manuel des alertes, rapport PDF, suivi des recommandations par l'analyste, regroupement sur cible identifiée, assignation à un autre analyste)
 > **Destinataires :** équipes G1, G2, G3, G5, et équipes S1, S2, S4 du groupe G4
 > **Contrat JSON associé :** [`doc/payloads/g4-ms-macert-soc.json`](payloads/g4-ms-macert-soc.json)
 > **Maquette interactive :** [`ms-macert-soc/maquettes/`](../ms-macert-soc/maquettes/README.md) (`npm install` puis `npm run dev`) : chaque écran indique l'endpoint qu'il utilise
@@ -72,7 +72,7 @@ Ce document est **la référence** pour tout échange avec S3. Il fixe ce que fa
 | D20 | Suivi des alertes | Un émetteur peut lire ce que sont devenues **ses** alertes : `GET /api/v1/macert/evenements/{id}` |
 | D21 | Listes de valeurs | Exposées par `GET /api/v1/macert/referentiels` : les interfaces et les émetteurs ne codent pas les listes en dur |
 | D22 | Supervision | S3 expose ses statistiques de synthèse au Health Data Hub (G3) par `GET /api/v1/macert/stats` ; source **`macert`** (une source par service de G4 : un nom par service, jamais un nom commun `gouvernance`) ; jeton de service portant le scope **`stats.read`** (§9.9) |
-| D23 | Comptes G1 | S3 **lit** les comptes de G1, sans jamais les modifier ni les copier : scope **`comptes.lecture`** (sur le modèle de `comptes.gestion`) pour le client `ms-macert-soc` ; liste des analystes et lecture d'un compte par `uid` (§10.1). S3 ne stocke que l'`uid` |
+| D23 | Comptes G1 | S3 **lit** les comptes de G1, sans jamais les modifier ni les copier, sur les **routes existantes** de `ms-identite-ins` (une route par type de compte : `/api/v1/ins/comptes/analystes-cert/{id}`…) : liste des analystes et lecture d'un compte (§10.1). Scope demandé par le client `ms-macert-soc` : **`comptes.gestion`**, le seul que G1 accepte aujourd'hui sur ces routes ; S3 passera à un scope de lecture seule dès que G1 en proposera un (réglage `MACERT_SCOPE_COMPTES`, sans changement de code). S3 ne stocke que l'`uid` |
 | D17 | Truth §4.4 | G4 met à jour le Truth : S3 consomme G1 (authentification), S1 (lecture IA), S4 (M4), produit M2, et reçoit les alertes de la porte commune |
 
 ---
@@ -148,13 +148,15 @@ Ce document est **la référence** pour tout échange avec S3. Il fixe ce que fa
 
 Les rôles viennent de la claim `roles` du jeton émis par `ms-identite-ins` (G1). S3 utilise aussi les claims `uid`, `etablissements`, `etablissement_actif` et `sub`.
 
+**Établissement actif d'un RSSI.** G1 remplit `etablissement_actif` avec le paramètre `etablissement_id` envoyé sur `/oauth2/authorize` (refusé par G1 s'il n'est pas dans `etablissements`), ou avec l'unique établissement du compte. G1 n'a pas d'écran de choix : quand un RSSI rattaché à plusieurs établissements arrive sans `etablissement_actif`, le front de S3 lui fait choisir son établissement puis redemande un jeton à G1 avec `etablissement_id`. Sans établissement actif, S3 refuse toute donnée au RSSI (`403`).
+
 | Acteur | Identification | Ce qu'il fait dans S3 |
 |---|---|---|
 | RSSI d'un établissement | Rôle `DECLARANT_HOPITAL` + `etablissement_actif` | Déclare, suit, échange avec l'analyste, confirme les recommandations adressées à son établissement |
 | Analyste CERT | Rôle `ANALYSTE_CERT` | Qualifie, enquête, recommande, clôture |
-| Administrateur | Rôle `SUPER_ADMIN` | Gère les référents et les sources autorisées ; indicateurs |
+| Administrateur | Rôle `SUPER_ADMIN` | Gère les référents et les sources autorisées ; supervise les notifications M2 ; indicateurs |
 | Référent d'un groupe | Tout compte G1 dont l'`uid` est enregistré comme référent dans S3 (D8) | Lit et confirme les recommandations de son service |
-| S3 (appels sortants) | Jeton `client_credentials`, `sub = ms-macert-soc` | Appelle S1, S2 (M2) et S4 (M4) |
+| S3 (appels sortants) | Jeton `client_credentials`, `sub = ms-macert-soc` | Appelle S1, S2 (M2), S4 (M4) et lit les comptes G1 (D23) |
 | Services sources | Jeton `client_credentials`, `sub` = nom du service | Envoient leurs alertes à `/evenements` |
 | Health Data Hub (G3) | Jeton `client_credentials` de `ms-entrepot-omop` portant le scope `stats.read` | Collecte les statistiques de supervision (`GET /stats`, §9.9) |
 
@@ -207,7 +209,7 @@ Les rôles viennent de la claim `roles` du jeton émis par `ms-identite-ins` (G1
 | G3 | `ms-entrepot-omop` | Source d'alertes + référent + supervision | → S3 / S3 → | `EXPORT_ANORMAL`, `ACCES_NON_AUTORISE` ; le Health Data Hub collecte `GET /stats` toutes les heures (§9.9) |
 | G3 | `ms-recherche` | Référent uniquement | S3 → | Recommandations (bloquer un chercheur, réexamen par le comité) |
 | G3 | `ms-ia-complications` | Référent uniquement | S3 → | Recommandations ; un incident sur cette IA se déclare comme `INCIDENT_IA` (pas de M2 : IA non certifiée par S2) |
-| G4 | `ms-ai-grc` (S1) | Lecture d'une IA | S3 → | `GET /api/v1/ai-grc/ia/{id}` (§10.4) |
+| G4 | `ms-ai-grc` (S1) | Lecture d'une IA | S3 → | `GET /api/v1/ai-grc/ai-systems/{aiId}` (§10.4) |
 | G4 | `ms-certification-dm-ia` (S2) | **M2** + retour de décision | S3 → / → S3 | `POST /api/v1/certification/incidents` (§10.2) ; `POST /api/v1/macert/incidents/{numero}/decisions-s2` (§10.5) |
 | G4 | `ms-mdp-clinique` (S4) | **M4** + source d'alertes | S3 → / → S3 | `GET AuditEvent` (§10.3) ; `ACCES_ANORMAL`, `ACCES_HORS_ETABLISSEMENT` |
 | G5 | `ms-health-data-exchange` | Source d'alertes + référent | → S3 / S3 → | `PARTENAIRE_INCONNU`, `ECHANGE_REFUSE` |
@@ -216,7 +218,7 @@ Les rôles viennent de la claim `roles` du jeton émis par `ms-identite-ins` (G1
 
 **Tous les services**, y compris ceux sans connexion technique, peuvent faire l'objet d'un incident **déclaré par le RSSI** de l'établissement concerné.
 
-**« Référent uniquement »** : le service n'envoie pas d'alertes, mais son groupe désigne un référent qui reçoit et confirme les recommandations le concernant (§12).
+**« Référent uniquement »** : le service n'envoie pas d'alertes, mais le référent de son groupe reçoit et confirme les recommandations le concernant (§12).
 
 ---
 
@@ -315,7 +317,7 @@ Préfixe : `/api/v1/macert`. Pagination : `?page=0&size=20&sort=date_declaration
 | Méthode | Route | Rôle | Réponse |
 |---|---|---|---|
 | POST | `/incidents` | `DECLARANT_HOPITAL` | 201 + incident |
-| GET | `/incidents?statut=&gravite=&type=&etablissement=&du=&au=` | `DECLARANT_HOPITAL` (son établissement), `ANALYSTE_CERT` | 200 page |
+| GET | `/incidents?statut=&gravite=&type=&etablissement=&du=&au=&analyste=&en_retard=&m2=` | `DECLARANT_HOPITAL` (son établissement), `ANALYSTE_CERT`, `SUPER_ADMIN` (avec `m2=true` seulement : supervision des notifications M2, sinon `403`) | 200 page |
 | GET | `/incidents/{numero}` | idem | 200 détail + historique |
 | POST | `/incidents/{numero}/assignation` | `ANALYSTE_CERT` | 200 (corps facultatif, §9.8) |
 | POST | `/incidents/{numero}/qualification` | `ANALYSTE_CERT` | 200 (+ M2 si nécessaire) |
@@ -342,6 +344,8 @@ Préfixe : `/api/v1/macert`. Pagination : `?page=0&size=20&sort=date_declaration
 | GET | `/evenements/{id}` | La source émettrice (ses alertes seulement), `ANALYSTE_CERT` | 200 |
 | POST | `/incidents/{numero}/decisions-s2` | Jeton système `sub = ms-certification-dm-ia` | 200 |
 | GET | `/referentiels` | Tout jeton valide (utilisateur ou service) | 200 |
+| GET | `/moi` | Tout jeton utilisateur valide | 200 `{ sub, uid, roles, etablissements, etablissement_actif, services_referent: [{ groupe, service }] }` : ce que S3 retient du jeton, dont les services dont le compte est référent (le front en déduit les espaces à ouvrir) |
+| GET | `/analystes` | `ANALYSTE_CERT` | 200 `[{ uid, nom }]` : analystes `ACTIF` lus chez G1 (fenêtre « Assigner », §10.1) ; `502 IDENTITE_INDISPONIBLE` si G1 ne répond pas |
 | GET | `/indicateurs?du=&au=` | `ANALYSTE_CERT`, `SUPER_ADMIN`, `DECLARANT_HOPITAL` (son établissement) | 200 |
 | GET | `/indicateurs/rapport.pdf?du=&au=` | `ANALYSTE_CERT`, `SUPER_ADMIN` | 200 `application/pdf` |
 | GET / POST / DELETE | `/admin/referents` | `SUPER_ADMIN` | 200 / 201 / 204 |
@@ -544,8 +548,11 @@ Extrait de réponse :
 |---|---|---|
 | `GET {IDENTITY}/oauth2/jwks` | Vérifier les jetons | Clés en cache, rafraîchies si une clé est inconnue |
 | `POST {IDENTITY}/oauth2/token` (`grant_type=client_credentials`) | Jeton système de S3 | Client `ms-macert-soc` ; jeton réutilisé jusqu'à 30 s avant son expiration |
-| `GET {IDENTITY}/api/v1/ins/comptes/analystes-cert?statut=ACTIF` | Liste des analystes à qui assigner un incident (fenêtre « Assigner ») | Scope `comptes.lecture` ; S3 n'utilise que `id` (= `uid`), le nom affiché et le statut ; liste gardée **5 min** en cache, jamais en base |
-| `GET {IDENTITY}/api/v1/ins/comptes/{uid}` | Vérifier un compte avant de l'enregistrer : analyste assigné, référent | Scope `comptes.lecture` ; réponse minimale `{ "uid": "2047", "statut": "ACTIF", "roles": ["AGENT_AGENCE"] }` ; `404` si le compte n'existe pas |
+| `GET {IDENTITY}/api/v1/ins/comptes/analystes-cert?page=&size=100&sort=id` | Liste des analystes à qui assigner un incident (`GET /analystes`, fenêtre « Assigner ») | Toutes les pages sont lues (`total_pages`, 10 pages au plus) ; S3 écarte les comptes dont `statut_compte` n'est pas `ACTIF` ; liste gardée **5 min** en cache, jamais en base |
+| `GET {IDENTITY}/api/v1/ins/comptes/analystes-cert/{id}` | Vérifier l'analyste à qui un incident est assigné | Un seul appel ; `404` = le compte n'est pas un analyste |
+| `GET {IDENTITY}/api/v1/ins/comptes/{route}/{id}` | Vérifier un référent avant de l'enregistrer (`POST /admin/referents`) | Son rôle n'est pas connu : S3 essaie les routes professionnelles dans cet ordre et s'arrête au premier compte trouvé : `analystes-cert`, `declarants-hopital`, `agents-agence`, `admins-pharmacie`, `pharmaciens`, `medecins`, `analystes-fraude`, `agents-amo`, `membres-comite-certification`, `chercheurs`, `membres-comite-recherche`, `receptionnistes` ; jamais `patients` ni `super-admins` |
+
+Ces routes sont celles de `ms-identite-ins`, **sans modification** : réponse `{ "compte": { "id": 2215, "nom": "…", "prenom": "…", "roles": ["ANALYSTE_CERT"], "statut_compte": "ACTIF", … }, … }` dont S3 ne garde que `id` (= `uid`), `prenom` + `nom` (nom affiché), `roles` et `statut_compte` ; listes au format `{ content, page, size, total_elements, total_pages }`. Le jeton système est demandé avec le scope **`comptes.gestion`**, exigé par G1 sur ces routes ; S3 n'appelle que les `GET`. Un `uid` non numérique est inconnu, sans appel.
 
 Règles d'usage des comptes G1 (D23) :
 
@@ -582,7 +589,7 @@ X-Correlation-ID: <id>
 { "reference_s2": "DOS-CERT-2026-077" }
 ```
 
-`classe_risque` est rempli avec la réponse de S1 ; il vaut `null` si S1 n'a pas répondu.
+`classe_risque` vaut `FAIBLE`, `MOYEN` ou `ELEVE` (seules valeurs acceptées par S2), traduit depuis le `riskClass` de S1 (`LOW`, `MEDIUM`, `HIGH`) ; il vaut `null` si S1 n'a pas répondu ou si la classe n'est pas encore validée.
 
 **Outbox :** tentatives à 0 s, 30 s, 1 min, 2 min, 5 min, 10 min, puis toutes les 30 min, jusqu'à **10 tentatives** (environ 3 h). Ensuite le statut passe à `ECHEC` : l'analyste est prévenu et peut relancer (`/notifications-m2/renvoi`).
 
@@ -596,7 +603,7 @@ Authorization: Bearer <jeton client_credentials ms-macert-soc>
 X-Correlation-ID: <id>
 ```
 
-Réponse attendue : un `Bundle` FHIR R4 de type `searchset` contenant des `AuditEvent`, trié par date, avec un lien `next` s'il y a d'autres résultats.
+Réponse attendue : un `Bundle` FHIR R4 de type `searchset` contenant des `AuditEvent`, trié par date, avec un lien `next` s'il y a d'autres résultats. Ce lien peut être absolu ou relatif (`/fhir/v1/mdp/AuditEvent?_count=100&_page=1`, forme renvoyée par S4) : S3 le complète avec l'adresse de S4.
 
 | Champ FHIR utilisé par S3 | Usage |
 |---|---|
@@ -614,17 +621,22 @@ Réponse attendue : un `Bundle` FHIR R4 de type `searchset` contenant des `Audit
 ### 10.4 Lecture d'une IA dans S1
 
 ```http
-GET {S1}/api/v1/ai-grc/ia/RADIOSCAN
+GET {S1}/api/v1/ai-grc/ai-systems/3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f
 Authorization: Bearer <jeton client_credentials ms-macert-soc>
 ```
 
 ```json
-// 200 OK (réponse attendue de S1)
-{ "ia_id": "RADIOSCAN", "nom": "RadioScan", "version": "2.1",
-  "classe_risque": "ELEVE", "statut_registre": "PUBLIEE" }
+// 200 OK (réponse de S1, AiSystemLookupResponse)
+{ "aiId": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f", "name": "RadioScan", "version": "2.1",
+  "organization": "Éditeur RadioScan", "publicSector": true, "riskClass": "HIGH",
+  "status": "REGISTERED", "certificationRequired": true, "ownerUid": "4410" }
 ```
 
-C'est la même prise que M1. Appel **non bloquant** (délai d'attente de 2 s) : si S1 ne répond pas, M2 part quand même avec `classe_risque: null`.
+C'est la route existante de `ms-ai-grc`, celle que S2 lit déjà. L'`ia_id` d'un incident doit donc être l'`aiId` (UUID) de S1 pour que la lecture aboutisse. S3 ne garde que `aiId`, `name`, `version`, `riskClass` et `status` ; `riskClass` est traduit : `LOW` → `FAIBLE`, `MEDIUM` → `MOYEN`, `HIGH` → `ELEVE` (classe vide → `null`).
+
+Appel **non bloquant** (délai d'attente de 2 s) : si S1 ne répond pas ou refuse le jeton, M2 part quand même avec `classe_risque: null`.
+
+**À faire chez S1 :** la route n'autorise aujourd'hui que `CHERCHEUR` (propriétaire) et `AGENT_AGENCE` ; elle doit aussi accepter, en lecture, le jeton système `sub = ms-macert-soc`.
 
 ---
 
@@ -641,7 +653,7 @@ Idempotency-Key: DOS-CERT-2026-077-SUSPENDU
 ```json
 {
   "reference_s2": "DOS-CERT-2026-077",
-  "ia_id": "RADIOSCAN",
+  "ia_id": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
   "certificat_id": "CERT-IA-2026-014",
   "decision": "SUSPENDU",
   "date_decision": "2026-12-04T15:00:00Z",
@@ -848,7 +860,7 @@ S3 ne corrige jamais lui-même. L'analyste adresse une **recommandation** à un 
 
 ### 12.2 Référents
 
-- Chaque groupe désigne **au moins un référent par service** (et un suppléant).
+- Chaque groupe désigne **un référent pour tout le groupe** (son correspondant sécurité). L'administrateur de S3 l'enregistre sur **chacun des services** du groupe : une recommandation reste adressée à un service précis, et le référent voit celles de tous ses services. Un référent distinct par service, et un suppléant, sont possibles mais facultatifs.
 - Le référent se connecte avec **son compte G1 habituel**, quel que soit son rôle.
 - L'administrateur de S3 enregistre son `uid` (`POST /admin/referents`) : `{ "uid": "2047", "groupe": "G1", "service": "ms-identite-ins" }`.
 - Un référent ne voit **que** les recommandations de son service : l'action demandée et le contexte minimal (numéro, gravité, échéance), pas le reste de l'incident.
@@ -932,10 +944,11 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 | G1-5 | `ms-identite-ins` : envoyer `ECHECS_CONNEXION`, `CONNEXIONS_MASSIVES`, `COMPTE_BLOQUE`, `JETON_SUSPECT` |
 | G1-6 | `ms-ia-fraude` : envoyer `COMPTE_COMPROMIS`, `USURPATION` (pas la fraude financière) |
 | G1-7 | Mettre à jour `doc/payloads/EXPECTED-services-transversaux.json` : `journalisation_incident_securite` devient `POST /api/v1/macert/evenements` |
-| G1-8 | Désigner les référents de `ms-identite-ins`, `ms-ia-fraude` et `ms-facturation-amo` |
+| G1-8 | Désigner le référent du groupe (enregistré sur `ms-identite-ins`, `ms-ia-fraude` et `ms-facturation-amo`) |
 | G1-9 | Créer le scope de service `stats.read` et l'attribuer au client `ms-entrepot-omop` (collecte de supervision, §9.9) |
-| G1-10 | Créer le scope **`comptes.lecture`** (lecture seule) et l'attribuer au client `ms-macert-soc` ; l'accepter sur `GET /api/v1/ins/comptes/analystes-cert` et sur une nouvelle route `GET /api/v1/ins/comptes/{uid}` qui renvoie seulement `uid`, `statut` et `roles` (§10.1, D23) |
+| G1-10 | Attribuer le scope **`comptes.gestion`** au client `ms-macert-soc` (lecture des comptes sur les routes existantes, §10.1, D23). Aucune nouvelle route n'est demandée. *Souhaitable :* un scope de lecture seule accepté sur les `GET /api/v1/ins/comptes/**`, que S3 adoptera sans changement de code |
 | G1-11 | Fournir des comptes de test : 2 `ANALYSTE_CERT`, 1 `DECLARANT_HOPITAL` avec 2 établissements, 1 `SUPER_ADMIN` |
+| G1-12 | Déclarer le client de connexion **public** `macert-soc` dans `identity.frontend-clients` (authorization code + PKCE S256, sans secret, refresh token tourné) avec l'URL de retour exacte `http://localhost:5174/auth/callback` (plus celle du déploiement), et autoriser cette origine dans le CORS de la gateway (`/oauth2/token`, `/oauth2/revoke`, `/api/v1/macert/**`) |
 
 ### 13.2 G2 (Groupe B) : pharmacie et citoyen
 
@@ -943,7 +956,7 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 |---|---|
 | G2-1 | `ms-citizen-multilingual` : implémenter les déclencheurs et envoyer `FAUSSE_ALERTE_PUBLIQUE`, `HAMECONNAGE`, `ABUS_PORTAIL` |
 | G2-2 | `ms-pharmacy-sentinel` : implémenter les déclencheurs et envoyer `ACCES_ANORMAL`, `COMPTE_PARTAGE`, `DONNEES_FALSIFIEES` |
-| G2-3 | Désigner les référents des deux services |
+| G2-3 | Désigner le référent du groupe (enregistré sur les deux services) |
 | G2-4 | Ne **pas** envoyer les alertes sanitaires à S3 |
 
 ### 13.3 G3 (Groupe A) : recherche
@@ -953,7 +966,7 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 | G3-1 | `ms-entrepot-omop` : surveiller les volumes d'export et les accès ; envoyer `EXPORT_ANORMAL`, `ACCES_NON_AUTORISE` |
 | G3-2 | Ne jamais mettre de pseudonyme ni d'identifiant patient dans la `description` |
 | G3-4 | Aligner `etablissements.csv` sur les codes d'établissement de G1 (D19) |
-| G3-3 | Désigner les référents de `ms-entrepot-omop`, `ms-recherche` et `ms-ia-complications` |
+| G3-3 | Désigner le référent du groupe (enregistré sur `ms-entrepot-omop`, `ms-recherche` et `ms-ia-complications`) |
 | G3-5 | Health Data Hub : collecter `GET /api/v1/macert/stats` (source `macert`) avec un jeton portant `stats.read`, et reprendre le catalogue de §9.9 |
 
 ### 13.4 G5 (Groupe E) : échanges et hôpital
@@ -961,7 +974,7 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 | # | À faire |
 |---|---|
 | G5-1 | `ms-health-data-exchange` : envoyer `PARTENAIRE_INCONNU`, `ECHANGE_REFUSE` |
-| G5-2 | Désigner les référents de `ms-health-data-exchange`, `ms-hospital-discharge`, `ms-medical-scribe` |
+| G5-2 | Désigner le référent du groupe (enregistré sur `ms-health-data-exchange`, `ms-hospital-discharge` et `ms-medical-scribe`) |
 | G5-3 | Rappel : l'AI Medical Scribe se **déclare dans S1** ; un incident sur le Scribe se déclare dans S3 comme `INCIDENT_IA` |
 
 ### 13.5 Équipes internes de G4
@@ -972,7 +985,7 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 | **S2** | Envoyer chaque décision du comité à S3 : `POST /api/v1/macert/incidents/{numero}/decisions-s2` (§10.5) |
 | **S4** | Exposer `GET /fhir/v1/mdp/AuditEvent` (§10.3) : paramètres `agent`, `date`, `_count`, pagination `next`, jeton `sub = ms-macert-soc` limité à cette ressource, consultation tracée |
 | **S4** | Envoyer `ACCES_ANORMAL`, `ACCES_HORS_ETABLISSEMENT` à la porte commune |
-| **S1** | Exposer `GET /api/v1/ai-grc/ia/{ia_id}` (§10.4), la même prise que M1 |
+| **S1** | Accepter le jeton système `sub = ms-macert-soc` en lecture sur `GET /api/v1/ai-grc/ai-systems/{aiId}` (§10.4), la route déjà lue par S2 |
 | **S3** | Livrer `ms-macert-soc` en développement avec bouchons S1/S2/S4 et la documentation `/docs` |
 | **G4** | Mettre à jour le Truth §4.4 (D17) |
 
@@ -996,7 +1009,7 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 |---|---|---|---|
 | 1 | RSSI CHU Tétouan | Déclare un `INCIDENT_IA`, IA RadioScan | `POST /incidents` |
 | 2 | Analyste CERT | Qualifie `GRAVE` | `POST /incidents/INC-2026-0590/qualification` |
-| 3 | S3 → S1 | Lit la classe de risque : `ELEVE` | `GET {S1}/api/v1/ai-grc/ia/RADIOSCAN` |
+| 3 | S3 → S1 | Lit la classe de risque : `ELEVE` | `GET {S1}/api/v1/ai-grc/ai-systems/{aiId de RadioScan}` |
 | 4 | S3 → S2 | Envoie M2 (outbox) | `POST {S2}/api/v1/certification/incidents` |
 | 5 | S2 → S3 | Le comité suspend le certificat ; S2 informe S3 | `POST /incidents/INC-2026-0590/decisions-s2` |
 | 6 | Analyste CERT | Recommande à l'établissement de cesser d'utiliser RadioScan | `POST …/recommandations` |

@@ -39,10 +39,10 @@ describe("machine d'états (§9.7)", () => {
 
 describe("M2 (§10.2)", () => {
   it("INCIDENT_IA, gravité GRAVE ou CRITIQUE, ia_id renseigné", () => {
-    expect(m2Applicable("INCIDENT_IA", "GRAVE", "RADIOSCAN")).toBe(true);
-    expect(m2Applicable("INCIDENT_IA", "MOYEN", "RADIOSCAN")).toBe(false);
+    expect(m2Applicable("INCIDENT_IA", "GRAVE", "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f")).toBe(true);
+    expect(m2Applicable("INCIDENT_IA", "MOYEN", "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f")).toBe(false);
     expect(m2Applicable("INCIDENT_IA", "CRITIQUE", undefined)).toBe(false);
-    expect(m2Applicable("RANCONGICIEL", "CRITIQUE", "RADIOSCAN")).toBe(false);
+    expect(m2Applicable("RANCONGICIEL", "CRITIQUE", "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f")).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
-/** Fenêtres d'action (toutes tracées) et démo guidée. */
+/** Fenêtres d’action (toutes tracées). */
 import { useState } from "react";
-import { COMPTES, REGISTRE_IA } from "./data";
+import { REGISTRE_IA } from "./data";
 import {
   ECHEANCE_RECO_MIN,
   ETABLISSEMENTS,
@@ -20,7 +20,7 @@ import {
   TYPE_LIBELLE,
   dateCourte,
   dureeLisible,
-  espacesDuCompte,
+  estIdentifiantS1,
   m2Applicable,
   nomEtablissement,
   type DestinataireType,
@@ -28,11 +28,10 @@ import {
   type Groupe,
   type SourceService,
   type TypeEvenement,
-  type TypeIncident,
+  type TypeIncident
 } from "./domain";
-import { JsonBloc } from "./layout";
-import { incidentPourRegroupement, useIncident, useStore, type EtatGuide, type Store } from "./store";
-import { Badge, Button, Field, Icon, Modal, Select, SeverityBadge, Text } from "./ui";
+import { incidentPourRegroupement, useIncident, useStore} from "./store";
+import { Button, Field, Icon, Modal, Select, SeverityBadge, Text } from "./ui";
 
 const versLocal = (iso: string) => new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * MINUTE).toISOString().slice(0, 16);
 
@@ -88,10 +87,6 @@ export function Modales() {
       return <Rattacher fermer={fermer} />;
     case "simuler-alerte":
       return <SimulerAlerte fermer={fermer} />;
-    case "jeton":
-      return <Jeton fermer={fermer} />;
-    case "demo":
-      return <ChoixDemo fermer={fermer} />;
     case "assigner":
       return <Assigner fermer={fermer} numeros={s.modale.numeros} />;
   }
@@ -130,13 +125,12 @@ function Assigner({ fermer, numeros }: { fermer: () => void; numeros: string[] }
                 {a.uid === s.compte?.uid ? " (moi)" : ""}
               </Text>
               <Text className="muted">
-                uid {a.uid} · Analyste CERT · {charge(a.nom)} incident(s) en cours
+                Analyste CERT · {charge(a.nom)} incident(s) en cours
               </Text>
             </div>
           </button>
         ))}
       </div>
-      <JsonBloc titre={`POST /incidents/${numeros[0]}/assignation`} valeur={{ analyste_uid: uid }} />
       <Actions fermer={fermer}>
         <Button icon="user" onClick={async () => (await s.assigner(numeros, uid)) && fermer()}>
           Assigner
@@ -155,11 +149,14 @@ function Qualifier({ fermer }: { fermer: () => void }) {
   const [perimetre, setPerimetre] = useState(i.perimetre ?? "");
   const [justification, setJustification] = useState("");
   const [tente, setTente] = useState(false);
-  const ia = REGISTRE_IA.find((x) => x.ia_id === iaId);
-  const m2 = m2Applicable(type, gravite, iaId) && Boolean(ia?.certificat_id);
+  // Le registre de démonstration ne sert qu'en mode maquette.
+  const ia = s.modeReel ? undefined : REGISTRE_IA.find((x) => x.ia_id === iaId);
+  const iaInvalide = type === "INCIDENT_IA" && (!iaId || (s.modeReel && !estIdentifiantS1(iaId)));
+  // Mode réel : S3 lit l'IA chez S1 et notifie S2 dès que les conditions sont remplies.
+  const m2 = m2Applicable(type, gravite, iaId) && !iaInvalide && (s.modeReel || Boolean(ia?.certificat_id));
   const valider = async () => {
     setTente(true);
-    if (!justification.trim() || (type === "INCIDENT_IA" && !iaId)) return;
+    if (!justification.trim() || iaInvalide) return;
     if (await s.qualifier(i.numero, { type, gravite, ia_id: type === "INCIDENT_IA" ? iaId : undefined, perimetre, justification: justification.trim() })) fermer();
   };
   return (
@@ -167,7 +164,16 @@ function Qualifier({ fermer }: { fermer: () => void }) {
       <div className="form-grid">
         <Select label="Type" value={type} options={TYPES_INCIDENT.map((t) => ({ value: t, label: TYPE_LIBELLE[t] }))} onChange={(v) => setType(v as TypeIncident)} />
         <Select label={`Gravité (estimée : ${GRAVITE_LIBELLE[i.gravite_estimee]})`} value={gravite} options={GRAVITES.map((g) => ({ value: g, label: GRAVITE_LIBELLE[g] }))} onChange={(v) => setGravite(v as Gravite)} />
-        {type === "INCIDENT_IA" && (
+        {type === "INCIDENT_IA" && s.modeReel && (
+          <Field
+            label="Identifiant de l’IA dans S1 *"
+            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            value={iaId}
+            onChange={(v) => setIaId(v.trim())}
+            error={tente && iaInvalide ? "Identifiant S1 (UUID) obligatoire." : undefined}
+          />
+        )}
+        {type === "INCIDENT_IA" && !s.modeReel && (
           <Select
             label="IA concernée (registre S1) *"
             value={iaId}
@@ -185,16 +191,17 @@ function Qualifier({ fermer }: { fermer: () => void }) {
           <Icon name="brain" />
           <Text>
             {m2
-              ? `La qualification déclenchera la notification M2 vers S2 pour ${ia!.nom} (${ia!.certificat_id}, classe ${ia!.classe_risque}).`
-              : !iaId
-                ? "Choisissez l’IA concernée."
+              ? ia
+                ? `La qualification déclenchera la notification M2 vers S2 pour ${ia.nom} (${ia.certificat_id}, classe ${ia.classe_risque}).`
+                : "La qualification déclenchera la notification M2 vers S2 ; S3 lira la classe de risque de l’IA chez S1."
+              : iaInvalide
+                ? "Indiquez l’IA concernée."
                 : !ia?.certificat_id
                   ? "IA non certifiée par S2 : pas de M2. Adressez une recommandation au groupe propriétaire."
                   : "Gravité inférieure à « Grave » : pas de M2."}
           </Text>
         </div>
       )}
-      <JsonBloc titre={`POST …/incidents/${i.numero}/qualification`} valeur={{ type, gravite, ...(type === "INCIDENT_IA" ? { ia_id: iaId || null, certificat_id: ia?.certificat_id ?? null } : {}), perimetre, justification }} />
       <Actions fermer={fermer}>
         <Button onClick={valider}>{m2 ? "Qualifier et notifier S2" : "Qualifier"}</Button>
       </Actions>
@@ -326,10 +333,6 @@ function Recommander({ fermer }: { fermer: () => void }) {
           error={tente ? erreurEcheance : undefined}
         />
       </div>
-      <JsonBloc
-        titre={`POST …/incidents/${i.numero}/recommandations`}
-        valeur={{ destinataire_type: dt, ...(dt === "GROUPE" ? { groupe, service } : { etablissement_id: etab }), action, echeance: echeance ? new Date(echeance).toISOString() : null }}
-      />
       <Actions fermer={fermer}>
         <Button icon="send" onClick={valider}>
           Envoyer la recommandation
@@ -359,7 +362,6 @@ function ModifierReco({ fermer, recoId, annuler }: { fermer: () => void; recoId:
           <Field label="Échéance" type="datetime-local" value={echeance} onChange={setEcheance} />
         </>
       )}
-      <JsonBloc titre={`PATCH /api/v1/macert/recommandations/${r.id}`} valeur={annuler ? { statut: "ANNULEE", commentaire: motif } : { action, echeance: echeance ? new Date(echeance).toISOString() : null }} />
       <Actions fermer={fermer}>
         <Button
           variant={annuler ? "danger" : "primary"}
@@ -414,7 +416,6 @@ function Cloturer({ fermer }: { fermer: () => void }) {
       <label className="demo-toggle">
         <input type="checkbox" checked={macert} onChange={(e) => setMacert(e.target.checked)} /> Signalement au maCERT national (DGSSI) effectué
       </label>
-      <JsonBloc titre={`POST …/incidents/${i.numero}/cloture`} valeur={{ cause_racine: cause, mesures, lecons, notification_cndp: cndp, signalement_macert_national: macert }} />
       <Actions fermer={fermer}>
         <Button
           onClick={async () => {
@@ -442,9 +443,10 @@ function DetailEvenement({ fermer, id }: { fermer: () => void; id: string }) {
         <div><dt>Reçue</dt><dd>{dateCourte(e.recu_le)}</dd></div>
         <div><dt>Incident</dt><dd>{e.incident_id} ({e.regroupe ? "regroupée" : "créé par cette alerte"})</dd></div>
         <div><dt>Établissement</dt><dd>{nomEtablissement(e.etablissement_id)}</dd></div>
+        <div><dt>Cible</dt><dd>{e.cible}</dd></div>
+        {e.compte_uid && <div><dt>Compte</dt><dd>{e.compte_uid}</dd></div>}
       </dl>
-      <JsonBloc titre="Corps reçu : POST /api/v1/macert/evenements" valeur={{ source: e.source, type: e.type, gravite_estimee: e.gravite_estimee, date_detection: e.date_detection, compte_uid: e.compte_uid, etablissement_id: e.etablissement_id, cible: e.cible, description: e.description, references: e.references }} />
-      <JsonBloc titre="Réponse 202 Accepted" valeur={{ evenement_id: e.evenement_id, incident_id: e.incident_id, regroupe: e.regroupe }} />
+      <Text>{e.description}</Text>
       <div className="modal-actions">
         <Button
           onClick={() => {
@@ -501,7 +503,6 @@ function SimulerAlerte({ fermer }: { fermer: () => void }) {
   const [description, setDescription] = useState("12 échecs de connexion en 5 min sur le compte");
   const [resultat, setResultat] = useState<{ evenement_id: string; incident_id: string; regroupe: boolean } | null>(null);
   const active = s.sources.find((x) => x.service === source)?.active;
-  const corps = { source, type, gravite_estimee: gravite, compte_uid: compte || null, etablissement_id: etab || null, cible, description };
   const prevu = incidentPourRegroupement({ compte_uid: compte || null, cible }, s.incidents, s.evenements);
   return (
     <Modal titre="Simuler une alerte entrante" surtitre="OUTIL DE DÉMONSTRATION · PORTE COMMUNE" onClose={fermer}>
@@ -538,8 +539,6 @@ function SimulerAlerte({ fermer }: { fermer: () => void }) {
               : `Prévision : nouvel incident « ${TYPE_LIBELLE[EVENEMENT_VERS_INCIDENT[type]]} », statut Déclaré.`}
         </Text>
       </div>
-      <JsonBloc titre="Corps envoyé (en-têtes : Authorization client_credentials, Idempotency-Key)" valeur={corps} />
-      {resultat && <JsonBloc titre="Réponse 202 Accepted" valeur={resultat} />}
       <div className="modal-actions">
         <Button variant="secondary" onClick={fermer}>
           Fermer
@@ -568,137 +567,5 @@ function SimulerAlerte({ fermer }: { fermer: () => void }) {
         </Button>
       </div>
     </Modal>
-  );
-}
-
-function Jeton({ fermer }: { fermer: () => void }) {
-  const s = useStore();
-  const c = s.compte!;
-  return (
-    <Modal titre="Mon jeton Smart Health ID" surtitre="CLAIMS LUES PAR S3" onClose={fermer}>
-      <Text className="muted">S3 ne gère aucun compte : il lit ces claims dans le jeton RS256 émis par G1 et vérifié avec la JWKS.</Text>
-      <JsonBloc
-        titre="Payload du JWT"
-        valeur={{ iss: "http://localhost:8001", aud: "platform-api", sub: c.email, uid: c.uid, email: c.email, roles: c.roles, etablissements: c.etablissements, etablissement_actif: c.etablissement_actif }}
-      />
-      <dl className="dl-grid">
-        <div><dt>Espaces ouverts</dt><dd>{espacesDuCompte(c.roles, Boolean(s.referent)).join(", ") || "aucun"}</dd></div>
-        <div><dt>Référent</dt><dd>{s.referent ? `${s.referent.groupe} · ${s.referent.service}` : "non"}</dd></div>
-      </dl>
-      <div className="modal-actions">
-        <Button onClick={fermer}>Fermer</Button>
-      </div>
-    </Modal>
-  );
-}
-
-/* ================================================================== */
-/* Démo guidée                                                          */
-/* ================================================================== */
-
-const compte = (uid: string) => COMPTES.find((c) => c.uid === uid)!;
-const ANALYSTE = "2210";
-const RSSI = "1187";
-const KARIM = "2047";
-
-export const GUIDES: Record<EtatGuide["scenario"], { titre: string; etapes: { texte: string; aller: (s: Store) => void }[] }> = {
-  A: {
-    titre: "Fausse alerte publique (G2 + G1)",
-    etapes: [
-      { texte: "Analyste : INC-2026-0571 regroupe 2 alertes (G2 puis G1, même compte 3305). Ouvrez « Données JSON » pour voir le format commun.", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: "INC-2026-0571", onglet: "Alertes regroupées" }) },
-      { texte: "Onglet Recommandations : G2 a confirmé le démenti ; G1 est en retard. L’incident est « En attente de confirmation ».", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: "INC-2026-0571", onglet: "Recommandations" }) },
-      { texte: "Vous êtes Karim, référent G1 · ms-identite-ins. Il ne voit que le contexte minimal. Saisissez un commentaire puis « Confirmer la correction ».", aller: (s) => s.connecter(compte(KARIM), undefined, { page: "reco-detail", recoId: "REC-2026-0142" }) },
-      { texte: "Retour chez l’analyste : toutes les recommandations sont confirmées. Cliquez « Clôturer l’incident » (cause racine et mesures obligatoires).", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: "INC-2026-0571", onglet: "Chronologie" }) },
-    ],
-  },
-  B: {
-    titre: "IA défaillante (M2 vers S2)",
-    etapes: [
-      { texte: "Analyste : M2 a été acquitté par S2 (DOS-CERT-2026-077). Simulez l’appel de S2 avec le bouton « SUSPENDU ».", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: "INC-2026-0590", onglet: "Notification M2" }) },
-      { texte: "Vous êtes le RSSI du CHU de Tétouan : la recommandation est adressée à l’établissement. Confirmez avoir cessé d’utiliser RadioScan.", aller: (s) => s.connecter(compte(RSSI), "CHU_TETOUAN", { page: "reco-detail", recoId: "REC-2026-0150" }) },
-      { texte: "Analyste : la décision S2 et la confirmation sont dans la chronologie. Clôturez l’incident.", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: "INC-2026-0590", onglet: "Chronologie" }) },
-    ],
-  },
-  C: {
-    titre: "Compte compromis (enquête M4)",
-    etapes: [
-      { texte: "Analyste : lancez l’enquête M4 sur le compte 1042 (motif prérempli). Observez le pic nocturne puis « Joindre comme preuve ».", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: "INC-2026-0594", onglet: "Enquête M4" }) },
-      { texte: "La recommandation G1 est BLOQUÉE (titulaire en congé) : l’incident reste « En traitement ». Modifiez son échéance (icône crayon).", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: "INC-2026-0594", onglet: "Recommandations" }) },
-      { texte: "Karim (référent G1) confirme maintenant la correction.", aller: (s) => s.connecter(compte(KARIM), undefined, { page: "reco-detail", recoId: "REC-2026-0133" }) },
-      { texte: "Analyste : clôturez en cochant « Avis à la CNDP » si l’enquête montre une fuite.", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: "INC-2026-0594", onglet: "Chronologie" }) },
-    ],
-  },
-  D: {
-    titre: "Du RSSI à S2 : déclaration et qualification",
-    etapes: [
-      { texte: "Vous êtes le RSSI du CHU de Tétouan. Déclarez un « Incident d’IA » sur RadioScan, gravité « Grave ».", aller: (s) => s.connecter(compte(RSSI), "CHU_TETOUAN", { page: "declarer" }) },
-      { texte: "Analyste : qualifiez le nouvel incident « Grave » → la notification M2 part. Cochez « Simuler S2 indisponible » dans l’onglet M2 pour voir l’échec et la relance.", aller: (s) => s.connecter(compte(ANALYSTE), undefined, { page: "incident", numero: s.incidents[0].numero, onglet: "Notification M2" }) },
-      { texte: "Porte commune : simulez une alerte sur le compte 5120 (regroupée dans INC-2026-0596), puis sur un autre compte (nouvel incident).", aller: (s) => { s.connecter(compte(ANALYSTE), undefined, { page: "alertes" }); s.setModale({ type: "simuler-alerte" }); } },
-    ],
-  },
-};
-
-function ChoixDemo({ fermer }: { fermer: () => void }) {
-  const s = useStore();
-  return (
-    <Modal titre="Démo guidée" surtitre="PARCOURS DE RÉFÉRENCE" onClose={fermer}>
-      <Text className="muted">Chaque parcours change de compte automatiquement. Une bulle indique l’action à faire ; « Étape suivante » passe au compte suivant.</Text>
-      <div className="demo-choices">
-        {(Object.keys(GUIDES) as EtatGuide["scenario"][]).map((k) => (
-          <button
-            type="button"
-            key={k}
-            onClick={() => {
-              fermer();
-              s.setGuide({ scenario: k, etape: 0 });
-              GUIDES[k].etapes[0].aller(s);
-            }}
-          >
-            <strong>
-              {k}. {GUIDES[k].titre}
-            </strong>
-            <span>{GUIDES[k].etapes[0].texte}</span>
-          </button>
-        ))}
-      </div>
-      <div className="modal-actions">
-        <Button variant="ghost" onClick={() => { s.reinitialiser(); fermer(); }}>
-          Réinitialiser les données de démo
-        </Button>
-      </div>
-    </Modal>
-  );
-}
-
-export function BulleGuide() {
-  const s = useStore();
-  if (!s.guide) return null;
-  const g = GUIDES[s.guide.scenario];
-  const etape = g.etapes[s.guide.etape];
-  const derniere = s.guide.etape === g.etapes.length - 1;
-  return (
-    <div className="guide-bubble" role="status">
-      <Badge tone="safe">
-        DÉMO {s.guide.scenario} · ÉTAPE {s.guide.etape + 1}/{g.etapes.length}
-      </Badge>
-      <Text>{etape.texte}</Text>
-      <div className="head-actions">
-        {!derniere && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              const n = s.guide!.etape + 1;
-              s.setGuide({ scenario: s.guide!.scenario, etape: n });
-              g.etapes[n].aller(s);
-            }}
-          >
-            Étape suivante
-          </Button>
-        )}
-        <Button variant="ghost" onClick={() => s.setGuide(null)}>
-          Terminer
-        </Button>
-      </div>
-    </div>
   );
 }

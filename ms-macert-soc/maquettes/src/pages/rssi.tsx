@@ -1,6 +1,6 @@
 /** Espace du déclarant (RSSI d'un établissement, rôle DECLARANT_HOPITAL). */
 import { useRef, useState } from "react";
-import { REGISTRE_IA } from "../data";
+import { REGISTRE_IA, libelleIa } from "../data";
 import {
   GRAVITES,
   GRAVITE_LIBELLE,
@@ -15,8 +15,9 @@ import {
   nomEtablissement,
   type Gravite,
   type TypeIncident,
+  estIdentifiantS1,
 } from "../domain";
-import { DevNote, Filters, IncidentTable, JsonBloc, PageHead, StatCard, Timeline, filtrer, type FiltresIncidents } from "../layout";
+import { Filters, IncidentTable, PageHead, StatCard, Timeline, filtrer, type FiltresIncidents } from "../layout";
 import { useIncident, useStore } from "../store";
 import { Badge, Button, Card, Deadline, Field, Icon, SeverityBadge, Status, Text, type IconName } from "../ui";
 import { ListeRecommandations } from "./recommandations";
@@ -88,11 +89,6 @@ export function RssiHome() {
       <Card className="flush">
         <IncidentTable incidents={mes.slice(0, 5)} vue="rssi" onOpen={(n) => s.ouvrirIncident(n)} />
       </Card>
-      <DevNote title="Accueil du déclarant" api={["indicateurs", "lister", "reco-lister"]}>
-        Le serveur filtre sur etablissement_actif du jeton : un RSSI ne voit que son établissement, y compris
-        les incidents créés à partir d’alertes de services (ex. INC-2026-0594). Indicateurs : GET /indicateurs
-        renvoie les chiffres de son établissement uniquement.
-      </DevNote>
     </>
   );
 }
@@ -127,7 +123,16 @@ export function Declarer() {
         : undefined,
     perimetre: !perimetre.trim() ? "Indiquez au moins un système ou service touché." : undefined,
     description: !description.trim() ? "La description est obligatoire." : undefined,
-    ia: type === "INCIDENT_IA" && !iaId ? "Sélectionnez l’IA dans le registre national (S1)." : undefined,
+    ia:
+      type !== "INCIDENT_IA"
+        ? undefined
+        : !iaId
+          ? s.modeReel
+            ? "Indiquez l’identifiant de l’IA dans le registre national (S1)."
+            : "Sélectionnez l’IA dans le registre national (S1)."
+          : s.modeReel && !estIdentifiantS1(iaId)
+            ? "Identifiant S1 invalide (format attendu : xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
+            : undefined,
     attestation: !attestation ? "Cette attestation est obligatoire." : undefined,
   };
   const champsEtape: Record<number, string[]> = {
@@ -138,17 +143,7 @@ export function Declarer() {
   };
   const valide = champsEtape[step].every((c) => !erreurs[c]);
   const err = (c: string) => (tente ? erreurs[c] : undefined);
-  const ia = REGISTRE_IA.find((x) => x.ia_id === iaId);
-
-  const requete = {
-    type: type || null,
-    titre,
-    description,
-    date_detection: detectionDate ? detectionDate.toISOString() : null,
-    gravite_estimee: gravite,
-    ...(type === "INCIDENT_IA" ? { ia_id: iaId || null } : {}),
-    perimetre,
-  };
+  const ia = s.modeReel ? undefined : REGISTRE_IA.find((x) => x.ia_id === iaId);
 
   const ajouterFichiers = (liste: FileList | null) => {
     if (!liste) return;
@@ -278,7 +273,20 @@ export function Declarer() {
                 error={err("description")}
               />
             </div>
-            {type === "INCIDENT_IA" && (
+            {type === "INCIDENT_IA" && s.modeReel && (
+              <div className="span-2">
+                <Field
+                  label="Identifiant de l’IA dans le registre S1 *"
+                  icon="brain"
+                  placeholder="ex. 3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f"
+                  value={iaId}
+                  onChange={(v) => setIaId(v.trim())}
+                  hint="Identifiant affiché dans la fiche de l’IA du registre national (ms-ai-grc)."
+                  error={err("ia")}
+                />
+              </div>
+            )}
+            {type === "INCIDENT_IA" && !s.modeReel && (
               <div className="span-2 ai-search">
                 <Field label="IA concernée *" icon="search" placeholder="Rechercher dans le registre national (ex. « Rad »)" value={iaRecherche} onChange={(v) => { setIaRecherche(v); setIaId(""); }} error={err("ia")} />
                 {iaRecherche.length > 0 && !iaId && (
@@ -400,7 +408,6 @@ export function Declarer() {
               <Text>Je confirme que cette déclaration ne contient aucune donnée médicale ni identité de patient. *</Text>
             </label>
             {err("attestation") && <Text className="error-text">{err("attestation")}</Text>}
-            <JsonBloc titre="Requête envoyée : POST /api/v1/macert/incidents" valeur={requete} />
           </div>
         )}
 
@@ -417,12 +424,6 @@ export function Declarer() {
           </Button>
         </div>
       </Card>
-      <DevNote title={`Déclaration · étape ${step}`} api={step === 2 && type === "INCIDENT_IA" ? ["declarer", "referentiels"] : step === 3 ? ["declarer", "pj-post"] : ["declarer"]}>
-        etablissement_id est pris dans le jeton, jamais dans le corps. ia_id accepté seulement pour
-        INCIDENT_IA (recherche dans le registre S1). titre ≤ {LONGUEURS.titre} caractères, description ≤{" "}
-        {LONGUEURS.description}. En-tête Idempotency-Key obligatoire (UUID généré à l’ouverture du formulaire)
-        : un double clic ne crée qu’un incident. Les pièces jointes sont envoyées après le 201, sur le numéro reçu.
-      </DevNote>
     </>
   );
 }
@@ -450,16 +451,6 @@ export function Confirmation() {
           <Deadline echeance={incident.echeance_qualification} />
         </div>
       </Card>
-      <JsonBloc
-        titre="Réponse 201 Created"
-        valeur={{
-          numero: incident.numero,
-          statut: incident.statut,
-          etablissement_id: incident.etablissement_id,
-          date_declaration: incident.date_declaration,
-          echeance_qualification: incident.echeance_qualification,
-        }}
-      />
       <div className="head-actions">
         <Button onClick={() => s.ouvrirIncident(incident.numero)}>Suivre cet incident</Button>
         <Button variant="ghost" onClick={() => s.aller("rssi-home")}>
@@ -489,10 +480,6 @@ export function MesIncidents() {
       <Card className="flush">
         <IncidentTable incidents={filtrer(mes, f)} vue="rssi" onOpen={(n) => s.ouvrirIncident(n)} />
       </Card>
-      <DevNote title="Liste du déclarant" api={["lister"]}>
-        Paramètres : statut, gravite, type, du, au ; pagination page/size (≤ 100). Le filtre établissement est
-        imposé par le serveur. États à prévoir : chargement (squelette), vide, erreur (bandeau + réessayer).
-      </DevNote>
     </>
   );
 }
@@ -536,7 +523,7 @@ export function IncidentRssi() {
                 <Text>Qualification</Text>
                 {incident.statut === "DECLARE" ? <Deadline echeance={incident.echeance_qualification} /> : <strong>{incident.date_qualification ? dateCourte(incident.date_qualification) : "—"}</strong>}
               </div>
-              {incident.ia_id && <div><Text>IA concernée</Text><strong>{incident.ia_id}{incident.certificat_id ? ` · ${incident.certificat_id}` : ""}</strong></div>}
+              {incident.ia_id && <div><Text>IA concernée</Text><strong>{libelleIa(incident.ia_id, s.modeReel)}{incident.certificat_id ? ` · ${incident.certificat_id}` : ""}</strong></div>}
               {incident.decisions_s2.length > 0 && (
                 <div><Text>Décision de S2</Text><strong>{incident.decisions_s2[incident.decisions_s2.length - 1].decision}</strong></div>
               )}
@@ -620,11 +607,6 @@ export function IncidentRssi() {
           </Card>
         </div>
       </div>
-      <DevNote title="Suivi par le déclarant" api={["detail", "messages-get", "messages-post", "pj-post"]}>
-        Le RSSI voit l’incident, la chronologie (sans les entrées internes : alertes techniques, enquêtes M4),
-        ses recommandations et la messagerie. Il ne voit ni les autres sources, ni les résultats M4, ni le
-        contenu M2. Un incident d’un autre établissement renvoie 404.
-      </DevNote>
     </>
   );
 }
@@ -641,10 +623,6 @@ export function RecommandationsRecues() {
       <ListeRecommandations
         recos={s.recommandations.filter((r) => r.destinataire_type === "ETABLISSEMENT" && r.etablissement_id === s.compte?.etablissement_actif)}
       />
-      <DevNote title="Recommandations à l’établissement" api={["reco-lister", "reco-confirmer"]}>
-        destinataire_type = ETABLISSEMENT : le destinataire est le RSSI de l’établissement (aucune inscription
-        de référent nécessaire). GROUPE : référents du service.
-      </DevNote>
     </>
   );
 }

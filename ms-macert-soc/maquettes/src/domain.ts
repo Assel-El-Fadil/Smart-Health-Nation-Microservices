@@ -1,6 +1,6 @@
 /**
  * Règles métier de S3 (maCERT-Santé & SOC), recopiées du contrat
- * doc/g4-ms-macert-soc-integration.md (v2.2) et doc/payloads/g4-ms-macert-soc.json.
+ * doc/g4-ms-macert-soc-integration.md (v2.4) et doc/payloads/g4-ms-macert-soc.json.
  *
  * Ce fichier ne dépend ni de React ni de l'interface : il est réutilisable tel quel
  * dans le front définitif, et sert de référence pour les tests côté Java.
@@ -330,6 +330,9 @@ export function statutApresRecommandations(
 /** §10.2 : conditions de déclenchement de M2. */
 export const m2Applicable = (type: TypeIncident, gravite: Gravite, iaId?: string | null) =>
   type === "INCIDENT_IA" && (gravite === "GRAVE" || gravite === "CRITIQUE") && Boolean(iaId);
+
+/** Identifiant d'une IA dans le registre de S1 (aiId) : un UUID. */
+export const estIdentifiantS1 = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.trim());
 
 /* ------------------------------------------------------------------ */
 /* Rôles (§5) : lus dans la claim `roles` du jeton G1                  */

@@ -92,8 +92,6 @@ describe("navigation", () => {
     expect(document.querySelector(".head-badges")?.textContent).toContain("Qualifié");
   });
 
-  const simuler = (mode: string) =>
-    fireEvent.change(screen.getByLabelText("Démo : réponse du prochain appel API"), { target: { value: mode } });
   const menu = (libelle: string) => fireEvent.click(navigation().find((b) => b.textContent === libelle)!);
 
   it("analyste : assignation à un autre analyste", async () => {
@@ -102,45 +100,8 @@ describe("navigation", () => {
     fireEvent.click(screen.getByText("INC-2026-0596"));
     fireEvent.click(screen.getByText("Assigner à un autre analyste"));
     fireEvent.click(screen.getByText("Omar Chraibi"));
-    expect(document.querySelector(".json-block pre")?.textContent).toContain('"analyste_uid": "2215"');
     fireEvent.click(screen.getByRole("button", { name: "Assigner" }));
     expect(document.querySelector(".identity-list")?.textContent).toContain("Omar Chraibi");
-  });
-
-  it("erreur 409 sur une action : le formulaire reste rempli", async () => {
-    await connecter("Salma Benali");
-    menu("File des incidents");
-    fireEvent.click(screen.getByText("INC-2026-0596"));
-    simuler("409");
-    fireEvent.click(screen.getByText("Qualifier l’incident"));
-    fireEvent.change(screen.getByPlaceholderText("Pourquoi ce type et cette gravité ?"), { target: { value: "Compte partagé" } });
-    fireEvent.click(screen.getByText("Qualifier"));
-    expect(screen.getByText(/L’incident a été modifié entre-temps/)).toBeTruthy();
-    expect(screen.getByText(/Réponse 409 CONFLIT_VERSION/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Relire l’incident"));
-    expect((screen.getByPlaceholderText("Pourquoi ce type et cette gravité ?") as HTMLTextAreaElement).value).toBe("Compte partagé");
-    fireEvent.click(screen.getByText("Qualifier"));
-    expect(document.querySelector(".head-badges")?.textContent).toContain("Qualifié");
-  });
-
-  it("erreur 503 sur une page puis « Réessayer »", async () => {
-    await connecter("Salma Benali");
-    simuler("503");
-    menu("Alertes entrantes");
-    expect(screen.getByText("maCERT-Santé est momentanément indisponible")).toBeTruthy();
-    fireEvent.click(screen.getByText("Réessayer"));
-    await act(async () => {
-      vi.advanceTimersByTime(800);
-    });
-    expect(document.querySelector(".page-title")?.textContent).toBe("Alertes entrantes");
-  });
-
-  it("jeton expiré (401) : retour à la connexion avec un message", async () => {
-    await connecter("Salma Benali");
-    simuler("401");
-    menu("File des incidents");
-    expect(screen.getByText(/Votre session a expiré/)).toBeTruthy();
-    expect(screen.getByText("Se connecter avec Smart Health ID")).toBeTruthy();
   });
 
   it("RSSI : indicateurs limités à son établissement, sans export PDF", async () => {

@@ -58,8 +58,14 @@ function enregistrer(s: Session | null) {
   else sessionStorage.removeItem(CLE_SESSION);
 }
 
-/** Étape 1 : redirection vers la page de connexion G1 (CIN + code OTP). */
-export async function demarrerConnexion() {
+/**
+ * Étape 1 : redirection vers la page de connexion G1 (CIN + code OTP).
+ *
+ * `etablissement` : code G1 de l'établissement actif voulu, envoyé dans le paramètre `etablissement_id`
+ * de /oauth2/authorize ; G1 le recopie dans la claim `etablissement_actif` s'il est autorisé pour le
+ * compte (sinon `invalid_request`). Sans lui, G1 ne remplit la claim que si le compte n'a qu'un établissement.
+ */
+export async function demarrerConnexion(etablissement?: string) {
   const verifier = aleatoire(48);
   const state = aleatoire(16);
   sessionStorage.setItem(CLE_PKCE, JSON.stringify({ verifier, state, retour: window.location.pathname }));
@@ -71,8 +77,14 @@ export async function demarrerConnexion() {
   url.searchParams.set("state", state);
   url.searchParams.set("code_challenge", await challengeS256(verifier));
   url.searchParams.set("code_challenge_method", "S256");
-  window.location.assign(url.toString());
+  if (etablissement) url.searchParams.set("etablissement_id", etablissement);
+  navigation.aller(url.toString());
 }
+
+/** Redirection du navigateur (isolée pour être observée dans les tests). */
+export const navigation = {
+  aller: (url: string) => window.location.assign(url),
+};
 
 async function demanderJeton(formulaire: Record<string, string>): Promise<Session> {
   const reponse = await fetch(CONFIG.g1.tokenUrl, {

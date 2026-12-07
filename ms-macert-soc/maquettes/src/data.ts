@@ -21,20 +21,26 @@ export type Compte = {
   fonction: string;
 };
 
-/** Extrait du registre national des IA (S1 · ms-ai-grc), lu par S3 (§10.4). */
+/** Extrait du registre national des IA (S1 · ms-ai-grc), lu par S3 (§10.4) ; ia_id = aiId (UUID) de S1. */
 export type IaRegistre = {
   ia_id: string;
   nom: string;
   version: string;
-  classe_risque: "MINIMAL" | "LIMITE" | "ELEVE" | "INACCEPTABLE";
+  classe_risque: "FAIBLE" | "MOYEN" | "ELEVE";
   certificat_id: string | null;
   proprietaire: string;
 };
+/** Nom lisible d'une IA du registre de démonstration (mode maquette seulement), sinon son identifiant S1. */
+export const libelleIa = (iaId: string, modeReel = false) => {
+  const ia = modeReel ? undefined : REGISTRE_IA.find((x) => x.ia_id === iaId);
+  return ia ? `${ia.nom} v${ia.version}` : iaId;
+};
+
 export const REGISTRE_IA: IaRegistre[] = [
-  { ia_id: "RADIOSCAN", nom: "RadioScan", version: "2.1", classe_risque: "ELEVE", certificat_id: "CERT-IA-2026-014", proprietaire: "Éditeur RadioScan" },
-  { ia_id: "DERMASCAN", nom: "DermaScan", version: "1.4", classe_risque: "LIMITE", certificat_id: "CERT-IA-2026-022", proprietaire: "Éditeur DermaScan" },
-  { ia_id: "IA-COMPLICATIONS", nom: "Prédiction des complications", version: "0.9", classe_risque: "ELEVE", certificat_id: null, proprietaire: "G3 · ms-ia-complications" },
-  { ia_id: "MEDICAL-SCRIBE", nom: "Medical Scribe", version: "1.0", classe_risque: "LIMITE", certificat_id: null, proprietaire: "G5 · ms-medical-scribe" },
+  { ia_id: "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f", nom: "RadioScan", version: "2.1", classe_risque: "ELEVE", certificat_id: "CERT-IA-2026-014", proprietaire: "Éditeur RadioScan" },
+  { ia_id: "7a91d0c4-25be-4f3a-8e60-b1c2d3e4f5a6", nom: "DermaScan", version: "1.4", classe_risque: "MOYEN", certificat_id: "CERT-IA-2026-022", proprietaire: "Éditeur DermaScan" },
+  { ia_id: "c5e8f2a1-9d34-4b6c-a7e0-112233445566", nom: "Prédiction des complications", version: "0.9", classe_risque: "ELEVE", certificat_id: null, proprietaire: "G3 · ms-ia-complications" },
+  { ia_id: "e0d4b3a2-6f71-4c8d-9b25-665544332211", nom: "Medical Scribe", version: "1.0", classe_risque: "MOYEN", certificat_id: null, proprietaire: "G5 · ms-medical-scribe" },
 ];
 
 /** Comptes de démonstration : claims du jeton émis par ms-identite-ins (G1). */
@@ -347,7 +353,7 @@ export function creerDonnees(maintenant = Date.now()) {
       echeance_qualification: il(60),
       date_qualification: il(254),
       analyste: "Salma Benali",
-      ia_id: "RADIOSCAN",
+      ia_id: "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
       certificat_id: "CERT-IA-2026-014",
       perimetre: "CHU de Tétouan, radiologie",
       justification: "Erreurs de détection confirmées, risque pour les patients.",
@@ -365,7 +371,7 @@ export function creerDonnees(maintenant = Date.now()) {
       historique: [
         { date: il(300), auteur: "Youssef Idrissi · RSSI", libelle: "Déclaration reçue" },
         { date: il(300), auteur: "S3", libelle: "Délai de qualification démarré (4 h)", automatique: true },
-        { date: il(254), auteur: "Salma Benali", libelle: "Qualifié « Grave » · IA RADIOSCAN" },
+        { date: il(254), auteur: "Salma Benali", libelle: "Qualifié « Grave » · IA RadioScan" },
         { date: il(254), auteur: "S3", libelle: "Classe de risque lue dans S1 : ÉLEVÉ", automatique: true },
         { date: il(254), auteur: "S3", libelle: "Notification M2 envoyée à S2 · accusé DOS-CERT-2026-077", automatique: true },
         { date: il(200), auteur: "ms-certification-dm-ia", libelle: "Décision S2 : en examen par le comité", automatique: true },

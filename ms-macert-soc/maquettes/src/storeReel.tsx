@@ -8,7 +8,7 @@
  *    simulée de l'API) sont masqués dans ce mode.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Audit, Cloture, ErreurAffichee, Incident, ModeApi, PieceJointe, Recommandation, Referent } from "./api";
+import type { Audit, Cloture, ErreurAffichee, Incident, PieceJointe, Recommandation, Referent } from "./api";
 import { decoderClaims, deconnecter, demarrerConnexion, lireSession, traiterRetour } from "./client/auth";
 import { CONFIG } from "./client/config";
 import {
@@ -47,7 +47,6 @@ import type {
   AuditInput,
   Cible,
   DeclarationInput,
-  EtatGuide,
   FichierJoint,
   Modale,
   QualificationInput,
@@ -91,7 +90,7 @@ export function useStoreReel(): Store {
   const [chargement, setChargement] = useState(false);
   const [sessionExpiree, setSessionExpiree] = useState(false);
   const [erreurConnexion, setErreurConnexion] = useState<string | null>(null);
-  const [guide, setGuide] = useState<EtatGuide | null>(null);
+  const [etablissementsAChoisir, setEtablissementsAChoisir] = useState<string[] | null>(null);
 
   /* Valeurs lues par les rappels asynchrones (minuteur, réponses) sans recréer ces rappels */
   const etat = useRef({ espace, page, numero, compte, analystes });
@@ -123,6 +122,7 @@ export function useStoreReel(): Store {
     setErreurPage(null);
     setCompte(null);
     setMoi(null);
+    setEtablissementsAChoisir(null);
     setDonnees(VIDE);
     setPage("connexion");
   }, []);
@@ -222,6 +222,13 @@ export function useStoreReel(): Store {
     setChargement(true);
     try {
       const profil = await appeler<Moi>("GET", "/moi");
+      // RSSI rattaché à plusieurs établissements, sans etablissement_actif : G1 attend etablissement_id
+      // sur /oauth2/authorize ; S3 refuserait tout (403). On fait choisir, puis on redemande un jeton.
+      if (profil.roles.includes("DECLARANT_HOPITAL") && !profil.etablissement_actif && profil.etablissements.length > 1) {
+        setEtablissementsAChoisir(profil.etablissements);
+        return;
+      }
+      setEtablissementsAChoisir(null);
       const claims = decoderClaims(session.accessToken);
       let liste: AnalysteAssignable[] = [];
       if (profil.roles.includes("ANALYSTE_CERT")) {
@@ -582,6 +589,12 @@ export function useStoreReel(): Store {
       setErreurConnexion(null);
       void demarrerConnexion();
     },
+    etablissementsAChoisir,
+    /** Le jeton sans établissement actif est abandonné (refresh révoqué) ; la session G1 évite une nouvelle saisie. */
+    choisirEtablissement: (id: string) => {
+      setErreurConnexion(null);
+      void deconnecter().then(() => demarrerConnexion(id));
+    },
     actualiser,
     analystes,
     telechargerPJ,
@@ -604,12 +617,8 @@ export function useStoreReel(): Store {
     setModale,
     toastState,
     toast,
-    guide,
-    setGuide,
     s2Indisponible: false,
     setS2Indisponible: sansEffet,
-    simulationApi: "" as ModeApi,
-    setSimulationApi: sansEffet,
     erreurApi,
     setErreurApi,
     erreurPage,

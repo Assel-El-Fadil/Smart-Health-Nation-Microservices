@@ -17,14 +17,14 @@ Elle sert à **montrer** le service (soutenance, autres groupes) et de **base** 
 cd ms-macert-soc/maquettes
 npm install
 npm run dev        # http://localhost:5174
-npm test           # 29 tests : règles du contrat, parcours de tous les écrans, erreurs de l’API
+npm test           # 46 tests : règles du contrat, parcours de tous les écrans, mode réel
 npm run build
 ```
 
 Aucun backend n'est nécessaire : les données sont simulées (`src/data.ts`) et les dates sont calculées à
 partir de l'heure courante, si bien que les comptes à rebours sont réels.
 
-## Comptes de démonstration (claims du jeton G1)
+## Comptes de démonstration
 
 | Compte | `roles` | Espace S3 |
 |---|---|---|
@@ -33,9 +33,9 @@ partir de l'heure courante, si bien que les comptes à rebours sont réels.
 | Youssef Idrissi (uid 1187) | `DECLARANT_HOPITAL`, établissements CHU_TETOUAN et CHU_FES | RSSI : déclaration, suivi, messages, recommandations reçues, indicateurs de son établissement |
 | Karim Alaoui (uid 2047) | `AGENT_AGENCE` + référent enregistré dans S3 | Référent G1 · ms-identite-ins |
 | Imane Tazi (uid 3120) | `AGENT_AGENCE` + référente enregistrée dans S3 | Référente G2 · ms-citizen-multilingual |
-| Nadia El Mansouri (uid 1001) | `SUPER_ADMIN` | Administration : référents, sources, supervision M2 (lecture seule), référentiels, indicateurs |
+| Nadia El Mansouri (uid 1001) | `SUPER_ADMIN` | Administration : référents, sources, supervision M2 (lecture seule), indicateurs |
 
-On change de compte avec la liste « Démo : compte » en haut. Cliquer sur son nom affiche les claims du jeton.
+On change de compte avec la liste « Démo : compte » en haut (mode maquette seulement).
 
 ## Couverture du service
 
@@ -54,54 +54,19 @@ On change de compte avec la liste « Démo : compte » en haut. Cliquer sur son 
 | F11 Clôturer | Poste de l'incident › Clôturer (retour d'expérience, CNDP, maCERT national) |
 | F12 Indicateurs | Analyste et admin : national + rapport PDF ; RSSI : son établissement seulement |
 | Assignation | File › « Assigner les non assignés » ; poste › « Assigner à un autre analyste » (`analyste_uid`) |
-| Erreurs de l'API (§8.4, §15) | Liste « Démo : prochain appel » : chargement lent, 401, 403, 404, 409, 422, 429, 503, 500 |
+| Erreurs de l'API (§8.4, §15) | Mode réel : page d'erreur avec « Réessayer », fenêtre d'erreur sur une action (saisie conservée), retour à la connexion si la session expire |
 | Pagination (§8.3) | File, Mes incidents, Alertes entrantes, Suivi des recommandations, résultats M4 |
-
-### Montrer les erreurs de l'API
-
-Choisir une réponse dans « Démo : prochain appel » : elle s'applique **au prochain appel seulement**.
-
-| Réponse | Sur une page (GET) | Sur une action (POST, PATCH, DELETE) |
-|---|---|---|
-| Réponse lente | Squelette de chargement | — |
-| 401 `UNAUTHENTICATED` | Retour à la connexion G1 avec « session expirée » | Idem |
-| 403 `FORBIDDEN` | Page « Accès refusé » | Fenêtre d'erreur |
-| 404 `INCIDENT_INCONNU` | Page « Incident introuvable » | Fenêtre d'erreur |
-| 409 `CONFLIT_VERSION`, 422 `TRANSITION_INTERDITE` | — | Fenêtre « Relire l'incident » ; le formulaire reste rempli |
-| 429, 503, 500 | Page d'erreur avec « Réessayer » | Fenêtre d'erreur ; le formulaire reste rempli |
-
-Chaque erreur affiche le corps JSON commun (`status`, `error`, `code`, `message`, `path`, `timestamp`) et
-l'identifiant `X-Correlation-ID` à communiquer à G4.
-
-## Démo guidée
-
-Le bouton « Démo guidée » du tableau de bord SOC enchaîne les comptes automatiquement :
-
-| Parcours | Incident | Ce qu'on voit |
-|---|---|---|
-| A. Fausse alerte publique | INC-2026-0571 | Regroupement G2 + G1, recommandations, confirmation du référent, clôture |
-| B. IA défaillante | INC-2026-0590 | M2 vers S2, décision de S2, confirmation du RSSI |
-| C. Compte compromis | INC-2026-0594 | Enquête M4 (pic à 3 h), recommandation bloquée puis confirmée, avis CNDP |
-| D. Du RSSI à S2 | nouvel incident | Déclaration, qualification, M2 avec S2 indisponible puis relance, porte commune |
 
 ## Organisation du code
 
 | Fichier | Rôle | Réutilisable dans le vrai front |
 |---|---|---|
 | `src/domain.ts` | Listes de valeurs (§18), délais, machine d'états (§9.7), conditions M2, rôles | Tel quel |
-| `src/api.ts` | Types d'échange (snake_case, identiques au JSON) et catalogue des endpoints | Tel quel |
+| `src/api.ts` | Types d'échange (snake_case, identiques au JSON) | Tel quel |
 | `src/data.ts` | Données de démonstration au format de l'API (8 incidents en cours + 24 incidents terminés sur 3 mois) | À remplacer par les appels API |
 | `src/store.tsx` | État et actions ; **une fonction par endpoint**, commentée avec sa route | Remplacer le corps par `fetch` |
 | `src/ui.tsx`, `src/layout.tsx` | Design system et coque | Tel quel |
 | `src/pages/*`, `src/modales.tsx` | Écrans par espace | Tel quel |
-
-Sur chaque écran, la **note jaune** (bord droit, à survoler) donne :
-- le but de l'écran ;
-- les règles qu'il applique ;
-- les endpoints qu'il appelle.
-
-Les blocs sombres « `</>` » montrent la **requête JSON exacte** qui serait envoyée. La page « Contrat API »
-relie chaque endpoint aux écrans qui l'utilisent.
 
 ## Mode réel (branché sur S3)
 
@@ -157,7 +122,7 @@ Prérequis côté G1 (à demander au groupe 1) :
   - Compte, période ≤ 31 jours et motif obligatoires ; 1 000 accès maximum ; cas « aucun accès » et 504.
   - Résultats paginés, joints comme preuve.
 - **Connexion et rôles**
-  - Connexion déléguée à G1 (PKCE) ; l'établissement actif est choisi chez G1 (claim `etablissement_actif`).
+  - Connexion déléguée à G1 (PKCE) ; l'établissement actif est demandé à G1 par le paramètre `etablissement_id` (claim `etablissement_actif`), le choix étant proposé par S3 quand le RSSI a plusieurs établissements.
   - Le référent est reconnu par son `uid` enregistré dans S3.
 - **Administration**
   - Référents et sources autorisées (D8, §12.2).

@@ -1,7 +1,6 @@
 /** Coque de l'application, navigation par espace et composants de page partagés. */
 import { useState, type ReactNode } from "react";
 import type { EntreeHistorique, Incident } from "./api";
-import { MODES_API, endpoint, type ModeApi } from "./api";
 import { COMPTES } from "./data";
 import {
   ESPACE_LIBELLE,
@@ -37,24 +36,6 @@ export function Logo({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** Note pour les développeurs : but, rôle, règles et endpoint de l'écran. */
-export function DevNote({ title, api, children }: { title: string; api?: string[]; children: ReactNode }) {
-  return (
-    <aside className="dev-note">
-      <Text className="dev-label">Note pour les développeurs</Text>
-      <Text className="dev-title">{title}</Text>
-      <Text className="dev-copy">{children}</Text>
-      {api && (
-        <div className="dev-api">
-          {api.map((a) => (
-            <code key={a}>{endpoint(a)}</code>
-          ))}
-        </div>
-      )}
-    </aside>
-  );
-}
-
 const NAV: Record<Espace, { label: string; icon: IconName; page: string }[]> = {
   RSSI: [
     { label: "Accueil", icon: "grid", page: "rssi-home" },
@@ -75,15 +56,9 @@ const NAV: Record<Espace, { label: string; icon: IconName; page: string }[]> = {
     { label: "Référents", icon: "users", page: "referents" },
     { label: "Sources autorisées", icon: "server", page: "sources" },
     { label: "Supervision M2", icon: "send", page: "supervision-m2" },
-    { label: "Référentiels", icon: "book", page: "referentiels" },
     { label: "Indicateurs & rapports", icon: "chart", page: "indicateurs" },
   ],
 };
-const NAV_COMMUNE: { label: string; icon: IconName; page: string }[] = [
-  { label: "Comprendre le service", icon: "book", page: "comprendre" },
-  { label: "Contrat API", icon: "code", page: "contrat-api" },
-  { label: "Design system", icon: "settings", page: "design-system" },
-];
 
 /** Notifications calculées côté front à partir des listes (aucun endpoint dédié). */
 function useNotifications() {
@@ -151,18 +126,6 @@ export function Shell({ children }: { children: ReactNode }) {
               <span>{item.label}</span>
             </button>
           ))}
-          <Text className="nav-caption">COMPRENDRE & DÉVELOPPER</Text>
-          {NAV_COMMUNE.map((item) => (
-            <button
-              type="button"
-              key={item.page}
-              className={`nav-item ${s.page === item.page ? "active" : ""}`}
-              onClick={() => s.aller(item.page)}
-            >
-              <Icon name={item.icon} />
-              <span>{item.label}</span>
-            </button>
-          ))}
         </nav>
         <div className="sidebar-foot">
           <div className="privacy-mini">
@@ -197,16 +160,6 @@ export function Shell({ children }: { children: ReactNode }) {
                     ))}
                   </select>
                 </label>
-                <label className={`role-switch ${s.simulationApi ? "simulation-active" : ""}`} title="Réponse simulée du prochain appel à l’API (consommée par cet appel)">
-                  <span>Démo : prochain appel</span>
-                  <select aria-label="Démo : réponse du prochain appel API" value={s.simulationApi} onChange={(e) => s.setSimulationApi(e.target.value as ModeApi)}>
-                    {MODES_API.map((m) => (
-                      <option value={m.value} key={m.value}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
               </>
             )}
             {s.espaces.length > 1 && (
@@ -231,7 +184,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Icon name="bell" />
               {notifications.length > 0 && <span className="notification-count">{notifications.length}</span>}
             </button>
-            <button type="button" className="user-chip" onClick={() => s.setModale({ type: "jeton" })} title="Voir les claims du jeton G1">
+            <div className="user-chip">
               <div className="avatar">
                 {compte.nom
                   .split(" ")
@@ -246,7 +199,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   {compte.etablissement_actif ? ` · ${nomEtablissement(compte.etablissement_actif)}` : ""}
                 </Text>
               </div>
-            </button>
+            </div>
           </div>
           {ouvert && (
             <div className="notification-panel">
@@ -577,14 +530,3 @@ export function Timeline({ entrees }: { entrees: EntreeHistorique[] }) {
   );
 }
 
-/** Bloc dépliable montrant la requête ou la réponse JSON exacte du contrat. */
-export function JsonBloc({ titre, valeur }: { titre: string; valeur: unknown }) {
-  return (
-    <details className="json-block">
-      <summary>
-        <Icon name="code" size={15} /> {titre}
-      </summary>
-      <pre>{JSON.stringify(valeur, null, 2)}</pre>
-    </details>
-  );
-}

@@ -5,10 +5,10 @@ export const PAGES: Record<Espace, string[]> = {
   RSSI: ["rssi-home", "declarer", "confirmation", "mes-incidents", "incident-rssi", "mes-recommandations", "reco-detail", "indicateurs"],
   ANALYSTE: ["soc", "file", "incident", "alertes", "suivi-recos", "indicateurs"],
   REFERENT: ["mes-recommandations", "reco-detail"],
-  ADMIN: ["referents", "sources", "referentiels", "supervision-m2", "indicateurs"],
+  ADMIN: ["referents", "sources", "supervision-m2", "indicateurs"],
 };
 
-export const COMMUNES = ["comprendre", "contrat-api", "design-system", "refuse"];
+export const COMMUNES = ["refuse"];
 
 export const ACCUEIL: Record<Espace, string> = { RSSI: "rssi-home", ANALYSTE: "soc", REFERENT: "mes-recommandations", ADMIN: "referents" };
 
@@ -25,7 +25,6 @@ export const CHEMIN_PAGE: Record<string, string> = {
   referents: "/admin/referents",
   sources: "/admin/sources",
   "supervision-m2": "/incidents?m2=true",
-  referentiels: "/referentiels",
 };
 
 /** Une page est-elle ouverte à cet espace (sinon : page 403, tracée côté serveur) ? */

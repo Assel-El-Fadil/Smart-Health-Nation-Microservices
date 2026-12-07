@@ -1,6 +1,7 @@
 /** Espace de l'analyste CERT (rôle ANALYSTE_CERT). */
 import { useRef, useState } from "react";
 import type { Audit, Incident } from "../api";
+import { libelleIa } from "../data";
 import {
   DECISIONS_S2,
   DECISION_S2_LIBELLE,
@@ -26,9 +27,9 @@ import {
   m2Applicable,
   nomEtablissement,
   type ActionAnalyste,
-  type StatutIncident,
+  type StatutIncident
 } from "../domain";
-import { DelaiIncident, DevNote, Filters, IncidentTable, JsonBloc, PageHead, StatCard, Timeline, filtrer, type FiltresIncidents } from "../layout";
+import { DelaiIncident, Filters, IncidentTable, PageHead, StatCard, Timeline, filtrer, type FiltresIncidents } from "../layout";
 import { useIncident, useStore } from "../store";
 import { Badge, Button, Card, Deadline, Field, Icon, Pagination, SeverityBadge, Status, Text, rowProps, useMaintenant, usePagination } from "../ui";
 import { TAILLE_PAGE } from "../api";
@@ -103,9 +104,6 @@ export function Soc() {
             <div className="head-actions">
               <Button variant="secondary" icon="server" onClick={() => s.setModale({ type: "simuler-alerte" })}>
                 Simuler une alerte entrante
-              </Button>
-              <Button icon="plus" onClick={() => s.setModale({ type: "demo" })}>
-                Démo guidée
               </Button>
             </div>
           )
@@ -193,10 +191,6 @@ export function Soc() {
             ))}
         </Card>
       </div>
-      <DevNote title="Écran mural SOC" api={["indicateurs", "lister", "evenements-get"]}>
-        REST uniquement (décision D1) : le front relit GET /incidents?statut=DECLARE et GET /evenements?du=… toutes
-        les 10 s. Pas de WebSocket ni de Kafka pour S3. Agrégats sans aucune donnée médicale.
-      </DevNote>
     </div>
   );
 }
@@ -245,10 +239,6 @@ export function File() {
       <Card className="flush">
         <IncidentTable incidents={filtrer(base, f)} vue="analyste" onOpen={(n) => s.ouvrirIncident(n)} />
       </Card>
-      <DevNote title="File opérationnelle" api={["lister", "assigner"]}>
-        GET /incidents?statut=DECLARE&sort=priorite&page=&size= (réponse paginée). POST …/assignation avec
-        {"{"} "analyste_uid": "2215" {"}"} (absent = soi-même) ; tracée, un incident peut être réassigné. Critiques : 30 min, autres : 4 h, à compter de date_declaration.
-      </DevNote>
     </>
   );
 }
@@ -256,37 +246,6 @@ export function File() {
 /* ================================================================== */
 /* Poste de travail de l'incident                                       */
 /* ================================================================== */
-
-const NOTES_ONGLETS: Record<string, { texte: string; api: string[] }> = {
-  Chronologie: {
-    texte: "Historique immuable renvoyé par GET /incidents/{numero}. Les boutons d’action suivent la machine d’états (§9.7) ; toute autre transition renvoie 422 TRANSITION_INTERDITE. 409 CONFLIT_VERSION si un autre analyste a modifié l’incident entre-temps : recharger puis réessayer.",
-    api: ["detail", "assigner", "qualifier", "fausse-alerte", "cloturer"],
-  },
-  "Alertes regroupées": {
-    texte: "Alertes de la porte commune rattachées à l’incident. Rattacher ou détacher corrige un regroupement automatique ; une alerte détachée ouvre un nouvel incident DECLARE. Tout est tracé dans les deux incidents.",
-    api: ["evenement-get", "rattacher", "detacher"],
-  },
-  "Enquête M4": {
-    texte: "S3 appelle S4 (GET /fhir/v1/mdp/AuditEvent?agent=&date=ge…&date=le…&_count=100) avec son jeton client_credentials. Motif obligatoire, période ≤ 31 jours, 1 000 accès maximum, 3 s par page et 2 nouvelles tentatives, sinon 504 AUDIT_INDISPONIBLE.",
-    api: ["audit-post", "audit-get", "pj-post"],
-  },
-  "Notification M2": {
-    texte: "Outbox transactionnelle : la ligne M2 est écrite dans la même transaction que la qualification. S1 est lu avant l’envoi (2 s, non bloquant : classe_risque = null si S1 ne répond pas). S2 renvoie sa décision par POST …/decisions-s2.",
-    api: ["m2-get", "m2-renvoi", "decision-s2"],
-  },
-  Recommandations: {
-    texte: "Destinataire GROUPE (groupe + service, reçue par ses référents) ou ETABLISSEMENT (son RSSI). Échéance par défaut : 2 h, 24 h, 3 j ou 7 j selon la gravité. Clôture refusée tant qu’une recommandation est A_FAIRE ou BLOQUEE (422 RECOMMANDATIONS_NON_CONFIRMEES).",
-    api: ["reco-post", "reco-patch"],
-  },
-  Messages: {
-    texte: "Échanges entre l’analyste et le RSSI de l’établissement concerné ; les référents n’y ont pas accès. Aucune donnée médicale.",
-    api: ["messages-get", "messages-post"],
-  },
-  "Pièces jointes": {
-    texte: "multipart/form-data, 20 Mo et 10 fichiers maximum (pdf, png, jpg, txt, log, csv). Stockage hors base avec empreinte SHA-256 ; aucune donnée médicale.",
-    api: ["pj-get", "pj-post", "pj-telecharger"],
-  },
-};
 
 const ONGLETS = ["Chronologie", "Alertes regroupées", "Enquête M4", "Notification M2", "Recommandations", "Messages", "Pièces jointes"];
 
@@ -334,7 +293,7 @@ export function IncidentAnalyste() {
             <div><span>Cible</span><strong>{incident.cible ?? "—"}</strong></div>
             <div><span>Détection</span><strong>{dateCourte(incident.date_detection)}</strong></div>
             <div><span>Gravité estimée</span><strong>{incident.gravite_estimee}</strong></div>
-            {incident.ia_id && <div><span>IA</span><strong>{incident.ia_id}{incident.certificat_id ? ` · ${incident.certificat_id}` : " · non certifiée"}</strong></div>}
+            {incident.ia_id && <div><span>IA</span><strong>{libelleIa(incident.ia_id, s.modeReel)}{incident.certificat_id ? ` · ${incident.certificat_id}` : " · non certifiée"}</strong></div>}
             {incident.perimetre && <div><span>Périmètre</span><strong>{incident.perimetre}</strong></div>}
             <div><span>Analyste</span><strong>{incident.analyste ?? "Non assigné"}</strong></div>
           </div>
@@ -396,13 +355,10 @@ export function IncidentAnalyste() {
           )}
           <div className="audit-hint">
             <Icon name="lock" />
-            <span>Toute action est horodatée et associée à votre identité (uid {s.compte?.uid}).</span>
+            <span>Toute action est horodatée et associée à votre identité.</span>
           </div>
         </Card>
       </div>
-      <DevNote title={`Poste de l’analyste · ${s.onglet}`} api={NOTES_ONGLETS[s.onglet]?.api ?? ["detail"]}>
-        {NOTES_ONGLETS[s.onglet]?.texte}
-      </DevNote>
     </>
   );
 }
@@ -450,7 +406,7 @@ function AlertesRegroupees({ incident }: { incident: Incident }) {
             </Text>
           </div>
           <button type="button" className="json-toggle" onClick={() => s.setModale({ type: "evenement", evenementId: e.evenement_id })}>
-            Données JSON <Icon name="chevron" size={14} />
+            Détail <Icon name="chevron" size={14} />
           </button>
           {!termine && evts.length > 1 && (
             <Button variant="ghost" onClick={() => s.detacher(incident.numero, e.evenement_id)}>
@@ -491,7 +447,7 @@ function OngletM4({ incident }: { incident: Incident }) {
   const jours = (new Date(fin).getTime() - new Date(debut).getTime()) / (1440 * MINUTE);
   const erreurs = {
     compte: !compte.trim() ? "Le compte (uid G1) est obligatoire." : undefined,
-    periode: !debut || !fin ? "Période obligatoire." : jours <= 0 ? "La fin doit être après le début." : jours > M4_LIMITES.periodeMaxJours ? `Période limitée à ${M4_LIMITES.periodeMaxJours} jours (422 PERIODE_TROP_LONGUE).` : undefined,
+    periode: !debut || !fin ? "Période obligatoire." : jours <= 0 ? "La fin doit être après le début." : jours > M4_LIMITES.periodeMaxJours ? `Période limitée à ${M4_LIMITES.periodeMaxJours} jours.` : undefined,
     motif: !motif.trim() ? "Le motif est obligatoire : il est tracé par S3 et par S4." : undefined,
   };
   const valide = !erreurs.compte && !erreurs.periode && !erreurs.motif;
@@ -507,7 +463,7 @@ function OngletM4({ incident }: { incident: Incident }) {
     if (!r) return; // erreur déjà affichée par-dessus le formulaire
     if (r === "504") {
       setErreur504(true);
-      s.toast("S4 n’a pas répondu : 504 AUDIT_INDISPONIBLE.", "error");
+      s.toast("Le journal d’accès (S4) n’a pas répondu. Réessayez plus tard.", "error");
     } else {
       setSelection(r.audit_id);
       setPageRes(0);
@@ -550,14 +506,14 @@ function OngletM4({ incident }: { incident: Incident }) {
       {enCours && (
         <div className="loading-state">
           <div className="loader" />
-          Interrogation du journal d’accès de S4 (GET /fhir/v1/mdp/AuditEvent, {M4_LIMITES.delaiParPageS} s par page, {M4_LIMITES.nouvellesTentatives} nouvelles tentatives)…
+          Interrogation du journal d’accès de S4…
         </div>
       )}
       {erreur504 && (
         <div className="notice notice-red">
           <Icon name="alert" />
           <div>
-            <Text className="notice-title">504 AUDIT_INDISPONIBLE</Text>
+            <Text className="notice-title">Journal d’accès indisponible</Text>
             <Text>Le Dossier Patient (S4) n’a pas répondu après 2 nouvelles tentatives. Réessayez plus tard ; l’échec est inscrit dans la chronologie.</Text>
           </div>
         </div>
@@ -651,7 +607,6 @@ function ResultatAudit({ audit, page, setPage, numero }: { audit: Audit; page: n
         </span>
         <Button variant="ghost" disabled={(page + 1) * parPage >= audit.nb_resultats} onClick={() => setPage(page + 1)}>Suivant</Button>
       </div>
-      <JsonBloc titre="Réponse 201 : POST …/audits" valeur={{ audit_id: audit.audit_id, nb_resultats: audit.nb_resultats, acces: audit.acces.slice(0, 2) }} />
     </>
   );
 }
@@ -702,8 +657,7 @@ function OngletM2({ incident }: { incident: Incident }) {
             {STATUT_M2_LIBELLE[m2.statut]} · tentative {m2.tentatives}/{M2_PLANNING_S.length}
           </Text>
           <Text>
-            Planning de l’outbox : 0 s, 30 s, 1 min, 2 min, 5 min, 10 min, puis toutes les 30 min (≈ 3 h au total).
-            Même Idempotency-Key ({incident.numero}) à chaque tentative.
+            Nouvelles tentatives automatiques : 0 s, 30 s, 1 min, 2 min, 5 min, 10 min, puis toutes les 30 min (≈ 3 h au total).
           </Text>
         </div>
         {m2.statut === "ECHEC" && (
@@ -712,25 +666,12 @@ function OngletM2({ incident }: { incident: Incident }) {
           </Button>
         )}
       </div>
-      <JsonBloc
-        titre="Requête envoyée à S2 : POST /api/v1/certification/incidents"
-        valeur={{
-          incident_id: incident.numero,
-          ia_id: incident.ia_id,
-          certificat_id: incident.certificat_id,
-          classe_risque: m2.classe_risque ?? null,
-          gravite: incident.gravite,
-          etablissement_id: incident.etablissement_id,
-          date_qualification: incident.date_qualification,
-          resume: incident.titre,
-        }}
-      />
       <div className="section-head">
         <h3 className="section-title">Décision de S2 sur le certificat</h3>
         {decision && <Badge tone={decision.decision === "SUSPENDU" || decision.decision === "RETIRE" ? "danger" : "neutral"}>{DECISION_S2_LIBELLE[decision.decision]}</Badge>}
       </div>
       {incident.decisions_s2.length === 0 ? (
-        <Text className="muted">Aucune décision reçue. S2 appellera POST /api/v1/macert/incidents/{incident.numero}/decisions-s2.</Text>
+        <Text className="muted">Aucune décision reçue de S2 pour l’instant.</Text>
       ) : (
         <ol className="decision-list">
           {incident.decisions_s2.map((d, k) => (
@@ -901,7 +842,7 @@ export function Alertes() {
     <>
       <PageHead
         title="Alertes entrantes"
-        subtitle="Journal de la porte commune POST /evenements : chaque alerte est rattachée à un incident (créé ou existant)."
+        subtitle="Alertes envoyées par les services de la plateforme : chaque alerte est rattachée à un incident (créé ou existant)."
         action={
           s.modeReel ? undefined : (
             <Button variant="secondary" icon="server" onClick={() => s.setModale({ type: "simuler-alerte" })}>
@@ -963,11 +904,6 @@ export function Alertes() {
           <Pagination pager={pager} libelle="alertes" />
         </div>
       </Card>
-      <DevNote title="Porte commune" api={["evenements-get", "evenement-get", "evenement-post"]}>
-        7 sources autorisées, jeton client_credentials dont le sub doit être égal à « source ». Type non autorisé
-        pour la source : 403. Idempotency-Key = identifiant d’alerte de l’émetteur (conservé 7 jours). Aucune alerte
-        « orpheline » : S3 regroupe ou crée un incident DECLARE (type selon §18.4).
-      </DevNote>
     </>
   );
 }

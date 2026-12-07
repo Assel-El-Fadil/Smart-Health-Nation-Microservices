@@ -32,6 +32,11 @@ public class BouchonComptesG1 implements ClientComptesG1 {
     }
 
     @Override
+    public Optional<CompteG1> lireCompte(String uid, String role) {
+        return lireCompte(uid).filter(c -> role == null || c.aLeRole(role));
+    }
+
+    @Override
     public List<CompteG1> listerAnalystes() {
         return COMPTES.values().stream()
                 .filter(c -> c.aLeRole("ANALYSTE_CERT") && c.estActif())

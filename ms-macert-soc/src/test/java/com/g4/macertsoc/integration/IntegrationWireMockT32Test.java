@@ -109,7 +109,7 @@ class IntegrationWireMockT32Test extends BaseTestMetier {
 
         @Test
         void identifiantsEnBasicEtJetonReutilise() {
-            distant.stubFor(get(urlPathMatching("/api/v1/ai-grc/ia/.*")).willReturn(okJson("{\"ia_id\":\"IA-1\"}")));
+            distant.stubFor(get(urlPathMatching("/api/v1/ai-grc/ai-systems/.*")).willReturn(okJson("{\"ia_id\":\"IA-1\"}")));
             s1.lireIa("IA-1");
             s1.lireIa("IA-1");
 
@@ -117,7 +117,7 @@ class IntegrationWireMockT32Test extends BaseTestMetier {
                     .withHeader("Authorization", equalTo("Basic " + java.util.Base64.getEncoder()
                             .encodeToString("ms-macert-soc:secret-de-test".getBytes())))
                     .withRequestBody(containing("grant_type=client_credentials")));
-            distant.verify(2, getRequestedFor(urlPathEqualTo("/api/v1/ai-grc/ia/IA-1"))
+            distant.verify(2, getRequestedFor(urlPathEqualTo("/api/v1/ai-grc/ai-systems/IA-1"))
                     .withHeader("Authorization", equalTo("Bearer jeton-1")));
         }
 
@@ -148,23 +148,40 @@ class IntegrationWireMockT32Test extends BaseTestMetier {
     @Nested
     class RegistreS1 {
 
+        /** Réponse réelle de ms-ai-grc (AiSystemLookupResponse, camelCase, LOW/MEDIUM/HIGH). */
         @Test
-        void lectureNominaleEnSnakeCase() {
-            distant.stubFor(get("/api/v1/ai-grc/ia/IA-RADIO-01").willReturn(okJson("""
-                    {"ia_id":"IA-RADIO-01","nom":"Radio","version":"2.1","classe_risque":"ELEVE",
-                     "statut_registre":"CERTIFIEE","champ_futur":"ignoré"}""")));
-            var info = s1.lireIa("IA-RADIO-01").orElseThrow();
+        void lectureNominaleFormeDeS1() {
+            String id = "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f";
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/" + id).willReturn(okJson("""
+                    {"aiId":"%s","name":"RadioScan","version":"2.1","organization":"Éditeur","publicSector":true,
+                     "riskClass":"HIGH","status":"REGISTERED","certificationRequired":true,"ownerUid":"4410"}""".formatted(id))));
+            var info = s1.lireIa(id).orElseThrow();
+            assertThat(info.iaId()).isEqualTo(id);
+            assertThat(info.nom()).isEqualTo("RadioScan");
             assertThat(info.classeRisque()).isEqualTo(ClasseRisqueIa.ELEVE);
-            assertThat(info.statutRegistre()).isEqualTo("CERTIFIEE");
+            assertThat(info.statutRegistre()).isEqualTo("REGISTERED");
+        }
+
+        @Test
+        void classesDeS1EtFormeSnakeCaseAcceptees() {
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/A").willReturn(okJson("{\"aiId\":\"A\",\"riskClass\":\"LOW\"}")));
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/B").willReturn(okJson("{\"aiId\":\"B\",\"riskClass\":\"MEDIUM\"}")));
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/C").willReturn(okJson("{\"aiId\":\"C\",\"riskClass\":null}")));
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/D").willReturn(okJson("""
+                    {"ia_id":"D","nom":"Radio","classe_risque":"ELEVE","statut_registre":"PUBLIEE"}""")));
+            assertThat(s1.lireIa("A").orElseThrow().classeRisque()).isEqualTo(ClasseRisqueIa.FAIBLE);
+            assertThat(s1.lireIa("B").orElseThrow().classeRisque()).isEqualTo(ClasseRisqueIa.MOYEN);
+            assertThat(s1.lireIa("C").orElseThrow().classeRisque()).as("classe pas encore validée par S1").isNull();
+            assertThat(s1.lireIa("D").orElseThrow().classeRisque()).isEqualTo(ClasseRisqueIa.ELEVE);
         }
 
         @Test
         void quatreCentQuatreQuatreCentUnPanneEtDelaiNeBloquentPas() {
-            distant.stubFor(get("/api/v1/ai-grc/ia/INCONNUE").willReturn(aResponse().withStatus(404)));
-            distant.stubFor(get("/api/v1/ai-grc/ia/REFUS").willReturn(aResponse().withStatus(401)));
-            distant.stubFor(get("/api/v1/ai-grc/ia/PANNE").willReturn(aResponse().withStatus(500)));
-            distant.stubFor(get("/api/v1/ai-grc/ia/COUPURE").willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
-            distant.stubFor(get("/api/v1/ai-grc/ia/LENTE").willReturn(okJson("{}").withFixedDelay(3_000)));
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/INCONNUE").willReturn(aResponse().withStatus(404)));
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/REFUS").willReturn(aResponse().withStatus(401)));
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/PANNE").willReturn(aResponse().withStatus(500)));
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/COUPURE").willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
+            distant.stubFor(get("/api/v1/ai-grc/ai-systems/LENTE").willReturn(okJson("{}").withFixedDelay(3_000)));
 
             assertThat(s1.lireIa("INCONNUE")).isEmpty();
             assertThat(s1.lireIa("REFUS")).isEmpty();
@@ -253,6 +270,19 @@ class IntegrationWireMockT32Test extends BaseTestMetier {
                     .withQueryParam("_count", equalTo("100")).withHeader("Authorization", equalTo("Bearer jeton-1")));
         }
 
+        /** Forme réelle de ms-mdp-clinique : lien next relatif, page suivante par _page. */
+        @Test
+        void lienSuivantRelatifDeS4() {
+            distant.stubFor(get(urlPathEqualTo("/fhir/v1/mdp/AuditEvent")).withQueryParam("agent", equalTo("1042"))
+                    .withQueryParam("_count", equalTo("100"))
+                    .willReturn(okJson(bundle("/fhir/v1/mdp/AuditEvent?_count=100&_page=1&agent=1042", 3))));
+            distant.stubFor(get(urlPathEqualTo("/fhir/v1/mdp/AuditEvent")).withQueryParam("_page", equalTo("1"))
+                    .willReturn(okJson(bundle(null, 2))));
+
+            assertThat(s4.rechercherAcces("1042", debut, fin)).hasSize(5);
+            distant.verify(getRequestedFor(urlPathEqualTo("/fhir/v1/mdp/AuditEvent")).withQueryParam("_page", equalTo("1")));
+        }
+
         @Test
         void erreursPassageresReessayees() {
             distant.stubFor(get(urlPathEqualTo("/fhir/v1/mdp/AuditEvent")).inScenario("s4").whenScenarioStateIs(Scenario.STARTED)
@@ -286,25 +316,62 @@ class IntegrationWireMockT32Test extends BaseTestMetier {
     @Nested
     class ComptesG1 {
 
-        @Test
-        void formeG1Et404() {
-            distant.stubFor(get("/api/v1/ins/comptes/2215").willReturn(okJson("""
-                    {"compte":{"id":"2215","nom":"Alami","prenom":"Sara","roles":["ANALYSTE_CERT"],"statut_compte":"ACTIF"}}""")));
-            distant.stubFor(get("/api/v1/ins/comptes/9999").willReturn(aResponse().withStatus(404)));
+        /** Réponse de G1 (AnalysteCertResponse, DeclarantHopitalResponse…) : le compte est imbriqué. */
+        private static String compte(String id, String prenom, String nom, String role) {
+            return """
+                    {"compte":{"id":%s,"nom":"%s","prenom":"%s","cin":"AB1","email":"x@y.ma","roles":["%s"],
+                    "statut_compte":"ACTIF"},"matricule_cert":"M-1"}""".formatted(id, nom, prenom, role);
+        }
 
-            var compte = g1.lireCompte("2215").orElseThrow();
+        @Test
+        void analysteLuSurLaRouteDeSonRoleEt404() {
+            distant.stubFor(get("/api/v1/ins/comptes/analystes-cert/2215").willReturn(okJson(compte("2215", "Sara", "Alami", "ANALYSTE_CERT"))));
+            distant.stubFor(get("/api/v1/ins/comptes/analystes-cert/9999").willReturn(aResponse().withStatus(404)));
+
+            var compte = g1.lireCompte("2215", "ANALYSTE_CERT").orElseThrow();
+            assertThat(compte.uid()).isEqualTo("2215");
             assertThat(compte.nomAffiche()).isEqualTo("Sara Alami");
             assertThat(compte.aLeRole("ANALYSTE_CERT")).isTrue();
-            assertThat(g1.lireCompte("9999")).isEmpty();
-            distant.verify(postRequestedFor(urlPathEqualTo("/oauth2/token")).withRequestBody(containing("scope=comptes.lecture")));
+            assertThat(g1.lireCompte("9999", "ANALYSTE_CERT")).isEmpty();
+            assertThat(g1.lireCompte("pas-un-id", "ANALYSTE_CERT")).as("uid non numérique : aucun appel").isEmpty();
+            distant.verify(postRequestedFor(urlPathEqualTo("/oauth2/token")).withRequestBody(containing("scope=comptes.gestion")));
+            distant.verify(0, getRequestedFor(urlPathMatching(".*/pas-un-id")));
+        }
+
+        @Test
+        void referentChercheSurLesRoutesDeG1JusquAuPremierTrouve() {
+            distant.stubFor(get(urlPathMatching("/api/v1/ins/comptes/[a-z-]+/3120")).willReturn(aResponse().withStatus(404)));
+            distant.stubFor(get("/api/v1/ins/comptes/admins-pharmacie/3120").willReturn(okJson(compte("3120", "Leila", "Tazi", "ADMIN_PHARMACIE"))));
+
+            var compte = g1.lireCompte("3120").orElseThrow();
+            assertThat(compte.aLeRole("ADMIN_PHARMACIE")).isTrue();
+            distant.verify(getRequestedFor(urlPathEqualTo("/api/v1/ins/comptes/analystes-cert/3120")));
+            distant.verify(0, getRequestedFor(urlPathEqualTo("/api/v1/ins/comptes/pharmaciens/3120")));
+
+            distant.stubFor(get(urlPathMatching("/api/v1/ins/comptes/[a-z-]+/4000")).willReturn(aResponse().withStatus(404)));
+            assertThat(g1.lireCompte("4000")).isEmpty();
+            distant.verify(12, getRequestedFor(urlPathMatching("/api/v1/ins/comptes/[a-z-]+/4000")));
+        }
+
+        @Test
+        void listeDesAnalystesSurToutesLesPagesSansLesInactifs() {
+            distant.stubFor(get(urlPathEqualTo("/api/v1/ins/comptes/analystes-cert")).withQueryParam("page", equalTo("0"))
+                    .willReturn(okJson("""
+                            {"content":[%s,{"compte":{"id":2218,"nom":"Off","prenom":"A","roles":["ANALYSTE_CERT"],"statut_compte":"INACTIF"}}],
+                             "page":0,"size":100,"total_elements":3,"total_pages":2}""".formatted(compte("2210", "Salma", "Benali", "ANALYSTE_CERT")))));
+            distant.stubFor(get(urlPathEqualTo("/api/v1/ins/comptes/analystes-cert")).withQueryParam("page", equalTo("1"))
+                    .willReturn(okJson("""
+                            {"content":[%s],"page":1,"size":100,"total_elements":3,"total_pages":2}""".formatted(compte("2215", "Sara", "Alami", "ANALYSTE_CERT")))));
+
+            assertThat(g1.listerAnalystes()).extracting(c -> c.uid()).containsExactly("2210", "2215");
         }
 
         @Test
         void panneApresUneNouvelleTentativeDonne502() {
-            distant.stubFor(get("/api/v1/ins/comptes/2215").willReturn(aResponse().withStatus(500)));
-            assertThatThrownBy(() -> g1.lireCompte("2215")).isInstanceOf(ApiException.class)
+            distant.stubFor(get("/api/v1/ins/comptes/analystes-cert/2215").willReturn(aResponse().withStatus(500)));
+            assertThatThrownBy(() -> g1.lireCompte("2215", "ANALYSTE_CERT")).isInstanceOf(ApiException.class)
                     .extracting(e -> ((ApiException) e).getCode()).isEqualTo(CodeErreur.IDENTITE_INDISPONIBLE);
-            distant.verify(2, getRequestedFor(urlPathEqualTo("/api/v1/ins/comptes/2215")));
+            distant.verify(2, getRequestedFor(urlPathEqualTo("/api/v1/ins/comptes/analystes-cert/2215")));
         }
     }
 
@@ -315,7 +382,7 @@ class IntegrationWireMockT32Test extends BaseTestMetier {
 
         @Test
         void m2AcquitteParS2PuisEnAttenteSiS2EstArrete() throws Exception {
-            distant.stubFor(get(urlPathMatching("/api/v1/ai-grc/ia/.*")).willReturn(okJson("{\"classe_risque\":\"ELEVE\"}")));
+            distant.stubFor(get(urlPathMatching("/api/v1/ai-grc/ai-systems/.*")).willReturn(okJson("{\"classe_risque\":\"ELEVE\"}")));
             distant.stubFor(post("/api/v1/certification/incidents").willReturn(okJson("{\"reference_s2\":\"DOS-CERT-2026-090\"}")));
             String numero = declarer("INCIDENT_IA", "GRAVE", "IA-RADIO-01");
             qualifier(numero, "INCIDENT_IA", "GRAVE", "IA-RADIO-01");
@@ -350,10 +417,10 @@ class IntegrationWireMockT32Test extends BaseTestMetier {
         @Test
         void assignationVerifieeChezG1() throws Exception {
             String numero = declarer("HAMECONNAGE", "MOYEN", null);
-            distant.stubFor(get("/api/v1/ins/comptes/7777").willReturn(aResponse().withStatus(404)));
+            distant.stubFor(get("/api/v1/ins/comptes/analystes-cert/7777").willReturn(aResponse().withStatus(404)));
             assertThat(poster("/incidents/" + numero + "/assignation", "analyste", Map.of("analyste_uid", "7777")).statut())
                     .isEqualTo(400);
-            distant.stubFor(get("/api/v1/ins/comptes/7777").willReturn(aResponse().withFixedDelay(3_500)));
+            distant.stubFor(get("/api/v1/ins/comptes/analystes-cert/7777").willReturn(aResponse().withFixedDelay(3_500)));
             Reponse panne = poster("/incidents/" + numero + "/assignation", "analyste", Map.of("analyste_uid", "7777"));
             assertThat(panne.statut()).isEqualTo(502);
             assertThat(panne.code()).isEqualTo("IDENTITE_INDISPONIBLE");

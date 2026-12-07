@@ -78,7 +78,7 @@ public class ClientHttpAuditS4 implements ClientAuditS4 {
                     }
                 }
             }
-            urlCourante = lienSuivant(bundle);
+            urlCourante = absolue(base, lienSuivant(bundle));
             page++;
         }
         return List.copyOf(acces);
@@ -143,6 +143,20 @@ public class ClientHttpAuditS4 implements ClientAuditS4 {
                 : null;
         String site = evt.source() != null ? evt.source().site() : null;
         return new AccesM4(evt.recorded(), evt.action(), dossierRef, site, ip);
+    }
+
+    /**
+     * S4 renvoie un lien {@code next} relatif ({@code /fhir/v1/mdp/AuditEvent?_count=…&_page=…}) : il est complété
+     * avec l'adresse de S4 ; un lien déjà absolu est gardé tel quel.
+     */
+    static String absolue(String base, String lien) {
+        if (lien == null) {
+            return null;
+        }
+        if (lien.startsWith("http://") || lien.startsWith("https://")) {
+            return lien;
+        }
+        return base + (lien.startsWith("/") ? lien : "/" + lien);
     }
 
     private static String lienSuivant(BundleFhir bundle) {

@@ -9,11 +9,11 @@
  * (l'erreur est alors affichée par-dessus le formulaire, dont la saisie est conservée).
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Audit, Cloture, ErreurAffichee, Evenement, Incident, ModeApi, PieceJointe, Recommandation, Referent } from "./api";
-import { ERREURS, PREFIXE } from "./api";
+import type { Audit, Cloture, ErreurAffichee, Evenement, Incident, PieceJointe, Recommandation, Referent } from "./api";
+import { PREFIXE } from "./api";
 import { MODE_REEL } from "./client/config";
 import { ANALYSTES, COMPTES, REGISTRE_IA, accesM4Simules, creerDonnees, type Compte } from "./data";
-import { ACCUEIL, CHEMIN_PAGE, COMMUNES, PAGES } from "./navigation";
+import { ACCUEIL, COMMUNES, PAGES } from "./navigation";
 import { useStoreReel } from "./storeReel";
 import {
   ECHEANCE_RECO_MIN,
@@ -47,13 +47,8 @@ export type Modale =
   | { type: "evenement"; evenementId: string }
   | { type: "rattacher" }
   | { type: "simuler-alerte" }
-  | { type: "jeton" }
   | { type: "assigner"; numeros: string[] }
-  | { type: "demo" }
   | null;
-
-/** Démo guidée : scénario (A, B, C, D) et étape courante ; les textes sont dans modales.tsx. */
-export type EtatGuide = { scenario: "A" | "B" | "C" | "D"; etape: number };
 
 /** Page à ouvrir juste après une connexion (démo guidée, liens). */
 export type Cible = { page: string; numero?: string; onglet?: string; recoId?: string };
@@ -146,13 +141,10 @@ function useStoreMaquette() {
   const [onglet, setOnglet] = useState("Chronologie");
   const [modale, setModale] = useState<Modale>(null);
   const [toastState, setToastState] = useState<{ message: string; ton: "success" | "error" } | null>(null);
-  const [guide, setGuide] = useState<EtatGuide | null>(null);
   const [s2Indisponible, setS2Indisponible] = useState(false);
   const s2Ref = useRef(false);
   s2Ref.current = s2Indisponible;
   const timers = useRef<number[]>([]);
-  /** Démo : réponse simulée du prochain appel à l'API (consommée par cet appel). */
-  const [simulationApi, setSimulationApi] = useState<ModeApi>("");
   /** Erreur d'une action (POST, PATCH, DELETE) : fenêtre par-dessus le formulaire, saisie conservée. */
   const [erreurApi, setErreurApi] = useState<ErreurAffichee | null>(null);
   /** Erreur ou chargement d'une page (GET). */
@@ -170,57 +162,11 @@ function useStoreMaquette() {
   const referent = referentDe(compte);
   const espaces = compte ? espacesDuCompte(compte.roles, Boolean(referent)) : [];
 
-  /* ---------------- appels simulés : chargement et erreurs (§8.4, §15) ---------------- */
-
-  const fabriquerErreur = (mode: Exclude<ModeApi, "" | "lent">, chemin: string): ErreurAffichee => ({
-    ...ERREURS[mode],
-    path: `${PREFIXE}${chemin}`,
-    timestamp: iso(),
-    correlation_id: `corr-${Math.random().toString(16).slice(2, 10)}`,
-  });
-
-  /** Jeton expiré : retour à la connexion G1, avec un message. */
-  const expirer = () => {
-    setSessionExpiree(true);
-    setModale(null);
-    setErreurApi(null);
-    setErreurPage(null);
-    setCompte(null);
-    setPage("connexion");
-  };
-
-  /**
-   * Action (POST, PATCH, PUT, DELETE) : renvoie true si l'appel simulé échoue.
-   * Le formulaire reste ouvert (saisie conservée) et l'erreur s'affiche par-dessus.
-   */
-  const echec = (chemin: string) => {
-    const mode = simulationApi;
-    if (!mode || mode === "lent") return false;
-    setSimulationApi("");
-    if (mode === "401") expirer();
-    else setErreurApi(fabriquerErreur(mode, chemin));
-    return true;
-  };
-
-  /** Lecture d'une page (GET) : chargement, ou erreur affichée à la place de la page. */
-  const charger = (chemin: string) => {
-    const mode = simulationApi;
-    setErreurPage(null);
-    if (!mode || mode === "409" || mode === "422") return; // 409 et 422 ne concernent que les actions
-    setSimulationApi("");
-    if (mode === "lent") {
-      setChargement(true);
-      timers.current.push(window.setTimeout(() => setChargement(false), 1100));
-    } else if (mode === "401") expirer();
-    else setErreurPage(fabriquerErreur(mode, chemin));
-  };
-
   /** Toute page hors du périmètre de l'espace mène à la page 403 (et serait tracée). */
   const aller = (cible: string) => {
     const autorisee = PAGES[espace].includes(cible) || COMMUNES.includes(cible);
     setPage(autorisee ? cible : "refuse");
-    if (autorisee && CHEMIN_PAGE[cible]) charger(CHEMIN_PAGE[cible]);
-    else setErreurPage(null);
+    setErreurPage(null);
   };
 
   /** Bouton « Réessayer » d'une page en erreur. */
@@ -265,12 +211,12 @@ function useStoreMaquette() {
     setNumero(n);
     setOnglet(ong);
     setPage(espace === "RSSI" ? "incident-rssi" : PAGES[espace].includes("incident") ? "incident" : "refuse");
-    charger(`/incidents/${n}`);
+    setErreurPage(null);
   };
   const ouvrirReco = (id: string) => {
     setRecoId(id);
     setPage("reco-detail");
-    charger(`/recommandations/${id}`);
+    setErreurPage(null);
   };
 
   /* ---------------- mutations internes ---------------- */
@@ -304,8 +250,7 @@ function useStoreMaquette() {
   /* ---------------- actions (une par endpoint) ---------------- */
 
   /** POST /incidents */
-  const declarer = async (input: DeclarationInput) => {
-    if (echec("/incidents")) return undefined;
+  const declarer = async (input: DeclarationInput): Promise<string | undefined> => {
     const n = prochainNumero(donnees.incidents);
     const maintenant = Date.now();
     const ia = REGISTRE_IA.find((x) => x.ia_id === input.ia_id);
@@ -354,7 +299,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/assignation · corps { "analyste_uid": "2215" } (absent = soi-même) */
   const assigner = async (numeros: string[], analysteUid = compte?.uid) => {
-    if (echec(`/incidents/${numeros[0]}/assignation`)) return false;
     const a = ANALYSTES().find((x) => x.uid === analysteUid);
     const nom = a?.nom ?? auteur;
     numeros.forEach((n) =>
@@ -404,7 +348,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/qualification (+ lecture S1 et M2 si applicable) */
   const qualifier = async (n: string, q: QualificationInput) => {
-    if (echec(`/incidents/${n}/qualification`)) return false;
     const ia = REGISTRE_IA.find((x) => x.ia_id === q.ia_id);
     const m2 = m2Applicable(q.type, q.gravite, q.ia_id) && Boolean(ia?.certificat_id);
     majIncident(n, (i) => {
@@ -439,7 +382,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/notifications-m2/renvoi */
   const renvoyerM2 = async (n: string) => {
-    if (echec(`/incidents/${n}/notifications-m2/renvoi`)) return;
     majIncident(n, (i) => ({
       ...i,
       notification_m2: { ...i.notification_m2, statut: "EN_ATTENTE", tentatives: 0 },
@@ -475,7 +417,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/fausse-alerte */
   const fausseAlerte = async (n: string, justification: string) => {
-    if (echec(`/incidents/${n}/fausse-alerte`)) return false;
     majIncident(n, (i) => ({
       ...i,
       statut: "FAUSSE_ALERTE",
@@ -489,7 +430,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/recommandations */
   const ajouterReco = async (n: string, r: RecommandationInput) => {
-    if (echec(`/incidents/${n}/recommandations`)) return false;
     setDonnees((d) => {
       const inc = d.incidents.find((i) => i.numero === n)!;
       const reco: Recommandation = {
@@ -524,7 +464,6 @@ function useStoreMaquette() {
 
   /** PATCH /recommandations/{id} (échéance, action, ou statut ANNULEE) */
   const modifierReco = async (id: string, patch: Partial<Pick<Recommandation, "action" | "echeance">> & { annuler?: string }) => {
-    if (echec(`/recommandations/${id}`)) return false;
     setDonnees((d) => {
       const reco = d.recommandations.find((r) => r.id === id)!;
       const d2 = {
@@ -548,7 +487,6 @@ function useStoreMaquette() {
 
   /** POST /recommandations/{id}/confirmation */
   const confirmerReco = async (id: string, statut: Extract<StatutRecommandation, "CONFIRMEE" | "BLOQUEE">, commentaire: string) => {
-    if (echec(`/recommandations/${id}/confirmation`)) return false;
     setDonnees((d) => {
       const reco = d.recommandations.find((r) => r.id === id)!;
       const d2 = {
@@ -570,7 +508,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/cloture */
   const cloturer = async (n: string, c: Cloture) => {
-    if (echec(`/incidents/${n}/cloture`)) return false;
     majIncident(n, (i) => ({
       ...i,
       statut: "CLOS",
@@ -588,7 +525,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/messages */
   const envoyerMessage = async (n: string, texte: string) => {
-    if (echec(`/incidents/${n}/messages`)) return false;
     majIncident(n, (i) => ({
       ...i,
       messages: [...i.messages, { auteur, role: espace === "RSSI" ? "DECLARANT_HOPITAL" : "ANALYSTE_CERT", contenu: texte, date: iso() }],
@@ -598,7 +534,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/pieces-jointes */
   const ajouterPJ = async (n: string, fichiers: FichierJoint[]) => {
-    if (echec(`/incidents/${n}/pieces-jointes`)) return false;
     majIncident(n, (i) => ({
       ...i,
       pieces_jointes: [
@@ -705,7 +640,6 @@ function useStoreMaquette() {
 
   /** DELETE /incidents/{numero}/evenements/{id} : l'alerte détachée ouvre un nouvel incident. */
   const detacher = async (n: string, evtId: string) => {
-    if (echec(`/incidents/${n}/evenements/${evtId}`)) return;
     const evt = donnees.evenements.find((e) => e.evenement_id === evtId)!;
     const nouveau = prochainNumero(donnees.incidents);
     setDonnees((d) => ({
@@ -747,7 +681,6 @@ function useStoreMaquette() {
 
   /** POST /incidents/{numero}/evenements/{id} */
   const rattacher = async (n: string, evtId: string) => {
-    if (echec(`/incidents/${n}/evenements/${evtId}`)) return false;
     const evt = donnees.evenements.find((e) => e.evenement_id === evtId)!;
     setDonnees((d) => ({
       ...d,
@@ -766,20 +699,17 @@ function useStoreMaquette() {
 
   /** POST / DELETE /admin/referents */
   const ajouterReferent = async (r: Referent) => {
-    if (echec("/admin/referents")) return false;
     setDonnees((d) => ({ ...d, referents: [...d.referents.filter((x) => x.uid !== r.uid), r] }));
     toast(`Référent ${r.nom} enregistré pour ${r.service}.`);
     return true;
   };
   const supprimerReferent = async (uid: string) => {
-    if (echec(`/admin/referents/${uid}`)) return;
     setDonnees((d) => ({ ...d, referents: d.referents.filter((x) => x.uid !== uid) }));
     toast("Référent retiré.");
   };
 
   /** PUT /admin/sources/{service} */
   const basculerSource = async (service: SourceService) => {
-    if (echec(`/admin/sources/${service}`)) return;
     setDonnees((d) => ({ ...d, sources: d.sources.map((s) => (s.service === service ? { ...s, active: !s.active } : s)) }));
   };
 
@@ -788,11 +718,9 @@ function useStoreMaquette() {
     timers.current = [];
     setDonnees(creerDonnees());
     setS2Indisponible(false);
-    setSimulationApi("");
     setErreurApi(null);
     setErreurPage(null);
     setChargement(false);
-    setGuide(null);
     toast("Données de démonstration réinitialisées.");
   };
 
@@ -818,6 +746,13 @@ function useStoreMaquette() {
     erreurConnexion: null as string | null,
     /** Mode réel : redirection vers la page de connexion G1 (PKCE). */
     seConnecterG1: () => {},
+    /**
+     * Mode réel : établissements du RSSI quand son jeton n'a pas d'établissement actif (plusieurs
+     * affectations) ; G1 n'a pas d'écran de choix, c'est S3 qui le propose. null sinon.
+     */
+    etablissementsAChoisir: null as string[] | null,
+    /** Mode réel : nouveau jeton demandé à G1 avec etablissement_id (claim etablissement_actif). */
+    choisirEtablissement: (_id: string) => {},
     /** Mode réel : relit les listes de l'espace courant (le SOC le fait toutes les 10 s). */
     actualiser: async () => {},
     analystes,
@@ -841,12 +776,8 @@ function useStoreMaquette() {
     setModale,
     toastState,
     toast,
-    guide,
-    setGuide,
     s2Indisponible,
     setS2Indisponible,
-    simulationApi,
-    setSimulationApi,
     erreurApi,
     setErreurApi,
     erreurPage,

@@ -9,11 +9,11 @@
  *  - ui.tsx, layout.tsx, modales.tsx, pages/*  interface
  */
 import type { ReactNode } from "react";
-import { BulleGuide, Modales } from "./modales";
+import { Modales } from "./modales";
 import { Connexion, ErreurAction, EtatErreur, Refuse } from "./pages/acces";
-import { Referentiels, Referents, Sources, SupervisionM2 } from "./pages/admin";
+import { Referents, Sources, SupervisionM2 } from "./pages/admin";
 import { Alertes, File, IncidentAnalyste, Soc } from "./pages/analyste";
-import { Comprendre, ContratApi, DesignSystem, Indicateurs } from "./pages/commun";
+import { Indicateurs } from "./pages/commun";
 import { MesRecommandationsReferent, RecommandationDetail, SuiviRecommandations } from "./pages/recommandations";
 import { Confirmation, Declarer, IncidentRssi, MesIncidents, RecommandationsRecues, RssiHome } from "./pages/rssi";
 import { Shell } from "./layout";
@@ -42,10 +42,6 @@ function Routeur() {
     referents: <Referents />,
     sources: <Sources />,
     "supervision-m2": <SupervisionM2 />,
-    referentiels: <Referentiels />,
-    comprendre: <Comprendre />,
-    "contrat-api": <ContratApi />,
-    "design-system": <DesignSystem />,
     refuse: <Refuse />,
   };
   // Chargement lent ou erreur du GET de la page : la coque (navigation) reste affichée.
@@ -77,7 +73,6 @@ export default function App({ modeReel }: { modeReel?: boolean }) {
       <Modales />
       <ErreurAction />
       <Toast />
-      <BulleGuide />
     </StoreProvider>
   );
 }
