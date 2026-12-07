@@ -8,6 +8,7 @@ from app.config import get_collecte_intervalle_min, get_sources_stats
 from app.routers.ingest import router as ingest_router
 from app.routers.quality import router as quality_router
 from app.routers.supervision import router as supervision_router
+from app.routers.supervision_hub import router as supervision_hub_router
 from app.services.collecte import collecte_lock, collecter_toutes
 
 logger = logging.getLogger(__name__)
@@ -63,3 +64,4 @@ def health():
 app.include_router(ingest_router)       # Dev 3 : POST /ingest/fhir
 app.include_router(quality_router)      # Dev 4 : GET /quality/reports, /stats
 app.include_router(supervision_router)  # Supervision : /supervision/*
+app.include_router(supervision_hub_router)  # Hub Analytics : GET /supervision/hub
