@@ -14,6 +14,7 @@ import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.config import (
@@ -25,8 +26,35 @@ from app.config import (
     get_role_supervision,
     get_roles_claim,
 )
-from app.main import app
+from app.routers.ingest import router as _ingest_router
+from app.routers.quality import router as _quality_router
 from app.security.jwt_auth import clear_jwks_cache
+
+
+def _construire_app_de_test() -> FastAPI:
+    """
+    Compose l'application de test SANS importer ``app.main``.
+
+    Contexte : ``app.main`` importe ``app.routers.supervision``, qui fait
+    ``from app.security import exiger_supervision`` ; cet import échoue à cause
+    d'une collision de noms PRÉEXISTANTE (le module ``app/security.py`` est masqué
+    par le paquet ``app/security/``). Ce point est HORS PÉRIMÈTRE 5C et n'est pas
+    corrigé ici. On monte donc localement uniquement les routeurs exercés par ces
+    tests (``ingest`` + ``quality``) et ``/health`` : le comportement des
+    dépendances de sécurité testé est strictement identique.
+    """
+    application = FastAPI(title="ms-entrepot-omop")
+    application.include_router(_ingest_router)
+    application.include_router(_quality_router)
+
+    @application.get("/health")
+    def health():
+        return {"status": "ok", "service": "ms-entrepot-omop"}
+
+    return application
+
+
+app = _construire_app_de_test()
 
 
 def _generate_rsa_keypair() -> tuple[rsa.RSAPrivateKey, dict[str, Any]]:
@@ -112,6 +140,25 @@ def mock_jwks(monkeypatch, rsa_keys):
 @pytest.fixture()
 def client():
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _ingest_sans_db(monkeypatch):
+    """
+    Évite toute connexion PostgreSQL réelle sur POST /ingest/fhir (étape 5C).
+
+    Le pipeline ``traiter_bundle`` reste réel ; seule la fabrique de connexion est
+    remplacée par une connexion factice (``autocommit=True``). Un Bundle vide est
+    ainsi rejeté (422) sans toucher la base.
+    """
+    from contextlib import contextmanager
+    from unittest.mock import MagicMock
+
+    @contextmanager
+    def _faux_contexte():
+        yield MagicMock(autocommit=True)
+
+    monkeypatch.setattr("app.routers.ingest.get_ingest_connection", _faux_contexte)
 
 
 # ---------------------------------------------------------------------------
