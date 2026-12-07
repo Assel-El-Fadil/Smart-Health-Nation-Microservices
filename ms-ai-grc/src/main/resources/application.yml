@@ -55,3 +55,11 @@ info:
 app:
   declaration-deadline-days: ${DECLARATION_DEADLINE_DAYS:15}
   expiry-job-cron: ${EXPIRY_JOB_CRON:0 0 * * * *}
+docs:
+  public: ${DOCS_PUBLIC:false}
+
+springdoc:
+  swagger-ui:
+    path: /docs
+  api-docs:
+    path: /v3/api-docs

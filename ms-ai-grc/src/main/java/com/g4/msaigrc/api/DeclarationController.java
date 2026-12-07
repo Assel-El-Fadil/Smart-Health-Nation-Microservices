@@ -42,9 +42,12 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
 import java.util.UUID;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
 @RequestMapping("/api/v1/ai-grc/ai-systems")
+@SecurityRequirement(name = "bearerAuth")
 public class DeclarationController {
     private final DeclarationService declarationService;
 
@@ -100,6 +103,7 @@ public class DeclarationController {
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Read an AI declaration", description = "Owner or agency agent only. S2 uses this contract to read the validated risk class; the automatic class is never returned. S2 should open a dossier only after status REGISTERED.")
     public AiSystemLookupResponse getAiSystem(@PathVariable UUID id) {
         return declarationService.getAiSystemForIntegration(id);
     }

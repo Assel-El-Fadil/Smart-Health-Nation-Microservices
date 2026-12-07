@@ -7,9 +7,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
 @RequestMapping("/api/v1/ai-grc/notifications")
+@SecurityRequirement(name = "bearerAuth")
 public class NotificationController {
     private final NotificationService service;
     public NotificationController(NotificationService service) { this.service = service; }

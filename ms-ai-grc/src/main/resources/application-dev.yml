@@ -6,3 +6,6 @@ spring:
 logging:
   level:
     com.g4.msaigrc: DEBUG
+
+docs:
+  public: ${DOCS_PUBLIC:true}

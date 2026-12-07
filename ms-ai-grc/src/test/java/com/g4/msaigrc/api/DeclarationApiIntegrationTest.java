@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "eureka.client.enabled=false")
+@SpringBootTest(properties = {"eureka.client.enabled=false", "docs.public=true"})
 @AutoConfigureMockMvc
 @Testcontainers
 class DeclarationApiIntegrationTest {
@@ -316,6 +316,15 @@ class DeclarationApiIntegrationTest {
                 .andExpect(status().isNotFound());
         mvc.perform(post("/api/v1/ai-grc/notifications/" + notification.getId() + "/read").with(researcher(researcherUid)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.readAt").isNotEmpty());
+    }
+
+    @Test
+    void generatedOpenApiSpecDocumentsS2Lookup() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("MS AI GRC API"))
+                .andExpect(jsonPath("$.paths['/api/v1/ai-grc/ai-systems/{id}'].get").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
     }
 
     private RequestPostProcessor researcher(String uid) {
