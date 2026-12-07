@@ -128,13 +128,13 @@ function useNotifications() {
   return out;
 }
 
-export function Shell({ children, dark = false }: { children: ReactNode; dark?: boolean }) {
+export function Shell({ children }: { children: ReactNode }) {
   const s = useStore();
   const [ouvert, setOuvert] = useState(false);
   const notifications = useNotifications();
   const compte = s.compte!;
   return (
-    <div className={`app-shell ${dark ? "dark-shell" : ""}`}>
+    <div className="app-shell">
       <aside className="sidebar">
         <Logo />
         <nav aria-label="Navigation principale">

@@ -56,7 +56,7 @@ function Routeur() {
   ) : (
     (pages[s.page] ?? <Refuse />)
   );
-  return <Shell dark={s.page === "soc" && !s.chargement && !s.erreurPage}>{contenu}</Shell>;
+  return <Shell>{contenu}</Shell>;
 }
 
 function Toast() {

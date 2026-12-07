@@ -1321,23 +1321,6 @@ td small {
   background: var(--surface-2);
   font-size: 9px;
 }
-.dark-shell {
-  --bg: #0a1524;
-  --surface: #101f32;
-  --surface-2: #16283d;
-  --text: #eef4fa;
-  --muted: #8fa4bb;
-  --line: #233a52;
-  --shadow: none;
-}
-.dark-shell .topbar {
-  background: #0d1a2a;
-}
-.dark-shell .role-switch select,
-.dark-shell .icon-btn {
-  background: #13243a;
-  color: #d7e1eb;
-}
 .soc-alert {
   display: flex;
   align-items: center;
@@ -2913,9 +2896,6 @@ td code {
 .user-chip:hover {
   background: var(--surface-2);
 }
-.dark-shell .user-chip:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
 .th-sort {
   border: 0;
   background: transparent;
@@ -3083,15 +3063,6 @@ td code {
   gap: 6px;
   white-space: nowrap;
   overflow: hidden;
-}
-/* Le texte hérite de body : il faut réappliquer la couleur avec les variables sombres. */
-.dark-shell,
-.dark-shell .main {
-  color: var(--text);
-  background: var(--bg);
-}
-.dark-shell .hbar > i {
-  background: rgba(255, 255, 255, 0.1);
 }
 .pager {
   display: flex;
