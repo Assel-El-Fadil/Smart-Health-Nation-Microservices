@@ -354,6 +354,35 @@ class LoginAndTokenIntegrationTest {
         assertThat(passwordLogin("superadmin@smart-health.local", "wrong-password")).isNull();
     }
 
+    /** The super admin's supervision screen: public client, e-mail + password login, PKCE, rotated refresh token. */
+    @Test
+    void supervisionDashboardPublicClientLetsTheSuperAdminLogIn() throws Exception {
+        String dashboard = "http://localhost:5175/auth/callback";
+        PkceCode code = passwordLogin(openLoginPage("supervision-dashboard", dashboard, null),
+                "superadmin@smart-health.local", "superadmin-dev-secret");
+        assertThat(code).isNotNull();
+        HttpResponse<String> token = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=supervision-dashboard"
+                + "&code=" + code.code() + "&redirect_uri=" + enc(dashboard) + "&code_verifier=" + code.verifier());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(token.body());
+        assertThat(claims(body.path("access_token").asText()).path("roles").toString()).isEqualTo("[\"SUPER_ADMIN\"]");
+        String refreshToken = body.path("refresh_token").asText();
+        assertThat(refreshToken).isNotBlank();
+
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=g1-portal&refresh_token="
+                + enc(refreshToken)).statusCode()).as("another client cannot use it").isEqualTo(400);
+        HttpResponse<String> refreshed = publicForm("/oauth2/token",
+                "grant_type=refresh_token&client_id=supervision-dashboard&refresh_token=" + enc(refreshToken));
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        assertThat(objectMapper.readTree(refreshed.body()).path("refresh_token").asText()).isNotBlank().isNotEqualTo(refreshToken);
+
+        // without PKCE nothing is issued
+        HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpResponse<String> noPkce = browser.send(htmlGet(url("/oauth2/authorize?response_type=code"
+                + "&client_id=supervision-dashboard&scope=openid&redirect_uri=" + enc(dashboard))), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(noPkce)).as(noPkce.body()).startsWith(dashboard).contains("error=");
+    }
+
     @Test
     void patientLogsInWithCinAndGetsTheInsClaimWhichFollowsMerges() throws Exception {
         String cin = cin(5);
@@ -543,7 +572,10 @@ class LoginAndTokenIntegrationTest {
 
     /** E-mail + password (SUPER_ADMIN only); returns the authorization code, or null if refused. */
     private PkceCode passwordLogin(String email, String password) throws Exception {
-        Map.Entry<Browser, String> start = openLoginPage(null);
+        return passwordLogin(openLoginPage(null), email, password);
+    }
+
+    private PkceCode passwordLogin(Map.Entry<Browser, String> start, String email, String password) throws Exception {
         HttpResponse<String> loggedIn = post(start.getKey(), "/login",
                 "username=" + enc(email) + "&password=" + enc(password) + "&_csrf=" + enc(start.getValue()));
         assertThat(loggedIn.statusCode()).isEqualTo(302);

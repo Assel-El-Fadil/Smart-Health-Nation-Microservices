@@ -69,6 +69,7 @@ nano .env          # replace every CHANGE ME; random values: openssl rand -base6
 | `SENTINEL_REDIRECT_URIS` | Pharmacy Sentinel's callback on the server, or empty to skip | Creates the public login client `pharmacy-sentinel` (PKCE, no secret). Add Sentinel's origin to the gateway's `CORS_ALLOWED_ORIGINS` too. |
 | `G1_PORTAL_REDIRECT_URIS` | The G1 frontends' callbacks on the server (`http://<selector>/auth/callback`, …), or empty to skip | Creates the public login client `g1-portal` (PKCE, no secret). Add the frontends' origins to the gateway's `CORS_ALLOWED_ORIGINS` too. |
 | `G1_PORTAL_POST_LOGOUT_REDIRECT_URIS` | The selector's home page, e.g. `http://192.168.1.10:5174/` | Where the browser returns after logout (`/connect/logout`); must match exactly. |
+| `SUPERVISION_REDIRECT_URIS` | The supervision dashboard's callback on the server, or empty to skip | Creates the public login client `supervision-dashboard` (PKCE, no secret). Add its origin to the gateway's `CORS_ALLOWED_ORIGINS` too. `SUPERVISION_POST_LOGOUT_REDIRECT_URIS` is optional (its home page, if it uses `/connect/logout`). |
 | `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` | your admin e-mail, 12+ characters | The first administrator, created at first start only (e-mail + password login). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `OTP_MAIL_FROM` | your mail server, e.g. `smtp.gmail.com`, `587`, account, app password, `true` | Everyone except the admin logs in with a code **sent by e-mail**. Without SMTP nobody but the admin can log in. |
 | `OTP_LOG_CODES` | `false` (`true` only for a classroom demo without SMTP) | `true` writes the codes to the container log instead (`docker logs ms-identite-ins`). |
@@ -94,7 +95,7 @@ The Maven build runs inside Docker and downloads every dependency (several hundr
 
 On the first start, expect in the log:
 1. Flyway migrating `identity_db` from version 1 to 8 (empty database: tables created).
-2. `Seeded OAuth2 client 'platform-dev-client'` and `'platform-backoffice'`, plus one line for each of `entrepot-omop`, `dpi-ingest`, `ms-mdp-clinique` whose secret is set, and for each of `pharmacy-sentinel`, `g1-portal` whose redirect URIs are set.
+2. `Seeded OAuth2 client 'platform-dev-client'` and `'platform-backoffice'`, plus one line for each of `entrepot-omop`, `dpi-ingest`, `ms-mdp-clinique` whose secret is set, and for each of `pharmacy-sentinel`, `g1-portal`, `supervision-dashboard` whose redirect URIs are set.
 3. `Created SUPER_ADMIN account ...`.
 4. `Started MsIdentiteInsApplication`, then the Eureka registration (`DiscoveryClient_MS-IDENTITE-INS ... registration status: 204`).
 

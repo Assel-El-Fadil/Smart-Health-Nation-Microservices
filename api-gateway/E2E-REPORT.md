@@ -11,6 +11,7 @@ Each test was confirmed passing on a clean run, except one spec expectation that
 3. **Operational.** After an identity restart, the gateway returns intermittent `503` for up to about 70 s (F3).
 4. **Spec mismatch.** The wrong-secret response uses the OAuth2 error format, not the uniform JSON (2.2b, documented in the README).
 5. **Doc gaps** (section 6).
+6. **Bug (blocking, found later in a real browser, fixed).** The CIN login form was refused with `403` by the gateway in every browser (F4).
 
 ---
 
@@ -213,6 +214,16 @@ Tokens and data are not affected (test 8 passed).
 - gateway: `eureka.client.registry-fetch-interval-seconds` (e.g. 5) and `spring.cloud.loadbalancer.cache.ttl` (e.g. 5s).
 
 Otherwise, document "wait about a minute after restarting identity" in api-gateway DEPLOYMENT.
+
+### F4. Browsers get 403 when posting the CIN login form through the gateway (api-gateway, blocking; fixed)
+
+Found later, with headless Firefox driving space-selector-ui (login, tiles, refresh, logout). The Python client of this report never sent an `Origin` header, so it missed it.
+
+- **Cause.** Spring Security for WebFlux adds `Referrer-Policy: no-referrer` to every gateway response, including the identity `/login` page. Under that policy browsers send `Origin: null` on form POSTs (Fetch spec, so Chrome too). `null` is not in `CORS_ALLOWED_ORIGINS`, and the gateway's CORS check answers `403` before ms-identite-ins sees the request.
+- **Reproduce.** `POST /login/otp/send` with a valid session and CSRF token: `Origin: null` gives 403; without `Origin`, or with the gateway's own origin, it gives 302 to `/login/otp`.
+- **Fix.** `SecurityConfig` sets `Referrer-Policy: same-origin`: same-origin POSTs carry the real origin (passes CORS), and nothing is sent to other sites. Test: `GatewayRoutingSecurityIntegrationTest.loginFormPostFromTheBrowserIsForwardedWithItsOwnOrigin`.
+- **Verified.** Firefox run of space-selector-ui on `http://<LAN IP>:5174` against the rebuilt containers: 18/18 checks (login, tiles from the roles, automatic refresh and rotation, reload, forged callback refused, logout with revocation, CIN asked again).
+- **Deployment note.** If a reverse proxy (TLS) sits in front of the gateway, the browser's origin (`https://…`) differs from what the gateway sees. Add that public origin to `CORS_ALLOWED_ORIGINS`, or the same 403 comes back.
 
 ### Note on 2.2b (spec vs documented contract)
 

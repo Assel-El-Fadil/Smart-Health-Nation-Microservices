@@ -105,7 +105,7 @@ Routes and all tuning values are in [`application.yml`](src/main/resources/appli
 | `IDENTITY_JWK_SET_URI` | `http://localhost:8001/oauth2/jwks` | JWKS of the identity service (direct URL, not `lb://`). |
 | `IDENTITY_ISSUER` | `http://localhost:8001` | Expected `iss`. Must equal the identity service's `IDENTITY_ISSUER`. |
 | `JWT_AUDIENCE` | `platform-api` | Required value in `aud`. |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173,http://localhost:5174` | Comma-separated exact origins. A frontend that exchanges its login code in the browser (public client, e.g. Pharmacy Sentinel) calls `/oauth2/token` from its origin, so that origin must be listed. |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173,http://localhost:5174,http://localhost:5175` | Comma-separated exact origins. A frontend that exchanges its login code in the browser (public client, e.g. Pharmacy Sentinel) calls `/oauth2/token` from its origin, so that origin must be listed. |
 | `CORS_ALLOW_CREDENTIALS` | `false` | Allow credentials. Startup fails if combined with a `*` origin. |
 | `GATEWAY_CONNECT_TIMEOUT_MS` | `5000` | Global upstream connect timeout (ms). Applies to routes without their own. |
 | `GATEWAY_RESPONSE_TIMEOUT` | `30s` | Global upstream response timeout. Applies to routes without their own. |

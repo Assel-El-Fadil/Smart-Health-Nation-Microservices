@@ -87,6 +87,12 @@ identity:
       post-logout-redirect-uris: ${G1_PORTAL_POST_LOGOUT_REDIRECT_URIS:}   # after /connect/logout (the selector's home page)
       access-token-ttl: ${G1_PORTAL_ACCESS_TOKEN_TTL:15m}
       refresh-token-ttl: ${G1_PORTAL_REFRESH_TOKEN_TTL:8h}  # rotated at each use
+    supervision-dashboard:            # Super admin supervision screen: public client
+      client-id: ${SUPERVISION_CLIENT_ID:supervision-dashboard}
+      redirect-uris: ${SUPERVISION_REDIRECT_URIS:}
+      post-logout-redirect-uris: ${SUPERVISION_POST_LOGOUT_REDIRECT_URIS:}
+      access-token-ttl: ${SUPERVISION_ACCESS_TOKEN_TTL:15m}
+      refresh-token-ttl: ${SUPERVISION_REFRESH_TOKEN_TTL:8h}  # rotated at each use
 
   # CIN + one-time-password login (every role except SUPER_ADMIN). The code is e-mailed through
   # SMTP_HOST; without it no code can be delivered (dev: logged instead, see application-dev.yml).
