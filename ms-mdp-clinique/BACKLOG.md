@@ -27,7 +27,7 @@ The local stack uses `cgr.dev/chainguard/minio`, pinned by digest. Signature ver
 The consumer is built (`conventions.md` §6). Still to agree with G2 and G1: the final topic name (an env var, `KAFKA_TOPIC_C`, default `g2.dispensation.completed`), the dead-letter topic `<topic>.dlq` and broker access for G2's producer (`DPI_Reference.md` §6, point 8). The message key does not matter to us — each dispensation is idempotent by its own `identifier` (decided 2026-12-07). The broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count).
 
 Two follow-ups left by it:
-- The `MedicationDispense` read mapper (yours) should expose the stored `identifier` and prefer the stored `medicament` / `atc_code` over the prescription's (`MedicationDispenseMapper` has a TODO). Until then `$everything` and Topic A report the **prescribed** drug, which `topic-a-fhir-bundle.md` says may differ from the dispensed one. The fallback for a dispensation without those fields is covered by `Phase3ReadIntegrationTest`'s own fixture, not the seed (which now carries them).
+- Closed 2026-12-07: the `MedicationDispense` reads (`$everything`, the search, Topic A) report the dispensed drug and expose the stored `identifier`. A dispensation that records no drug falls back to the prescription's.
 - Closed 2026-12-07: the seed dispensation `disp-pres108-01` now carries `identifier` (`seed-disp-pres108-01`, a value G2 will not send), `medicament` and `atc_code`. A database seeded earlier keeps the old entry until it is reloaded.
 
 ## S3 alerts: left to settle
@@ -38,7 +38,7 @@ Follow-ups left by it:
 - `ACCES_HORS_ETABLISSEMENT` is not built (documented TODO).
 - The establishment: we send the `etablissement_actif` the token carried, in our own codes (e.g. `CHU-TET-01`); S3's reference uses G1's (e.g. `CHU_TETOUAN`). Decided 2026-12-07 to keep ours — any mapping is on S3's side.
 - The count includes every human role (a busy reception desk opening 50 dossiers in an hour raises an alert). Decided 2026-12-07: intended — no role is excluded.
-- To do (decided 2026-12-07): make the `next` link of our `AuditEvent` search an absolute URL. S3's forensic client follows it as given, so the relative link fails on the second page past 100 events. The fix is in `AuditEventReadController` (read side).
+- Closed 2026-12-07: the `next` link of our `AuditEvent` search is an absolute URL (`conventions.md` §5). To check at deployment: if S3 calls through the gateway, its address must match the gateway's `GATEWAY_TRUSTED_PROXIES`, or the gateway sends no `X-Forwarded-Host` and the link names our internal address. The value in `api-gateway/.env.example` covers `192.168.1.x`.
 
 ## Topic B: left to settle
 

@@ -19,15 +19,22 @@ public class MedicationDispenseMapper {
                                 FhirTypes.Reference.of("Organization/" + dispensation.pharmacie().id())))
                         : null;
 
-        // TODO: prefer dispensation.medicament() and dispensation.atcCode() once Consultation.Dispensation adds them
-        FhirTypes.CodeableConcept medication = parentPrescription == null ? null : medicationConcept(
-                parentPrescription.atcCode(), parentPrescription.medicament());
+        // What was handed over, which may differ from what was prescribed. The prescription's drug stands in only
+        // for a dispensation that records none, and as a whole: a name and an ATC code of two drugs never mix.
+        FhirTypes.CodeableConcept medication = medicationConcept(dispensation.atcCode(), dispensation.medicament());
+        if (medication == null && parentPrescription != null) {
+            medication = medicationConcept(parentPrescription.atcCode(), parentPrescription.medicament());
+        }
+
+        List<FhirMedicationDispense.Identifier> identifiers = dispensation.identifier() == null ? null
+                : List.of(new FhirMedicationDispense.Identifier(dispensation.identifier()));
 
         String prescriptionId = parentPrescription == null ? null : parentPrescription.id();
 
         return new FhirMedicationDispense(
                 "MedicationDispense",
                 dispensation.id(),
+                identifiers,
                 dispensation.status(),
                 medication,
                 FhirMappingSupport.patientRef(patientId),

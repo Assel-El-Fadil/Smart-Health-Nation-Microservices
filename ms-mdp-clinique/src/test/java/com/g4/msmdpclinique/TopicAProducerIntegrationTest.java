@@ -178,6 +178,13 @@ class TopicAProducerIntegrationTest extends AbstractMongoIntegrationTest {
 
         JsonNode bundle = json.readTree(messages(1).get(0).value());
         assertThat(entries(bundle, "MedicationDispense")).containsExactly("disp-pres108-01");
+        JsonNode dispensed = StreamSupport.stream(bundle.get("entry").spliterator(), false)
+                .map(entry -> entry.get("resource"))
+                .filter(resource -> "disp-pres108-01".equals(resource.path("id").asText()))
+                .findFirst().orElseThrow();
+        assertThat(dispensed.at("/identifier/0/value").asText()).isEqualTo("g2-0001");
+        assertThat(dispensed.at("/medicationCodeableConcept/text").asText()).isEqualTo("Amlodipine 5 mg");
+        assertThat(dispensed.at("/medicationCodeableConcept/coding/0/code").asText()).isEqualTo("C08CA01");
     }
 
     @Test

@@ -7,17 +7,21 @@ import com.g4.msmdpclinique.integration.minio.MinioStorageService;
 import com.g4.msmdpclinique.repository.AuditEventRepository;
 import com.g4.msmdpclinique.repository.ConsultationRepository;
 import com.g4.msmdpclinique.repository.PatientRepository;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.io.ByteArrayInputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -25,6 +29,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
+import static org.springframework.data.mongodb.core.query.Query.query;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -202,6 +208,29 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
     }
 
     @Test
+    void reportsTheDispensedDrugWhenItDiffersFromThePrescribedOne() throws Exception {
+        // Paracétamol 1 g was prescribed (pres-109); the pharmacy handed over something else.
+        mongo.updateFirst(
+                query(where("_id").is("cons-042").and("prescriptions.id").is("pres-109")),
+                new Update().push("prescriptions.$.dispensations", new Consultation.Dispensation(
+                        "disp-pres109-01", "g2-0001", null, null, Instant.parse("2026-10-02T10:00:00Z"), 10.0,
+                        "Ibuprofène 400 mg", "M01AE01", 5, "completed")),
+                Consultation.class);
+
+        String dispensed = "$.entry[?(@.resource.id=='disp-pres109-01')].resource";
+        for (String url : List.of("/fhir/v1/mdp/Patient/pat-001/$everything",
+                "/fhir/v1/mdp/MedicationDispense?patient=pat-001")) {
+            mvc.perform(get(url).with(userToken("PATIENT")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath(dispensed + ".medicationCodeableConcept.text").value("Ibuprofène 400 mg"))
+                    .andExpect(jsonPath(dispensed + ".medicationCodeableConcept.coding[0].code").value("M01AE01"))
+                    .andExpect(jsonPath(dispensed + ".identifier[0].value").value("g2-0001"))
+                    .andExpect(jsonPath(dispensed + ".authorizingPrescription[0].reference")
+                            .value("MedicationRequest/pres-109"));
+        }
+    }
+
+    @Test
     void searchesAuditEventsByAgentAndDateRange() throws Exception {
         audits.insert(new AuditEvent("aud-100", "R", Instant.parse("2026-11-15T10:00:00Z"), "0",
                 new AuditEvent.Agent("human", "42", "INPE000000001", "MEDECIN", "10.0.0.1", "CHU_TETOUAN"),
@@ -228,6 +257,52 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
                 .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU_TETOUAN"))
                 .andExpect(jsonPath("$.entry[0].resource.agent[0].network.address").value("10.0.0.1"))
                 .andExpect(jsonPath("$.entry[0].resource.entity[0].what.reference").value("Patient/pat-001"));
+    }
+
+    @Test
+    void theNextLinkOfAnAuditSearchIsAnAbsoluteUrlThatCanBeFollowedAsGiven() throws Exception {
+        for (String id : List.of("aud-100", "aud-101")) {
+            audits.insert(new AuditEvent(id, "R", Instant.parse("2026-11-15T10:00:00Z"), "0",
+                    new AuditEvent.Agent("human", "77", null, "MEDECIN", "10.0.0.1", null),
+                    new AuditEvent.EntityRef("Patient", "pat-001", "pat-001"), "patient.read", "consultation"));
+        }
+        // Not the caller's own account (42): each search logs an event, which would join its own results.
+        String search = "/fhir/v1/mdp/AuditEvent";
+
+        // Called directly: the address of the request itself.
+        assertThat(nextLink(get(search))).startsWith("http://localhost/fhir/v1/mdp/AuditEvent?");
+
+        // Through the gateway: the address the caller used, as the gateway forwards it.
+        String next = nextLink(get(search)
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "api.sante.ma:8443")
+                .header("X-Forwarded-For", "203.0.113.9"));
+        assertThat(next).isEqualTo("https://api.sante.ma:8443/fhir/v1/mdp/AuditEvent?_count=1&_page=1&agent=77"
+                + "&date=ge2026-11-01T00%3A00%3A00%2B01%3A00&date=le2026-12-31");
+
+        mvc.perform(get(URI.create(next)).with(userToken("ANALYSTE_CERT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.entry.length()").value(1))
+                .andExpect(jsonPath("$.link").doesNotExist());
+
+        // The forwarded headers shape the link only: the audit trail keeps the TCP peer (conventions.md §4).
+        assertThat(audits.findAll())
+                .filteredOn(event -> "forensic_search".equals(event.reason()))
+                .hasSize(3)
+                .allSatisfy(event -> assertThat(event.agent().network()).isEqualTo("127.0.0.1"));
+    }
+
+    private String nextLink(MockHttpServletRequestBuilder request) throws Exception {
+        String body = mvc.perform(request
+                        .param("agent", "77")
+                        .param("date", "ge2026-11-01T00:00:00+01:00")
+                        .param("date", "le2026-12-31")
+                        .param("_count", "1")
+                        .with(userToken("ANALYSTE_CERT")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.link[0].url");
     }
 
     @Test

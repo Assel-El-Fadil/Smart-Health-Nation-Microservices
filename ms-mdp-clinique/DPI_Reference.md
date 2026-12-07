@@ -195,7 +195,7 @@ L'exécutant est par défaut `consultation.doctor`.
 | Sous-champ | Type | Obligatoire | Description |
 |---|---|---|---|
 | `id` | string | ✅ | Identifiant stable attribué par S4 (ex. `disp-pres108-01`) |
-| `identifier` | string | ✅ | Identifiant unique de la dispensation, attribué par G2 (ex. `40a97a7a-482b-4d83-89a4-2bb2cd69305c-1`). Sert à ignorer un message Kafka livré deux fois (§4.6). |
+| `identifier` | string | ✅ | Identifiant unique de la dispensation, attribué par G2 (ex. `40a97a7a-482b-4d83-89a4-2bb2cd69305c-1`). Sert à ignorer un message Kafka livré deux fois (§4.6). Exposé en `MedicationDispense.identifier`. |
 | `pharmacien.inpe` | string | ✅ | INPE du pharmacien |
 | `pharmacien.nom` | string | ❌ | Nom du pharmacien (optionnel — G2 n'envoie que les références) |
 | `pharmacie.id` | string | ✅ | Identifiant du référentiel partagé (ex. `PHARM-TET-012`) |
@@ -788,12 +788,18 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
       "resource": {
         "resourceType": "MedicationDispense",
         "id": "disp-pres108-01",
+        "identifier": [{ "value": "40a97a7a-482b-4d83-89a4-2bb2cd69305c-1" }],
         "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [{ "system": "http://www.whocc.no/atc", "code": "C08CA01" }],
+          "text": "Amlodipine 5 mg, comprimé"
+        },
         "subject": { "reference": "Patient/pat-001" },
         "authorizingPrescription": [{ "reference": "MedicationRequest/pres-108" }],
         "performer": [{ "actor": { "reference": "Organization/PHARM-TET-012" } }],
         "whenHandedOver": "2026-11-21T11:30:00+01:00",
-        "quantity": { "value": 30, "unit": "comprimé" }
+        "quantity": { "value": 30 },
+        "daysSupply": { "value": 30, "unit": "jours" }
       }
     }
   ]

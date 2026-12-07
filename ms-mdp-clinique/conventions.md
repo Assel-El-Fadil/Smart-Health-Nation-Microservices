@@ -1,7 +1,7 @@
 # S4 — Conventions internes `ms-mdp-clinique`
 
 > Shared reference between the 2 people working on S4. Anything not here is per-person judgment.
-> Last updated: 2026-12-06.
+> Last updated: 2026-12-07.
 
 ---
 
@@ -194,7 +194,7 @@ Messages in French.
 
 **Correlation header**: `X-Correlation-ID`. Generate a UUID if the incoming request doesn't carry one. Propagate to Kafka messages and MinIO calls. Echo back in responses.
 
-**AuditEvent search** (`GET /fhir/v1/mdp/AuditEvent`): `agent` and a date window (`date=ge…` and `date=le…`) are mandatory (`400` otherwise); the journal is never read in bulk.
+**AuditEvent search** (`GET /fhir/v1/mdp/AuditEvent`): `agent` and a date window (`date=ge…` and `date=le…`) are mandatory (`400` otherwise); the journal is never read in bulk. The `next` link is an absolute URL, built from the request and the gateway's `X-Forwarded-*` headers, for this link only: do not set `server.forward-headers-strategy`, which would put a caller's `X-Forwarded-For` into `agent.network` (§4). Pages (`_page`) start at 0.
 
 **Idempotency**: the Kafka consumers (Topics B and C) detect a replay from the message's own identifier (§6). The REST writes have no idempotency key yet (see the POST sections below).
 

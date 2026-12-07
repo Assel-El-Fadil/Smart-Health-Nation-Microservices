@@ -2,7 +2,7 @@
 
 > The blueprint of the work. 2 people, 5 phases, dependency-driven (no timeline).
 > Companion to `conventions.md` (internal rules) and the 3 reference docs.
-> Last updated: 2026-12-05.
+> Last updated: 2026-12-07.
 
 ---
 
@@ -224,7 +224,7 @@ Open on `POST Observation`:
   - Atomic push into that prescription's `dispensations[]` (S4 assigns `id`, fixes `status=completed`)
   - AuditEvent `dispensation_recorded` (agent: system `groupe-b.pharmacy-sentinel`); reject only unreadable messages, a missing required value or an unknown prescription, to `<topic>.dlq` with an `outcome=4` event
   - Add the indexes `prescriptions.id` and `prescriptions.dispensations.identifier`; trigger Topic A if consent granted
-  - Person 1: the `MedicationDispense` read mapper should expose the new `identifier`
+  - ✅ The `MedicationDispense` read mapper exposes the new `identifier` and reports the dispensed drug
 - ✅ **Topic A producer**: `g4.dossier.research-consented`. Built for the write paths we own (MedicationRequest, AllergyIntolerance, Composition, Observation, Topic C dispensation) as `DossierPublicationService` → `TopicAProducer`, and the Topic B consumer calls it too
   - Payload: the patient's full dossier as a **FHIR R4 Bundle** — reuse Person 1's `EverythingService`/mappers (the `$everything` serialization, extended with `Organization` + `DiagnosticReport`); do not re-serialize in the producer
   - `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`
