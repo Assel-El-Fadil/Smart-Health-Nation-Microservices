@@ -10,6 +10,9 @@ import StockRegister from './StockRegister';
 import StockJournal from './StockJournal';
 import PharmacistShortagesPage from '../safety/pages/PharmacistShortagesPage';
 import PharmacovigilancePage from '../safety/pages/PharmacovigilancePage';
+import SalesImportPage from '../collecte/pages/SalesImportPage';
+import { pharmacistSales } from '../collecte/paths';
+import '../safety/safety.css';
 import '../../shared/styles/admin.css';
 import './stocks.css';
 
@@ -22,6 +25,7 @@ const pages = {
   [home + '/mouvements']: ['Mouvements', 'Mouvements de stock', 'Journal chronologique des entrées, sorties et corrections.', 'menu'],
   [pharmacistShortages]: ['Sécurité sanitaire', 'Mes ruptures', 'Déclarer et suivre les ruptures de médicaments de votre officine.', 'pill', 'Mes ruptures'],
   [home + '/securite-sanitaire/pharmacovigilance']: ['Sécurité sanitaire', 'Pharmacovigilance', 'Déclarer un effet indésirable et suivre son traitement.', 'bell', 'Pharmacovigilance'],
+  [pharmacistSales]: ['Collecte', 'Import des ventes', 'Transmettre les ventes quotidiennes agrégées au réseau sentinelle.', 'upload', 'Import des ventes'],
 };
 
 export default function StocksPage({ path }) {
@@ -50,6 +54,7 @@ export default function StocksPage({ path }) {
             ['Pilotage', [home]],
             ['Stock', [home + '/stocks', home + '/mouvements']],
             ['Sécurité sanitaire', [pharmacistShortages, home + '/securite-sanitaire/pharmacovigilance']],
+            ['Collecte', [pharmacistSales]],
           ].map(([group, links]) => <div className="admin-nav-group" key={group}>
             <h2>{group}</h2>
             {links.map(link => <a className="admin-nav-item" href={link} key={link} aria-current={pagePath === link ? 'page' : undefined}>
@@ -96,6 +101,7 @@ export default function StocksPage({ path }) {
             </div> : pagePath.endsWith('/mouvements') ? <StockJournal key={office.code} office={office} token={token} />
               : pagePath === pharmacistShortages ? <PharmacistShortagesPage key={office.code} office={office} token={token} />
               : pagePath === home + '/securite-sanitaire/pharmacovigilance' ? <PharmacovigilancePage key={office.code} office={office} token={token} />
+              : pagePath === pharmacistSales ? <SalesImportPage key={office.code} office={office} token={token} />
               : <StockRegister key={office.code} office={office} token={token} />}
           </>}
         </main>
