@@ -311,58 +311,14 @@ services:
   #     - "8010:8010"
   #   networks:
   #     - smart-health-net
-
-  # S3 · maCERT-Santé & SOC (G4) : PostgreSQL dédié + service. Pas de Kafka (REST uniquement, D1).
-  # Variables MACERT_* du .env racine ; le secret OAuth2 (MACERT_CLIENT_SECRET) est fourni par G1.
-  macert-soc-postgres:
-    image: postgres:16
-    container_name: macert-soc-postgres
-    environment:
-      POSTGRES_DB: macert_soc
-      POSTGRES_USER: ${MACERT_DB_USERNAME:-macert}
-      POSTGRES_PASSWORD: ${MACERT_DB_PASSWORD:-macert-dev}
-      TZ: UTC
-    volumes:
-      - macert-soc-pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - smart-health-net
-
-  ms-macert-soc:
-    build: ./ms-macert-soc
-    container_name: ms-macert-soc
-    ports:
-      - "${MS_MACERT_SOC_PORT:-8011}:8011"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    environment:
-      DB_URL: jdbc:postgresql://macert-soc-postgres:5432/macert_soc
-      DB_USERNAME: ${MACERT_DB_USERNAME:-macert}
-      DB_PASSWORD: ${MACERT_DB_PASSWORD:-macert-dev}
-      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8001}
-      IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
-      IDENTITY_BASE_URL: ${MACERT_IDENTITY_BASE_URL:-http://host.docker.internal:8001}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
-      EUREKA_URL: ${EUREKA_URL:-http://host.docker.internal:8761/eureka/}
-      MACERT_CLIENT_ID: ${MACERT_CLIENT_ID:-ms-macert-soc}
-      MACERT_CLIENT_SECRET: ${MACERT_CLIENT_SECRET:-}
-      MACERT_STUBS_ENABLED: ${MACERT_STUBS_ENABLED:-true}
-      S1_BASE_URL: ${MACERT_S1_BASE_URL:-http://host.docker.internal:8080}
-      S2_BASE_URL: ${MACERT_S2_BASE_URL:-http://host.docker.internal:8080}
-      S4_BASE_URL: ${MACERT_S4_BASE_URL:-http://host.docker.internal:8080}
-      MACERT_DOSSIER_PIECES_JOINTES: /app/data/pieces-jointes
-    volumes:
-      - macert-soc-pieces-jointes:/app/data/pieces-jointes
-    depends_on:
-      macert-soc-postgres:
-        condition: service_healthy
-    networks:
-      - smart-health-net
-
+  #
+  # ms-macert-soc:
+  #   build: ./ms-macert-soc
+  #   container_name: ms-macert-soc
+  #   ports:
+  #     - "8011:8011"
+  #   networks:
+  #     - smart-health-net
   #
   # ms-mdp-clinique:
   #   build: ./ms-mdp-clinique
@@ -406,5 +362,3 @@ volumes:
   data-hub-pgdata:
   fraude-postgres-data:
   kafka-broker-data:
-  macert-soc-pgdata:
-  macert-soc-pieces-jointes:
