@@ -1,49 +1,60 @@
 import type { ReactNode } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { ROLES } from './jwt';
 
 interface RoleGuardProps {
   roles: string[];
   children: ReactNode;
 }
 
+const ROLE_NAMES: Record<string, string> = {
+  [ROLES.CHERCHEUR]: 'chercheur',
+  [ROLES.AGENT_AGENCE]: 'évaluateur de l’agence',
+  [ROLES.MEMBRE_COMITE_CERT]: 'membre du comité de certification',
+};
+
+function describeRoles(roles: string[]): string {
+  return roles.map((r) => ROLE_NAMES[r] ?? r).join(' ou ');
+}
+
 export function RoleGuard({ roles, children }: RoleGuardProps) {
   const { user, hasAnyRole } = useAuth();
 
-  if (!user) {
-    return (
-      <div className="card">
-        <div className="page-header">
-          <div>
-            <h2>Authentification requise</h2>
-            <p className="page-subtitle">
-              Connectez-vous (ou sélectionnez un profil dev en haut à droite) avec l&apos;un des rôles :{' '}
-              <code>{roles.join(', ')}</code>.
-            </p>
-          </div>
-          <ShieldAlert size={24} color="#9a6700" />
-        </div>
-      </div>
-    );
+  if (user && hasAnyRole(...roles)) {
+    return <>{children}</>;
   }
 
-  if (!hasAnyRole(...roles)) {
-    return (
-      <div className="card">
-        <div className="page-header">
-          <div>
-            <h2>Accès refusé (403)</h2>
-            <p className="page-subtitle">
-              Votre compte <code>{user.uid}</code> possède les rôles{' '}
-              <code>{user.roles.length ? user.roles.join(', ') : 'aucun'}</code>. Rôle requis :{' '}
-              <code>{roles.join(' ou ')}</code>.
-            </p>
-          </div>
-          <ShieldAlert size={24} color="#c0392b" />
-        </div>
+  return (
+    <div className="guard card">
+      <span className="guard-icon" aria-hidden="true">
+        <Lock size={20} />
+      </span>
+      {!user ? (
+        <>
+          <h2>Authentification requise</h2>
+          <p className="page-subtitle">
+            Cette page est réservée aux profils {describeRoles(roles)}. Connectez-vous
+            {import.meta.env.DEV ? ' ou choisissez un profil de démonstration en haut de l’écran' : ''} pour continuer.
+          </p>
+        </>
+      ) : (
+        <>
+          <h2>Accès non autorisé</h2>
+          <p className="page-subtitle">
+            Votre profil ne permet pas d’ouvrir cette page. Elle est réservée aux profils {describeRoles(roles)}.
+          </p>
+        </>
+      )}
+      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <Link to="/" className="btn btn-primary">
+          Revenir à l’accueil
+        </Link>
+        <Link to="/certification/registry" className="btn">
+          Consulter le registre public
+        </Link>
       </div>
-    );
-  }
-
-  return <>{children}</>;
+    </div>
+  );
 }

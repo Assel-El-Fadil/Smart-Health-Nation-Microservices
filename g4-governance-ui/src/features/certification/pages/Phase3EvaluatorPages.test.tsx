@@ -350,7 +350,7 @@ describe('Phase 3 Evaluator Pages', () => {
       expect(finalizeSpy).toHaveBeenCalledWith('eval-1', expect.any(String));
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Relancer \(Retry\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Relancer l’évaluation/i }));
     await waitFor(() => {
       expect(retrySpy).toHaveBeenCalledWith('eval-2', expect.any(String));
     });

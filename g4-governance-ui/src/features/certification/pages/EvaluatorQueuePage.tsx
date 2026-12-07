@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ClipboardCheck, RefreshCw, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../shared/auth/AuthContext';
-import { StatusBadge } from '../../../shared/layout/StatusBadge';
+import { StatusBadge, statusLabel } from '../../../shared/layout/StatusBadge';
 import { s2Api } from '../api/s2Api';
 import type { DossierStatus, DossierSummary, PageResponse, RiskClass } from '../types';
 import { describeApiError, formatDateTime } from '../utils/formatters';
+import { nextAction } from '../utils/workflow';
 
 const PAGE_SIZE = 10;
 
@@ -93,9 +94,10 @@ export function EvaluatorQueuePage() {
     <div className="stack">
       <div className="page-header">
         <div>
-          <h1>File d&apos;instruction (Évaluateur)</h1>
+          <h1>Dossiers à instruire</h1>
           <p className="page-subtitle">
-            Prenez en charge les dossiers soumis, demandez des compléments ou lancez l&apos;évaluation sur jeu scellé.
+            Prenez en charge les nouveaux dossiers, vérifiez leur recevabilité puis lancez l&apos;évaluation. Les
+            lignes surlignées attendent une action de votre part.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -128,7 +130,7 @@ export function EvaluatorQueuePage() {
               <option value="">Tous</option>
               {DOSSIER_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {s}
+                  {statusLabel(s)}
                 </option>
               ))}
             </select>
@@ -146,14 +148,14 @@ export function EvaluatorQueuePage() {
               }}
             >
               <option value="">Toutes</option>
-              <option value="LOW">LOW</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="HIGH">HIGH</option>
+              <option value="LOW">Faible</option>
+              <option value="MEDIUM">Modéré</option>
+              <option value="HIGH">Élevé</option>
             </select>
           </div>
 
           <div className="field" style={{ flex: '1 1 220px' }}>
-            <label htmlFor="eval-assigned">Évaluateur assigné (UID)</label>
+            <label htmlFor="eval-assigned">Évaluateur attribué (identifiant)</label>
             <input
               id="eval-assigned"
               type="text"
@@ -188,58 +190,76 @@ export function EvaluatorQueuePage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Système IA</th>
-                    <th>Type</th>
-                    <th>Risque</th>
+                    <th>Système d&apos;IA</th>
                     <th>Statut</th>
+                    <th>Prochaine étape</th>
+                    <th>Risque</th>
                     <th>Évaluateur</th>
                     <th>Soumis le</th>
-                    <th>Mis à jour</th>
-                    <th>Actions</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((dossier) => (
-                    <tr
-                      key={dossier.id}
-                      className="clickable-row"
-                      onClick={() => navigate(`/certification/dossiers/${dossier.id}`)}
-                    >
-                      <td>
-                        <strong>{dossier.aiName}</strong>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                          <code>{dossier.aiId}</code> · {dossier.organization}
-                        </div>
-                      </td>
-                      <td>
-                        <StatusBadge status={dossier.type} />
-                      </td>
-                      <td>
-                        <StatusBadge status={dossier.riskClass} />
-                      </td>
-                      <td>
-                        <StatusBadge status={dossier.status} />
-                      </td>
-                      <td>{dossier.assignedEvaluatorUid ? <code>{dossier.assignedEvaluatorUid}</code> : '—'}</td>
-                      <td>{formatDateTime(dossier.submittedAt)}</td>
-                      <td>{formatDateTime(dossier.updatedAt)}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: '0.4rem' }} onClick={(e) => e.stopPropagation()}>
-                          <Link to={`/certification/dossiers/${dossier.id}`} className="btn btn-sm">
-                            Instruire
-                          </Link>
-                          {(dossier.status === 'IN_EVALUATION' || dossier.status === 'EVALUATED') && (
-                            <Link
-                              to={`/certification/dossiers/${dossier.id}/evaluation`}
-                              className="btn btn-sm btn-primary"
-                            >
-                              Évaluation
-                            </Link>
+                  {items.map((dossier) => {
+                    const next = nextAction(dossier.status, 'evaluator');
+                    const isMine = dossier.assignedEvaluatorUid === user?.uid;
+                    const forMe = next.yourTurn && (dossier.status === 'SUBMITTED' || isMine);
+                    return (
+                      <tr
+                        key={dossier.id}
+                        className={forMe ? 'clickable-row row-attention' : 'clickable-row'}
+                        onClick={() => navigate(`/certification/dossiers/${dossier.id}`)}
+                      >
+                        <td>
+                          <strong>{dossier.aiName}</strong>
+                          <div className="cell-sub">
+                            {dossier.organization} ·{' '}
+                            {dossier.type === 'RECERTIFICATION' ? 'Recertification' : 'Première certification'}
+                          </div>
+                        </td>
+                        <td>
+                          <StatusBadge status={dossier.status} />
+                        </td>
+                        <td>
+                          <span className={forMe ? 'next-inline next-inline-you' : 'next-inline'}>{next.short}</span>
+                        </td>
+                        <td>
+                          <StatusBadge status={dossier.riskClass} />
+                        </td>
+                        <td>
+                          {dossier.assignedEvaluatorUid ? (
+                            isMine ? (
+                              <strong>Vous</strong>
+                            ) : (
+                              <code>{dossier.assignedEvaluatorUid}</code>
+                            )
+                          ) : (
+                            <span className="cell-sub">Non attribué</span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td>{formatDateTime(dossier.submittedAt)}</td>
+                        <td>
+                          <div style={{ display: 'flex', gap: '0.4rem' }} onClick={(e) => e.stopPropagation()}>
+                            {dossier.status === 'IN_EVALUATION' || dossier.status === 'EVALUATED' ? (
+                              <Link
+                                to={`/certification/dossiers/${dossier.id}/evaluation`}
+                                className="btn btn-sm btn-primary"
+                              >
+                                Évaluation
+                              </Link>
+                            ) : (
+                              <Link
+                                to={`/certification/dossiers/${dossier.id}`}
+                                className={forMe ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
+                              >
+                                Instruire
+                              </Link>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

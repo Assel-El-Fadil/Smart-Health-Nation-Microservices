@@ -136,7 +136,7 @@ export function CommitteeQueuePage() {
         <div>
           <h1>Décisions du comité de certification</h1>
           <p className="page-subtitle">
-            Examinez les rapports d&apos;évaluation figés et rendez la décision finale (CERTIFIED ou REJECTED).
+            Examinez les rapports d&apos;évaluation figés et rendez la décision finale : certification ou refus.
           </p>
         </div>
         <button type="button" className="btn" onClick={() => void loadQueue()} disabled={loading}>
@@ -161,9 +161,9 @@ export function CommitteeQueuePage() {
                 setStatusFilter(e.target.value as DossierStatus | '');
               }}
             >
-              <option value="EVALUATED">EVALUATED (en attente de décision)</option>
-              <option value="CERTIFIED">CERTIFIED</option>
-              <option value="REJECTED">REJECTED</option>
+              <option value="EVALUATED">En attente de décision</option>
+              <option value="CERTIFIED">Certifiés</option>
+              <option value="REJECTED">Refusés</option>
               <option value="">Tous les statuts</option>
             </select>
           </div>
@@ -392,8 +392,8 @@ export function CommitteeQueuePage() {
                       value={outcome}
                       onChange={(e) => setOutcome(e.target.value as DecisionOutcome)}
                     >
-                      <option value="CERTIFIED">CERTIFIED — Accorder la certification</option>
-                      <option value="REJECTED">REJECTED — Refuser la certification</option>
+                      <option value="CERTIFIED">Accorder la certification</option>
+                      <option value="REJECTED">Refuser la certification</option>
                     </select>
                   </div>
 

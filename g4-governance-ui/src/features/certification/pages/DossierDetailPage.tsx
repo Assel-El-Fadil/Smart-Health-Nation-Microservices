@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -18,7 +18,9 @@ import {
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import { ROLES } from '../../../shared/auth/jwt';
-import { StatusBadge } from '../../../shared/layout/StatusBadge';
+import { StatusBadge, statusLabel } from '../../../shared/layout/StatusBadge';
+import { NextStepPanel, ProcessSteps } from '../components/ProcessSteps';
+import { nextAction, type Perspective } from '../utils/workflow';
 import { s2Api } from '../api/s2Api';
 import {
   DOC_TYPE_LABELS,
@@ -32,12 +34,50 @@ const TERMINAL_STATUSES = new Set(['CERTIFIED', 'REJECTED', 'WITHDRAWN', 'EXPIRE
 const EDITABLE_STATUSES = new Set(['DRAFT', 'COMPLEMENT_REQUESTED']);
 const WITHDRAWABLE_STATUSES = new Set(['DRAFT', 'SUBMITTED', 'COMPLEMENT_REQUESTED']);
 
+/** "DOSSIER_SUBMITTED" → "Dossier submitted" style labels for the history list. */
+function humanizeAction(action: string): string {
+  const known: Record<string, string> = {
+    OPENED: 'Dossier ouvert',
+    DOSSIER_OPENED: 'Dossier ouvert',
+    SUBMITTED: 'Dossier soumis',
+    DOSSIER_SUBMITTED: 'Dossier soumis',
+    CLAIMED: 'Pris en charge par l’agence',
+    DOSSIER_CLAIMED: 'Pris en charge par l’agence',
+    COMPLEMENT_REQUESTED: 'Complément demandé',
+    ACCEPTED: 'Accepté pour évaluation',
+    DOSSIER_ACCEPTED: 'Accepté pour évaluation',
+    WITHDRAWN: 'Dossier retiré',
+    DOSSIER_WITHDRAWN: 'Dossier retiré',
+    EVALUATION_FINALIZED: 'Évaluation finalisée',
+    DECISION_RECORDED: 'Décision du comité enregistrée',
+    EXPIRED: 'Dossier expiré',
+  };
+  const key = action.toUpperCase();
+  if (known[key]) return known[key];
+  const words = action.replace(/[_.-]+/g, ' ').toLowerCase().trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function scrollToTop() {
+  try {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch {
+    /* not available (tests) */
+  }
+}
+
 export function DossierDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { token, hasAnyRole } = useAuth();
 
   const isResearcher = hasAnyRole(ROLES.CHERCHEUR);
   const isEvaluator = hasAnyRole(ROLES.AGENT_AGENCE);
+  const isCommittee = hasAnyRole(ROLES.MEMBRE_COMITE_CERT);
+  const backTo = isResearcher
+    ? '/certification/dossiers/mine'
+    : isEvaluator
+      ? '/certification/review'
+      : '/certification/decisions';
 
   const [dossier, setDossier] = useState<DossierDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,6 +127,11 @@ export function DossierDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Bring the confirmation or error message into view after each action.
+  useEffect(() => {
+    if (actionSuccess || actionError) scrollToTop();
+  }, [actionSuccess, actionError]);
 
   const presentDocTypes = useMemo(() => {
     if (!dossier) return new Set<DocType>();
@@ -232,7 +277,7 @@ export function DossierDetailPage() {
     setClaiming(true);
     try {
       await s2Api.claimDossier(id, token);
-      setActionSuccess('Dossier pris en charge (statut UNDER_REVIEW, synchronisation S1 vérifiée).');
+      setActionSuccess('Dossier pris en charge. Le système d’IA a été vérifié dans le registre AI-GRC.');
       await load();
     } catch (err) {
       setActionError(describeApiError(err, 'Impossible de prendre en charge ce dossier.'));
@@ -264,7 +309,7 @@ export function DossierDetailPage() {
     setAccepting(true);
     try {
       await s2Api.acceptDossier(id, token);
-      setActionSuccess('Dossier recevable : passage en IN_EVALUATION.');
+      setActionSuccess('Dossier accepté : il est prêt pour l’évaluation.');
       await load();
     } catch (err) {
       setActionError(describeApiError(err, "Impossible d'accepter le dossier pour évaluation."));
@@ -284,9 +329,9 @@ export function DossierDetailPage() {
   if (error || !dossier) {
     return (
       <div className="stack">
-        <Link to={isResearcher ? '/certification/dossiers/mine' : '/certification/review'} className="btn btn-sm">
+        <Link to={backTo} className="back-link">
           <ArrowLeft size={14} />
-          Retour
+          Retour à la liste
         </Link>
         <div className="error-banner">{error ?? 'Dossier introuvable.'}</div>
       </div>
@@ -298,27 +343,66 @@ export function DossierDetailPage() {
   const isTerminal = TERMINAL_STATUSES.has(dossier.status);
   const canEditAsResearcher = isResearcher && isEditable;
 
+  const perspective: Perspective = isResearcher
+    ? 'researcher'
+    : isCommittee && (dossier.status === 'EVALUATED' || !isEvaluator)
+      ? 'committee'
+      : 'evaluator';
+  const next = nextAction(dossier.status, perspective);
+
+  let nextCta: ReactNode = null;
+  if (next.yourTurn) {
+    if (perspective === 'researcher') {
+      nextCta =
+        missingDocTypes.length > 0 ? (
+          <a href="#pieces" className="btn btn-primary">
+            Ajouter les pièces ({missingDocTypes.length} manquante{missingDocTypes.length > 1 ? 's' : ''})
+          </a>
+        ) : (
+          <a href="#soumission" className="btn btn-primary">
+            Aller à la soumission
+          </a>
+        );
+    } else if (perspective === 'evaluator' && dossier.status === 'IN_EVALUATION') {
+      nextCta = (
+        <Link to={`/certification/dossiers/${dossier.id}/evaluation`} className="btn btn-primary">
+          Aller à l&apos;évaluation
+        </Link>
+      );
+    } else if (perspective === 'evaluator') {
+      nextCta = (
+        <a href="#instruction" className="btn btn-primary">
+          Aller à l&apos;instruction
+        </a>
+      );
+    } else if (perspective === 'committee') {
+      nextCta = (
+        <Link to="/certification/decisions" className="btn btn-primary">
+          Ouvrir les décisions
+        </Link>
+      );
+    }
+  }
+
   return (
     <div className="stack">
       <div className="page-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.35rem' }}>
-            <Link
-              to={isResearcher ? '/certification/dossiers/mine' : '/certification/review'}
-              className="btn btn-sm"
-            >
-              <ArrowLeft size={14} />
-              Retour
-            </Link>
-            <StatusBadge status={dossier.status} />
-            <StatusBadge status={dossier.type} />
-            <StatusBadge status={dossier.riskClass} />
-          </div>
+          <Link to={backTo} className="back-link">
+            <ArrowLeft size={14} />
+            Retour à la liste
+          </Link>
           <h1>{dossier.aiName}</h1>
           <p className="page-subtitle">
-            Dossier <code>{dossier.id}</code> · IA <code>{dossier.aiId}</code> (v{dossier.aiVersion}) ·{' '}
-            {dossier.organization}
+            {dossier.organization} · version {dossier.aiVersion} · {dossier.type === 'RECERTIFICATION' ? 'recertification' : 'première certification'}
           </p>
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.6rem' }}>
+            <StatusBadge status={dossier.status} />
+            <StatusBadge status={dossier.riskClass} />
+            <span className="ref-tag" title="Identifiant du dossier">
+              Réf. <code>{dossier.id.length > 14 ? `${dossier.id.slice(0, 8)}…` : dossier.id}</code>
+            </span>
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -337,6 +421,11 @@ export function DossierDetailPage() {
       {actionError && <div className="error-banner" style={{ marginBottom: 0 }}>{actionError}</div>}
       {actionSuccess && <div className="success-banner" style={{ marginBottom: 0 }}>{actionSuccess}</div>}
 
+      <section className="card stack" style={{ gap: '1.1rem' }}>
+        <ProcessSteps status={dossier.status} />
+        <NextStepPanel action={next}>{nextCta}</NextStepPanel>
+      </section>
+
       {openComplement && (
         <div className="warning-banner" style={{ marginBottom: 0 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem' }}>
@@ -354,6 +443,18 @@ export function DossierDetailPage() {
       <section className="card">
         <h2 style={{ fontSize: '1.05rem', marginBottom: '0.75rem' }}>Fiche du dossier</h2>
         <div className="kv-list">
+          <div>
+            <div className="kv-label">Référence du dossier</div>
+            <div className="kv-value">
+              <code>{dossier.id}</code>
+            </div>
+          </div>
+          <div>
+            <div className="kv-label">Identifiant du système d&apos;IA</div>
+            <div className="kv-value">
+              <code>{dossier.aiId}</code>
+            </div>
+          </div>
           <div>
             <div className="kv-label">Ouvert le</div>
             <div className="kv-value">{formatDateTime(dossier.openedAt)}</div>
@@ -400,12 +501,12 @@ export function DossierDetailPage() {
       </section>
 
       {/* Documents & Completeness */}
-      <section className="card stack">
+      <section className="card stack" id="pieces">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
             <h2 style={{ fontSize: '1.05rem' }}>Pièces justificatives ({dossier.documents.length})</h2>
             <p className="page-subtitle">
-              Pièces obligatoires pour la classe <strong>{dossier.riskClass}</strong> avant soumission.
+              Pièces obligatoires avant soumission (classe de risque : {statusLabel(dossier.riskClass).replace('Risque ', '')}).
             </p>
           </div>
         </div>
@@ -448,7 +549,7 @@ export function DossierDetailPage() {
               >
                 {Object.entries(DOC_TYPE_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
-                    {label} ({key})
+                    {label}
                   </option>
                 ))}
               </select>
@@ -493,7 +594,7 @@ export function DossierDetailPage() {
                   return (
                     <tr key={doc.id}>
                       <td>
-                        <StatusBadge status={doc.docType} />
+                        {DOC_TYPE_LABELS[doc.docType] ?? doc.docType}
                       </td>
                       <td>
                         <strong>{doc.fileName}</strong>
@@ -539,7 +640,7 @@ export function DossierDetailPage() {
 
       {/* Researcher Workflow Actions & Option B Prediction Endpoint */}
       {isResearcher && (
-        <div className="grid-2">
+        <div className="grid-2" id="soumission">
           <section className="card stack">
             <h2 style={{ fontSize: '1.05rem' }}>Soumission &amp; Retrait</h2>
 
@@ -583,7 +684,7 @@ export function DossierDetailPage() {
               </>
             ) : (
               <p className="page-subtitle">
-                Le dossier est au statut <strong>{dossier.status}</strong> : il n&apos;est plus modifiable.
+                Le dossier est à l&apos;étape « {statusLabel(dossier.status)} » : il n&apos;est plus modifiable.
               </p>
             )}
 
@@ -628,10 +729,10 @@ export function DossierDetailPage() {
           <section className="card stack">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Globe size={18} color="var(--teal)" />
-              <h2 style={{ fontSize: '1.05rem' }}>Endpoint de prédiction (Option B)</h2>
+              <h2 style={{ fontSize: '1.05rem' }}>Évaluation automatique (facultatif)</h2>
             </div>
             <p className="page-subtitle">
-              URL appelée par l&apos;évaluateur lors d&apos;une évaluation automatisée sur jeu de test scellé.
+              Indiquez l&apos;adresse de prédiction de votre modèle : l&apos;agence pourra alors le tester automatiquement sur un jeu de données scellé, sans que vous y ayez accès.
             </p>
 
             {dossier.predictionEndpointUrl && (
@@ -684,16 +785,16 @@ export function DossierDetailPage() {
 
       {/* Evaluator Review Actions (Phase 3) */}
       {isEvaluator && (
-        <section className="card stack">
+        <section className="card stack" id="instruction">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <ClipboardCheck size={18} color="var(--teal)" />
-            <h2 style={{ fontSize: '1.05rem' }}>Instruction évaluateur (S2)</h2>
+            <h2 style={{ fontSize: '1.05rem' }}>Instruction du dossier</h2>
           </div>
 
           {dossier.status === 'SUBMITTED' && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
               <p className="page-subtitle" style={{ marginTop: 0 }}>
-                Prendre ce dossier en charge vérifie auprès de S1 que le modèle est toujours <code>REGISTERED</code> (M1).
+                La prise en charge vérifie que le système d&apos;IA est toujours enregistré dans le registre AI-GRC.
               </p>
               <button
                 type="button"
@@ -702,7 +803,7 @@ export function DossierDetailPage() {
                 onClick={() => void handleClaimDossier()}
               >
                 <ShieldCheck size={15} />
-                {claiming ? 'Prise en charge...' : 'Prendre en charge (Claim)'}
+                {claiming ? 'Prise en charge...' : 'Prendre en charge'}
               </button>
             </div>
           )}
@@ -738,8 +839,8 @@ export function DossierDetailPage() {
                 <div>
                   <h3 style={{ fontSize: '0.95rem', marginBottom: '0.35rem' }}>Validation de recevabilité</h3>
                   <p className="page-subtitle" style={{ marginTop: 0 }}>
-                    Si toutes les pièces sont conformes, passez le dossier au statut <code>IN_EVALUATION</code> pour
-                    lancer les tests sur jeu scellé.
+                    Si toutes les pièces sont conformes, acceptez le dossier pour lancer l&apos;évaluation sur un jeu
+                    de test scellé.
                   </p>
                 </div>
                 <div>
@@ -761,7 +862,7 @@ export function DossierDetailPage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
               <p className="page-subtitle" style={{ marginTop: 0 }}>
                 {dossier.status === 'IN_EVALUATION'
-                  ? "Le dossier est prêt pour l'évaluation sur jeu scellé (Option A manuelle ou Option B automatisée)."
+                  ? "Le dossier est prêt : saisissez les résultats fournis ou lancez un test automatique sur jeu scellé."
                   : "L'évaluation est finalisée. Consultez les résultats et le rapport figé."}
               </p>
               <Link to={`/certification/dossiers/${dossier.id}/evaluation`} className="btn btn-primary">
@@ -775,7 +876,7 @@ export function DossierDetailPage() {
             dossier.status !== 'IN_EVALUATION' &&
             dossier.status !== 'EVALUATED' && (
               <p className="page-subtitle" style={{ marginTop: 0 }}>
-                Aucune action d&apos;instruction disponible au statut <strong>{dossier.status}</strong>.
+                Aucune action d&apos;instruction à l&apos;étape « {statusLabel(dossier.status)} ».
               </p>
             )}
         </section>
@@ -870,10 +971,10 @@ export function DossierDetailPage() {
             {dossier.history.map((entry, idx) => (
               <li key={`${entry.at}-${entry.action}-${idx}`} className="timeline-item">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <strong>{entry.action}</strong>
+                  <strong>{humanizeAction(entry.action)}</strong>
                   {entry.from && entry.to && (
                     <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                      {entry.from} → {entry.to}
+                      {statusLabel(entry.from)} → {statusLabel(entry.to)}
                     </span>
                   )}
                 </div>

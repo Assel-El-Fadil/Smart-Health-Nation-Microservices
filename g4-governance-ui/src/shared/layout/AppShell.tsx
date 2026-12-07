@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Activity,
   Award,
   BarChart3,
   ClipboardCheck,
@@ -9,6 +8,7 @@ import {
   FileText,
   FolderKanban,
   Gavel,
+  Home,
   LogOut,
   ShieldAlert,
   ShieldCheck,
@@ -23,94 +23,120 @@ interface NavItem {
   roles?: string[];
 }
 
-const S2_ITEMS: NavItem[] = [
-  { to: '/certification/registry', label: 'Registre public', icon: <Award size={15} /> },
-  { to: '/certification/dossiers/mine', label: 'Mes dossiers', icon: <FolderKanban size={15} />, roles: [ROLES.CHERCHEUR] },
-  { to: '/certification/review', label: 'File évaluateur', icon: <ClipboardCheck size={15} />, roles: [ROLES.AGENT_AGENCE] },
-  { to: '/certification/test-sets', label: 'Jeux scellés', icon: <Database size={15} />, roles: [ROLES.AGENT_AGENCE] },
+interface NavSection {
+  label: string;
+  items: NavItem[];
+}
+
+const ICON = 16;
+
+const SECTIONS: NavSection[] = [
   {
-    to: '/certification/decisions',
-    label: 'Décisions comité',
-    icon: <Gavel size={15} />,
-    roles: [ROLES.MEMBRE_COMITE_CERT],
+    label: 'Mon espace',
+    items: [
+      {
+        to: '/accueil',
+        label: 'Accueil · À faire',
+        icon: <Home size={ICON} />,
+        roles: [ROLES.CHERCHEUR, ROLES.AGENT_AGENCE, ROLES.MEMBRE_COMITE_CERT],
+      },
+    ],
   },
   {
-    to: '/certification/suspensions',
-    label: 'Suspensions (M2)',
-    icon: <ShieldAlert size={15} />,
-    roles: [ROLES.MEMBRE_COMITE_CERT],
+    label: 'Registre',
+    items: [{ to: '/certification/registry', label: 'Registre public', icon: <Award size={ICON} /> }],
   },
   {
-    to: '/certification/indicators',
-    label: 'Indicateurs',
-    icon: <BarChart3 size={15} />,
-    roles: [ROLES.AGENT_AGENCE, ROLES.MEMBRE_COMITE_CERT],
+    label: 'Espace chercheur',
+    items: [
+      { to: '/certification/dossiers/mine', label: 'Mes dossiers', icon: <FolderKanban size={ICON} />, roles: [ROLES.CHERCHEUR] },
+      { to: '/ai-grc/my-ais', label: 'Mes systèmes d’IA', icon: <FileText size={ICON} />, roles: [ROLES.CHERCHEUR] },
+    ],
+  },
+  {
+    label: 'Instruction',
+    items: [
+      { to: '/certification/review', label: 'Dossiers à instruire', icon: <ClipboardCheck size={ICON} />, roles: [ROLES.AGENT_AGENCE] },
+      { to: '/certification/test-sets', label: 'Jeux de test scellés', icon: <Database size={ICON} />, roles: [ROLES.AGENT_AGENCE] },
+      { to: '/ai-grc/review', label: 'Classification des risques', icon: <ShieldCheck size={ICON} />, roles: [ROLES.AGENT_AGENCE] },
+    ],
+  },
+  {
+    label: 'Comité de certification',
+    items: [
+      { to: '/certification/decisions', label: 'Décisions', icon: <Gavel size={ICON} />, roles: [ROLES.MEMBRE_COMITE_CERT] },
+      { to: '/certification/suspensions', label: 'Incidents et suspensions', icon: <ShieldAlert size={ICON} />, roles: [ROLES.MEMBRE_COMITE_CERT] },
+    ],
+  },
+  {
+    label: 'Pilotage',
+    items: [
+      {
+        to: '/certification/indicators',
+        label: 'Indicateurs',
+        icon: <BarChart3 size={ICON} />,
+        roles: [ROLES.AGENT_AGENCE, ROLES.MEMBRE_COMITE_CERT],
+      },
+    ],
   },
 ];
 
-const S1_ITEMS: NavItem[] = [
-  { to: '/ai-grc/my-ais', label: 'Mes IA (S1)', icon: <FileText size={15} />, roles: [ROLES.CHERCHEUR] },
-  { to: '/ai-grc/review', label: 'Classification S1', icon: <ShieldCheck size={15} />, roles: [ROLES.AGENT_AGENCE] },
-];
+const ROLE_LABELS: Record<string, string> = {
+  [ROLES.CHERCHEUR]: 'Chercheur',
+  [ROLES.AGENT_AGENCE]: 'Évaluateur de l’agence',
+  [ROLES.MEMBRE_COMITE_CERT]: 'Membre du comité',
+};
+
+function currentSection(pathname: string): string {
+  for (const section of SECTIONS) {
+    for (const item of section.items) {
+      if (pathname === item.to) return `${section.label} · ${item.label}`;
+    }
+  }
+  if (pathname.endsWith('/evaluation')) return 'Instruction · Évaluation du dossier';
+  if (pathname.startsWith('/certification/dossiers/')) return 'Dossier de certification';
+  return 'Certification des dispositifs médicaux d’IA';
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, activeDevPersonaId, authError, switching, hasAnyRole, switchDevPersona, logout } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
 
-  const visibleS2 = S2_ITEMS.filter((item) => !item.roles || hasAnyRole(...item.roles));
-  const visibleS1 = S1_ITEMS.filter((item) => !item.roles || hasAnyRole(...item.roles));
+  // Changing profile lands on that profile's task board instead of a page it may not be allowed to see.
+  async function changePersona(personaId: string) {
+    await switchDevPersona(personaId);
+    navigate(personaId === 'public' ? '/certification/registry' : '/accueil');
+  }
+
+  function handleLogout() {
+    logout();
+    navigate('/certification/registry');
+  }
+
+  const sections = SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => !item.roles || hasAnyRole(...item.roles)),
+  })).filter((section) => section.items.length > 0);
+
+  const roleLabel = user ? user.roles.map((r) => ROLE_LABELS[r] ?? r).join(' · ') || 'Aucun rôle' : '';
 
   return (
     <div className="app-root">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <NavLink to="/certification/registry" className="brand">
-            <ShieldCheck size={24} />
-            <span>
-              Maroc Smart Health Nation 2030
-              <span className="brand-sub">Portail G4 · AI-GRC (S1) &amp; Certification DM-IA (S2)</span>
-            </span>
-          </NavLink>
-
-          <div className="auth-controls">
-            {user ? (
-              <span className="badge badge-info">
-                {user.uid} · {user.roles.join(', ') || 'AUCUN_ROLE'}
-              </span>
-            ) : (
-              <span className="badge badge-neutral">Visiteur public</span>
-            )}
-
-            {import.meta.env.DEV && (
-              <select
-                aria-label="Profil de développement"
-                className="select-input"
-                value={activeDevPersonaId}
-                disabled={switching}
-                onChange={(e) => void switchDevPersona(e.target.value)}
-              >
-                {DEV_PERSONAS.map((persona) => (
-                  <option key={persona.id} value={persona.id}>
-                    {persona.label}
-                  </option>
-                ))}
-                {activeDevPersonaId === 'custom' && <option value="custom">Jeton externe</option>}
-              </select>
-            )}
-
-            {user && (
-              <button type="button" className="btn" onClick={logout} title="Déconnexion">
-                <LogOut size={14} />
-                Quitter
-              </button>
-            )}
-          </div>
-        </div>
+      <aside className="sidebar">
+        <NavLink to="/" className="brand">
+          <span className="brand-mark" aria-hidden="true">DM</span>
+          <span>
+            <span className="brand-title">Certification DM-IA</span>
+            <span className="brand-sub">Maroc Smart Health Nation</span>
+          </span>
+        </NavLink>
 
         <nav className="nav-bar" aria-label="Navigation principale">
-          <div className="nav-inner">
-            <div className="nav-group">
-              <span className="nav-group-label">S2 · Certification</span>
-              {visibleS2.map((item) => (
+          {sections.map((section) => (
+            <div className="nav-group" key={section.label}>
+              <span className="nav-group-label">{section.label}</span>
+              {section.items.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -121,38 +147,78 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </NavLink>
               ))}
             </div>
-
-            {visibleS1.length > 0 && (
-              <div className="nav-group">
-                <span className="nav-group-label">S1 · AI-GRC</span>
-                {visibleS1.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-                  >
-                    {item.icon}
-                    {item.label}
-                  </NavLink>
-                ))}
-              </div>
-            )}
-          </div>
+          ))}
         </nav>
-      </header>
 
-      <main className="main-content">
-        {authError && <div className="error-banner">{authError}</div>}
-        {children}
-      </main>
+        <div className="sidebar-footer">
+          Gouvernance et certification des IA médicales
+          <br />
+          Groupe G4
+        </div>
+      </aside>
 
-      <footer className="footer">
-        <span>
-          <Activity size={14} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />
-          Groupe G4 — Gouvernance IA &amp; Certification DM-IA
-        </span>
-        <span>S1 (`ms-ai-grc`) &amp; S2 (`ms-certification-dm-ia`)</span>
-      </footer>
+      <div className="workspace">
+        <header className="topbar">
+          <div className="topbar-inner">
+            <span className="topbar-context">
+              <strong>{currentSection(pathname)}</strong>
+            </span>
+
+            <div className="auth-controls">
+              {user ? (
+                <div className="user-chip">
+                  <span className="user-avatar" aria-hidden="true">
+                    {user.uid.replace(/[^a-z0-9]/gi, '').slice(0, 2)}
+                  </span>
+                  <span className="user-meta">
+                    <span>{user.uid}</span>
+                    <span>{roleLabel}</span>
+                  </span>
+                </div>
+              ) : (
+                <span className="badge badge-neutral">Visiteur public</span>
+              )}
+
+              {user && (
+                <button type="button" className="btn btn-sm" onClick={handleLogout} title="Se déconnecter">
+                  <LogOut size={14} />
+                  Déconnexion
+                </button>
+              )}
+
+              {import.meta.env.DEV && (
+                <label className="demo-switch">
+                  Profil de démonstration
+                  <select
+                    aria-label="Profil de développement"
+                    className="select-input"
+                    value={activeDevPersonaId}
+                    disabled={switching}
+                    onChange={(e) => void changePersona(e.target.value)}
+                  >
+                    {DEV_PERSONAS.map((persona) => (
+                      <option key={persona.id} value={persona.id}>
+                        {persona.label}
+                      </option>
+                    ))}
+                    {activeDevPersonaId === 'custom' && <option value="custom">Jeton externe</option>}
+                  </select>
+                </label>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="main-content">
+          {authError && <div className="error-banner">{authError}</div>}
+          {children}
+        </main>
+
+        <footer className="footer">
+          <span>Plateforme Maroc Smart Health Nation · Certification des dispositifs médicaux d’IA</span>
+          <span>Données publiques du registre réutilisables sans authentification</span>
+        </footer>
+      </div>
     </div>
   );
 }

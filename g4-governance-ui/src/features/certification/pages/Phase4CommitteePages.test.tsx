@@ -324,7 +324,7 @@ describe('Phase 4 Committee & Indicators Pages', () => {
       expect(screen.getByText('4.5 j')).toBeInTheDocument();
     });
     expect(screen.getByText(/Hors compléments/i)).toBeInTheDocument();
-    expect(screen.getByText('CERTIFIED')).toBeInTheDocument();
+    expect(screen.getByText('Certifié')).toBeInTheDocument();
     expect(screen.getByText('6.2 j')).toBeInTheDocument();
   });
 });

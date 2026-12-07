@@ -83,7 +83,7 @@ export function PublicRegistryPage() {
         <div>
           <h1>Registre public des DM-IA certifiés</h1>
           <p className="page-subtitle">
-            Consultation ouverte des systèmes d&apos;IA médicale certifiés ou suspendus (accès sans authentification).
+            Liste officielle des systèmes d&apos;IA médicale certifiés ou suspendus. Consultation libre, sans compte.
           </p>
         </div>
         <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
@@ -118,8 +118,8 @@ export function PublicRegistryPage() {
               }}
             >
               <option value="">Tous</option>
-              <option value="CERTIFIED">CERTIFIED</option>
-              <option value="SUSPENDED">SUSPENDED</option>
+              <option value="CERTIFIED">Certifié</option>
+              <option value="SUSPENDED">Suspendu</option>
             </select>
           </div>
 
@@ -135,9 +135,9 @@ export function PublicRegistryPage() {
               }}
             >
               <option value="">Toutes</option>
-              <option value="LOW">LOW</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="HIGH">HIGH</option>
+              <option value="LOW">Faible</option>
+              <option value="MEDIUM">Modéré</option>
+              <option value="HIGH">Élevé</option>
             </select>
           </div>
 
@@ -252,7 +252,7 @@ export function PublicRegistryPage() {
           <div className="modal-card stack" onClick={(e) => e.stopPropagation()}>
             <div className="page-header" style={{ marginBottom: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <Award size={20} color="var(--teal)" />
+                <Award size={20} color="var(--teal)" strokeWidth={1.75} />
                 <div>
                   <h2 style={{ fontSize: '1.1rem' }}>{selected.name}</h2>
                   <p className="page-subtitle">

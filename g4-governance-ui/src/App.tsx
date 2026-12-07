@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './shared/auth/AuthContext';
+import { AuthProvider, useAuth } from './shared/auth/AuthContext';
+import { HomePage } from './features/certification/pages/HomePage';
 import { ROLES } from './shared/auth/jwt';
 import { RoleGuard } from './shared/auth/RoleGuard';
 import { AppShell } from './shared/layout/AppShell';
@@ -14,11 +15,25 @@ import { SuspensionCasesPage } from './features/certification/pages/SuspensionCa
 import { TestSetsPage } from './features/certification/pages/TestSetsPage';
 import { AiGrcPlaceholderPage } from './features/ai-grc/pages/AiGrcPlaceholderPage';
 
+/** Signed-in users land on their task board; visitors on the public registry. */
+function StartPage() {
+  const { user } = useAuth();
+  return <Navigate to={user ? '/accueil' : '/certification/registry'} replace />;
+}
+
 export function AppRoutes() {
   return (
     <AppShell>
       <Routes>
-        <Route path="/" element={<Navigate to="/certification/registry" replace />} />
+        <Route path="/" element={<StartPage />} />
+        <Route
+          path="/accueil"
+          element={
+            <RoleGuard roles={[ROLES.CHERCHEUR, ROLES.AGENT_AGENCE, ROLES.MEMBRE_COMITE_CERT]}>
+              <HomePage />
+            </RoleGuard>
+          }
+        />
 
         {/* S2 — Public */}
         <Route path="/certification/registry" element={<PublicRegistryPage />} />
@@ -99,8 +114,8 @@ export function AppRoutes() {
           element={
             <RoleGuard roles={[ROLES.CHERCHEUR]}>
               <AiGrcPlaceholderPage
-                title="Mes IA déclarées (S1)"
-                description="Déclaration des modèles IA, analyse d'impact et statut REGISTERED."
+                title="Mes systèmes d’IA"
+                description="Déclaration des systèmes d’IA et analyse d’impact."
               />
             </RoleGuard>
           }
@@ -110,14 +125,14 @@ export function AppRoutes() {
           element={
             <RoleGuard roles={[ROLES.AGENT_AGENCE]}>
               <AiGrcPlaceholderPage
-                title="Classification des risques (S1)"
-                description="Validation des classes LOW / MEDIUM / HIGH et publication au registre S1."
+                title="Classification des risques"
+                description="Validation de la classe de risque des systèmes d’IA déclarés."
               />
             </RoleGuard>
           }
         />
 
-        <Route path="*" element={<Navigate to="/certification/registry" replace />} />
+        <Route path="*" element={<StartPage />} />
       </Routes>
     </AppShell>
   );

@@ -93,7 +93,7 @@ export function SuspensionCasesPage() {
       setSelectedCase(updated);
       setJustification('');
       setActionSuccess(
-        `Cas ${updated.referenceS2} résolu (${updated.status}) — notification S3 planifiée dans l'outbox.`,
+        `Cas ${updated.referenceS2} résolu (${updated.status}) — la décision sera transmise au MACERT.`,
       );
       await loadList();
     } catch (err) {
@@ -110,10 +110,10 @@ export function SuspensionCasesPage() {
     setRetryingS3(true);
     try {
       const res = await s2Api.retrySuspensionS3Deliveries(selectedCase.id, token);
-      setActionSuccess(`${res.requeued} envoi(s) S3 remis en file d'attente.`);
+      setActionSuccess(`${res.requeued} transmission(s) relancée(s).`);
       await loadDetail(selectedCase.id);
     } catch (err) {
-      setActionError(describeApiError(err, 'Impossible de relancer les envois S3.'));
+      setActionError(describeApiError(err, 'Impossible de relancer les transmissions.'));
     } finally {
       setRetryingS3(false);
     }
@@ -144,9 +144,9 @@ export function SuspensionCasesPage() {
     <div className="stack">
       <div className="page-header">
         <div>
-          <h1>Cas de suspension (M2 / S3)</h1>
+          <h1>Incidents et suspensions</h1>
           <p className="page-subtitle">
-            Incidents transmis par S3 (Matériovigilance) : décision du comité, suivi de l&apos;outbox S3 et recertification.
+            Incidents graves signalés par le MACERT sur des IA certifiées : examen par le comité, décision de maintien ou de suspension, et suivi des transmissions.
           </p>
         </div>
         <button type="button" className="btn" onClick={() => void loadList()} disabled={loading}>
@@ -181,9 +181,9 @@ export function SuspensionCasesPage() {
               }}
             >
               <option value="">Tous</option>
-              <option value="OPEN">OPEN</option>
-              <option value="CONFIRMED">CONFIRMED</option>
-              <option value="MAINTAINED">MAINTAINED</option>
+              <option value="OPEN">À examiner</option>
+              <option value="CONFIRMED">Suspension confirmée</option>
+              <option value="MAINTAINED">Certification maintenue</option>
             </select>
           </div>
         </div>
@@ -202,7 +202,7 @@ export function SuspensionCasesPage() {
                   <tr>
                     <th>Référence S2</th>
                     <th>IA / Certificat</th>
-                    <th>Incident S3</th>
+                    <th>Incident</th>
                     <th>Gravité</th>
                     <th>Statut</th>
                     <th>Reçu le</th>
@@ -317,7 +317,7 @@ export function SuspensionCasesPage() {
 
               {selectedCase.summary && (
                 <div className="warning-banner" style={{ marginBottom: 0 }}>
-                  <strong>Résumé de l&apos;incident (S3) :</strong> {selectedCase.summary}
+                  <strong>Résumé de l&apos;incident :</strong> {selectedCase.summary}
                 </div>
               )}
 
@@ -337,7 +337,7 @@ export function SuspensionCasesPage() {
                   <div className="kv-value">{selectedCase.establishmentId ?? '—'}</div>
                 </div>
                 <div>
-                  <div className="kv-label">Risque déclaré S3</div>
+                  <div className="kv-label">Gravité déclarée</div>
                   <div className="kv-value">{selectedCase.riskClassFromS3 ?? '—'}</div>
                 </div>
                 <div>
@@ -356,7 +356,7 @@ export function SuspensionCasesPage() {
                   style={{ borderTop: '1px solid var(--border)', paddingTop: '1rem' }}
                   onSubmit={handleResolve}
                 >
-                  <h3 style={{ fontSize: '0.98rem' }}>Résolution du comité (M2)</h3>
+                  <h3 style={{ fontSize: '0.98rem' }}>Résolution du comité</h3>
 
                   <div className="field" style={{ maxWidth: 420 }}>
                     <label htmlFor="susp-outcome">Décision sur la suspension</label>
@@ -380,7 +380,7 @@ export function SuspensionCasesPage() {
                     <textarea
                       id="susp-justif"
                       className="textarea-input"
-                      placeholder="Analyse de l'incident M2 et motifs de la décision..."
+                      placeholder="Analyse de l'incident et motifs de la décision..."
                       value={justification}
                       onChange={(e) => setJustification(e.target.value)}
                       required
@@ -402,7 +402,7 @@ export function SuspensionCasesPage() {
               {selectedCase.s3Deliveries && selectedCase.s3Deliveries.length > 0 && (
                 <div className="stack" style={{ borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                    <h3 style={{ fontSize: '0.98rem' }}>Notifications sortantes vers S3 (Outbox)</h3>
+                    <h3 style={{ fontSize: '0.98rem' }}>Transmissions au MACERT</h3>
                     {hasFailedDelivery && (
                       <button
                         type="button"
@@ -421,7 +421,7 @@ export function SuspensionCasesPage() {
                       <thead>
                         <tr>
                           <th>Décision S2</th>
-                          <th>Statut outbox</th>
+                          <th>Statut</th>
                           <th>Tentatives</th>
                           <th>Acquitté le</th>
                           <th>Prochaine tentative</th>

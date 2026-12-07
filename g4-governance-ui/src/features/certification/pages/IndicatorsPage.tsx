@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Award, BarChart3, Clock, RefreshCw, ShieldAlert } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import { StatusBadge } from '../../../shared/layout/StatusBadge';
 import { s2Api } from '../api/s2Api';
@@ -52,7 +52,7 @@ export function IndicatorsPage() {
         <div>
           <h1>Indicateurs de certification</h1>
           <p className="page-subtitle">
-            Tableau de bord interne (spécification 11.1) — agrégats sans données individuelles.
+            Suivi de l&apos;activité de certification. Données agrégées, sans information individuelle.
           </p>
         </div>
         <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
@@ -70,93 +70,54 @@ export function IndicatorsPage() {
       ) : data ? (
         <>
           <div className="grid-3">
-            <section className="card stack" style={{ gap: '0.35rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--teal-mid)' }}>
-                <Award size={16} />
-                <span className="kv-label">IA médicales certifiées</span>
-              </div>
-              <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--teal)' }}>
-                {data.certifiedCount}
-              </div>
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            <section className="card kpi">
+              <span className="kpi-label">IA médicales certifiées</span>
+              <span className="kpi-value">{data.certifiedCount}</span>
+              <span className="kpi-note">
                 Dont secteur public : <strong>{data.publicSectorCertifiedCount}</strong>
-              </div>
+              </span>
             </section>
 
-            <section className="card stack" style={{ gap: '0.35rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--warning)' }}>
-                <ShieldAlert size={16} />
-                <span className="kv-label">IA médicales suspendues</span>
-              </div>
-              <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--warning)' }}>
+            <section className="card kpi">
+              <span className="kpi-label">IA médicales suspendues</span>
+              <span className="kpi-value" style={{ color: data.suspendedCount > 0 ? 'var(--warning)' : undefined }}>
                 {data.suspendedCount}
-              </div>
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                Cas M2 ouverts : <strong>{data.suspensionCases.open}</strong>
-              </div>
+              </span>
+              <span className="kpi-note">
+                Incidents en cours d&apos;examen : <strong>{data.suspensionCases.open}</strong>
+              </span>
             </section>
 
-            <section className="card stack" style={{ gap: '0.35rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--info)' }}>
-                <Clock size={16} />
-                <span className="kv-label">Délai moyen d&apos;instruction</span>
-              </div>
-              <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--navy)' }}>
-                {formatDays(data.averageProcessingDays)}
-              </div>
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            <section className="card kpi">
+              <span className="kpi-label">Délai moyen d&apos;instruction</span>
+              <span className="kpi-value">{formatDays(data.averageProcessingDays)}</span>
+              <span className="kpi-note">
                 Hors compléments : <strong>{formatDays(data.averageProcessingDaysExcludingComplements)}</strong> ·{' '}
-                {data.decidedDossiers} dossier(s)
-              </div>
+                {data.decidedDossiers} dossier(s) décidé(s)
+              </span>
             </section>
           </div>
 
           <section className="card stack">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <BarChart3 size={18} color="var(--teal)" />
-                <h2 style={{ fontSize: '1.05rem' }}>Répartition des dossiers par statut</h2>
-              </div>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                Mise à jour : {formatDateTime(data.asOf)}
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <h2>Répartition des dossiers par statut</h2>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                Données au {formatDateTime(data.asOf)}
               </span>
             </div>
 
-            <div className="stack" style={{ gap: '0.55rem' }}>
+            <div className="stack" style={{ gap: '0.6rem' }}>
               {statusEntries.map(([status, count]) => {
-                const widthPct = count === 0 ? 0 : Math.max(4, Math.round((count / maxStatusCount) * 100));
+                const widthPct = count === 0 ? 0 : Math.max(3, Math.round((count / maxStatusCount) * 100));
                 return (
-                  <div
-                    key={status}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '190px 1fr 48px',
-                      alignItems: 'center',
-                      gap: '0.75rem',
-                    }}
-                  >
+                  <div key={status} className="bar-row">
                     <div>
                       <StatusBadge status={status} />
                     </div>
-                    <div
-                      style={{
-                        height: 12,
-                        borderRadius: 999,
-                        background: 'var(--mint-soft)',
-                        border: '1px solid var(--border)',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${widthPct}%`,
-                          height: '100%',
-                          background: 'var(--teal-mid)',
-                          borderRadius: 999,
-                        }}
-                      />
+                    <div className="bar-track">
+                      <div className="bar-fill" style={{ width: `${widthPct}%` }} />
                     </div>
-                    <strong style={{ textAlign: 'right', fontSize: '0.88rem' }}>{count}</strong>
+                    <strong style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{count}</strong>
                   </div>
                 );
               })}
@@ -165,9 +126,9 @@ export function IndicatorsPage() {
 
           <div className="grid-2">
             <section className="card stack">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <ShieldAlert size={17} color="var(--teal)" />
-                <h2 style={{ fontSize: '1rem' }}>Suivi M2 / Objectif 30 jours</h2>
+              <div>
+                <h2>Incidents signalés</h2>
+                <p className="page-subtitle">Objectif : décision du comité sous 30 jours.</p>
               </div>
               <div className="kv-list">
                 <div>
@@ -183,16 +144,16 @@ export function IndicatorsPage() {
                   <div className="kv-value">{data.suspensionCases.resolvedWithin30Days}</div>
                 </div>
                 <div>
-                  <div className="kv-label">Délai moyen M2</div>
+                  <div className="kv-label">Délai moyen d&apos;examen</div>
                   <div className="kv-value">{formatDays(data.suspensionCases.averageReviewDays)}</div>
                 </div>
               </div>
             </section>
 
             <section className="card stack">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <Activity size={17} color="var(--teal)" />
-                <h2 style={{ fontSize: '1rem' }}>Exécutions &amp; Outbox S3</h2>
+              <div>
+                <h2>Évaluations et transmissions</h2>
+                <p className="page-subtitle">Décisions transmises au centre de cybersécurité (MACERT).</p>
               </div>
               <div className="kv-list">
                 <div>
@@ -204,11 +165,11 @@ export function IndicatorsPage() {
                   <div className="kv-value">{data.evaluations.failed}</div>
                 </div>
                 <div>
-                  <div className="kv-label">Outbox S3 en attente</div>
+                  <div className="kv-label">Transmissions en attente</div>
                   <div className="kv-value">{data.s3Deliveries.pending}</div>
                 </div>
                 <div>
-                  <div className="kv-label">Outbox S3 en échec</div>
+                  <div className="kv-label">Transmissions en échec</div>
                   <div className="kv-value">{data.s3Deliveries.failed}</div>
                 </div>
               </div>

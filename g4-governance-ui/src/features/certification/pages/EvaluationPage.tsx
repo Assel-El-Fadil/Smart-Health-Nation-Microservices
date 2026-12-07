@@ -493,7 +493,7 @@ export function EvaluationPage() {
                       onClick={() => void handleRetry(ev.id)}
                     >
                       <RotateCcw size={15} />
-                      {retryingId === ev.id ? 'Relance...' : 'Relancer (Retry)'}
+                      {retryingId === ev.id ? 'Relance...' : 'Relancer l’évaluation'}
                     </button>
                   )}
 

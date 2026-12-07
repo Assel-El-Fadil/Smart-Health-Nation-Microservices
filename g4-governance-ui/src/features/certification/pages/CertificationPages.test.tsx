@@ -134,7 +134,7 @@ describe('Phase 1 & 2 Certification Pages', () => {
       </AuthProvider>,
     );
 
-    const input = screen.getByLabelText(/Identifiant IA/i) as HTMLInputElement;
+    const input = screen.getByLabelText(/Identifiant du système/i) as HTMLInputElement;
     expect(input.value).toBe('ai-7f3a21');
 
     fireEvent.click(screen.getByRole('button', { name: /Ouvrir le dossier/i }));

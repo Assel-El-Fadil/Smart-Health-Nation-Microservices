@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { StatusBadge } from '../../../shared/layout/StatusBadge';
 
 interface AiGrcPlaceholderProps {
   title: string;
@@ -8,21 +7,29 @@ interface AiGrcPlaceholderProps {
 
 export function AiGrcPlaceholderPage({ title, description }: AiGrcPlaceholderProps) {
   return (
-    <section className="card">
+    <div className="stack">
       <div className="page-header">
         <div>
           <h1>{title}</h1>
-          <p className="page-subtitle">Module S1 (`features/ai-grc`, géré indépendamment de S2) — {description}</p>
+          <p className="page-subtitle">{description}</p>
         </div>
-        <StatusBadge status="DRAFT" />
       </div>
-      <p style={{ fontSize: '0.9rem', marginBottom: '1rem' }}>
-        Lorsque l&apos;équipe S1 (`ms-ai-grc`) livrera ses endpoints, les cartes IA au statut <code>REGISTERED</code>{' '}
-        pointeront vers S2 :
-      </p>
-      <Link to="/certification/dossiers/mine?aiId=ai-7f3a21" className="btn btn-primary" style={{ textDecoration: 'none' }}>
-        Ouvrir un dossier S2 pour ai-7f3a21
-      </Link>
-    </section>
+
+      <section className="card stack" style={{ gap: '0.75rem' }}>
+        <span className="badge badge-neutral" style={{ alignSelf: 'flex-start' }}>
+          Module en cours d&apos;intégration
+        </span>
+        <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', maxWidth: '68ch' }}>
+          Cet espace sera alimenté par le registre de gouvernance des IA (AI-GRC). En attendant, un dossier de
+          certification peut être ouvert directement à partir de l&apos;identifiant d&apos;un système d&apos;IA
+          enregistré.
+        </p>
+        <div>
+          <Link to="/certification/dossiers/mine?aiId=ai-7f3a21" className="btn btn-primary">
+            Ouvrir un dossier de certification
+          </Link>
+        </div>
+      </section>
+    </div>
   );
 }
