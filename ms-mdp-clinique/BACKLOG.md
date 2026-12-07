@@ -40,6 +40,16 @@ Follow-ups left by it:
 - The count includes every human role: a busy pharmacist or a reception desk opening 50 dossiers in an hour raises an alert. Say if some roles should be left out.
 - The `next` link of our `AuditEvent` search is relative (`AuditEventReadController`, Person 1) while S3's forensic client follows it as given: a search of more than 100 events fails on its second page. Tell Person 1 and S3.
 
+## Topic B: left to settle
+
+The consumer is built (`conventions.md` §6) against a payload shape of our own: `{source, patient, consultations[{version, consultation}]}` in the field names of `DPI_Reference.md` §2. Still to agree with G5 and G1: the real payload (`DPI_Reference.md` §6, point 3), the final topic name, the message key (the INS or the consultation id would keep one patient's messages in order, which the version check assumes), the dead-letter topic `<topic>.dlq` and broker access for G5's producers. Until then the name is the setting `KAFKA_TOPIC_B` (default `g5.dossier.updated`), and the shared broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count). The reshaping is confined to `TopicBMessageReader` and `TopicBMessage`.
+
+Follow-ups left by it:
+- G5's copy replaces what S4 wrote on the same dossier: allergies, conditions, observations, attached documents and the visit report (a replaced report is not appended to `compte_rendu_history`). Only insurance, consent and dispensations are protected. Agree with G5 which fields it owns.
+- A narrow race: a Topic C dispensation stored between the consumer's read of a consultation and its write of `prescriptions` is lost. An optimistic check on the stored prescriptions would close it, if it matters.
+- A patient created by Topic B has no `insurance` (every dossier must carry it, `conventions.md` §1) and starts without research consent.
+- `source` is whatever the message declares: there is no token on Kafka, so the audit agent `groupe-e.<source>` is not verified.
+
 ## Topic A: left to settle
 
 The producer is built (`conventions.md` §6). Still to agree with G3 and G1: the final topic name, the message key (INS) and broker access for G3's consumer (`DPI_Reference.md` §6, point 2). Until then the name is the setting `KAFKA_TOPIC_A` (default `g4.dossier.research-consented`), and the shared broker creates no topic by itself.
@@ -47,5 +57,5 @@ The producer is built (`conventions.md` §6). Still to agree with G3 and G1: the
 Follow-ups left by it:
 - **No outbox**: a publish that fails (broker away) is logged and dropped, then made up for by the patient's next durable change. If G3 needs every change delivered, add a transactional outbox.
 - The bundle is assembled on the thread of the write. Move it to an async executor if dossiers grow large enough to slow the API.
-- The Topic B consumer (not built) must call `DossierPublicationService.publishIfConsented` after its upsert.
+- The Topic B consumer calls `DossierPublicationService.publishIfConsented` after each message it applies.
 

@@ -88,18 +88,19 @@ services:
       timeout: 8s
       retries: 20
 
-  # One shot: creates the topics we use, then exits. Topic A is ours; G2 owns Topic C and its dead-letter topic is
-  # ours: all are created here only because the local broker does not create topics by itself.
+  # One shot: creates the topics we use, then exits. Topic A is ours; G5 owns Topic B and G2 owns Topic C, and their
+  # dead-letter topics are ours: all are created here only because the local broker does not create topics by itself.
   kafka-init:
     image: *kafka-image
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        for topic in "$$TOPIC_A" "$$TOPIC_C" "$$TOPIC_C.dlq"; do
+        for topic in "$$TOPIC_A" "$$TOPIC_B" "$$TOPIC_B.dlq" "$$TOPIC_C" "$$TOPIC_C.dlq"; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
         done
     environment:
       TOPIC_A: ${KAFKA_TOPIC_A:-g4.dossier.research-consented}
+      TOPIC_B: ${KAFKA_TOPIC_B:-g5.dossier.updated}
       TOPIC_C: ${KAFKA_TOPIC_C:-g2.dispensation.completed}
     depends_on:
       kafka:

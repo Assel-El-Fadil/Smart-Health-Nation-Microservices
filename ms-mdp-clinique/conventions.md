@@ -12,8 +12,9 @@
 - `consultations`
 - `audit_events`
 
-Plus two technical collections, not part of the data model:
-- `counters` (`_id` = counter name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN` / `pres-NNN`, initialised from the highest id already stored. `pres-NNN` is global across consultations (counter `prescriptions`). Not part of the data model.
+Plus three technical collections, not part of the data model:
+- `counters` (`_id` = counter name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN` / `pres-NNN`, initialised from the highest id already stored. `pres-NNN` is global across consultations (counter `prescriptions`).
+- `topic_b_offsets` (`_id` = consultation id, `version`): the last Topic B version applied to each consultation (§6), kept outside the consultation so its schema does not change.
 - `macert_alerts` (`_id` = the `Idempotency-Key`): the outbox of alerts for S3 (§3): `compte_uid`, `type`, `rule` (`DAY`/`NIGHT`), `created_at`, `payload` (the exact JSON sent, kept so a resend is byte-identical), `status` (`PENDING`/`SENT`/`FAILED`), `attempts`, `next_attempt_at`, `last_error`. Operational, **not** an AuditEvent: the alert is about the read log, not an access to a dossier.
 
 **IDs** — string, following the reference convention (`pat-001`, `cons-042`, `aud-001`). Mongo `_id` **is** this string directly — no ObjectId, no separate field. Matches FHIR references 1-to-1 (`Patient/pat-001`).
@@ -162,6 +163,8 @@ With several roles the widest view that admits the request applies, in this orde
 
 - Topic C dispensation (consumer, not a REST call): `action=C`, agent `type=system`, `identity=groupe-b.pharmacy-sentinel`, `inpe` = the pharmacist's, from the message (declared, not verified), `role=PHARMACIEN`, `scope=dispensation.write`, `entity.resource=MedicationDispense`, `entity.id=disp-…`, `entity.patient_id` from the prescription. Success: `dispensation_recorded`. Rejected (`outcome=4`, `entity.id=null`): `invalid_event`, `prescription_not_found`. A replayed message writes nothing.
 
+- Topic B dossier (consumer, not a REST call): `action=C` (a patient S4 did not have) or `U`, agent `type=system`, `identity=groupe-e.<source>` (the `source` named in the message: declared, not verified; `groupe-e.unknown` when it names none), no `role` and no `inpe`, `scope=dossier.sync`, `entity.resource=Patient`, `entity.id` and `entity.patient_id` = the patient. Success: `dossier_ingested`. Rejected (`outcome=4`, `action=U`, `entity.id=null`, `patient_id` when the message got far enough to name it): `invalid_event`. A replayed message writes nothing and is not audited.
+
 **Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the permission filter (refusals) and from write-path controllers (successes). AuditEvent **is its own collection** — never embedded.
 
 ---
@@ -238,7 +241,7 @@ Messages in French.
 - Payload: the patient's full dossier as a **FHIR R4 Bundle** (JSON) — the same serialization as `GET …/$everything`, extended with `Organization` + `DiagnosticReport`, **except the Patient, which is the minimal one** (`id`, INS, `active`, name, gender, birth date; no CIN, phone, email or address — G3 does not get them); `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`. Built by reusing the read-side `EverythingService`/mappers, **not** re-serialized in the producer — so the producer depends on Person 1's read side. (FHIR chosen at G3's request + teacher ask; reverses the earlier internal-JSON decision.)
 - **Excluded**: attached-file binaries (`DocumentReference` only, no bytes), `AuditEvent`, `research_consent` (implicit by presence)
 - Trigger: any durable change on a patient with `research_consent.granted == true`
-- Built (`DossierPublicationService.publishIfConsented(patientId)` → `TopicAProducer`): the topic is `mdp.kafka.topics.outbound-a` (`KAFKA_TOPIC_A`). Called once the write is stored and audited, by the services of the five write paths we own today: `POST MedicationRequest`, `AllergyIntolerance`, `Composition`, `Observation`, and a Topic C dispensation. The Topic B consumer will call it the same way. It reads the patient, stops unless consent is granted, assembles the bundle with `EverythingService.assembleForResearch` (`assemble` with the minimal Patient via `PatientMapper.toFhirMinimal`; `$everything` keeps calling `assemble`, full Patient), serializes it with the application's `ObjectMapper` and sends it keyed by the INS (the S4 id, with a warning, for a patient who has none). Refused writes and failed writes publish nothing.
+- Built (`DossierPublicationService.publishIfConsented(patientId)` → `TopicAProducer`): the topic is `mdp.kafka.topics.outbound-a` (`KAFKA_TOPIC_A`). Called once the write is stored and audited, by the services of the five write paths we own today: `POST MedicationRequest`, `AllergyIntolerance`, `Composition`, `Observation`, and a Topic C dispensation. The Topic B consumer calls it the same way, after each message it applies. It reads the patient, stops unless consent is granted, assembles the bundle with `EverythingService.assembleForResearch` (`assemble` with the minimal Patient via `PatientMapper.toFhirMinimal`; `$everything` keeps calling `assemble`, full Patient), serializes it with the application's `ObjectMapper` and sends it keyed by the INS (the S4 id, with a warning, for a patient who has none). Refused writes and failed writes publish nothing.
 - Best effort, no outbox: the write is already stored, so a failure (broker away, assembly error) is only logged and never reaches the caller; the next durable change publishes the then-current dossier. The bundle is assembled on the thread of the write. A withdrawn consent stops later messages and recalls none (DPI_Reference §4.4). Not audited on its own: the write that triggered it is.
 - Local broker: `kafka-init` creates the topic. The shared broker creates none, so someone must create it there.
 
@@ -249,6 +252,12 @@ Messages in French.
 - Payload: whole medical file (confirmed Dec 3 — full dossier, not a delta)
 - Idempotence key: `encounter_id + version` (or `last_modified`) — S4 stores the last seen value per encounter and skips replays
 - On consume: upsert Patient + Consultation docs → log AuditEvent (`system`, `groupe-e.<service>`) → if consent granted, publish Topic A
+- Built (`TopicBConsumer` → `TopicBIngestionService`, reader `TopicBMessageReader`): the topic is `mdp.kafka.topics.inbound-b` (`KAFKA_TOPIC_B`, default `g5.dossier.updated`), with the group, the error handler and the `<topic>.dlq` of Topic C; a message refused for good is a `TopicBRejected`, dead-lettered at once.
+- **The payload shape is ours and provisional**, until G5 answers (`DPI_Reference.md` §6, point 3): `{ "source": "ms-medical-scribe", "patient": <Patient document>, "consultations": [ { "version": 2, "consultation": <Consultation document> } ] }`, in the field names of §2 and `consultations` optional. Unknown values are ignored. Only `TopicBMessageReader` and `TopicBMessage` change when G5 fixes it.
+- Rejected, as `invalid_event` and before the first write: an unreadable message; a patient without `id`, `ins`, `nom`, `prenom`, `gender` or `birthDate`; a consultation without `id`, `version`, `status`, `class` or `startDate`, one that is not the patient's, or one listed twice; an `ins` already held by another dossier; a consultation already stored under another patient.
+- The upsert is a targeted `$set` of G5's fields, never a save of the whole document, so what the entity does not map (`compte_rendu_history`) is kept. What S4 owns is never overwritten by G5's copy: `insurance`, `research_consent` (a patient created here starts with `granted=false`, `updated_by=system`, whatever G5 sent) and the `dispensations[]` of each prescription (Topic C's: those G5 sends are dropped, and a prescription G5 left out is kept if it holds one). Everything else is replaced by G5's copy.
+- Idempotence: `topic_b_offsets` (§1). A consultation whose `version` is not above the stored one is skipped; a message made only of such consultations is a replay: nothing is written, audited or published. The version is stored after the consultation, so a crash in between replays a version that applies the same way. Messages of one patient must be keyed alike, so they are handled in order.
+- Audit (§4) once per applied message, then `DossierPublicationService.publishIfConsented(patientId)`.
 
 ### Topic C — inbound from G2 (dispensation)
 
