@@ -119,7 +119,7 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/v1/auth/mock-login").permitAll()
                         .requestMatchers("/api/v1/auth/oidc/token", "/oauth2/callback").permitAll()
                         .requestMatchers("/api/v1/auth/me").authenticated()
-                        .requestMatchers("/api/v1/scribe/**").hasRole("MEDECIN")
+                        .requestMatchers("/api/v1/scribe/**", "/api/v1/discharge", "/api/v1/discharge/**").hasRole("MEDECIN")
                         .requestMatchers("/api/v1/patients/**", "/api/v1/encounters/**",
                                 "/api/v1/exchange/**")
                         .hasAnyRole("MEDECIN", "RECEPTIONNISTE")

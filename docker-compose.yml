@@ -56,6 +56,7 @@ services:
       SPRING_PROFILES_ACTIVE: ${P1_SPRING_PROFILES_ACTIVE:-}
       APP_AUTH_MODE: ${APP_AUTH_MODE:-oidc}
       SCRIBE_BASE_URL: ${SCRIBE_BASE_URL:-http://host.docker.internal:8015}
+      DISCHARGE_BASE_URL: ${DISCHARGE_BASE_URL:-http://host.docker.internal:8014}
       APP_AUTH_MOCK_SECRET: ${APP_AUTH_MOCK_SECRET:-local-only-demo-secret-change-before-deployment}
       APP_G4_MODE: ${APP_G4_MODE:-mock}
       G4_BASE_URL: ${G4_BASE_URL:-http://host.docker.internal:8080/fhir/v1/mdp}

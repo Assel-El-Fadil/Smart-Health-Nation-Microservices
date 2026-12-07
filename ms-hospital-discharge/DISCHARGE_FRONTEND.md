@@ -1,6 +1,6 @@
 # Interface Smart Hospital Discharge
 
-Le module est intégré au portail professionnel existant de P1/P2 dans `ms-health-data-exchange/p1-portal`, en HTML, CSS et JavaScript sans nouveau framework ni dépendance. `g1-portal-ui` est le portail G1 distinct. Le portail P1 ne disposait pas du layout latéral des maquettes ; la vue ajoute une sidebar et réutilise l'élément d'en-tête du portail avec un contenu adapté pendant l'affichage de la sortie. L'en-tête est remis à sa place au retour ; Patients et Partage reviennent aux fonctions existantes lorsque le portail est connecté.
+Le module est intégré au portail professionnel existant de P1/P2 dans `ms-health-data-exchange/p1-portal`, en HTML, CSS et JavaScript sans nouveau framework ni dépendance. Il utilise la même barre latérale et le même en-tête que les dossiers patients, le partage et Medical Scribe ; ses formulaires conservent leurs contrôles propres. Le changement de module préserve les états des vues et demande confirmation en présence de modifications non enregistrées. L'unification de la réception G1/P4 reste à réaliser.
 
 ## Fichiers et coordination P1
 
@@ -24,7 +24,7 @@ Ouvrir `http://127.0.0.1:4173/?dischargeMode=local`. Le serveur est lié à `127
 
 Sur le portail local, `?dischargeMode=mock#/doctor/discharges` conserve l'aperçu fictif en mémoire ; `?dischargeMode=local` utilise le backend Discharge sous son propre profil `local`. Ces modes ne constituent pas une session réelle. Ne pas utiliser de données réelles.
 
-Sans `dischargeMode=mock`, le mode API est sélectionné : le portail conserve son authentification et le client HTTP commun appelle les chemins relatifs `/api/v1/discharge`. Aucun repli automatique vers les fixtures n'est effectué. L'exécution réelle exige une origine ou un proxy commun dirigeant ces chemins vers le Gateway/service, le service Discharge et sa base disponibles, et un JWT G1 valide avec les claims attendus. Le login fictif propre à P1 ne constitue pas un JWT G1 compatible avec Discharge. Le routage et l'authentification communs restent à coordonner ; ils ne sont pas modifiés ici. Le sélecteur réel des séjours n'est pas encore disponible et n'est pas remplacé par des données fictives en mode API.
+Sans `dischargeMode=mock`, le mode API utilise les chemins relatifs `/api/v1/discharge`. Le portail relaie ces appels vers le backend configuré par `DISCHARGE_BASE_URL` et transmet le JWT G1 du médecin, que le backend vérifie à nouveau. Aucun repli automatique vers les fixtures n'est effectué. Le login fictif P1 ne constitue pas un JWT G1 compatible avec Discharge : pour le parcours H2 fictif, utiliser `dischargeMode=local`. Le sélecteur réel des séjours n'est pas encore disponible et n'est pas remplacé par des données fictives en mode API.
 
 La liste utilise `/api/v1/discharge/my/tracking` : recherche, filtres, statistiques et pagination sont calculés côté backend pour le médecin et son établissement. Les noms et services dépendent du DPI ; le détail utilise la checklist et les métadonnées administratives. Voir [API_REFERENCE.md](API_REFERENCE.md) pour les routes et limites. Les délégations et contrats G1/G4 restent à confirmer.
 

@@ -163,6 +163,13 @@ footer { min-height: 52px; padding: 0 max(6vw, 24px); display: flex; align-items
 /* Professional shell shared by the dossier, sharing workflow and AI assistant. */
 .professional .topbar { position: sticky; top: 0; z-index: 20; padding: 0 30px; }
 .professional-sidebar { position: fixed; top: 78px; bottom: 0; left: 0; z-index: 15; width: 252px; padding: 28px 18px 20px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; background: #fff; border-right: 1px solid var(--line); }
+.professional .professional-sidebar { background:#102239; color:#e4eef5; border-right-color:#102239; }
+.professional .sidebar-profile, .professional .sidebar-hospital { border-color:#294158; }
+.professional .workspace-nav { color:#c4d3e0; }
+.professional .workspace-nav:hover:not(:disabled), .professional .workspace-nav.active { background:#10394a; color:#5ae1d2; border-color:transparent; box-shadow:inset 4px 0 #19c4b3; }
+.professional .sidebar-context { background:#142c43; border-color:#294158; }
+.professional .sidebar-hospital { background:transparent; }
+.professional .sidebar-hospital label { color:#a9c0d0; }
 .sidebar-heading { padding: 0 10px; }
 .sidebar-kicker { display: block; margin-bottom: 9px; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .13em; }
 .sidebar-heading > strong { font-size: 17px; letter-spacing: -.02em; }

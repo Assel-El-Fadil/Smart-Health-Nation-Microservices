@@ -1,5 +1,6 @@
 .d-active > .app-shell { display:none; }
 #discharge-root { font-family: Inter, "Segoe UI", sans-serif; color:#102440; }
+.professional #workspace-view > #discharge-root .d-content { width:100%; max-width:none; padding:0 0 40px; }
 #discharge-root * { box-sizing:border-box; }
 #discharge-root button, #discharge-root select { font:inherit; }
 #discharge-root button { cursor:pointer; }

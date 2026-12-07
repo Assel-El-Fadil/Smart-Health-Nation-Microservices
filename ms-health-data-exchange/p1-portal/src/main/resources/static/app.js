@@ -108,12 +108,14 @@ async function initialize() {
       if (!response.ok) { let message = "Le service de sortie est indisponible ou a refusé la requête."; try { const problem = await response.json(); message = problem.detail || problem.message || message; } catch {} throw Object.assign(new Error(message), { status: response.status }); }
       return response.json();
     };
+    showLocalDischargeShell();
     window.G5Discharge.open({ user: window.G5DischargeApi.demoUser, hospitalId: "HOSP-001", hospitalName: "Hôpital Démo Tanger", demoOnly: true,
       request: localRequest, logout: () => {}, openPatients: () => {}, openExchange: () => {} });
     return;
   }
   if (localDemo && new URLSearchParams(location.search).get("dischargeMode") === "mock") {
     const fixture = window.G5DischargeApi.demoUser;
+    showLocalDischargeShell();
     window.G5Discharge.open({ user: fixture, hospitalId: "HOSP-001", hospitalName: "Hôpital Démo Tanger", demoOnly: true,
       request: () => { throw new Error("HTTP indisponible en démonstration"); }, logout: () => {}, openPatients: () => {}, openExchange: () => {} });
     return;
@@ -167,6 +169,19 @@ async function initialize() {
       state.token = null;
     }
   }
+}
+
+function showLocalDischargeShell() {
+  elements.loginView.classList.add("hidden");
+  elements.workspaceView.classList.remove("hidden");
+  document.body.classList.add("professional");
+  document.querySelector("#professional-sidebar").classList.remove("hidden");
+  document.querySelector("#sidebar-user-name").textContent = window.G5DischargeApi.demoUser.displayName;
+  elements.userRole.textContent = "ESPACE MÉDECIN · DÉMONSTRATION";
+  elements.hospitalSelect.replaceChildren(new Option("Hôpital Démo Tanger", "HOSP-001"));
+  elements.hospitalSelect.disabled = true;
+  for (const id of ["nav-patients", "open-exchange-list", "nav-scribe"]) document.getElementById(id).disabled = true;
+  const discharge = document.getElementById("open-discharge"); discharge.classList.remove("hidden"); discharge.disabled = true;
 }
 
 async function login() {
