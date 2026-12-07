@@ -110,7 +110,7 @@ class ExtractionServiceTest {
         ExtractionResponse reponse = service().extraire(1L, Domaine.PERSON, "chercheur-1");
 
         assertThat(reponse.colonnes()).containsExactly("region", "person_id", "gender_concept_id", "tranche_age");
-        assertThat(reponse.lignes()).extracting(l -> l.get("region")).containsExactly("FES", "RABAT");
+        assertThat(reponse.lignes()).extracting(l -> l.get("region")).containsExactly("FES_MEKNES", "RABAT_SALE_KENITRA");
         assertThat(reponse.tronquee()).isFalse();
         assertThat(reponse.nbLignes()).isEqualTo(2);
 
@@ -149,6 +149,6 @@ class ExtractionServiceTest {
         ExtractionResponse reponse = service().extraire(1L, Domaine.PERSON, "chercheur-1");
 
         assertThat(reponse.lignes().get(0).get("tranche_age")).isEqualTo(Instant.parse("2024-03-01T10:00:00Z"));
-        assertThat(reponse.lignes().get(0).get("region")).isEqualTo("TANGER");
+        assertThat(reponse.lignes().get(0).get("region")).isEqualTo("TANGER_TETOUAN_AL_HOCEIMA");
     }
 }
