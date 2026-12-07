@@ -167,7 +167,6 @@ Open on `POST Observation`:
 - Fields we do not store (`note`, `interpretation`, `component`…) are ignored without an error.
 - No idempotency key: a request sent twice creates two observations.
 - To align with the read side: the `201` shape (`ObservationMapper.toFhirSummary`).
-- The seeded `cons-042` has a doctor `inpe` in the old format, so no token can write to it.
 
 **Person 1 — reads out to full catalog** ✅
 - Remaining GETs: `Observation`, `Condition`, `AllergyIntolerance`, `MedicationRequest` (+ `status=active`), `MedicationDispense`, `DiagnosticReport`, `DocumentReference`, `Composition`

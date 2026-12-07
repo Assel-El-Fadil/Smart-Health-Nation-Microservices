@@ -4,7 +4,7 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 ## Read access for other services
 
-G5 (Scribe, Discharge, Exchange) and G2 acting as a system get `403` on every read: no service scopes are defined yet (`DPI_Reference.md` §4.3). Agree the scopes with G1, then add them to `ReadPermissionFilter`.
+**Closed 2026-12-07.** Settled by G1's token contract (shared in the GC) and confirmed against the code. When a user is behind the call, G5/G2 forward that user's token and the matrix already governs it: G5 Exchange does this today (`setBearerAuth(user.accessToken())`), and `MEDECIN` / `RECEPTIONNISTE` / `PHARMACIEN` are enforced for reads and writes; dossier updates (Topic B) and dispensations (Topic C) reach us over Kafka, which carries no token. A service client is only for a call with **no user behind it** over HTTP — `client_credentials`, `sub=client_id`, no `roles`/`uid`, scopes only (the shape of the existing `ms-macert-soc` and `stats.read` branches). G1 has minted none for G5/G2 against S4 and none is requested. Messages sent to G5 and G2: forward the user token (`MEDECIN`/`RECEPTIONNISTE` for G5, `PHARMACIEN` for G2), else ask G1 for a service client + scope. **Reopen only if a group comes back needing a no-user HTTP call** — then G1 defines the scope and we add a `SCOPE_*` branch here and in `PermissionMatrix` (the comment there marks the spot).
 
 ## Patient `ins` claim
 
@@ -16,7 +16,7 @@ The local stack uses `cgr.dev/chainguard/minio`, pinned by digest, signature not
 
 ## Seed data
 
-`cons-042` has the doctor `INPE-000001` (old format): no token matches it, so no doctor can use the seed consultation to reach `pat-001`.
+**Closed 2026-12-07**: not a bug. The seed file writes the doctor of `cons-042` as `INPE-000001`, as `DPI_Reference.md` §5 does, and `SeedRunner` rewrites it to `INPE000000001` when loading, so a doctor token with that `inpe` can reach `pat-001` and write to `cons-042`. A database seeded before that rewrite existed keeps the old value until it is reloaded.
 
 ## Open: CIN lookup for the pharmacy flow
 
@@ -28,7 +28,7 @@ The consumer is built (`conventions.md` §6). Still to agree with G2 and G1: the
 
 Two follow-ups left by it:
 - The `MedicationDispense` read mapper (Person 1) should expose the new stored `identifier`, and prefer the stored `medicament` / `atc_code` over the prescription's (`MedicationDispenseMapper` has a TODO for it). Until then `$everything` and Topic A report the **prescribed** drug on a dispensation, not the dispensed one, which `topic-a-fhir-bundle.md` says may differ. Fall back to the prescription's for dispensations stored before these fields (the seed one); update `Phase3ReadIntegrationTest` with it.
-- The seed dispensation `disp-pres108-01` has no `identifier`, `medicament` or `atc_code`, which §4.2 marks required. Harmless (it is stored before the Topic C fields and excluded from the identifier index), but it does not follow the contract.
+- Closed 2026-12-07: the seed dispensation `disp-pres108-01` now carries `identifier` (`seed-disp-pres108-01`, a value G2 will not send), `medicament` and `atc_code`. A database seeded earlier keeps the old entry until it is reloaded.
 
 ## S3 alerts: left to settle
 

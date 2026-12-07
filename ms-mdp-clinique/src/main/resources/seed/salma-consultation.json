@@ -65,10 +65,13 @@
       "dispensations": [
         {
           "id": "disp-pres108-01",
+          "identifier": "seed-disp-pres108-01",
           "pharmacien": { "inpe": "INPE-087654", "nom": "Idrissi, Nadia" },
           "pharmacie": { "id": "PHARM-TET-012", "nom": "Pharmacie Al Andalous" },
           "whenHandedOver": "2026-11-21T11:30:00+01:00",
           "quantity": 30,
+          "medicament": "Amlodipine 5 mg, comprimé",
+          "atc_code": "C08CA01",
           "daysSupply": 30,
           "status": "completed"
         }

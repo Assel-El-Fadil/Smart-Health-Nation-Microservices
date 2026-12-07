@@ -608,6 +608,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
       "dispensations": [
         {
           "id": "disp-pres108-01",
+          "identifier": "40a97a7a-482b-4d83-89a4-2bb2cd69305c-1",
           "pharmacien": {
             "inpe": "INPE-087654",
             "nom": "Idrissi, Nadia"
@@ -618,6 +619,8 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
           },
           "whenHandedOver": "2026-11-21T11:30:00+01:00",
           "quantity": 30,
+          "medicament": "Amlodipine 5 mg, comprimé",
+          "atc_code": "C08CA01",
           "daysSupply": 30,
           "status": "completed"
         }

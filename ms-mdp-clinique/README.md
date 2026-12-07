@@ -174,7 +174,7 @@ curl -i -X POST http://localhost:8012/fhir/v1/mdp/Observation \
 | Consultation `cancelled` | `409 DATA_CONFLICT` |
 | Corps invalide, ou `subject` d'un autre patient | `400 MALFORMED_REQUEST` |
 
-Une observation n'est ni modifiée ni supprimée : une correction est une nouvelle observation. La consultation de démonstration `cons-042` porte un `inpe` à l'ancien format (`INPE-000001`) : aucun jeton ne peut y écrire.
+Une observation n'est ni modifiée ni supprimée : une correction est une nouvelle observation. Le médecin de la consultation de démonstration `cons-042` est écrit `INPE-000001` dans le fichier de démonstration et chargé en base sous la forme `INPE000000001` : un jeton portant cet `inpe` peut y écrire.
 
 ### Compte rendu, prescription et allergie (`POST`)
 
