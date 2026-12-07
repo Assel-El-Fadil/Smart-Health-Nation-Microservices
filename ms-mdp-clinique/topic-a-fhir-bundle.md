@@ -1,7 +1,7 @@
 # Topic A — FHIR Bundle (what S4 publishes to G3)
 
 > What each Kafka message on Topic A contains. Companion to `DPI_Reference.md` §4.4.
-> Last updated: 2026-12-05.
+> Last updated: 2026-12-06.
 
 ## The channel
 
@@ -36,7 +36,7 @@ Each `entry[].resource` is one FHIR resource below. A dossier has one `Patient` 
 | **Observation** | A measurement (vital/lab/exam) | `id`, `status`, `category`, `code` (coding `system` = LOINC), `subject`, `encounter`, `effectiveDateTime`, `valueQuantity` **or** `valueString` |
 | **Procedure** | An act performed | `id`, `status`, `code` (coding `system` = SNOMED + `text`), `subject`, `encounter`, `performedDateTime` |
 | **MedicationRequest** | A prescription | `id`, `status`, `intent`, `medicationCodeableConcept` (`text` = DCI + dose, ATC coding if available), `subject`, `encounter`, `authoredOn`, `requester`, `dispenseRequest.expectedSupplyDuration` (days, from `dureeTraitement`) |
-| **MedicationDispense** | A dispensation at a pharmacy | `id`, `status`, `medicationCodeableConcept` (dispensed med — **may differ from prescribed**; ATC if available), `subject`, `authorizingPrescription` (→ MedicationRequest), `performer` (→ Organization), `whenHandedOver`, `quantity`, `daysSupply` (`{value, unit:"jours"}`) |
+| **MedicationDispense** | A dispensation at a pharmacy | `id`, `status`, `medicationCodeableConcept` (dispensed med — **may differ from prescribed**; ATC if available), `subject`, `authorizingPrescription` (→ MedicationRequest), `performer` (→ Organization), `whenHandedOver`, `quantity` (`{value}`, no unit: Topic C does not carry one), `daysSupply` (`{value, unit:"jours"}`) |
 | **Composition** | The structured visit report | `id`, `status`, `type` (LOINC), `subject`, `encounter`, `date`, `author`, `section[]` (`title` + `text`) |
 | **DocumentReference** | A reference to an attached file | `id`, `type`, `status`, `subject`, `content.attachment` (`contentType`, `url` → `GET /files/{storage_key}`) — **reference only, no bytes** |
 | **DiagnosticReport** | Lab/imaging report (aggregate) | `id`, `status`, `code`, `subject`, `encounter`, `result` (→ Observations) |
@@ -212,7 +212,7 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
         "authorizingPrescription": [{ "reference": "MedicationRequest/pres-108" }],
         "performer": [{ "actor": { "reference": "Organization/PHARM-TET-012" } }],
         "whenHandedOver": "2026-11-21T11:30:00+01:00",
-        "quantity": { "value": 30, "unit": "comprimé" },
+        "quantity": { "value": 30 },
         "daysSupply": { "value": 30, "unit": "jours" }
       }
     },
