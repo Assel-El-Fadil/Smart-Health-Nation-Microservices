@@ -22,6 +22,11 @@ x-fraude-runtime: &fraude-runtime
   networks:
     - smart-health-net
     
+# Groupe 3 : entrée commune API + worker Kafka du microservice OMOP (même image).
+x-entrepot-runtime: &entrepot-runtime
+  image: health-data-hub/ms-entrepot-omop:local
+  build: ./ms-entrepot-omop
+
 services:
   mysql:
     image: mysql:8.0
@@ -119,6 +124,10 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      # Alignement explicite de la taille max des messages avec KAFKA_MAX_MESSAGE_BYTES
+      # (consommateur ET producteur DLQ de ms-entrepot-omop utilisent la même valeur).
+      KAFKA_MESSAGE_MAX_BYTES: "${KAFKA_MAX_MESSAGE_BYTES:-1048576}"
+      KAFKA_REPLICA_FETCH_MAX_BYTES: "${KAFKA_MAX_MESSAGE_BYTES:-1048576}"
     volumes:
       - kafka-broker-data:/var/lib/kafka/data
     healthcheck:
@@ -240,7 +249,7 @@ services:
       - smart-health-net
 
   ms-entrepot-omop:
-    build: ./ms-entrepot-omop
+    <<: *entrepot-runtime
     container_name: ms-entrepot-omop
     ports:
       - "8006:8006"
@@ -264,6 +273,56 @@ services:
     depends_on:
       data-hub-postgres:
         condition: service_healthy
+    networks:
+      - smart-health-net
+
+  # Consommateur Kafka d'ingestion du microservice OMOP (worker séparé, même image
+  # que l'API ms-entrepot-omop). Aucun port : il ne sert pas d'HTTP. Il appelle le
+  # point d'entrée métier central traiter_bundle(source="kafka") et publie les
+  # messages en échec sur la DLQ (métadonnées techniques non sensibles uniquement).
+  ms-entrepot-omop-kafka:
+    <<: *entrepot-runtime
+    command: ["python", "-m", "app.kafka_consumer"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATA_HUB_DATABASE_URL}
+      PSEUDONYM_KEY: ${DATA_HUB_PSEUDONYM_KEY}
+      INS_FHIR_SYSTEM: ${DATA_HUB_INS_FHIR_SYSTEM:-urn:ma:ins}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_TOPIC_INGEST: ${KAFKA_TOPIC_INGEST:-g4.dossier.research-consented}
+      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-g4.dossier.research-consented.dlq}
+      KAFKA_GROUP_ID: ${KAFKA_GROUP_ID:-ms-entrepot-omop-ingest}
+      KAFKA_MAX_MESSAGE_BYTES: ${KAFKA_MAX_MESSAGE_BYTES:-1048576}
+      KAFKA_RETRY_MAX: ${KAFKA_RETRY_MAX:-3}
+      KAFKA_DLQ_FLUSH_S: ${KAFKA_DLQ_FLUSH_S:-10.0}
+      KAFKA_AUTO_OFFSET_RESET: ${KAFKA_AUTO_OFFSET_RESET:-earliest}
+    depends_on:
+      data-hub-postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-entrepot-omop-init:
+        condition: service_completed_successfully
+    networks:
+      - smart-health-net
+
+  # Initialisation des topics Kafka du microservice OMOP : topic d'ingestion et DLQ.
+  # Service indépendant (ne touche pas kafka-fraude-init ni les topics des autres
+  # membres) ; --if-not-exists rend la création idempotente.
+  kafka-entrepot-omop-init:
+    image: apache/kafka:4.4.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_TOPIC_INGEST: ${KAFKA_TOPIC_INGEST:-g4.dossier.research-consented}
+      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-g4.dossier.research-consented.dlq}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in "$$KAFKA_TOPIC_INGEST" "$$KAFKA_TOPIC_DLQ"; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
     networks:
       - smart-health-net
 
