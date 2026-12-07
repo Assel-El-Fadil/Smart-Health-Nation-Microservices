@@ -163,6 +163,15 @@ services:
       kafka-init:
         condition: service_completed_successfully
 
+  mdp-portal:
+    build: ./portal
+    container_name: mdp-portal
+    ports:
+      - "5174:80"
+    depends_on:
+      ms-mdp-clinique:
+        condition: service_started
+
 volumes:
   mdp-mongo-data:
   mdp-minio-data:

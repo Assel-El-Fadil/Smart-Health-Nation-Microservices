@@ -240,16 +240,18 @@ Open on `POST Observation`:
 - A mock Topic C message adds one dispensation to the right prescription, a replay adds nothing, and an unknown prescription lands in the dead-letter topic
 - A write on a consented patient publishes a Topic A message visible in a local consumer
 
-### Phase 4b — Portal + consent (Person 1)
+### Phase 4b — Portal + consent (Person 1) ✅
 
-**Goal**: patient can log in, see their dossier, toggle consent.
+**Goal**: patient can see their dossier and toggle research consent.
 
-- Login flow via G1 auth (reuse the pattern from `g1-portal-ui`)
+**Status** (2026-12-06): Built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle (`PUT /patient/{ins}/research-consent`), and `mdp-portal` container in `docker-compose.yml`.
+
+- Upstream G1 auth token (`?token=...` / sessionStorage, decoded for `INS`) — no `/login` route needed
 - Dossier view page: calls `GET /fhir/v1/mdp/Patient/{patientId}/$everything` scoped to own INS
-- Renders Patient header, Conditions, Allergies, Encounters list, per-Encounter detail (Observations, Prescriptions, Procedures)
+- Renders Patient header, Conditions (`problem-list-item` + `encounter-diagnosis`), Allergies, Encounters list, per-Encounter detail (Observations, Prescriptions + Dispensations, Procedures, Compositions)
 - Attached documents: click → `GET /fhir/v1/mdp/files/{storage_key}` streamed
 - Consent toggle UI → calls `PUT /fhir/v1/mdp/patient/{ins}/research-consent`
-- Portal served from its own container in `docker-compose.yml` (Person 1 adds the block, Person 2 reviews)
+- Portal served from its own container (`mdp-portal`) in `docker-compose.yml` (Person 1 adds the block, Person 2 reviews)
 
 **Done when**
 - A patient JWT logs in, sees their full dossier, toggles consent on/off, and the toggle round-trips to Mongo

@@ -23,7 +23,7 @@ export function App() {
             <Activity size={16} />
             <strong>Maroc Smart Health Nation 2030</strong>
             <span style={{ opacity: 0.5 }}>—</span>
-            <span>Portail Patient DPI Clinique (S4)</span>
+            <span>Dossier Médical Partagé</span>
           </div>
           <div>Plateforme Nationale de Santé Numérique · Données sécurisées (Loi 09-08)</div>
         </footer>

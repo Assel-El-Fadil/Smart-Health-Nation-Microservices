@@ -12,7 +12,7 @@ export const Navbar: React.FC = () => {
           </div>
           <div>
             <div className="brand-title">Smart Health Nation</div>
-            <div className="brand-sub">Portail Patient · DPI Clinique (S4)</div>
+            <div className="brand-sub">Dossier Médical Partagé</div>
           </div>
         </NavLink>
 
@@ -36,9 +36,7 @@ export const Navbar: React.FC = () => {
         <div className="nav-actor">
           <span className="actor-badge">
             <ShieldCheck size={14} />
-            <strong>PATIENT</strong>
-            <span style={{ color: 'var(--border)' }}>·</span>
-            <span>Lecture seule</span>
+            <strong>Espace Patient</strong>
           </span>
         </div>
       </div>
