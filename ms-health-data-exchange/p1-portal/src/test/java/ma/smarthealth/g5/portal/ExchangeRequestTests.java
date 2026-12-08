@@ -20,7 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import ma.smarthealth.g5.portal.exchange.ExchangeRequestService;
 
 @SpringBootTest
-@ActiveProfiles({"local", "test"})
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ExchangeRequestTests {
     @Autowired private MockMvc mockMvc;

@@ -17,9 +17,6 @@ import org.springframework.http.HttpStatus;
 @Component
 @ConditionalOnProperty(name = "app.g4.mode", havingValue = "mock", matchIfMissing = true)
 public class MockG4DpiFhirClient implements G4DpiFhirClient {
-    private LocalEncounterCatalog localCatalog;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setLocalCatalog(LocalEncounterCatalog localCatalog) { this.localCatalog = localCatalog; }
     private static final String RABAT = "HOSPITAL-RABAT";
     private static final PatientIdentity PATIENT_1 = new PatientIdentity(
             "patient-fhir-demo-1001", "INS-DEMO-001", "Amine", "Exemple",
@@ -98,7 +95,6 @@ public class MockG4DpiFhirClient implements G4DpiFhirClient {
     public List<EncounterSummary> getEncountersByIns(String ins, UserContext user) {
         PatientIdentity patient = getPatientByIns(ins, user).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
-        if (localCatalog != null && user.roles().contains("MEDECIN")) return localCatalog.encounters(ins, user);
         return PATIENT_1.patientReference().equals(patient.patientReference())
                 ? List.of(ENCOUNTER_1, ENCOUNTER_2)
                 : List.of(ENCOUNTER_3);
@@ -109,28 +105,19 @@ public class MockG4DpiFhirClient implements G4DpiFhirClient {
         PatientIdentity patient = getPatientByIns(ins, user).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
         boolean isFirstPatient = PATIENT_1.patientReference().equals(patient.patientReference());
-        List<EncounterSummary> shared = localCatalog != null && user.roles().contains("MEDECIN")
-                ? localCatalog.encounters(ins, user) : null;
-        EncounterSummary active = shared == null ? (isFirstPatient ? ENCOUNTER_1 : null)
-                : shared.stream().filter(e -> "in-progress".equals(e.status()))
-                        .max(java.util.Comparator.comparing(e -> e.start() == null ? "" : e.start())).orElse(null);
-        EncounterSummary last = shared == null ? (isFirstPatient ? ENCOUNTER_2 : ENCOUNTER_3)
-                : shared.stream().filter(e -> "finished".equals(e.status()))
-                        .max(java.util.Comparator.comparing(e -> e.start() == null ? "" : e.start())).orElse(null);
         return new PatientClinicalSummary(
                 List.of("Aucune allergie declaree dans ce jeu fictif"),
                 List.of("Antecedent fictif"),
-                last, active,
+                isFirstPatient ? ENCOUNTER_2 : ENCOUNTER_3,
+                isFirstPatient ? ENCOUNTER_1 : null,
                 OBSERVATIONS, PROCEDURES, MEDICATIONS, REPORTS, DOCUMENTS);
     }
 
     @Override
     public Optional<EncounterDetail> getEncounter(
             String encounterId, String patientIns, String patientReference, UserContext user) {
-        PatientIdentity patient = getPatient(patientReference, user).orElseThrow(() ->
+        getPatient(patientReference, user).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
-        if (!patient.patientIns().equalsIgnoreCase(patientIns))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Patient reference does not match INS");
         EncounterSummary encounter = getEncountersByIns(patientIns, user).stream()
                 .filter(item -> item.encounterId().equals(encounterId))
                 .findFirst()
@@ -138,8 +125,6 @@ public class MockG4DpiFhirClient implements G4DpiFhirClient {
         if (encounter == null) {
             return Optional.empty();
         }
-        if (!List.of(ENCOUNTER_1.encounterId(), ENCOUNTER_2.encounterId(), ENCOUNTER_3.encounterId()).contains(encounterId))
-            return Optional.of(new EncounterDetail(encounter, List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
         return Optional.of(new EncounterDetail(encounter, OBSERVATIONS, CONDITIONS,
                 PROCEDURES, MEDICATIONS, REPORTS, DOCUMENTS));
     }

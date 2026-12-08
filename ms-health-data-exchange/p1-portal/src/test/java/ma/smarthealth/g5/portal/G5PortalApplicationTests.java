@@ -16,7 +16,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.jayway.jsonpath.JsonPath;
 
 @SpringBootTest
-@ActiveProfiles({"local", "test"})
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class G5PortalApplicationTests {
     @Autowired

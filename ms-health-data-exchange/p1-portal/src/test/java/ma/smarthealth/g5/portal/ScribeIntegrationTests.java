@@ -20,7 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
-@ActiveProfiles({"local", "test"})
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ScribeIntegrationTests {
     record Received(String path, String token, String hospital, String patient, String contentType, String ifMatch, byte[] body) {}

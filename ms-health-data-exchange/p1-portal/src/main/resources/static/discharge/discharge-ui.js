@@ -1,6 +1,8 @@
 (function () {
   "use strict";
   const root = document.getElementById("discharge-root");
+  const sharedHeader = document.querySelector(".topbar");
+  const sharedShell = document.querySelector(".app-shell");
   const labels = { PREPARING: "En cours", WAITING_MEDICAL_VALIDATION: "En attente de validation", WAITING_DEPARTURE: "Prête pour départ", WAITING_G4_SYNC: "Synchronisation en attente", COMPLETED: "Sortie effectuée", CANCELLED: "Annulée" };
   const stepLabels = { REPORT: "Compte rendu de sortie", PRESCRIPTION: "Ordonnance de sortie", INSTRUCTIONS: "Consignes de sortie", MEDICAL_DECISION: "Décision médicale" };
   const descriptions = { REPORT: "Préparer le compte rendu médical du séjour.", PRESCRIPTION: "Préparer l’ordonnance si elle est nécessaire.", INSTRUCTIONS: "Préciser les consignes et le suivi médical.", MEDICAL_DECISION: "Confirmer la décision médicale de sortie." };
@@ -19,8 +21,6 @@
   const icon = (name, extra = "") => `<span class="d-icon ${extra}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[name] || ""}</svg></span>`;
   const date = value => value && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat("fr-MA", { dateStyle: "medium" }).format(new Date(value)) : "Non renseignée";
   let bridge, api, rows = [], filter = "all", busy = false, selected = null, reportDirty = false;
-  const workspace = document.getElementById("workspace-view");
-  let hiddenWorkspace = null;
   let tracking = null, filters = {query:'', searchBy:'all', department:'', from:'', to:'', direction:'desc', page:0, size:20};
   window.addEventListener("beforeunload", e => { if (reportDirty) { e.preventDefault(); e.returnValue = ""; } });
   const demo = () => api && api.mode === "mock";
@@ -29,7 +29,16 @@
     return `<span class="d-badge ${cls}">● &nbsp;${esc(blocked ? "Bloquée" : labels[status] || status)}</span>`;
   }
   function shell(content) {
-    root.innerHTML = `<div class="d-content">${content}</div>`;
+    const name = bridge.user.displayName || "Médecin";
+    const initials = name.replace(/^Dr\.?\s*/i, "").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase() || "M";
+    if (root.contains(sharedHeader)) sharedHeader.remove();
+    sharedHeader.querySelector(".d-top")?.remove();
+    root.innerHTML = `<div class="d-shell"><aside class="d-sidebar"><div class="d-brand"><span class="d-brand-mark">${icon("logo")}</span><span><b>Maroc Smart Health</b><small>NATION · GROUPE G5</small></span></div><div class="d-nav-label">ESPACE MÉDECIN</div>
+      <nav class="d-nav" aria-label="Navigation médecin"><button data-action="patients" ${bridge.demoOnly ? 'disabled title="Connexion au portail nécessaire"' : ""}>${icon("people")}Patients</button><button data-action="exchange" ${bridge.demoOnly ? 'disabled title="Connexion au portail nécessaire"' : ""}>${icon("link")}Partage interhospitalier</button><button class="active" data-action="list" aria-current="page">${icon("clipboard")}Sorties hospitalières</button></nav>
+      <div class="d-sidebar-bottom">${demo() || api.mode === "local" ? `<div class="d-demo"><b>♧ &nbsp; Environnement de démonstration</b><small>${demo() ? "Données fictives · APIs simulées" : "Données fictives · Backend local H2"}</small></div>` : ""}<div class="d-profile"><span class="d-avatar">${esc(initials)}</span><span><b>${esc(name)}</b><small>Médecin</small></span></div></div></aside>
+      <div class="d-main"><div class="d-header-slot"></div><main class="d-content">${content}</main></div></div>`;
+    sharedHeader.insertAdjacentHTML("beforeend", `<div class="d-top"><div class="d-hospital">${icon("home")}<span><small>ÉTABLISSEMENT ACTIF</small><b>${esc(bridge.hospitalName || "Non renseigné")}</b></span></div><div class="d-top-right"><span class="d-avatar">${esc(initials)}</span><span class="d-user"><b>${esc(name)}</b><small>Médecin</small></span>${bridge.demoOnly ? '' : '<button class="d-logout" data-action="logout">⇥ &nbsp; Déconnexion</button>'}</div></div>`);
+    root.querySelector(".d-header-slot").append(sharedHeader);
   }
   function stat(title, count, subtitle, which, tone) { return `<div class="d-stat"><span class="d-stat-icon ${tone}">${icon(which)}</span><span><small>${title}</small><b>${count}</b><em>${subtitle}</em></span></div>`; }
   function tableRow(row) {
@@ -40,8 +49,7 @@
   function renderList() {
     const categories = [["all","Toutes"],["PREPARING","En cours"],["WAITING_MEDICAL_VALIDATION","En attente de validation"],["blocked","Bloquée"],["WAITING_DEPARTURE","Prête pour départ"],["WAITING_G4_SYNC","Synchronisation DPI en attente"],["COMPLETED","Clôturée"]];
     const visible = rows, stats = tracking.statistics;
-    shell(`<div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Sorties hospitalières</h1><p>Coordonnez les prérequis de sortie sans dupliquer le dossier clinique officiel.</p></div>${demo() || api.mode === 'local' ? '<button class="d-primary" data-action="create">＋ &nbsp; Préparer une sortie</button>' : ''}</div>
-      ${bridge.demoOnly ? '<p class="d-demo-note" role="status">Aperçu local des sorties : les dossiers P1, le partage et Medical Scribe nécessitent une session du portail complet et leurs services.</p>' : ''}
+    shell(`<div class="d-heading"><div><div class="d-eyebrow">SMART HOSPITAL DISCHARGE</div><h1>Sorties hospitalières</h1><p>Coordonnez les prérequis de sortie sans dupliquer le dossier clinique officiel.</p></div>${demo() || api.mode === 'local' || bridge?.allowCreate ? '<button class="d-primary" data-action="create">＋ &nbsp; Préparer une sortie</button>' : ''}</div>
       <section class="d-stats" aria-label="Activité des sorties">${stat("À préparer", stats.preparing, "Sorties en préparation", "clipboard", "teal")}${stat("En attente", stats.waitingValidation, "Validation requise", "clock", "blue")}${stat("Bloquées", stats.blocked, "Checklist approfondie", "alert", "red")}${stat("Prêtes", stats.ready, "Départ à confirmer", "check", "green")}${stat("Clôturées", stats.completed, "Départ confirmé", "check", "green")}</section>
       <form id="d-tracking-filters" class="d-tracking-filters"><label>Rechercher par<select name="searchBy">${[['all','Tous les champs'],['name','Nom du patient'],['ins','INS'],['encounter','Identifiant du séjour']].map(([value,label])=>`<option value="${value}" ${filters.searchBy===value?'selected':''}>${label}</option>`).join('')}</select></label><label>Recherche<input name="query" value="${esc(filters.query)}" placeholder="Patient, INS ou séjour"></label><label>Service hospitalier<input name="department" value="${esc(filters.department)}" placeholder="Tous les services"></label><label>Créées depuis<input type="date" name="from" value="${esc(filters.from)}"></label><label>Créées jusqu’au<input type="date" name="to" value="${esc(filters.to)}"></label><label>Tri par création<select name="direction"><option value="desc" ${filters.direction==='desc'?'selected':''}>Plus récentes</option><option value="asc" ${filters.direction==='asc'?'selected':''}>Plus anciennes</option></select></label><button class="d-primary" type="submit">Appliquer</button></form>
       <div class="d-filterbar"><div class="d-tabs" role="group" aria-label="Filtrer les sorties">${categories.map(([id,label]) => `<button data-action="filter" data-filter="${id}" class="${filter === id ? "selected" : ""}" aria-pressed="${filter === id}">${label}</button>`).join("")}</div></div>
@@ -229,35 +237,9 @@
     if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable[focusable.length - 1].focus(); }
     else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) { event.preventDefault(); focusable[0].focus(); }
   });
-  function embed() {
-    if (hiddenWorkspace) return;
-    hiddenWorkspace = [...workspace.children].filter(element => element !== root).map(element => [element, element.classList.contains("hidden")]);
-    hiddenWorkspace.forEach(([element]) => element.classList.add("hidden"));
-    workspace.append(root);
-    root.hidden = false;
-    window.dispatchEvent(new CustomEvent("g5:section", {detail:"discharge"}));
-  }
-  function close() {
-    if (hiddenWorkspace) {
-      hiddenWorkspace.forEach(([element, wasHidden]) => element.classList.toggle("hidden", wasHidden));
-      hiddenWorkspace = null; document.body.append(root);
-    }
-    root.hidden = true; root.innerHTML = "";
-    if (location.hash.startsWith("#/doctor/discharges")) history.replaceState(null, "", location.pathname + location.search);
-  }
-  for (const selector of ["#nav-patients", "#open-exchange-list", "#nav-scribe", "#logout-button", "#hospital-select"]) {
-    document.querySelector(selector)?.addEventListener(selector === "#hospital-select" ? "change" : "click", event => {
-      if (!hiddenWorkspace) return;
-      if (reportDirty && !window.confirm("Des modifications ne sont pas enregistrées. Quitter cette page ?")) {
-        event.preventDefault(); event.stopImmediatePropagation();
-        if (selector === "#hospital-select" && bridge?.hospitalId) event.currentTarget.value = bridge.hospitalId;
-        return;
-      }
-      reportDirty = false; close();
-    }, true);
-  }
+  function close() { sharedHeader.querySelector(".d-top")?.remove(); sharedShell.prepend(sharedHeader); root.hidden = true; root.innerHTML = ""; document.body.classList.remove("d-active"); if (location.hash.startsWith("#/doctor/discharges")) history.replaceState(null, "", location.pathname + location.search); }
   window.G5Discharge = {
-    open(context) { if (hiddenWorkspace && reportDirty && !window.confirm("Des modifications ne sont pas enregistrées. Quitter cette page ?")) return; reportDirty = false; bridge = context; const requested = new URLSearchParams(location.search).get("dischargeMode"); const localDemo = context.demoOnly === true && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname); const mode = localDemo && requested === "mock" ? "mock" : localDemo && requested === "local" ? "local" : "api"; if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, bridge.request); embed(); filter = "all"; const match = location.hash.match(/^#\/doctor\/discharges\/(\d+)$/); if (match) detail(match[1]); else loadList(); },
+    open(context) { bridge = context; const requested = new URLSearchParams(location.search).get("dischargeMode"); const localDemo = context.demoOnly === true && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname); const mode = localDemo && requested === "mock" ? "mock" : localDemo && requested === "local" ? "local" : "api"; if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, bridge.request); root.hidden = false; document.body.classList.add("d-active"); filter = "all"; const match = location.hash.match(/^#\/doctor\/discharges\/(\d+)$/); if (match) detail(match[1]); else loadList(); },
     createPrepareButton(encounterId, context) {
       const wrapper = document.createElement("span"), button = document.createElement("button"), message = document.createElement("span");
       button.type = "button"; button.textContent = "Préparer la sortie"; message.setAttribute("role", "status");
@@ -266,7 +248,7 @@
         try {
           bridge = context; const mode = context.demoOnly === true && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).get("dischargeMode") === "mock" ? "mock" : "api";
           if (!api || api.mode !== mode) api = window.G5DischargeApi.createApi(mode, context.request);
-          const result = await api.createDischarge(encounterId); embed(); message.textContent = ""; await detail(result.workflow.id);
+          const result = await api.createDischarge(encounterId); root.hidden = false; document.body.classList.add("d-active"); message.textContent = ""; await detail(result.workflow.id);
         } catch (error) { message.textContent = error.message === "ALREADY_EXISTS" || error.status === 409 ? "Une sortie existe déjà pour ce séjour." : "Création impossible. Vérifiez vos droits ou la disponibilité du service."; }
         finally { button.disabled = false; }
       });

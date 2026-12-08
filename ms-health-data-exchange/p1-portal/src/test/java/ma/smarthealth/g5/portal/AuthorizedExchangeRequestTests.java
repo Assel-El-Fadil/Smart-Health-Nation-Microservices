@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(properties = "app.exchange.authorization.mock-decision=AUTHORIZED")
-@ActiveProfiles({"local", "test"})
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class AuthorizedExchangeRequestTests {
     @Autowired private MockMvc mockMvc;

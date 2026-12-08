@@ -22,14 +22,6 @@ const PAGE_META = {
         title: 'Recherche patient',
         subtitle: 'Identification administrative par INS et historique des séjours'
     },
-    consultations: {
-        title: 'Consultations',
-        subtitle: 'Consultez les prises en charge ambulatoires du patient recherché'
-    },
-    hospitalisations: {
-        title: 'Hospitalisations',
-        subtitle: 'Consultez les hospitalisations du patient recherché'
-    },
     'new-encounter': {
         title: 'Nouvelle prise en charge',
         subtitle: 'Enregistrer une consultation ou une hospitalisation pour un patient'
@@ -77,30 +69,16 @@ function labelOf(key) {
     return LABELS[key] || key || '-';
 }
 
-let encounterFilter = '';
-let lastPatientResult = null;
 function navigateTo(pageName) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.nav-item[data-page]').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
 
-    const patientPage = ['patients', 'consultations', 'hospitalisations'].includes(pageName);
-    encounterFilter = pageName === 'consultations' ? 'AMB' : pageName === 'hospitalisations' ? 'IMP' : '';
     document.getElementById(`page-${pageName}`).classList.add('active');
     const activeBtn = document.querySelector(`.nav-item[data-page="${pageName}"]`);
     if (activeBtn) { activeBtn.classList.add('active'); activeBtn.setAttribute('aria-current', 'page'); }
 
     document.getElementById('topbar-title').textContent = PAGE_META[pageName].title;
     document.getElementById('topbar-subtitle').textContent = PAGE_META[pageName].subtitle;
-
-    if (patientPage) {
-        const target = document.getElementById(pageName === 'patients' ? 'patient-result' : `${pageName}-result`);
-        if (lastPatientResult) {
-            renderPatientResult(lastPatientResult.patient, lastPatientResult.encounters, target);
-        } else {
-            target.innerHTML = '<div class="panel"><p class="empty-state" role="status">Recherchez un patient par son INS pour consulter ses prises en charge.</p><button type="button" class="btn-navy" data-find-patient>Rechercher un patient</button></div>';
-            target.querySelector('[data-find-patient]').addEventListener('click', () => navigateTo('patients'));
-        }
-    }
 
     if (pageName === 'dashboard') loadDashboard();
     if (pageName === 'discharges') {
@@ -136,53 +114,15 @@ function showError(target, message) {
 }
 
 async function apiFetch(path, options = {}) {
-    const token = sessionStorage.getItem('g5.accessToken');
-    const hospital = sessionStorage.getItem('g5.activeHospitalId');
     const res = await fetch(`${API_BASE}${path}`, {
-        ...options,
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}),
-            ...(token && hospital ? { 'Authorization': `Bearer ${token}`, 'X-Active-Hospital-Id': hospital } : {}) }
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         throw new Error(data.detail || data.message || `Erreur HTTP ${res.status}`);
     }
     return data;
-}
-
-// In the same-origin local portal, PDF requests need the same authenticated session.
-document.addEventListener('click', async event => {
-    const link = event.target.closest('a[href^="/api/reception/"][href$="/pdf"]');
-    const token = sessionStorage.getItem('g5.accessToken');
-    const hospital = sessionStorage.getItem('g5.activeHospitalId');
-    if (!link || !token || !hospital) return;
-    event.preventDefault();
-    try {
-        const response = await fetch(link.getAttribute('href'), {headers: {'Authorization': `Bearer ${token}`, 'X-Active-Hospital-Id': hospital}});
-        if (!response.ok) throw new Error(`Erreur HTTP ${response.status}`);
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const download = document.createElement('a'); download.href = url; download.download = 'facture.pdf'; download.click();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) { showToast(error.message, 'error'); }
-});
-
-if (window.parent !== window && location.pathname === '/local-reception/index.html') {
-    document.getElementById('ins-input').value = 'INS-DEMO-001';
-    document.getElementById('ins-input').placeholder = 'Saisir l’INS (ex : INS-DEMO-001)';
-    document.getElementById('enc-ins').value = 'INS-DEMO-001';
-    document.getElementById('enc-doctor').value = 'INPE-DEMO-001';
-    const chips = document.querySelector('.quick-chips');
-    chips.replaceChildren();
-    for (const ins of ['INS-DEMO-001', 'INS-DEMO-002']) {
-        const button = document.createElement('button');
-        button.type = 'button'; button.className = 'chip'; button.textContent = ins;
-        button.addEventListener('click', () => quickSearchIns(ins)); chips.append(button);
-    }
-    window.addEventListener('message', event => {
-        if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'g5:reception-page') return;
-        if (Object.prototype.hasOwnProperty.call(PAGE_META, event.data.page)) navigateTo(event.data.page);
-    });
 }
 
 function statusBadge(status) {
@@ -283,22 +223,8 @@ document.getElementById('patient-search-form').addEventListener('submit', async 
             apiFetch(`/patients/${encodeURIComponent(ins)}`),
             apiFetch(`/patients/${encodeURIComponent(ins)}/encounters`)
         ]);
-        lastPatientResult = {patient, encounters};
-        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
-            document.getElementById('enc-ins').value = patient.ins;
-            window.parent.postMessage({type: 'g5:reception-patient', patientIns: patient.ins}, location.origin);
-        }
-        renderPatientResult(patient, encounters);
-    } catch (err) {
-        lastPatientResult = null;
-        showError(target, err.message);
-    }
-});
-
-function renderPatientResult(patient, allEncounters, target = document.getElementById('patient-result')) {
-    const encounters = encounterFilter ? allEncounters.filter(enc => enc.encounterClass === encounterFilter) : allEncounters;
-    target.removeAttribute('aria-busy');
-    target.innerHTML = `
+        target.removeAttribute('aria-busy');
+        target.innerHTML = `
             <div class="panel">
                 <div class="panel-header">
                     <div>
@@ -313,9 +239,9 @@ function renderPatientResult(patient, allEncounters, target = document.getElemen
                         <tr><th>Référence séjour</th><th>Type</th><th>Statut</th><th>Motif</th><th>Médecin</th></tr>
                     </thead>
                     <tbody>
-                        ${encounters.length === 0 ? '<tr><td colspan="5">Aucune prise en charge ne correspond à ce filtre.</td></tr>' : encounters.map(enc => `
+                        ${encounters.length === 0 ? '<tr><td colspan="5">Aucune prise en charge trouvée.</td></tr>' : encounters.map(enc => `
                             <tr>
-                                <td>${window.parent !== window && location.pathname === '/local-reception/index.html' ? `<button type="button" class="btn-ghost" data-select-encounter="${escapeHtml(enc.encounterId)}">${escapeHtml(enc.encounterId)}</button>` : `<code>${escapeHtml(enc.encounterId)}</code>`}</td>
+                                <td><code>${escapeHtml(enc.encounterId)}</code></td>
                                 <td>${escapeHtml(labelOf(enc.encounterClass))}</td>
                                 <td>${statusBadge(enc.status)}</td>
                                 <td>${escapeHtml(enc.motif || '-')}</td>
@@ -326,14 +252,10 @@ function renderPatientResult(patient, allEncounters, target = document.getElemen
                 </table>
             </div>
         `;
-    target.querySelectorAll('[data-select-encounter]').forEach(button => button.addEventListener('click', () => {
-        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
-            window.parent.postMessage({type: 'g5:reception-patient', patientIns: patient.ins,
-                encounterId: button.dataset.selectEncounter}, location.origin);
-        }
-        target.querySelectorAll('[data-select-encounter]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-    }));
-}
+    } catch (err) {
+        showError(target, err.message);
+    }
+});
 
 // NOUVELLE PRISE EN CHARGE
 document.getElementById('new-encounter-form').addEventListener('submit', async (e) => {
@@ -353,13 +275,6 @@ document.getElementById('new-encounter-form').addEventListener('submit', async (
             })
         });
         showToast(`Prise en charge ${created.encounterId} enregistrée.`);
-        if (lastPatientResult && lastPatientResult.patient.ins === created.patientIns) {
-            lastPatientResult.encounters.unshift(created);
-        }
-        if (window.parent !== window && location.pathname === '/local-reception/index.html') {
-            window.parent.postMessage({type: 'g5:reception-patient', patientIns: created.patientIns,
-                encounterId: created.encounterId}, location.origin);
-        }
         target.removeAttribute('aria-busy');
         target.innerHTML = `
             <div class="sub-box">

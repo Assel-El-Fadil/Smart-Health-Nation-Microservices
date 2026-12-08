@@ -37,27 +37,10 @@ public class LocalG4DpiClient implements G4DpiClient {
     private final Map<String, PatientSummaryDto> patients = Map.of(
         "TEST-INS-001", new PatientSummaryDto("TEST-INS-001", "Alaoui", "Salma", "F", "1990-05-14", SOURCE),
         "TEST-INS-002", new PatientSummaryDto("TEST-INS-002", "Bennani", "Karim", "M", "1978-11-02", SOURCE),
-        "TEST-INS-003", new PatientSummaryDto("TEST-INS-003", "El Idrissi", "Nadia", "F", "1985-03-22", SOURCE),
-        "INS-DEMO-001", new PatientSummaryDto("INS-DEMO-001", "Exemple", "Amine", "male", "1985-04-12", SOURCE),
-        "INS-DEMO-002", new PatientSummaryDto("INS-DEMO-002", "Fictive", "Nadia", "female", "1978-09-23", SOURCE)
+        "TEST-INS-003", new PatientSummaryDto("TEST-INS-003", "El Idrissi", "Nadia", "F", "1985-03-22", SOURCE)
     );
 
     private final List<EncounterSummaryDto> encounters = new CopyOnWriteArrayList<>(List.of(
-        new EncounterSummaryDto(
-            "encounter-fhir-demo-501", "INS-DEMO-001", "IMP", "in-progress", "Suivi de démonstration",
-            Instant.parse("2026-12-03T08:30:00Z"), null, "INPE-DEMO-001", "Dr Amine Démo",
-            "HOSPITAL-RABAT", "Hôpital de démonstration Rabat", List.of(), SOURCE
-        ),
-        new EncounterSummaryDto(
-            "encounter-fhir-demo-499", "INS-DEMO-001", "AMB", "finished", "Consultation de démonstration",
-            Instant.parse("2026-10-10T10:00:00Z"), Instant.parse("2026-10-10T10:35:00Z"), "INPE-DEMO-001", "Dr Amine Démo",
-            "HOSPITAL-RABAT", "Hôpital de démonstration Rabat", List.of(), SOURCE
-        ),
-        new EncounterSummaryDto(
-            "encounter-fhir-demo-498", "INS-DEMO-002", "AMB", "finished", "Consultation de démonstration",
-            Instant.parse("2026-09-18T09:00:00Z"), Instant.parse("2026-09-18T09:25:00Z"), "INPE-DEMO-001", "Dr Amine Démo",
-            "HOSPITAL-RABAT", "Hôpital de démonstration Rabat", List.of(), SOURCE
-        ),
         new EncounterSummaryDto(
             "ENC-001", "TEST-INS-001", "IMP", "in-progress", "Hospitalisation fictive de démonstration",
             Instant.parse("2026-12-01T08:00:00Z"), null, "TEST-INPE-001", "Médecin fictif",
