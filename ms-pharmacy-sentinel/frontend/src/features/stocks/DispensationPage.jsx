@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Icon from '../../shared/ui/Icon';
+import './dispensation.css';
 import Button from '../../shared/ui/Button';
 import { request } from '../../shared/api/request';
 import useData from '../../shared/hooks/useData';
@@ -17,6 +19,7 @@ export default function DispensationPage({ office, token }) {
   const [patient, setPatient] = useState(null);
   const [prescriptions, setPrescriptions] = useState([]);
   const [selected, setSelected] = useState('');
+  const [medicationId, setMedicationId] = useState('');
   const [submission, setSubmission] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
@@ -25,6 +28,39 @@ export default function DispensationPage({ office, token }) {
   const prescription = prescriptions.find(item => item.prescriptionRef === selected);
   const line = prescription?.lines[0];
   const available = stock.data?.filter(item => item.active && item.quantity > 0) || [];
+
+  const product = available.find(item => item.medicationId === medicationId);
+  const prescribedMax = line?.prescribedQuantity == null ? Infinity : Math.floor(line.prescribedQuantity);
+  const maxQuantity = Math.min(prescribedMax, product?.quantity ?? Infinity);
+  const published = status?.publication === 'PUBLIEE';
+  const pendingId = status?.publication === 'EN_ATTENTE' ? status.dispensationId : null;
+
+  useEffect(() => {
+    if (!pendingId) return undefined;
+    const controller = new AbortController();
+    let timer;
+    let attempts = 0;
+
+    async function poll() {
+      try {
+        const next = await request('/dispensation/' + pendingId, {
+          token, headers: { 'X-Pharmacy-Code': office.code }, signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        setStatus(current => current?.dispensationId === pendingId && current.publication !== 'PUBLIEE'
+          ? next : current);
+        if (next.publication === 'EN_ATTENTE' && ++attempts < 10) timer = setTimeout(poll, 3000);
+      } catch {
+        // The manual refresh remains available if the automatic check fails.
+      }
+    }
+
+    timer = setTimeout(poll, 1500);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [pendingId, office.code, token]);
 
   async function run(action) {
     setBusy(true);
@@ -45,6 +81,7 @@ export default function DispensationPage({ office, token }) {
     setPatient(null);
     setPrescriptions([]);
     setSelected('');
+    setMedicationId('');
     setSubmission(null);
     setStatus(null);
     run(async () => {
@@ -53,6 +90,7 @@ export default function DispensationPage({ office, token }) {
       form.reset();
       setPatient(result);
       setPrescriptions(items);
+      if (items.length === 1) setSelected(items[0].prescriptionRef);
     });
   }
 
@@ -75,51 +113,110 @@ export default function DispensationPage({ office, token }) {
     });
   }
 
-  return <section className="registry-card stock-session">
-    <form onSubmit={identify}>
-      <label>CIN du patient<input name="cnie" required maxLength={16} autoComplete="off" /></label>
-      <Button type="submit" variant="primary" disabled={busy || (submission && !status)}>Chercher les prescriptions</Button>
-    </form>
-    {error && <p role="alert">{error}</p>}
-    {stock.error && <p role="alert">{stock.error}</p>}
-    {patient && <>
-      <p>AMO à l’identification : {patient.droitsOuverts ? 'droits ouverts' : 'droits fermés'}.</p>
-      {!prescriptions.length && <p>Aucune prescription active.</p>}
-      {!!prescriptions.length && <label>Prescription active
-        <select value={selected} disabled={busy || !!submission} onChange={event => setSelected(event.target.value)}>
-          <option value="">Sélectionner une prescription</option>
-          {prescriptions.map(item => <option key={item.prescriptionRef} value={item.prescriptionRef}>
-            {item.lines[0].name} · {item.prescriptionRef}
-          </option>)}
-        </select>
-      </label>}
-    </>}
-    {line && !status && <form key={selected} onSubmit={confirm}>
-      {line.dosage && <p>{line.dosage}</p>}
-      {line.prescribedQuantity != null && <p>Quantité prescrite : {line.prescribedQuantity} {line.unit}</p>}
-      <fieldset disabled={busy || !!submission}>
-        <label>Médicament réellement remis
-          <select name="medicationId" required>
-            <option value="">Sélectionner le produit de l’officine</option>
-            {available.map(item => <option key={item.medicationId} value={item.medicationId}>
-              {item.name} · {item.code} · {item.quantity} en stock
-            </option>)}
-          </select>
-        </label>
-        <label>Quantité remise<input name="quantity" type="number" required min="1" step="1"
-          max={line.prescribedQuantity == null ? undefined : Math.floor(line.prescribedQuantity)} /></label>
-        <label>Jours de traitement<input name="daysSupply" type="number" required min="1" step="1" /></label>
-      </fieldset>
-      <Button type="submit" variant="primary" disabled={busy || (!submission && !available.length)}>
-        {submission ? 'Vérifier ou reprendre cette confirmation' : 'Confirmer la remise'}
-      </Button>
-    </form>}
-    {status && <div aria-live="polite">
-      <p>{status.publication === 'PUBLIEE' ? 'Événement publié sur Kafka.' : 'Remise enregistrée. Publication en attente.'}</p>
-      <Button type="button" disabled={busy || status.publication === 'PUBLIEE'}
-        onClick={() => run(async () => setStatus(await request('/dispensation/' + status.dispensationId, options)))}>
-        Actualiser la publication
-      </Button>
-    </div>}
-  </section>;
+  return <div className="dispensation">
+    <div className="dispensation-grid" aria-busy={busy}>
+      <div className="dispensation-stack">
+        <section className="registry-card dispensation-panel" aria-labelledby="dispensation-patient">
+          <header className="dispensation-heading">
+            <span className="dispensation-icon"><Icon name="search" /></span>
+            <div><h2 id="dispensation-patient">Identifier le patient</h2>
+              <p>Recherchez ses prescriptions actives avec sa CIN.</p></div>
+          </header>
+          <form className="dispensation-search" onSubmit={identify}>
+            <label htmlFor="dispensation-cnie">CIN du patient</label>
+            <input id="dispensation-cnie" name="cnie" required maxLength={16} autoComplete="off"
+              autoCapitalize="characters" spellCheck={false} placeholder="Saisir la CIN" />
+            <Button type="submit" variant="primary" disabled={busy || Boolean(submission && !status)}>
+              <Icon name="search" /> Chercher les prescriptions
+            </Button>
+          </form>
+          {!patient && error && <p className="dispensation-error" role="alert">{error}</p>}
+          {patient && <div className={'dispensation-coverage' + (patient.droitsOuverts ? ' is-open' : '')} role="status">
+            <strong>{patient.droitsOuverts ? 'Droits AMO ouverts' : 'Droits AMO fermés'}</strong>
+            <span>{patient.droitsOuverts ? (patient.organismeAmo || 'À l’identification') : 'La remise reste possible hors AMO.'}</span>
+          </div>}
+        </section>
+
+        <section className="registry-card dispensation-panel" aria-labelledby="dispensation-prescriptions">
+          <header className="dispensation-heading">
+            <span className="dispensation-icon"><Icon name="menu" /></span>
+            <div><h2 id="dispensation-prescriptions">Prescriptions actives</h2>
+              <p>{patient ? `${prescriptions.length} prescription${prescriptions.length === 1 ? '' : 's'}` : 'Identifiez le patient pour afficher ses prescriptions.'}</p></div>
+          </header>
+          {patient && !prescriptions.length && <p className="dispensation-empty">Aucune prescription active trouvée.</p>}
+          {prescriptions.length > 0 && <fieldset className="dispensation-options" disabled={busy || Boolean(submission)}>
+            <legend className="visually-hidden">Choisir la prescription</legend>
+            {prescriptions.map(item => <label className="dispensation-option" key={item.prescriptionRef}>
+              <input type="radio" name="prescription" checked={selected === item.prescriptionRef} onChange={() => {
+                setSelected(item.prescriptionRef);
+                setMedicationId('');
+              }} />
+              <span><strong>{item.lines[0].name}</strong><small>{item.prescriptionRef}</small></span>
+              <Icon name="next" />
+            </label>)}
+          </fieldset>}
+        </section>
+      </div>
+
+      <section className="registry-card dispensation-panel dispensation-detail" aria-labelledby="dispensation-remise">
+        <header className="dispensation-heading">
+          <span className="dispensation-icon"><Icon name="pill" /></span>
+          <div><h2 id="dispensation-remise">Remise du médicament</h2>
+            <p>Vérifiez la prescription et renseignez le produit remis.</p></div>
+        </header>
+        {patient && error && <p className="dispensation-error" role="alert">{error}</p>}
+        {!line && <div className="dispensation-empty dispensation-empty-detail">
+          <span className="dispensation-icon"><Icon name="pill" /></span>
+          <strong>Aucune prescription sélectionnée</strong>
+          <span>Choisissez une prescription pour préparer la remise.</span>
+        </div>}
+        {line && <div className="dispensation-prescribed">
+          <div><span>Médicament prescrit</span><strong>{line.name}</strong></div>
+          <dl>
+            {line.dosage && <div><dt>Posologie</dt><dd>{line.dosage}</dd></div>}
+            {line.prescribedQuantity != null && <div><dt>Quantité prescrite</dt><dd>{line.prescribedQuantity} {line.unit}</dd></div>}
+          </dl>
+        </div>}
+        {line && !status && <form key={selected} className="dispensation-form" onSubmit={confirm}>
+          {stock.loading && <p role="status">Chargement du stock…</p>}
+          {stock.error && <p className="dispensation-error" role="alert">{stock.error}</p>}
+          {!stock.loading && !stock.error && !available.length && <p className="dispensation-empty">
+            Aucun produit actif en stock dans cette officine. <a href="/pharmacien/stocks">Consulter le stock</a>
+          </p>}
+          <fieldset disabled={busy || Boolean(submission)}>
+            <legend className="visually-hidden">Informations de la remise</legend>
+            <label>Produit réellement remis
+              <select name="medicationId" required value={medicationId} onChange={event => setMedicationId(event.target.value)}>
+                <option value="">Sélectionner dans le stock</option>
+                {available.map(item => <option key={item.medicationId} value={item.medicationId}>
+                  {item.name} · {item.code}
+                </option>)}
+              </select>
+            </label>
+            {product && <p className="dispensation-stock">En stock dans {office.code} <strong>{product.quantity} {product.unit}</strong></p>}
+            <div className="dispensation-quantities">
+              <label>Quantité remise<input name="quantity" type="number" required min="1" step="1"
+                max={Number.isFinite(maxQuantity) ? maxQuantity : undefined} /></label>
+              <label>Jours de traitement<input name="daysSupply" type="number" required min="1" step="1" /></label>
+            </div>
+          </fieldset>
+          {submission && <p className="dispensation-empty">Utilisez la même confirmation pour vérifier le résultat de l’envoi.</p>}
+          <div className="dispensation-actions">
+            <Button type="submit" variant="primary" disabled={busy || (!submission && (!product || maxQuantity < 1))}>
+              {submission ? 'Reprendre la confirmation' : 'Confirmer la remise'} <Icon name="arrow" />
+            </Button>
+          </div>
+        </form>}
+        {status && <div className="dispensation-result" role="status">
+          <div><strong>{published ? 'Délivrance publiée sur Kafka' : 'Remise enregistrée'}</strong>
+            <p>{published ? 'Kafka a reçu l’événement pour le DPI et la facturation.' : 'La publication sur Kafka est en attente.'}</p>
+          </div>
+          {!published && <Button type="button" disabled={busy}
+            onClick={() => run(async () => setStatus(await request('/dispensation/' + status.dispensationId, options)))}>
+            <Icon name="restore" /> Actualiser le statut
+          </Button>}
+        </div>}
+      </section>
+    </div>
+  </div>;
 }
