@@ -101,7 +101,7 @@ spring:
               uri: ${IDENTITY_SERVICE_URI:lb://ms-identite-ins}
               order: 2
               predicates:
-                - Path=/oauth2/**,/.well-known/**,/login,/login/**,/logout
+                - Path=/oauth2/**,/.well-known/**,/login,/login/**,/logout,/connect/logout
               metadata:
                 response-timeout: ${IDENTITY_RESPONSE_TIMEOUT_MS:3000}
                 connect-timeout: ${IDENTITY_CONNECT_TIMEOUT_MS:1000}
@@ -212,7 +212,7 @@ spring:
                       factor: ${RETRY_BACKOFF_FACTOR:2}
                       basedOnPreviousValue: false
             - id: ms-ia-fraude
-              uri: ${FRAUDE_SERVICE_URI:http://localhost:8003}
+              uri: ${FRAUDE_SERVICE_URI:lb://ms-ia-fraude}
               predicates:
                 - Path=/api/v1/fraude/**,/api/v1/fraud/analyze,/api/v1/fraud/cases,/api/v1/fraud/cases/**
               metadata:
@@ -320,7 +320,7 @@ platform:
   cors:
     # Comma-separated list of exact origins. A wildcard is rejected when credentials are allowed.
     # Local default: the platform frontend (3000) and Vite dev servers (5173, e.g. Pharmacy Sentinel).
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://localhost:5174,http://localhost:5175}
     allow-credentials: ${CORS_ALLOW_CREDENTIALS:false}
   rate-limit:
     # Number of trusted reverse proxies in front of the gateway for client-IP resolution.
