@@ -49,3 +49,9 @@ export interface ResumeCollecteSource {
 }
 
 export type CollecteResponse = Record<string, ResumeCollecteSource>;
+
+export interface HubEnvelope {
+  source: string;
+  genere_le: string;
+  elements: ElementIndicateur[];
+}
