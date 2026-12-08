@@ -2,7 +2,7 @@ x-fraude-runtime: &fraude-runtime
   build:
     context: .
     dockerfile: ms-ia-fraude/Dockerfile
-  environment:
+  environment: &fraude-environment
     FRAUDE_DATABASE_URL: "host=postgres-fraude port=5432 dbname=db_ia_fraude user=fraude"
     IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8001}
     IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
@@ -80,6 +80,94 @@ services:
     networks:
       - smart-health-net
 
+
+  # Registre Netflix Eureka (G1). Les services s'enregistrent dessus via
+  # EUREKA_URL ; l'api-gateway y résout ses routes lb://<service-name>.
+  service-registry:
+    build: ./service-registry
+    container_name: service-registry
+    ports:
+      - "8761:8761"
+    networks:
+      - smart-health-net
+
+  # Groupe 2 : Sentinelle pharmaceutique (API, frontend et base dédiée).
+  pharmacy-db:
+    image: postgres:17
+    container_name: pharmacy-db
+    environment:
+      POSTGRES_DB: pharmacy
+      POSTGRES_USER: pharmacy
+      POSTGRES_PASSWORD: ${PHARMACY_DB_PASSWORD:-change-me-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pharmacy -d pharmacy"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - pharmacy_data:/var/lib/postgresql/data
+    networks:
+      - smart-health-net
+
+  pharmacy-api:
+    build:
+      context: ./ms-pharmacy-sentinel
+      dockerfile: Dockerfile
+    image: ms-pharmacy-sentinel:local
+    container_name: ms-pharmacy-sentinel
+    environment:
+      SERVER_PORT: 8004
+      PHARMACY_DB_URL: jdbc:postgresql://pharmacy-db:5432/pharmacy
+      PHARMACY_DB_USER: pharmacy
+      PHARMACY_DB_PASSWORD: ${PHARMACY_DB_PASSWORD:-change-me-local}
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8001}
+      IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
+      PHARMACY_IDENTITY_URL: ${PHARMACY_IDENTITY_URL:-http://host.docker.internal:8001}
+      PHARMACY_BILLING_URL: ${PHARMACY_BILLING_URL:-http://host.docker.internal:8002}
+      PHARMACY_DPI_URL: ${PHARMACY_DPI_URL:-http://host.docker.internal:8012}
+      PHARMACY_DEMO_INS: ${PHARMACY_DEMO_INS:-INS-MA-2026-77120345}
+      PHARMACY_DEMO_PHARMACIST_UID: ${PHARMACY_DEMO_PHARMACIST_UID:-demo}
+      PHARMACY_DEMO_PHARMACIST_UID_2: ${PHARMACY_DEMO_PHARMACIST_UID_2:-demo2}
+      PHARMACY_DEMO_PHARMACIST_UID_3: ${PHARMACY_DEMO_PHARMACIST_UID_3:-demo3}
+      PHARMACY_DEMO_OFFICE: ${PHARMACY_DEMO_OFFICE:-PHARMACIE_RABAT_014}
+      PHARMACY_DEMO_OFFICE_2: ${PHARMACY_DEMO_OFFICE_2:-DEMO_OFFICE_02}
+      PHARMACY_DEMO_OFFICE_3: ${PHARMACY_DEMO_OFFICE_3:-DEMO_OFFICE_03}
+      PHARMACY_TERRITORY_PROVIDER: ${PHARMACY_TERRITORY_PROVIDER:-registry}
+      PHARMACY_ASSIGNMENT_G1_CLIENT_ID: ${PHARMACY_ASSIGNMENT_G1_CLIENT_ID}
+      PHARMACY_ASSIGNMENT_G1_CLIENT_SECRET: ${PHARMACY_ASSIGNMENT_G1_CLIENT_SECRET}
+      PHARMACOVIGILANCE_AMMPS_SIMULATION_OUTCOME: ${PHARMACOVIGILANCE_AMMPS_SIMULATION_OUTCOME:-ACCEPTED}
+      PHARMACOVIGILANCE_CAPM_SIMULATION_OUTCOME: ${PHARMACOVIGILANCE_CAPM_SIMULATION_OUTCOME:-ACCEPTED}
+      EUREKA_CLIENT_ENABLED: "${EUREKA_CLIENT_ENABLED:-true}"
+      # Use the host-published registry so this service also works with the existing
+      # service-registry container started by its own Compose project.
+      EUREKA_URL: ${PHARMACY_EUREKA_URL:-http://host.docker.internal:8761/eureka/}
+      EUREKA_INSTANCE_HOSTNAME: ${PHARMACY_EUREKA_INSTANCE_HOSTNAME:-host.docker.internal}
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+    depends_on:
+      pharmacy-db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${MS_PHARMACY_SENTINEL_PORT:-8004}:8004"
+    restart: unless-stopped
+    networks:
+      - smart-health-net
+
+  pharmacy-web:
+    build:
+      context: ./ms-pharmacy-sentinel/frontend
+      dockerfile: Dockerfile
+    image: ms-pharmacy-sentinel-web:local
+    container_name: ms-pharmacy-sentinel-web
+    depends_on:
+      - pharmacy-api
+    ports:
+      - "${PHARMACY_WEB_PORT:-5173}:80"
+    restart: unless-stopped
+    networks:
+      - smart-health-net
+
   postgres-fraude:
     image: postgres:16
     environment:
@@ -152,9 +240,17 @@ services:
 
   ms-ia-fraude:
     <<: *fraude-runtime
+    environment:
+      <<: *fraude-environment
+      EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
+      EUREKA_URL: ${EUREKA_URL:-http://service-registry:8761/eureka}
+      EUREKA_INSTANCE_HOSTNAME: ${EUREKA_INSTANCE_HOSTNAME:-ms-ia-fraude}
+      EUREKA_INSTANCE_IP_ADDRESS: ${EUREKA_INSTANCE_IP_ADDRESS:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
+      service-registry:
+        condition: service_started
       fraude-db-init:
         condition: service_completed_successfully
     ports:
@@ -207,13 +303,24 @@ services:
   #   networks:
   #     - smart-health-net
   #
-  # ms-citizen-multilingual:
-  #   build: ./ms-citizen-multilingual
-  #   container_name: ms-citizen-multilingual
-  #   ports:
-  #     - "8005:8005"
-  #   networks:
-  #     - smart-health-net
+  # ms-citizen-multilingual s'enregistre comme MS-CITIZEN-MULTILINGUAL ; le
+  # hostname annoncé est son nom de service, résolu par toute gateway présente
+  # sur smart-health-net. Hors de ce réseau (stack api-gateway séparée), la
+  # gateway joint le port publié via l'adresse annoncée (EUREKA_INSTANCE_HOSTNAME).
+  ms-citizen-multilingual:
+    build: ./ms-citizen-multilingual
+    container_name: ms-citizen-multilingual
+    ports:
+      - "8005:8005"
+    environment:
+      EUREKA_ENABLED: "true"
+      EUREKA_URL: http://service-registry:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: ms-citizen-multilingual
+    depends_on:
+      service-registry:
+        condition: service_started
+    networks:
+      - smart-health-net
 
   # Groupe 3 : Health Data Hub
   # Variables DATA_HUB_* du .env racine. Le schéma OMOP (5 tables × 3 schémas
@@ -351,6 +458,7 @@ networks:
 
 volumes:
   mysql_data:
+  pharmacy_data:
   data-hub-pgdata:
   fraude-postgres-data:
   kafka-broker-data:
