@@ -83,6 +83,7 @@ function saveTokens(tokens) {
   sessionStorage.setItem("g5.expiresAt", String(Date.now() + tokens.expiresInSeconds * 1000));
   if (tokens.refreshToken) sessionStorage.setItem("g5.refreshToken", tokens.refreshToken);
   else sessionStorage.removeItem("g5.refreshToken");
+  if (tokens.idToken) sessionStorage.setItem("g5.idToken", tokens.idToken);
   scheduleRefresh();
 }
 
@@ -100,6 +101,7 @@ function scheduleRefresh() {
 async function refreshTokens() {
   if (refreshPromise) return refreshPromise;
   const refreshToken = sessionStorage.getItem("g5.refreshToken");
+  const idToken = sessionStorage.getItem("g5.idToken");
   if (state.authMode !== "OIDC" || !refreshToken || closingSession) throw new Error("Reconnexion G1 requise.");
   // One owner (the parent portal) for all requests, including the Scribe iframe and PDF downloads.
   // Never retry a refresh request: its one-time token may already have been consumed by G1.
@@ -496,6 +498,7 @@ async function logout(message = "") {
   clearTimeout(refreshTimer);
   try { if (refreshPromise) await refreshPromise; } catch { /* Revoke the latest token known locally. */ }
   const refreshToken = sessionStorage.getItem("g5.refreshToken");
+  const idToken = sessionStorage.getItem("g5.idToken");
   if (state.authMode === "OIDC" && refreshToken) {
     try {
       const response = await fetch(`${API}/auth/oidc/logout`, {
@@ -505,7 +508,7 @@ async function logout(message = "") {
       if (!response.ok) throw new Error("revoke");
     } catch { message = "Session locale fermée. La révocation G1 n’a pas pu être confirmée ; le refresh token peut rester valide jusqu’à son expiration."; }
   }
-  ["g5.refreshToken", "g5.expiresAt", "g5.oidc.state", "g5.oidc.verifier", "g5.oidc.createdAt"].forEach(key => sessionStorage.removeItem(key));
+  ["g5.refreshToken", "g5.idToken", "g5.expiresAt", "g5.oidc.state", "g5.oidc.verifier", "g5.oidc.createdAt"].forEach(key => sessionStorage.removeItem(key));
   window.G5Discharge.closeAndReset();
   window.G5Reception?.close();
   clearTimeout(refreshTimer);
@@ -530,6 +533,16 @@ async function logout(message = "") {
   if (message) elements.loginError.textContent = message;
   window.dispatchEvent(new CustomEvent("g5:session", {detail: null}));
   closingSession = false;
+  if (state.authMode === "OIDC" && idToken && state.oidcConfig?.authorizationEndpoint) {
+    const logoutUrl = new URL(state.oidcConfig.authorizationEndpoint);
+    logoutUrl.pathname = "/connect/logout";
+    logoutUrl.search = new URLSearchParams({
+      id_token_hint: idToken,
+      client_id: state.oidcConfig.oidcClientId,
+      post_logout_redirect_uri: window.location.origin
+    });
+    window.location.assign(logoutUrl);
+  }
 }
 
 function showNotice(message, isError = false) {

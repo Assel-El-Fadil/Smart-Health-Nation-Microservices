@@ -21,6 +21,10 @@ services:
       context: ../../ms-hospital-discharge
     environment:
       SPRING_PROFILES_ACTIVE: local
+      IDENTITY_ISSUER: http://localhost:8001
+      IDENTITY_JWK_SET_URI: http://host.docker.internal:8001/oauth2/jwks
+      JWT_AUDIENCE: platform-api
+      DISCHARGE_AUTH_MODE: g1
 
   scribe:
     build:
@@ -34,6 +38,10 @@ services:
       SCRIBE_EXCHANGE_ENABLED: "true"
       HEALTH_DATA_EXCHANGE_URL: http://portal:8013
       SCRIBE_AI_MODE: mock
+      SCRIBE_AUTH_MODE: g1
+      G1_ISSUER_URI: http://localhost:8001
+      G1_JWKS_URI: http://host.docker.internal:8001/oauth2/jwks
+      G1_AUDIENCE: platform-api
     depends_on:
       mysql:
         condition: service_healthy
@@ -46,9 +54,17 @@ services:
       - "127.0.0.1:${G5_PORTAL_PORT:-8013}:8013"
     environment:
       SPRING_PROFILES_ACTIVE: local
-      APP_AUTH_MODE: mock
+      APP_AUTH_MODE: oidc
       APP_G4_MODE: mock
       APP_AUTH_MOCK_SECRET: ${G5_LOCAL_JWT_SECRET:?Set G5_LOCAL_JWT_SECRET in g5.env.local}
+      G1_ISSUER_URI: http://localhost:8001
+      G1_JWKS_URI: http://host.docker.internal:8001/oauth2/jwks
+      G1_AUDIENCE: platform-api
+      G1_CLIENT_ID: g1-portal
+      G1_REDIRECT_URI: http://localhost:8013/oauth2/callback
+      G1_AUTHORIZATION_ENDPOINT: http://localhost:8081/oauth2/authorize
+      G1_TOKEN_ENDPOINT: http://host.docker.internal:8081/oauth2/token
+      G1_REVOCATION_ENDPOINT: http://host.docker.internal:8081/oauth2/revoke
       DATABASE_URL: jdbc:mysql://mysql:3306/exchange_db?useUnicode=true&serverTimezone=UTC
       DATABASE_USERNAME: root
       DATABASE_PASSWORD: ${G5_MYSQL_ROOT_PASSWORD:?Set G5_MYSQL_ROOT_PASSWORD in g5.env.local}

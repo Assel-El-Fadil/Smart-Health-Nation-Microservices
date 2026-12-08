@@ -81,14 +81,14 @@ public class G1OAuthClient {
         try {
             JsonNode json = http.post().uri(URI.create(tokenEndpoint))
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(JsonNode.class);
-            String access = text(json, "access_token"), refresh = text(json, "refresh_token");
+            String access = text(json, "access_token"), refresh = text(json, "refresh_token"), idToken = text(json, "id_token");
             String type = text(json, "token_type");
             long ttl = json == null ? 0 : json.path("expires_in").asLong(0);
             if (access == null || refresh == null || !"bearer".equalsIgnoreCase(type) || ttl <= 0)
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Réponse OAuth2 G1 incomplète");
             // Signature, issuer, audience, timestamps and G5 claims are checked before use.
             users.resolve(decoder.decode(access), null, false);
-            return new TokenResponse(access, type, ttl, refresh);
+            return new TokenResponse(access, type, ttl, refresh, idToken);
         } catch (RestClientResponseException ex) {
             throw new ResponseStatusException(ex.getStatusCode().is4xxClientError()
                     ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_GATEWAY, "G1 a refusé la demande OAuth2");
