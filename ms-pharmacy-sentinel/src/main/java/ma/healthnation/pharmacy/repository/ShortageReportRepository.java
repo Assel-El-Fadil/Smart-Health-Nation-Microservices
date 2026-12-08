@@ -13,6 +13,7 @@ import java.util.UUID;
 import ma.healthnation.pharmacy.entity.ShortageAvailability;
 import ma.healthnation.pharmacy.entity.ShortageReportEntity;
 import ma.healthnation.pharmacy.entity.ShortageStatus;
+import ma.healthnation.pharmacy.entity.ShortageSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -31,10 +32,10 @@ public class ShortageReportRepository {
         jdbc.update("""
                 insert into shortage_report
                     (id, pharmacy_code, medication_system, medication_code, availability, status,
-                     reporter_uid, reported_at)
-                values (?, ?, ?, ?, ?, ?, ?, ?)
+                     source, reporter_uid, reported_at)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, report.id(), report.pharmacyCode(), report.medicationSystem(), report.medicationCode(),
-                report.availability().name(), report.status().name(), report.reporterUid(),
+                report.availability().name(), report.status().name(), report.source().name(), report.reporterUid(),
                 OffsetDateTime.ofInstant(report.reportedAt(), ZoneOffset.UTC));
     }
 
@@ -47,7 +48,7 @@ public class ShortageReportRepository {
 
     public Optional<ShortageReportEntity> findByIdAndPharmacy(UUID id, String pharmacyCode) {
         return jdbc.query("""
-                select id, pharmacy_code, medication_system, medication_code, availability, status,
+                select id, pharmacy_code, medication_system, medication_code, availability, status, source,
                        reporter_uid, reported_at, resolved_by_uid, resolved_at
                 from shortage_report where id = ? and pharmacy_code = ?
                 """, ROW_MAPPER, id, pharmacyCode).stream().findFirst();
@@ -55,7 +56,7 @@ public class ShortageReportRepository {
 
     public List<ShortageReportEntity> findByPharmacy(String pharmacyCode, ShortageStatus status, int limit) {
         StringBuilder sql = new StringBuilder("""
-                select id, pharmacy_code, medication_system, medication_code, availability, status,
+                select id, pharmacy_code, medication_system, medication_code, availability, status, source,
                        reporter_uid, reported_at, resolved_by_uid, resolved_at
                 from shortage_report where pharmacy_code = ?
                 """);
@@ -98,6 +99,32 @@ public class ShortageReportRepository {
                 """, actorUid, OffsetDateTime.ofInstant(resolvedAt, ZoneOffset.UTC), id, pharmacyCode) == 1;
     }
 
+    public Optional<ShortageReportEntity> findActiveForInventory(
+            String pharmacyCode, String medicationSystem, String medicationCode) {
+        return jdbc.query("""
+                select id, pharmacy_code, medication_system, medication_code, availability, status, source,
+                       reporter_uid, reported_at, resolved_by_uid, resolved_at
+                from shortage_report
+                where pharmacy_code = ? and medication_system = ? and medication_code = ? and status = 'REPORTED'
+                for update
+                """, ROW_MAPPER, pharmacyCode, medicationSystem, medicationCode).stream().findFirst();
+    }
+
+    public void updateAutomaticAvailability(UUID id, ShortageAvailability availability) {
+        jdbc.update("""
+                update shortage_report set availability = ?
+                where id = ? and source = 'AUTOMATIC' and status = 'REPORTED'
+                """, availability.name(), id);
+    }
+
+    public boolean resolveAutomatic(UUID id, String actorUid, Instant resolvedAt) {
+        return jdbc.update("""
+                update shortage_report
+                set status = 'RESOLVED', resolved_by_uid = ?, resolved_at = ?
+                where id = ? and source = 'AUTOMATIC' and status = 'REPORTED'
+                """, actorUid, OffsetDateTime.ofInstant(resolvedAt, ZoneOffset.UTC), id) == 1;
+    }
+
     private static ShortageReportEntity mapRow(ResultSet rs, int rowNumber) throws SQLException {
         OffsetDateTime reportedAt = rs.getObject("reported_at", OffsetDateTime.class);
         OffsetDateTime resolvedAt = rs.getObject("resolved_at", OffsetDateTime.class);
@@ -108,6 +135,7 @@ public class ShortageReportRepository {
                 rs.getString("medication_code"),
                 ShortageAvailability.valueOf(rs.getString("availability")),
                 ShortageStatus.valueOf(rs.getString("status")),
+                ShortageSource.valueOf(rs.getString("source")),
                 rs.getString("reporter_uid"),
                 reportedAt.toInstant(),
                 rs.getString("resolved_by_uid"),
