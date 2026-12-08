@@ -117,6 +117,12 @@ Each client is created only if its redirect URIs are set. Rules for every URI:
 
 The account is created **only if no active super admin exists**. Later changes to these lines do nothing: change the password from the platform instead. You may remove the password from `.env` once the account exists.
 
+## 6b. Établissement codes
+
+| Variable | Status | Allowed values | Default | Example | Guidelines |
+|---|---|---|---|---|---|
+| `ETABLISSEMENTS_CODES` | Optional (Advanced) | comma-separated codes, case ignored; empty = accept any code | G3's 9 codes: `CHU-FES-01,HOP-FES-02,HOP-FES-03,CHU-RAB-01,HOP-RAB-02,HOP-RAB-03,HOP-TNG-01,HOP-TNG-02,HOP-TNG-03` | `CHU-RAB-01,CHU-FES-01` | Codes an affectation may use, so `etablissement_actif` in the tokens is always a code the other services know (G3's `ms-entrepot-omop/data/etablissements.csv`). Leave it unset unless G3 adds an établissement; then add the new code here too. An unknown code is refused with 400 `ETABLISSEMENT_INCONNU`. |
+
 ## 7. One-time passwords (CIN login)
 
 Every role except the super admin logs in with a CIN and a code sent by e-mail. **One of the two must be true**, or nobody can log in with a CIN:
