@@ -16,7 +16,7 @@ Elle sert à **montrer** le service (soutenance, autres groupes) et de **base** 
 ```bash
 cd ms-macert-soc/maquettes
 npm install
-npm run dev        # http://localhost:5174
+npm run dev        # http://localhost:5176
 npm test           # 46 tests : règles du contrat, parcours de tous les écrans, mode réel
 npm run build
 ```
@@ -73,7 +73,7 @@ On change de compte avec la liste « Démo : compte » en haut (mode maquette se
 Les mêmes écrans fonctionnent sur le vrai service avec `VITE_MODE_API=reel` (fichier `.env.reel`).
 
 ```bash
-npm run dev:reel      # http://localhost:5174, /api/v1/macert et /oauth2/token|revoke redirigés vers la gateway :8080
+npm run dev:reel      # http://localhost:5176, /api/v1/macert et /oauth2/token|revoke redirigés vers la gateway :8080
 npm run build:reel    # front définitif dans dist/
 ```
 
@@ -93,8 +93,8 @@ Ce que le mode réel change à l'écran :
 
 Prérequis côté G1 (à demander au groupe 1) :
 - un client public `macert-soc` (sans secret, PKCE obligatoire) ;
-- l'URL de retour exacte `http://localhost:5174/auth/callback` ;
-- l'origine `http://localhost:5174` autorisée par le CORS de la gateway.
+- l'URL de retour exacte `http://localhost:5176/auth/callback` ;
+- l'origine `http://localhost:5176` autorisée par le CORS de la gateway.
 
 ## Écarts corrigés par rapport à la première maquette
 

@@ -14,7 +14,7 @@ const env = import.meta.env;
 
 export const MODE_REEL = env.VITE_MODE_API === "reel";
 
-const origine = typeof window === "undefined" ? "http://localhost:5174" : window.location.origin;
+const origine = typeof window === "undefined" ? "http://localhost:5176" : window.location.origin;
 
 export const CONFIG = {
   apiBase: (env.VITE_API_BASE as string | undefined) ?? "/api/v1/macert",

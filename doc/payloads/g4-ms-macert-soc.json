@@ -162,7 +162,7 @@
         "description": "3 tumeurs confirmées par biopsie non signalées par RadioScan v2.1",
         "date_detection": "2026-12-03T08:30:00Z",
         "gravite_estimee": "GRAVE",
-        "ia_id": "RADIOSCAN",
+        "ia_id": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
         "perimetre": "Service de radiologie"
       },
       "response_201_example": {
@@ -228,7 +228,7 @@
       "request_example": {
         "type": "INCIDENT_IA",
         "gravite": "GRAVE",
-        "ia_id": "RADIOSCAN",
+        "ia_id": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
         "certificat_id": "CERT-IA-2026-014",
         "perimetre": "CHU de Tétouan, radiologie",
         "justification": "Erreurs de détection confirmées, risque pour les patients"
@@ -561,7 +561,7 @@
       "appelants": "Jeton client_credentials, sub = ms-certification-dm-ia",
       "request_example": {
         "reference_s2": "DOS-CERT-2026-077",
-        "ia_id": "RADIOSCAN",
+        "ia_id": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
         "certificat_id": "CERT-IA-2026-014",
         "decision": "SUSPENDU",
         "date_decision": "2026-12-04T15:00:00Z",
@@ -966,7 +966,7 @@
       "fiabilite": "Outbox : tentatives à 0 s, 30 s, 1 min, 2 min, 5 min, 10 min puis toutes les 30 min, 10 au total ; ensuite ECHEC visible et renvoi manuel",
       "request_example": {
         "incident_id": "INC-2026-0590",
-        "ia_id": "RADIOSCAN",
+        "ia_id": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
         "certificat_id": "CERT-IA-2026-014",
         "classe_risque": "ELEVE",
         "gravite": "GRAVE",

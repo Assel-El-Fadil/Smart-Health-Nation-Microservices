@@ -10,7 +10,7 @@ const gateway = process.env.VITE_GATEWAY_URL || "http://localhost:8080";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    port: 5174,
+    port: 5176,
     proxy: {
       "/api/v1/macert": { target: gateway, changeOrigin: true },
       "/oauth2/token": { target: gateway, changeOrigin: true },

@@ -2,7 +2,7 @@
 
 > **Groupe :** G4 (Gouvernance IA, Cybersécurité & DPI)
 > **Service :** `ms-macert-soc` · port `8011` · route gateway `/api/v1/macert/**` · IP Proxmox `192.168.1.14`
-> **Version :** 2.4 · décisions arrêtées (v2.4 : un référent par groupe, enregistré sur chacun de ses services ; lecture d'une IA sur la route existante de S1 `GET /api/v1/ai-grc/ai-systems/{aiId}`, classe de risque sur trois niveaux `FAIBLE`, `MOYEN`, `ELEVE` comme S1 et S2, lien `next` relatif de S4 accepté ; comptes G1 lus sur les routes existantes de `ms-identite-ins` (plus de route ni de scope nouveaux à créer chez G1), client de connexion `macert-soc` pour le front, routes `GET /moi` et `GET /analystes`, filtre `m2=true` pour la supervision M2 par l'administrateur ; v2.3 : statistiques de supervision `GET /stats` pour le Health Data Hub, lecture seule des comptes G1 par S3 ; v2.2 : pièces jointes, rattachement manuel des alertes, rapport PDF, suivi des recommandations par l'analyste, regroupement sur cible identifiée, assignation à un autre analyste)
+> **Version :** 2.4 · décisions arrêtées (v2.4 : un référent par groupe, enregistré sur chacun de ses services ; lecture d'une IA sur la route existante de S1 `GET /api/v1/ai-grc/ai-systems/{aiId}`, classe de risque sur trois niveaux `FAIBLE`, `MOYEN`, `ELEVE` comme S1 et S2, lien `next` de S4 accepté absolu ou relatif ; `ACCES_HORS_ETABLISSEMENT` précisé sur les droits réels de S4 (réceptionniste) ; comptes G1 lus sur les routes existantes de `ms-identite-ins` (plus de route ni de scope nouveaux à créer chez G1), client de connexion `macert-soc` pour le front, routes `GET /moi` et `GET /analystes`, filtre `m2=true` pour la supervision M2 par l'administrateur ; v2.3 : statistiques de supervision `GET /stats` pour le Health Data Hub, lecture seule des comptes G1 par S3 ; v2.2 : pièces jointes, rattachement manuel des alertes, rapport PDF, suivi des recommandations par l'analyste, regroupement sur cible identifiée, assignation à un autre analyste)
 > **Destinataires :** équipes G1, G2, G3, G5, et équipes S1, S2, S4 du groupe G4
 > **Contrat JSON associé :** [`doc/payloads/g4-ms-macert-soc.json`](payloads/g4-ms-macert-soc.json)
 > **Maquette interactive :** [`ms-macert-soc/maquettes/`](../ms-macert-soc/maquettes/README.md) (`npm install` puis `npm run dev`) : chaque écran indique l'endpoint qu'il utilise
@@ -371,7 +371,7 @@ Content-Type: application/json
   "description": "3 tumeurs confirmées par biopsie non signalées par RadioScan v2.1",
   "date_detection": "2026-12-03T08:30:00Z",
   "gravite_estimee": "GRAVE",
-  "ia_id": "RADIOSCAN",
+  "ia_id": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
   "perimetre": "Service de radiologie"
 }
 ```
@@ -403,7 +403,7 @@ POST /api/v1/macert/incidents/INC-2026-0590/qualification
 {
   "type": "INCIDENT_IA",
   "gravite": "GRAVE",
-  "ia_id": "RADIOSCAN",
+  "ia_id": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
   "certificat_id": "CERT-IA-2026-014",
   "perimetre": "CHU de Tétouan, radiologie",
   "justification": "Erreurs de détection confirmées, risque pour les patients"
@@ -574,7 +574,7 @@ X-Correlation-ID: <id>
 ```json
 {
   "incident_id": "INC-2026-0590",
-  "ia_id": "RADIOSCAN",
+  "ia_id": "3f2b6c1e-8a4d-4b7e-9c11-0a1b2c3d4e5f",
   "certificat_id": "CERT-IA-2026-014",
   "classe_risque": "ELEVE",
   "gravite": "GRAVE",
@@ -603,7 +603,7 @@ Authorization: Bearer <jeton client_credentials ms-macert-soc>
 X-Correlation-ID: <id>
 ```
 
-Réponse attendue : un `Bundle` FHIR R4 de type `searchset` contenant des `AuditEvent`, trié par date, avec un lien `next` s'il y a d'autres résultats. Ce lien peut être absolu ou relatif (`/fhir/v1/mdp/AuditEvent?_count=100&_page=1`, forme renvoyée par S4) : S3 le complète avec l'adresse de S4.
+Réponse attendue : un `Bundle` FHIR R4 de type `searchset` contenant des `AuditEvent`, trié par date, avec un lien `next` s'il y a d'autres résultats. Ce lien peut être absolu (forme renvoyée par S4, adresse publique lue dans `X-Forwarded-*` derrière la gateway) ou relatif (`/fhir/v1/mdp/AuditEvent?_count=100&_page=1`) : S3 suit un lien absolu tel quel et complète un lien relatif avec l'adresse de S4.
 
 | Champ FHIR utilisé par S3 | Usage |
 |---|---|
@@ -636,7 +636,7 @@ C'est la route existante de `ms-ai-grc`, celle que S2 lit déjà. L'`ia_id` d'un
 
 Appel **non bloquant** (délai d'attente de 2 s) : si S1 ne répond pas ou refuse le jeton, M2 part quand même avec `classe_risque: null`.
 
-**À faire chez S1 :** la route n'autorise aujourd'hui que `CHERCHEUR` (propriétaire) et `AGENT_AGENCE` ; elle doit aussi accepter, en lecture, le jeton système `sub = ms-macert-soc`.
+**À faire chez S1 :** la route n'autorise aujourd'hui que `CHERCHEUR` (propriétaire) et `AGENT_AGENCE` (`SecurityConfig`, puis `requireOwnerOrAgencyAgent`) ; elle doit aussi accepter, en lecture, le jeton système `sub = ms-macert-soc`. S2 lit la même route avec le jeton de l'utilisateur (chercheur ou agent de l'agence) : il n'est pas concerné.
 
 ---
 
@@ -777,7 +777,7 @@ Une source ne peut lire **que ses propres alertes** (sinon `404`). Elle ne voit 
 | `ms-health-data-exchange` | G5 | `PARTENAIRE_INCONNU` | ≥ 3 demandes en 1 h depuis un certificat ou partenaire inconnu |
 | | | `ECHANGE_REFUSE` | ≥ 10 échanges refusés en 1 h pour un même partenaire |
 | `ms-mdp-clinique` (S4) | G4 | `ACCES_ANORMAL` | ≥ 50 dossiers ouverts en 1 h par un compte, ou ≥ 10 entre 0 h et 5 h |
-| | | `ACCES_HORS_ETABLISSEMENT` | Accès à un dossier hors de l'`etablissement_actif` du compte |
+| | | `ACCES_HORS_ETABLISSEMENT` | Un réceptionniste lit le dossier d'un patient qui n'a aucune consultation dans l'`etablissement_actif` du compte (au plus 1 alerte par compte et par heure) |
 
 Un type non autorisé pour la source est refusé (`403 FORBIDDEN`). Les seuils sont des **valeurs de départ** ; chaque groupe peut les ajuster dans son service sans changer le contrat.
 
@@ -938,17 +938,17 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 | # | À faire |
 |---|---|
 | G1-1 | Créer le client `client_credentials` **`ms-macert-soc`** (audience `platform-api`, `sub = ms-macert-soc`) et transmettre son secret à G4 par un canal sûr (jamais dans Git) |
-| G1-2 | Créer un client `client_credentials` pour **chaque service source**, avec `client_id` = nom exact du service : `ms-identite-ins`, `ms-ia-fraude`, `ms-citizen-multilingual`, `ms-pharmacy-sentinel`, `ms-entrepot-omop`, `ms-health-data-exchange`, `ms-mdp-clinique`, ainsi que `ms-certification-dm-ia` (retour de décision S2) |
+| G1-2 | Créer un client `client_credentials` pour **chaque service source**, avec `client_id` = nom exact du service : `ms-identite-ins`, `ms-ia-fraude`, `ms-citizen-multilingual`, `ms-pharmacy-sentinel`, `ms-entrepot-omop`, `ms-health-data-exchange`, `ms-mdp-clinique`, ainsi que `ms-certification-dm-ia` (retour de décision S2). *État sur `main` :* `ms-mdp-clinique` existe déjà ; le client de l'entrepôt existe sous le nom `entrepot-omop`, à renommer `ms-entrepot-omop` |
 | G1-3 | Garantir la stabilité des claims `roles`, `uid`, `etablissements`, `etablissement_actif` (contrat utilisé par S3) |
 | G1-4 | Gateway : ajouter `ms-macert-soc` aux instances Resilience4j (circuit breaker, timeout, retry GET/HEAD) et au contrôle de santé des services en aval |
 | G1-5 | `ms-identite-ins` : envoyer `ECHECS_CONNEXION`, `CONNEXIONS_MASSIVES`, `COMPTE_BLOQUE`, `JETON_SUSPECT` |
 | G1-6 | `ms-ia-fraude` : envoyer `COMPTE_COMPROMIS`, `USURPATION` (pas la fraude financière) |
 | G1-7 | Mettre à jour `doc/payloads/EXPECTED-services-transversaux.json` : `journalisation_incident_securite` devient `POST /api/v1/macert/evenements` |
 | G1-8 | Désigner le référent du groupe (enregistré sur `ms-identite-ins`, `ms-ia-fraude` et `ms-facturation-amo`) |
-| G1-9 | Créer le scope de service `stats.read` et l'attribuer au client `ms-entrepot-omop` (collecte de supervision, §9.9) |
+| G1-9 | Scope de service `stats.read` attribué au client de l'entrepôt (collecte de supervision, §9.9). *État sur `main` :* fait, sur le client `entrepot-omop` ; il suffit du renommage de G1-2 |
 | G1-10 | Attribuer le scope **`comptes.gestion`** au client `ms-macert-soc` (lecture des comptes sur les routes existantes, §10.1, D23). Aucune nouvelle route n'est demandée. *Souhaitable :* un scope de lecture seule accepté sur les `GET /api/v1/ins/comptes/**`, que S3 adoptera sans changement de code |
 | G1-11 | Fournir des comptes de test : 2 `ANALYSTE_CERT`, 1 `DECLARANT_HOPITAL` avec 2 établissements, 1 `SUPER_ADMIN` |
-| G1-12 | Déclarer le client de connexion **public** `macert-soc` dans `identity.frontend-clients` (authorization code + PKCE S256, sans secret, refresh token tourné) avec l'URL de retour exacte `http://localhost:5174/auth/callback` (plus celle du déploiement), et autoriser cette origine dans le CORS de la gateway (`/oauth2/token`, `/oauth2/revoke`, `/api/v1/macert/**`) |
+| G1-12 | Déclarer le client de connexion **public** `macert-soc` dans `identity.frontend-clients` (authorization code + PKCE S256, sans secret, refresh token tourné) avec l'URL de retour exacte `http://localhost:5176/auth/callback` (plus celle du déploiement), et autoriser cette origine dans le CORS de la gateway (`/oauth2/token`, `/oauth2/revoke`, `/api/v1/macert/**`) |
 
 ### 13.2 G2 (Groupe B) : pharmacie et citoyen
 
@@ -981,11 +981,11 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 
 | Équipe | À faire |
 |---|---|
-| **S2** | Exposer `POST /api/v1/certification/incidents` (§10.2) : idempotence, `202` + `reference_s2`, jeton `sub = ms-macert-soc` |
-| **S2** | Envoyer chaque décision du comité à S3 : `POST /api/v1/macert/incidents/{numero}/decisions-s2` (§10.5) |
-| **S4** | Exposer `GET /fhir/v1/mdp/AuditEvent` (§10.3) : paramètres `agent`, `date`, `_count`, pagination `next`, jeton `sub = ms-macert-soc` limité à cette ressource, consultation tracée |
-| **S4** | Envoyer `ACCES_ANORMAL`, `ACCES_HORS_ETABLISSEMENT` à la porte commune |
-| **S1** | Accepter le jeton système `sub = ms-macert-soc` en lecture sur `GET /api/v1/ai-grc/ai-systems/{aiId}` (§10.4), la route déjà lue par S2 |
+| **S2** | ✅ Fait sur `main` : `POST /api/v1/certification/incidents` (§10.2) : idempotence, `202` + `reference_s2`, jeton `sub = ms-macert-soc` |
+| **S2** | ✅ Fait sur `main` : envoi de chaque décision du comité à S3, `POST /api/v1/macert/incidents/{numero}/decisions-s2` (§10.5), par une outbox. **Reste :** régler `S3_BASE_URL` (vide par défaut : décisions en attente) et le client G1 `ms-certification-dm-ia` |
+| **S4** | ✅ Fait sur `main` : `GET /fhir/v1/mdp/AuditEvent` (§10.3) : paramètres `agent`, `date`, `_count`, pagination `next`, jeton `sub = ms-macert-soc` limité à cette ressource, consultation tracée |
+| **S4** | ✅ `ACCES_ANORMAL` fait sur `main`. **Reste :** `ACCES_HORS_ETABLISSEMENT` (§11.4), après l'alignement des codes d'établissement de `organizations.json` sur ceux des affectations des comptes G1 (`CHU-TET-01` n'existe chez aucun compte ; démonstration G1 : `CHU_RABAT`, `CHU_FES`…) |
+| **S1** | Accepter le jeton système `sub = ms-macert-soc` en lecture sur `GET /api/v1/ai-grc/ai-systems/{aiId}` (§10.4) |
 | **S3** | Livrer `ms-macert-soc` en développement avec bouchons S1/S2/S4 et la documentation `/docs` |
 | **G4** | Mettre à jour le Truth §4.4 (D17) |
 

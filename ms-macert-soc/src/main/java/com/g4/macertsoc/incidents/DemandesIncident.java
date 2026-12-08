@@ -43,7 +43,8 @@ public final class DemandesIncident {
             @NotNull(message = "Obligatoire.") TypeIncident type,
             @NotNull(message = "Obligatoire.") Gravite gravite,
             @Size(max = 64, message = "64 caractères maximum.") String iaId,
-            @Size(max = 64, message = "64 caractères maximum.") String certificatId,
+            // 20 au plus : limite de S2 sur M2 (numéros de la forme CERT-IA-AAAA-NNN), sinon S2 refuserait M2.
+            @Size(max = 20, message = "20 caractères maximum.") String certificatId,
             @Size(max = 500, message = "500 caractères maximum.") String perimetre,
             @NotBlank(message = "Obligatoire.") @Size(max = 2000, message = "2 000 caractères maximum.") String justification) {
     }
