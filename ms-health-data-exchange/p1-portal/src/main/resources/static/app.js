@@ -71,23 +71,110 @@ function setExchangeCategory(requestId, category) {
   sessionStorage.setItem(EXCHANGE_CATEGORY_STORAGE_KEY, JSON.stringify(categories));
 }
 
-async function request(path, options = {}) {
-  const headers = new Headers(options.headers || {});
-  if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
-  if (state.activeHospitalId) headers.set("X-Active-Hospital-Id", state.activeHospitalId);
-  if (options.body) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${API}${path}`, { ...options, headers });
+let refreshPromise = null;
+let refreshTimer = null;
+let closingSession = false;
+
+function saveTokens(tokens) {
+  if (!tokens.accessToken || !Number.isFinite(tokens.expiresInSeconds) || tokens.expiresInSeconds <= 0
+      || (state.authMode === "OIDC" && !tokens.refreshToken)) throw new Error("Réponse de session G1 incomplète.");
+  state.token = tokens.accessToken;
+  sessionStorage.setItem("g5.accessToken", tokens.accessToken);
+  sessionStorage.setItem("g5.expiresAt", String(Date.now() + tokens.expiresInSeconds * 1000));
+  if (tokens.refreshToken) sessionStorage.setItem("g5.refreshToken", tokens.refreshToken);
+  else sessionStorage.removeItem("g5.refreshToken");
+  scheduleRefresh();
+}
+
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  if (!state.token) return;
+  const remaining = Number(sessionStorage.getItem("g5.expiresAt")) - Date.now();
+  const delay = Math.max(1000, remaining - (state.authMode === "OIDC" ? 30000 : 0));
+  refreshTimer = setTimeout(() => {
+    if (state.authMode === "OIDC") renewSession().catch(() => {}); // renewSession already closes a failed session.
+    else logout("Votre session locale a expiré.");
+  }, Math.min(delay, 2147483647));
+}
+
+async function refreshTokens() {
+  if (refreshPromise) return refreshPromise;
+  const refreshToken = sessionStorage.getItem("g5.refreshToken");
+  if (state.authMode !== "OIDC" || !refreshToken || closingSession) throw new Error("Reconnexion G1 requise.");
+  // One owner (the parent portal) for all requests, including the Scribe iframe and PDF downloads.
+  // Never retry a refresh request: its one-time token may already have been consumed by G1.
+  refreshPromise = (async () => {
+    const response = await fetch(`${API}/auth/oidc/refresh`, {
+      method: "POST", headers: {"Content-Type": "application/json"}, cache: "no-store",
+      body: JSON.stringify({refreshToken})
+    });
+    if (!response.ok) throw new Error("Renouvellement G1 refusé ou indisponible.");
+    saveTokens(await response.json());
+    const profileResponse = await fetch(`${API}/auth/me`, {
+      headers: {Authorization: `Bearer ${state.token}`}, cache: "no-store"
+    });
+    if (!profileResponse.ok) throw new Error("Les habilitations G1 ont changé. Reconnectez-vous.");
+    const profile = await profileResponse.json();
+    if (state.user) {
+      const previous = state.user;
+      if (profile.roles.includes(previous.role)) profile.role = previous.role;
+      state.user = profile;
+      if (!closingSession && (JSON.stringify(previous.roles) !== JSON.stringify(profile.roles)
+          || JSON.stringify(previous.hospitalIds) !== JSON.stringify(profile.hospitalIds)
+          || previous.activeHospitalId !== profile.activeHospitalId || previous.professionalId !== profile.professionalId)) {
+        window.G5Discharge.closeAndReset(); window.G5Reception?.close();
+        state.patient = null; state.summary = null; state.selectedEncounterId = null;
+        window.dispatchEvent(new CustomEvent("g5:session", {detail: null}));
+        showWorkspace();
+      }
+    }
+  })().finally(() => { refreshPromise = null; });
+  return refreshPromise;
+}
+
+async function renewSession() {
+  try { await refreshTokens(); }
+  catch (error) { await logout("Reconnexion G1 requise."); throw error; }
+}
+
+async function authenticatedFetch(url, options = {}) {
+  const target = new URL(url, location.origin);
+  if (target.origin !== location.origin || !target.pathname.startsWith("/api/"))
+    throw new Error("Destination de session non autorisée.");
+  if (closingSession) throw new Error("Déconnexion en cours.");
+  if (state.authMode === "OIDC" && state.token
+      && Number(sessionStorage.getItem("g5.expiresAt") || 0) <= Date.now() + 30000) await renewSession();
+  const send = () => {
+    const headers = new Headers(options.headers || {});
+    if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
+    if (state.activeHospitalId) headers.set("X-Active-Hospital-Id", state.activeHospitalId);
+    return fetch(target.href, {...options, headers, cache: "no-store"});
+  };
+  const sentToken = state.token;
+  let response = await send();
+  if (response.status === 401 && state.authMode === "OIDC" && sessionStorage.getItem("g5.refreshToken")) {
+    if (state.token === sentToken) await renewSession();
+    response = await send(); // Retry only a rejected authentication, never a 403 or a business failure.
+  }
   if (response.status === 401) {
-    logout("Votre session a expiré. Veuillez vous reconnecter.");
+    await logout("Votre session a expiré. Veuillez vous reconnecter.");
     throw new Error("Session expirée.");
   }
+  return response;
+}
+window.G5Session = {fetch: authenticatedFetch};
+
+async function request(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (options.body) headers.set("Content-Type", "application/json");
+  const response = await authenticatedFetch(`${API}${path}`, {...options, headers});
   if (!response.ok) {
-    let message = `Erreur du service (${response.status}).`;
+    let message = response.status === 403 ? "Accès refusé pour votre rôle ou établissement G1." : `Erreur du service (${response.status}).`;
     try {
       const problem = await response.json();
       message = problem.detail || problem.message || problem.title || message;
-    } catch { /* La réponse peut ne pas contenir un document JSON. */ }
-    throw Object.assign(new Error(message), { status: response.status });
+    } catch { /* No JSON error body. */ }
+    throw Object.assign(new Error(message), {status: response.status});
   }
   return response.status === 204 ? null : response.json();
 }
@@ -132,13 +219,15 @@ async function initialize() {
         "Connexion sécurisée par G1 (CIN et code à usage unique).";
       elements.authModeBanner.classList.add("real");
       document.querySelector("#demo-account").disabled = true;
+      document.querySelector("#demo-account").classList.add("hidden");
+      document.querySelector('label[for="demo-account"]').classList.add("hidden");
       if (config.oidcLoginEnabled) {
         elements.loginButton.textContent = "Se connecter avec G1";
       } else {
         elements.loginButton.disabled = true;
         elements.loginButton.textContent = "Connexion G1 à configurer";
         elements.loginError.textContent =
-          "G1_CLIENT_ID, G1_CLIENT_SECRET et l’URI de retour autorisée doivent être configurés.";
+          "Le client public G5 et son URI de retour doivent être enregistrés par G1 (G1_CLIENT_ID, G1_REDIRECT_URI).";
       }
     }
   } catch {
@@ -149,10 +238,15 @@ async function initialize() {
   const callback = new URLSearchParams(window.location.search);
   if (callback.has("code") || callback.has("error")) {
     try {
-      if (callback.has("error")) throw new Error("La connexion G1 a été annulée ou refusée.");
+      if (callback.has("error")) {
+        history.replaceState(null, "", "/");
+        ["g5.oidc.state", "g5.oidc.verifier", "g5.oidc.createdAt"].forEach(key => sessionStorage.removeItem(key));
+        throw new Error("La connexion G1 a été annulée ou refusée.");
+      }
       await completeOidcCallback(callback);
       return;
     } catch (error) {
+      if (state.token) await logout(error.message);
       elements.loginError.textContent = error.message;
       history.replaceState(null, "", "/");
     }
@@ -162,9 +256,9 @@ async function initialize() {
     try {
       state.user = await request("/auth/me");
       showWorkspace();
+      scheduleRefresh();
     } catch {
-      sessionStorage.removeItem("g5.accessToken");
-      state.token = null;
+      await logout("Votre session ne peut pas être restaurée. Reconnectez-vous.");
     }
   }
 }
@@ -187,8 +281,7 @@ async function login() {
       throw new Error(problem.detail || problem.title || "Connexion impossible.");
     }
     const token = await response.json();
-    state.token = token.accessToken;
-    sessionStorage.setItem("g5.accessToken", state.token);
+    saveTokens(token);
     state.user = await request("/auth/me");
     showWorkspace();
   } catch (error) {
@@ -198,7 +291,7 @@ async function login() {
   }
 }
 
-async function startOidcLogin() {
+async function startOidcLogin(selectedHospital = null) {
   if (!state.oidcConfig?.oidcLoginEnabled) {
     throw new Error("La configuration du client G1 est incomplète.");
   }
@@ -210,6 +303,7 @@ async function startOidcLogin() {
   )));
   sessionStorage.setItem("g5.oidc.state", stateValue);
   sessionStorage.setItem("g5.oidc.verifier", verifier);
+  sessionStorage.setItem("g5.oidc.createdAt", String(Date.now()));
   const authorize = new URL(state.oidcConfig.authorizationEndpoint);
   authorize.search = new URLSearchParams({
     response_type: "code",
@@ -220,7 +314,7 @@ async function startOidcLogin() {
     code_challenge_method: "S256",
     state: stateValue
   });
-  const hospitalId = document.querySelector("#g1-active-hospital").value.trim();
+  const hospitalId = selectedHospital || document.querySelector("#g1-active-hospital").value.trim();
   if (hospitalId) authorize.searchParams.set("etablissement_id", hospitalId);
   window.location.assign(authorize);
 }
@@ -228,9 +322,12 @@ async function startOidcLogin() {
 async function completeOidcCallback(params) {
   const expectedState = sessionStorage.getItem("g5.oidc.state");
   const verifier = sessionStorage.getItem("g5.oidc.verifier");
+  const createdAt = Number(sessionStorage.getItem("g5.oidc.createdAt"));
+  history.replaceState(null, "", "/");
   sessionStorage.removeItem("g5.oidc.state");
   sessionStorage.removeItem("g5.oidc.verifier");
-  if (!expectedState || params.get("state") !== expectedState || !verifier) {
+  sessionStorage.removeItem("g5.oidc.createdAt");
+  if (!expectedState || params.get("state") !== expectedState || !verifier || !createdAt || Date.now() - createdAt > 600000) {
     throw new Error("La vérification de sécurité de la connexion G1 a échoué. Recommencez.");
   }
   const response = await fetch(`${API}/auth/oidc/token`, {
@@ -243,8 +340,7 @@ async function completeOidcCallback(params) {
     throw new Error(problem.detail || problem.title || "La connexion G1 a échoué.");
   }
   const token = await response.json();
-  state.token = token.accessToken;
-  sessionStorage.setItem("g5.accessToken", state.token);
+  saveTokens(token);
   history.replaceState(null, "", "/");
   state.user = await request("/auth/me");
   showWorkspace();
@@ -256,6 +352,14 @@ function base64Url(bytes) {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+function confirmContextChange() {
+  const frame = document.querySelector("iframe.medical-scribe-frame");
+  if (!frame) return true;
+  const event = new Event("beforeunload", {cancelable: true});
+  try { frame.contentWindow.dispatchEvent(event); } catch { return true; }
+  return !event.defaultPrevented || window.confirm("Des modifications ou une dictée ne sont pas sauvegardées. Changer de contexte ?");
+}
+
 function showWorkspace() {
   if (!state.user) return;
   elements.loginView.classList.add("hidden");
@@ -264,6 +368,14 @@ function showWorkspace() {
   document.querySelector(".app-shell")?.classList.add("professional");
   elements.sessionActions.classList.remove("hidden");
   elements.userName.textContent = state.user.displayName;
+  const permittedRoles = state.user.roles.filter(role => ["MEDECIN", "RECEPTIONNISTE"].includes(role));
+  const roleSelect = document.querySelector("#g5-role-select");
+  roleSelect.replaceChildren(...permittedRoles.map(role => {
+    const option = document.createElement("option"); option.value = role;
+    option.textContent = role === "MEDECIN" ? "Espace médecin" : "Espace réception"; return option;
+  }));
+  roleSelect.value = state.user.role;
+  document.querySelector("#g5-role-picker").classList.toggle("hidden", permittedRoles.length < 2);
   elements.userRole.textContent = state.user.role === "MEDECIN" ? "ESPACE MÉDECIN" : "ESPACE RÉCEPTION";
   elements.hospitalSelect.replaceChildren(...state.user.hospitalIds.map(hospitalId => {
     const option = document.createElement("option");
@@ -273,12 +385,15 @@ function showWorkspace() {
   }));
   const preferredHospitalId = state.user.activeHospitalId
     || state.activeHospitalId || sessionStorage.getItem("g5.activeHospitalId");
-  const selected = state.user.hospitalIds.includes(preferredHospitalId)
-    ? preferredHospitalId : state.user.hospitalIds[0];
+  const selected = state.authMode === "OIDC" ? (state.user.activeHospitalId || "")
+    : state.user.hospitalIds.includes(preferredHospitalId) ? preferredHospitalId : state.user.hospitalIds[0];
+  if (!selected) {
+    const placeholder = document.createElement("option"); placeholder.value = ""; placeholder.textContent = "Choisir un établissement G1";
+    elements.hospitalSelect.prepend(placeholder);
+  }
   state.activeHospitalId = selected;
   elements.hospitalSelect.value = selected;
-  elements.hospitalSelect.disabled = state.user.role === "RECEPTIONNISTE"
-    || (state.authMode === "OIDC" && Boolean(state.user.activeHospitalId));
+  elements.hospitalSelect.disabled = state.user.hospitalIds.length <= 1;
   const isDoctor = state.user.role === "MEDECIN";
   const isReception = state.user.role === "RECEPTIONNISTE";
 
@@ -301,10 +416,11 @@ function showWorkspace() {
 
   sessionStorage.setItem("g5.activeHospitalId", selected);
   persistPatientContext();
-  if (isDoctor) loadExchangeRequests();
+  if (isDoctor && selected) loadExchangeRequests();
   window.dispatchEvent(new CustomEvent("g5:session", {detail: {displayName: state.user.displayName, role: state.user.role}}));
-  if (isDoctor && location.hash.startsWith("#/doctor/discharges")) document.querySelector("#open-discharge").click();
-  if (isReception) {
+  if (isDoctor && selected && location.hash.startsWith("#/doctor/discharges")) document.querySelector("#open-discharge").click();
+  if (!selected) showNotice("Sélectionnez un établissement : G1 doit l’inscrire dans votre jeton.");
+  if (isReception && selected) {
     openReceptionSection("dashboard");
   }
 }
@@ -342,6 +458,7 @@ async function openReceptionSection(section = "dashboard") {
   try {
     if (window.G5Reception) {
       window.G5Reception.open({
+        fetch: authenticatedFetch,
         getToken: () => state.token,
         getHospitalId: () => state.activeHospitalId,
         logout
@@ -354,6 +471,7 @@ async function openReceptionSection(section = "dashboard") {
     const reception = await ensureReceptionModule();
     if (!state.user || state.user.role !== "RECEPTIONNISTE") return;
     reception.open({
+      fetch: authenticatedFetch,
       getToken: () => state.token,
       getHospitalId: () => state.activeHospitalId,
       logout
@@ -372,9 +490,25 @@ async function openReceptionSection(section = "dashboard") {
   }
 }
 
-function logout(message = "") {
+async function logout(message = "") {
+  if (closingSession) return;
+  closingSession = true;
+  clearTimeout(refreshTimer);
+  try { if (refreshPromise) await refreshPromise; } catch { /* Revoke the latest token known locally. */ }
+  const refreshToken = sessionStorage.getItem("g5.refreshToken");
+  if (state.authMode === "OIDC" && refreshToken) {
+    try {
+      const response = await fetch(`${API}/auth/oidc/logout`, {
+        method: "POST", headers: {"Content-Type": "application/json"}, cache: "no-store",
+        body: JSON.stringify({refreshToken})
+      });
+      if (!response.ok) throw new Error("revoke");
+    } catch { message = "Session locale fermée. La révocation G1 n’a pas pu être confirmée ; le refresh token peut rester valide jusqu’à son expiration."; }
+  }
+  ["g5.refreshToken", "g5.expiresAt", "g5.oidc.state", "g5.oidc.verifier", "g5.oidc.createdAt"].forEach(key => sessionStorage.removeItem(key));
   window.G5Discharge.closeAndReset();
   window.G5Reception?.close();
+  clearTimeout(refreshTimer);
   state.token = null;
   state.user = null;
   state.patient = null;
@@ -395,6 +529,7 @@ function logout(message = "") {
   document.querySelector("#reception-view")?.classList.add("hidden");
   if (message) elements.loginError.textContent = message;
   window.dispatchEvent(new CustomEvent("g5:session", {detail: null}));
+  closingSession = false;
 }
 
 function showNotice(message, isError = false) {
@@ -911,7 +1046,7 @@ async function openExchangeDocument(contentUrl) {
     const headers = new Headers();
     if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
     if (state.activeHospitalId) headers.set("X-Active-Hospital-Id", state.activeHospitalId);
-    const response = await fetch(contentUrl, { headers });
+    const response = await authenticatedFetch(contentUrl, { headers });
     if (!response.ok) throw new Error(`Impossible d’ouvrir le document (${response.status}).`);
     const blob = await response.blob();
     const objectUrl = URL.createObjectURL(blob);
@@ -955,7 +1090,25 @@ document.querySelectorAll("[data-workspace-nav^='rec-']").forEach(btn => {
     openReceptionSection(section);
   });
 });
-elements.hospitalSelect.addEventListener("change", event => {
+document.querySelector("#g5-role-select").addEventListener("change", event => {
+  if (!state.user?.roles.includes(event.target.value)) return;
+  if (!confirmContextChange()) { event.target.value = state.user.role; return; }
+  window.G5Discharge.closeAndReset(); window.G5Reception?.close();
+  window.dispatchEvent(new CustomEvent("g5:session", {detail: null}));
+  state.user.role = event.target.value; state.patient = null; state.summary = null; state.selectedEncounterId = null;
+  elements.patientView.classList.add("hidden"); elements.encounterView.classList.add("hidden");
+  elements.exchangeView.classList.add("hidden"); elements.searchResults.classList.add("hidden");
+  showWorkspace();
+});
+elements.hospitalSelect.addEventListener("change", async event => {
+  if (state.authMode === "OIDC") {
+    const hospital = event.target.value;
+    if (!hospital || !state.user.hospitalIds.includes(hospital)) return;
+    if (!confirmContextChange()) { event.target.value = state.activeHospitalId || ""; return; }
+    await logout();
+    try { await startOidcLogin(hospital); } catch (error) { elements.loginError.textContent = error.message; }
+    return;
+  }
   state.activeHospitalId = event.target.value;
   sessionStorage.setItem("g5.activeHospitalId", state.activeHospitalId);
   state.patient = null;
