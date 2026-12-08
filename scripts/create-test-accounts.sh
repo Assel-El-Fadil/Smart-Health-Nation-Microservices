@@ -59,8 +59,8 @@ create "ANALYSTE_CERT 2" analystes-cert T900102 '{
 create "DECLARANT_HOPITAL" declarants-hopital T900103 '{
   "compte": {"nom": "Declarant", "prenom": "Test S3", "cin": "T900103", "email": "achrafes283@gmail.com"},
   "matricule_professionnel": "RSSI-T900103",
-  "affectations": [{"etablissement_id": "CHU_RABAT", "service_affectation": "RSSI"},
-                   {"etablissement_id": "CHU_FES", "service_affectation": "RSSI"}]}'
+  "affectations": [{"etablissement_id": "CHU-RAB-01", "service_affectation": "RSSI"},
+                   {"etablissement_id": "CHU-FES-01", "service_affectation": "RSSI"}]}'
 
 create "AGENT_AGENCE" agents-agence T900104 '{
   "compte": {"nom": "Agent", "prenom": "Test S3", "cin": "T900104", "email": "achrafes125432160@gmail.com"},
