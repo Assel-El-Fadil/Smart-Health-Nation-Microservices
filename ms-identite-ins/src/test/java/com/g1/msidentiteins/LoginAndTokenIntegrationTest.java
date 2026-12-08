@@ -191,6 +191,69 @@ class LoginAndTokenIntegrationTest {
         assertThat(location(noPkce)).as(noPkce.body()).startsWith(sentinel).contains("error=");
     }
 
+    /** The G1 frontends' public client: space-selector-ui logs in on its own return URL (dev: port 5174). */
+    @Test
+    void g1PortalPublicClientLogsInAndRefreshesOnItsOwnClientOnly() throws Exception {
+        String selector = "http://localhost:5174/auth/callback";
+        String email = "chercheur." + RUN + "@example.ma";
+        String cin = cin(8);
+        HttpResponse<String> created = api("POST", "/api/v1/ins/comptes/chercheurs", """
+                {"nom": "Portail", "prenom": "Chercheur", "cin": "%s", "email": "%s"}
+                """.formatted(cin, email));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+
+        Map.Entry<Browser, String> start = openLoginPage("g1-portal", selector, null);
+        PkceCode code = authorize(start, cin, email, true);
+        assertThat(code).isNotNull();
+        HttpResponse<String> token = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=g1-portal&code="
+                + code.code() + "&redirect_uri=" + enc(selector) + "&code_verifier=" + code.verifier());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(token.body());
+        assertThat(claims(body.path("access_token").asText()).path("roles").toString()).isEqualTo("[\"CHERCHEUR\"]");
+        String refreshToken = body.path("refresh_token").asText();
+        assertThat(refreshToken).isNotBlank();
+        String idToken = body.path("id_token").asText();
+        assertThat(idToken).as("scope openid gives an id_token (used as id_token_hint on logout)").isNotBlank();
+
+        // single sign-on: another G1 portal starting its own login in the same browser gets a code at once
+        HttpClient sameBrowser = start.getKey().client();
+        String portal = "http://localhost:5173/auth/callback";
+        String portalAuthorize = url("/oauth2/authorize?response_type=code&client_id=g1-portal&scope=openid&redirect_uri="
+                + enc(portal) + "&state=sso&code_challenge=" + challenge(randomVerifier()) + "&code_challenge_method=S256");
+        HttpResponse<String> sso = sameBrowser.send(htmlGet(portalAuthorize), HttpResponse.BodyHandlers.ofString());
+        assertThat(sso.statusCode()).isEqualTo(302);
+        assertThat(location(sso)).as("no CIN / code asked again").startsWith(portal).contains("code=");
+
+        // OIDC logout ends the identity session and returns to the registered page; the next login asks again
+        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint=" + enc(idToken)
+                + "&client_id=g1-portal&post_logout_redirect_uri=" + enc("http://localhost:5174/"))),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(location(logout)).isEqualTo("http://localhost:5174/");
+        HttpResponse<String> afterLogout = sameBrowser.send(htmlGet(portalAuthorize), HttpResponse.BodyHandlers.ofString());
+        assertThat(afterLogout.statusCode()).isEqualTo(302);
+        assertThat(location(afterLogout)).endsWith("/login");
+        // an unregistered post-logout page is refused
+        HttpResponse<String> badLogout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint=" + enc(idToken)
+                + "&post_logout_redirect_uri=" + enc("http://evil.example/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(badLogout.statusCode()).isEqualTo(400);
+
+        // the refresh token belongs to g1-portal: another public client cannot use it
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=pharmacy-sentinel&refresh_token="
+                + enc(refreshToken)).statusCode()).isEqualTo(400);
+        HttpResponse<String> refreshed = publicForm("/oauth2/token",
+                "grant_type=refresh_token&client_id=g1-portal&refresh_token=" + enc(refreshToken));
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        assertThat(objectMapper.readTree(refreshed.body()).path("refresh_token").asText()).isNotBlank().isNotEqualTo(refreshToken);
+
+        // Sentinel's return URL is not one of g1-portal's
+        HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpResponse<String> wrong = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=g1-portal"
+                + "&scope=openid&redirect_uri=" + enc("http://localhost:5173/sentinel/callback") + "&code_challenge="
+                + challenge(randomVerifier()) + "&code_challenge_method=S256")), HttpResponse.BodyHandlers.ofString());
+        assertThat(wrong.statusCode()).isEqualTo(400);
+    }
+
     @Test
     void doctorLogsInWithCinAndOneTimePasswordAndGetsAccountClaims() throws Exception {
         String email = "dr.login." + RUN + "@example.ma";
@@ -289,6 +352,35 @@ class LoginAndTokenIntegrationTest {
         assertThat(claims.has("inpe")).as("only MEDECIN / PHARMACIEN have an INPE").isFalse();
 
         assertThat(passwordLogin("superadmin@smart-health.local", "wrong-password")).isNull();
+    }
+
+    /** The super admin's supervision screen: public client, e-mail + password login, PKCE, rotated refresh token. */
+    @Test
+    void supervisionDashboardPublicClientLetsTheSuperAdminLogIn() throws Exception {
+        String dashboard = "http://localhost:5175/auth/callback";
+        PkceCode code = passwordLogin(openLoginPage("supervision-dashboard", dashboard, null),
+                "superadmin@smart-health.local", "superadmin-dev-secret");
+        assertThat(code).isNotNull();
+        HttpResponse<String> token = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=supervision-dashboard"
+                + "&code=" + code.code() + "&redirect_uri=" + enc(dashboard) + "&code_verifier=" + code.verifier());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(token.body());
+        assertThat(claims(body.path("access_token").asText()).path("roles").toString()).isEqualTo("[\"SUPER_ADMIN\"]");
+        String refreshToken = body.path("refresh_token").asText();
+        assertThat(refreshToken).isNotBlank();
+
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=g1-portal&refresh_token="
+                + enc(refreshToken)).statusCode()).as("another client cannot use it").isEqualTo(400);
+        HttpResponse<String> refreshed = publicForm("/oauth2/token",
+                "grant_type=refresh_token&client_id=supervision-dashboard&refresh_token=" + enc(refreshToken));
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        assertThat(objectMapper.readTree(refreshed.body()).path("refresh_token").asText()).isNotBlank().isNotEqualTo(refreshToken);
+
+        // without PKCE nothing is issued
+        HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpResponse<String> noPkce = browser.send(htmlGet(url("/oauth2/authorize?response_type=code"
+                + "&client_id=supervision-dashboard&scope=openid&redirect_uri=" + enc(dashboard))), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(noPkce)).as(noPkce.body()).startsWith(dashboard).contains("error=");
     }
 
     @Test
@@ -480,7 +572,10 @@ class LoginAndTokenIntegrationTest {
 
     /** E-mail + password (SUPER_ADMIN only); returns the authorization code, or null if refused. */
     private PkceCode passwordLogin(String email, String password) throws Exception {
-        Map.Entry<Browser, String> start = openLoginPage(null);
+        return passwordLogin(openLoginPage(null), email, password);
+    }
+
+    private PkceCode passwordLogin(Map.Entry<Browser, String> start, String email, String password) throws Exception {
         HttpResponse<String> loggedIn = post(start.getKey(), "/login",
                 "username=" + enc(email) + "&password=" + enc(password) + "&_csrf=" + enc(start.getValue()));
         assertThat(loggedIn.statusCode()).isEqualTo(302);
