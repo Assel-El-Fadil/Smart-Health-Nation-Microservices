@@ -50,7 +50,7 @@ public class UserContextResolver {
 
         return new UserContext(
                 userId,
-                firstNonBlank(jwt.getClaimAsString("inpe"), jwt.getClaimAsString("professional_id")),
+                oidcMode ? jwt.getClaimAsString("inpe") : firstNonBlank(jwt.getClaimAsString("inpe"), jwt.getClaimAsString("professional_id")),
                 firstNonBlank(jwt.getClaimAsString("name"),
                         firstNonBlank(jwt.getClaimAsString("email"), userId)),
                 role,
@@ -71,12 +71,12 @@ public class UserContextResolver {
             roleValues.stream().filter(String.class::isInstance).map(String.class::cast)
                     .map(this::normalizeRole).forEach(roles::add);
         }
-        Object realmAccess = jwt.getClaim("realm_access");
+        Object realmAccess = oidcMode ? null : jwt.getClaim("realm_access");
         if (realmAccess instanceof Map<?, ?> realm && realm.get("roles") instanceof Collection<?> realmRoles) {
             realmRoles.stream().filter(String.class::isInstance).map(String.class::cast)
                     .map(this::normalizeRole).forEach(roles::add);
         }
-        String scalarRole = jwt.getClaimAsString("role");
+        String scalarRole = oidcMode ? null : jwt.getClaimAsString("role");
         if (scalarRole != null) {
             roles.add(normalizeRole(scalarRole));
         }
@@ -103,10 +103,10 @@ public class UserContextResolver {
 
     private List<String> readHospitalIds(Jwt jwt) {
         Object hospitals = jwt.getClaim("etablissements");
-        if (hospitals == null) {
+        if (!oidcMode && hospitals == null) {
             hospitals = jwt.getClaim("hospital_ids");
         }
-        if (hospitals == null) {
+        if (!oidcMode && hospitals == null) {
             hospitals = jwt.getClaim("hospitals");
         }
         if (!(hospitals instanceof Collection<?> values)) {
