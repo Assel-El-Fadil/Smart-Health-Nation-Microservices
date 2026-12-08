@@ -7,6 +7,7 @@ Prérequis : Docker Desktop démarré, accès Internet aux registres et espace d
 Depuis la racine du dépôt dans PowerShell :
 
 ```powershell
+cd .\ms-health-data-exchange\p1-portal
 Copy-Item .\g5.env.example .\g5.env.local
 notepad .\g5.env.local
 ```

@@ -8,7 +8,7 @@ services:
       MYSQL_ROOT_HOST: "%"
     volumes:
       - g5_mysql_data:/var/lib/mysql
-      - ./database/local-g5-setup.sql:/docker-entrypoint-initdb.d/001-g5-local.sql:ro
+      - ./sql/local-g5-setup.sql:/docker-entrypoint-initdb.d/001-g5-local.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 5s
@@ -18,13 +18,13 @@ services:
 
   discharge:
     build:
-      context: ./ms-hospital-discharge
+      context: ../../ms-hospital-discharge
     environment:
       SPRING_PROFILES_ACTIVE: local
 
   scribe:
     build:
-      context: ./ms-medical-scribe
+      context: ../../ms-medical-scribe
     environment:
       SPRING_PROFILES_ACTIVE: local
       SERVER_ADDRESS: 0.0.0.0
@@ -40,7 +40,7 @@ services:
 
   portal:
     build:
-      context: .
+      context: ../..
       dockerfile: ms-health-data-exchange/p1-portal/Dockerfile.g5-local
     ports:
       - "127.0.0.1:${G5_PORTAL_PORT:-8013}:8013"
