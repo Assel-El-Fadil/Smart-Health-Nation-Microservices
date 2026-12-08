@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -189,6 +190,121 @@ class LoginAndTokenIntegrationTest {
         HttpResponse<String> noPkce = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=pharmacy-sentinel"
                 + "&scope=openid&redirect_uri=" + enc(sentinel))), HttpResponse.BodyHandlers.ofString());
         assertThat(location(noPkce)).as(noPkce.body()).startsWith(sentinel).contains("error=");
+    }
+
+    /**
+     * S3 (ms-macert-soc) reads professional accounts with the read-only scope comptes.lecture: GET only,
+     * never create / update / deactivate, never patient or super-admin accounts. S2's client has no scope.
+     */
+    @Test
+    void macertSocServiceClientCanOnlyReadProfessionalAccounts() throws Exception {
+        HttpResponse<String> issued = tokenRequest("ms-macert-soc", "macert-soc-secret",
+                "grant_type=client_credentials&scope=comptes.lecture");
+        assertThat(issued.statusCode()).as(issued.body()).isEqualTo(200);
+        String read = objectMapper.readTree(issued.body()).path("access_token").asText();
+        JsonNode claims = claims(read);
+        assertThat(claims.path("scope").toString()).isEqualTo("[\"comptes.lecture\"]");
+        assertThat(claims.path("sub").asText()).isEqualTo("ms-macert-soc");
+        assertThat(claims.has("roles")).isFalse();
+        assertThat(tokenRequest("ms-macert-soc", "macert-soc-secret", "grant_type=client_credentials&scope=comptes.gestion")
+                .statusCode()).as("the management scope is not given to S3").isEqualTo(400);
+
+        // accounts to read: a CERT analyst (role table), a researcher (plain account), a doctor (affectations)
+        HttpResponse<String> analyst = api("POST", "/api/v1/ins/comptes/analystes-cert", """
+                {"compte": {"nom": "Cert", "prenom": "Analyste", "cin": "%s", "email": "cert.%s@example.ma"},
+                 "matricule_cert": "CERT-%s", "equipe_affectation": "TRIAGE"}
+                """.formatted(cin(9), RUN, RUN));
+        assertThat(analyst.statusCode()).as(analyst.body()).isEqualTo(201);
+        long analystId = objectMapper.readTree(analyst.body()).path("compte").path("id").asLong();
+        HttpResponse<String> researcher = api("POST", "/api/v1/ins/comptes/chercheurs", """
+                {"nom": "Lecture", "prenom": "Seule", "cin": "%s", "email": "lecture.%s@example.ma"}
+                """.formatted(cin(10), RUN));
+        assertThat(researcher.statusCode()).as(researcher.body()).isEqualTo(201);
+        long researcherId = objectMapper.readTree(researcher.body()).path("id").asLong();
+        long doctorId = createDoctor(cin(11), "lecture.medecin." + RUN + "@example.ma", "CHU_L_" + RUN);
+
+        // reads: allowed on every professional account endpoint
+        for (String path : List.of("/api/v1/ins/comptes/analystes-cert", "/api/v1/ins/comptes/analystes-cert/" + analystId,
+                "/api/v1/ins/comptes/chercheurs", "/api/v1/ins/comptes/chercheurs/" + researcherId,
+                "/api/v1/ins/comptes/medecins/" + doctorId, "/api/v1/ins/comptes/medecins/" + doctorId + "/affectations",
+                "/api/v1/ins/comptes/medecins/" + doctorId + "/etablissements-autorises",
+                "/api/v1/ins/comptes/declarants-hopital")) {
+            HttpResponse<String> response = apiAs(read, "GET", path, null);
+            assertThat(response.statusCode()).as(path + " " + response.body()).isEqualTo(200);
+        }
+        assertThat(apiAs(read, "GET", "/api/v1/ins/comptes/analystes-cert/" + analystId, null).body()).contains("CERT-" + RUN);
+
+        // writes: refused on every kind of endpoint
+        assertThat(apiAs(read, "POST", "/api/v1/ins/comptes/chercheurs", """
+                {"nom": "X", "prenom": "Y", "cin": "%s", "email": "x.%s@example.ma"}
+                """.formatted(cin(12), RUN)).statusCode()).isEqualTo(403);
+        assertThat(apiAs(read, "PATCH", "/api/v1/ins/comptes/chercheurs/" + researcherId, "{\"nom\": \"Pirate\"}")
+                .statusCode()).isEqualTo(403);
+        assertThat(apiAs(read, "DELETE", "/api/v1/ins/comptes/chercheurs/" + researcherId, null).statusCode()).isEqualTo(403);
+        assertThat(apiAs(read, "DELETE", "/api/v1/ins/comptes/analystes-cert/" + analystId, null).statusCode()).isEqualTo(403);
+        assertThat(apiAs(read, "PUT", "/api/v1/ins/comptes/analystes-cert/" + analystId + "/equipe",
+                "{\"equipe_affectation\": \"FORENSIC\"}").statusCode()).isEqualTo(403);
+        assertThat(apiAs(read, "POST", "/api/v1/ins/comptes/medecins/" + doctorId + "/affectations",
+                "{\"etablissement_id\": \"X\", \"service_affectation\": \"Y\"}").statusCode()).isEqualTo(403);
+        // patient and super-admin accounts: not readable with this scope
+        assertThat(apiAs(read, "GET", "/api/v1/ins/comptes/patients", null).statusCode()).isEqualTo(403);
+        assertThat(apiAs(read, "GET", "/api/v1/ins/comptes/super-admins", null).statusCode()).isEqualTo(403);
+        // nothing was changed
+        assertThat(api("GET", "/api/v1/ins/comptes/chercheurs/" + researcherId, null).body()).contains("Lecture");
+
+        // S2 -> S3: no scope, identified by sub; it cannot read accounts
+        HttpResponse<String> s2 = tokenRequest("ms-certification-dm-ia", "certification-dm-ia-secret", "grant_type=client_credentials");
+        assertThat(s2.statusCode()).as(s2.body()).isEqualTo(200);
+        String s2Token = objectMapper.readTree(s2.body()).path("access_token").asText();
+        assertThat(claims(s2Token).path("sub").asText()).isEqualTo("ms-certification-dm-ia");
+        assertThat(apiAs(s2Token, "GET", "/api/v1/ins/comptes/chercheurs", null).statusCode()).isEqualTo(403);
+
+        // S3's alert sources: no scope, sub = the exact service name S3 expects, no access to accounts
+        Map<String, String> alertSources = Map.of("ms-identite-ins", "identite-ins-secret", "ms-ia-fraude", "ia-fraude-secret",
+                "ms-citizen-multilingual", "citizen-multilingual-secret",
+                "ms-pharmacy-sentinel", "pharmacy-sentinel-service-secret",
+                "ms-health-data-exchange", "health-data-exchange-secret");
+        for (Map.Entry<String, String> source : alertSources.entrySet()) {
+            HttpResponse<String> alert = tokenRequest(source.getKey(), source.getValue(), "grant_type=client_credentials");
+            assertThat(alert.statusCode()).as(source.getKey() + " " + alert.body()).isEqualTo(200);
+            String alertToken = objectMapper.readTree(alert.body()).path("access_token").asText();
+            JsonNode alertClaims = claims(alertToken);
+            assertThat(alertClaims.path("sub").asText()).isEqualTo(source.getKey());
+            assertThat(alertClaims.path("aud").toString()).contains("platform-api");
+            assertThat(alertClaims.has("scope")).as(source.getKey() + " has no scope").isFalse();
+            assertThat(apiAs(alertToken, "GET", "/api/v1/ins/comptes/chercheurs", null).statusCode()).isEqualTo(403);
+            assertThat(tokenRequest(source.getKey(), source.getValue(), "grant_type=client_credentials&scope=comptes.lecture")
+                    .statusCode()).isEqualTo(400);
+        }
+    }
+
+    /** S3's frontend (G4): public client macert-soc, PKCE login on its own return URL (dev: port 5176). */
+    @Test
+    void macertSocFrontendLogsInWithPkce() throws Exception {
+        String front = "http://localhost:5176/auth/callback";
+        String email = "macert.front." + RUN + "@example.ma";
+        String cin = cin(13);
+        HttpResponse<String> created = api("POST", "/api/v1/ins/comptes/analystes-cert", """
+                {"compte": {"nom": "Front", "prenom": "Cert", "cin": "%s", "email": "%s"},
+                 "matricule_cert": "CERT-F-%s", "equipe_affectation": "TRIAGE"}
+                """.formatted(cin, email, RUN));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+
+        PkceCode code = authorize(openLoginPage("macert-soc", front, null), cin, email, true);
+        assertThat(code).isNotNull();
+        HttpResponse<String> token = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=macert-soc&code="
+                + code.code() + "&redirect_uri=" + enc(front) + "&code_verifier=" + code.verifier());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(token.body());
+        assertThat(claims(body.path("access_token").asText()).path("roles").toString()).isEqualTo("[\"ANALYSTE_CERT\"]");
+        HttpResponse<String> refreshed = publicForm("/oauth2/token",
+                "grant_type=refresh_token&client_id=macert-soc&refresh_token=" + enc(body.path("refresh_token").asText()));
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+
+        HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpResponse<String> noPkce = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=macert-soc"
+                + "&scope=openid&redirect_uri=" + enc(front))), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(noPkce)).as(noPkce.body()).startsWith(front).contains("error=");
     }
 
     /** The G1 frontends' public client: space-selector-ui logs in on its own return URL (dev: port 5174). */
@@ -495,8 +611,12 @@ class LoginAndTokenIntegrationTest {
     }
 
     private HttpResponse<String> api(String method, String path, String json) throws Exception {
+        return apiAs(backofficeToken, method, path, json);
+    }
+
+    private HttpResponse<String> apiAs(String token, String method, String path, String json) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url(path)))
-                .header("Authorization", "Bearer " + backofficeToken)
+                .header("Authorization", "Bearer " + token)
                 .header("Accept", "application/json");
         if (json != null) {
             builder.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(json));
