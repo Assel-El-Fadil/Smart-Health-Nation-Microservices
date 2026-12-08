@@ -11,7 +11,7 @@ import {
   M4_LIMITES,
   MINUTE,
   SOURCES,
-  SOURCES_AUTORISEES,
+  sourcesAffichees,
   STATUTS_INCIDENT,
   STATUT_LIBELLE,
   STATUT_M2_LIBELLE,
@@ -69,7 +69,7 @@ export function Soc() {
   const parEtab = Object.entries(
     ouverts.reduce<Record<string, number>>((acc, i) => ({ ...acc, [nomEtablissement(i.etablissement_id)]: (acc[nomEtablissement(i.etablissement_id)] ?? 0) + 1 }), {}),
   ).sort((a, b) => b[1] - a[1]);
-  const parSource = SOURCES_AUTORISEES.map((src) => ({ src, n: alertes24h.filter((e) => e.source === src).length }));
+  const parSource = sourcesAffichees(s.evenements).map((src) => ({ src, n: alertes24h.filter((e) => e.source === src).length }));
   const maxSource = Math.max(1, ...parSource.map((x) => x.n));
   return (
     <div className="soc-view">
@@ -858,7 +858,7 @@ export function Alertes() {
         </div>
         <select className="filter-chip" aria-label="Filtrer par source" value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="">Toutes les sources</option>
-          {SOURCES_AUTORISEES.map((src) => (
+          {sourcesAffichees(s.evenements).map((src) => (
             <option key={src} value={src}>
               {groupeDe(src)} · {src}
             </option>

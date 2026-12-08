@@ -29,7 +29,7 @@ public class JetonsDeTest {
             "patient", Map.of("sub", "patient@exemple.ma", "uid", "9001", "roles", List.of("PATIENT")),
             "s2", Map.of("sub", "ms-certification-dm-ia"),
             "source", Map.of("sub", "ms-ia-fraude"),
-            "hub", Map.of("sub", "ms-entrepot-omop", "scope", "stats.read"));
+            "hub", Map.of("sub", "entrepot-omop", "scope", "stats.read"));
 
     /** Jetons des parcours métier (phase 1) : autre établissement, autre analyste, autres sources. */
     private static final Map<String, Map<String, Object>> JETONS_METIER = Map.of(

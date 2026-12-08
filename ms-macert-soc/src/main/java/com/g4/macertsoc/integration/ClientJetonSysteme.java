@@ -61,7 +61,7 @@ public class ClientJetonSysteme {
     }
 
     /**
-     * Retourne un jeton système valide pour le scope demandé (ex. {@code comptes.gestion} pour les comptes G1, D23),
+     * Retourne un jeton système valide pour le scope demandé (ex. {@code comptes.lecture} pour les comptes G1, D23),
      * réutilisé jusqu'à 30 secondes avant son expiration (§10.1).
      */
     public String obtenirJeton(String scope) {

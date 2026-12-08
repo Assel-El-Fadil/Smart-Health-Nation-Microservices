@@ -58,7 +58,7 @@ class DemarrageTest {
         assertThat(proprietes.regroupementFenetre()).isEqualTo(Duration.ofHours(2));
         assertThat(proprietes.m4().periodeMax()).isEqualTo(Duration.ofDays(31));
         assertThat(proprietes.m4().timeout()).isEqualTo(Duration.ofSeconds(3));
-        assertThat(proprietes.sourcesAutorisees()).hasSize(7).contains("ms-ia-fraude", "ms-mdp-clinique");
+        assertThat(proprietes.sourcesAutorisees()).containsExactly("ms-identite-ins", "ms-ia-fraude", "ms-mdp-clinique"); // G1 et G4 (V5)
         assertThat(proprietes.client().toString()).contains("secret=***"); // jamais de secret dans les journaux
     }
 

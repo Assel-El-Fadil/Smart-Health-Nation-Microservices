@@ -334,7 +334,7 @@ class IntegrationWireMockT32Test extends BaseTestMetier {
             assertThat(compte.aLeRole("ANALYSTE_CERT")).isTrue();
             assertThat(g1.lireCompte("9999", "ANALYSTE_CERT")).isEmpty();
             assertThat(g1.lireCompte("pas-un-id", "ANALYSTE_CERT")).as("uid non numérique : aucun appel").isEmpty();
-            distant.verify(postRequestedFor(urlPathEqualTo("/oauth2/token")).withRequestBody(containing("scope=comptes.gestion")));
+            distant.verify(postRequestedFor(urlPathEqualTo("/oauth2/token")).withRequestBody(containing("scope=comptes.lecture")));
             distant.verify(0, getRequestedFor(urlPathMatching(".*/pas-un-id")));
         }
 
