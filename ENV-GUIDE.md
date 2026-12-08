@@ -12,7 +12,9 @@ The root `docker-compose.yml` and `.env.example` (the whole platform on one mach
 
 ## 1. How to use these pages
 
-1. In each service folder: `cp .env.example .env`, then edit `.env`.
+**Fast path:** from the repository root, run `scripts/setup-env.sh --gateway-ip <IP> --identity-ip <IP> --other-ip <IP>`. It creates the three `.env` files from the templates with your IPs, generates every platform secret, sets the shared secret of the other groups' clients (see section 4), and creates the JWT signing keystore. It is safe to run again: existing values are kept. Then check the rest with the steps below.
+
+1. In each service folder: `cp .env.example .env` (or let the script do it), then edit `.env`.
 2. Go through the service's page from top to bottom. Each variable is marked:
    - **Required**: the service does not start, or does not work, without a correct value.
    - **Check**: the template's value works only if your hosts match the example; adapt it.
@@ -45,9 +47,11 @@ Most deployment failures come from these. Check every row once all three `.env` 
 | Identity public keys | | (served at `/oauth2/jwks`) | `IDENTITY_JWK_SET_URI` | `http://<identity host>:8001/oauth2/jwks`, reachable from the gateway host. |
 | Frontend URLs | | `*_REDIRECT_URIS`, `*_POST_LOGOUT_REDIRECT_URIS` | `CORS_ALLOWED_ORIGINS` | Each frontend's origin (`http://<host>:<port>`) must be in `CORS_ALLOWED_ORIGINS`, and its `/auth/callback` URL in the identity redirect URIs. |
 | Browser IP range | | | `GATEWAY_TRUSTED_PROXIES` | Must match the IPs of the machines that open the platform in a browser (the LAN), or the login page sends them to the wrong host. |
-| Client secrets given to other groups | | `ENTREPOT_*`, `DPI_INGEST_*`, `MDP_CLINIQUE_*` | | The other group puts the same `client_id` and secret in its own config. |
+| Client secrets given to other groups | | `ENTREPOT_*`, `DPI_INGEST_*`, `MDP_CLINIQUE_*`, `MACERT_SOC_*`, `CERTIFICATION_DM_IA_*` | | The other group puts the same `client_id` and secret in its own config. |
 
 ## 4. Rules for every secret
+
+**School-project exception:** the other groups' machine clients (`ENTREPOT_*`, `DPI_INGEST_*`, `MDP_CLINIQUE_*`, `MACERT_SOC_*`, `CERTIFICATION_DM_IA_*` and the S3 alert sources) all use one shared secret. It is written in `scripts/setup-env.sh` and in [SHARED-TEST-CREDENTIALS.md](SHARED-TEST-CREDENTIALS.md) on purpose, so every group can test right away; erase everything after the presentation. The rules below still apply to all the **other** secrets: the back-office client, the keystore, the database, Redis and the super admin.
 
 - Generate them with `openssl rand -hex 32` (64 characters, only `0-9a-f`).
   - Avoid `openssl rand -base64`: its output can contain `+`, `/` and `=`.
