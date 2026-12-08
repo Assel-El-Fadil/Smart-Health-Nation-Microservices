@@ -77,6 +77,7 @@ Package layout:
 | `FORWARD_HEADERS_STRATEGY` | `native` | How `X-Forwarded-*` headers are honoured. With `native`, Tomcat trusts them only from private-range or loopback proxies. |
 | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | *(unset)*; dev: `superadmin@smart-health.local` / `superadmin-dev-secret` | First platform administrator, created at startup when no active `SUPER_ADMIN` exists (section 11). Set both or neither; password min. 8 characters, never logged. |
 | `SUPER_ADMIN_NOM` / `SUPER_ADMIN_PRENOM` | `Administrateur` / `Plateforme` | Name of that account. |
+| `ETABLISSEMENTS_CODES` | G3's 9 codes (`CHU-FES-01` … `HOP-TNG-03`) | Établissement codes an affectation may use (comma-separated, case ignored), so the `etablissement_actif` claim is always one of G3's codes (`ms-entrepot-omop/data/etablissements.csv`). Empty: any code accepted. Unknown code: 400 `ETABLISSEMENT_INCONNU`. |
 | `SMTP_HOST` | *(unset)* | SMTP server that e-mails the one-time passwords. Unset: no code can be delivered (dev: logged instead). |
 | `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS` | `587` / *(unset)* / *(unset)* / `true` | SMTP port, login (auth enabled when a username is set; password never logged) and STARTTLS (required when `true`). |
 | `OTP_MAIL_FROM` / `OTP_MAIL_SUBJECT` | `no-reply@smart-health.local` / `Votre code de connexion Smart Health` | Sender and subject of the OTP e-mail. |
@@ -356,7 +357,7 @@ TOKEN=$(curl -s -u platform-backoffice:backoffice-secret -d grant_type=client_cr
   http://localhost:8080/oauth2/token | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" http://localhost:8080/api/v1/ins/comptes/medecins \
   -d '{"compte": {"nom": "Benali", "prenom": "Karim", "cin": "AB123456", "email": "dr@example.ma", "telephone": "+212612345678"},
-       "specialite": "Cardiologie", "affectations": [{"etablissement_id": "CHU_RABAT", "service_affectation": "Cardiologie"}]}'
+       "specialite": "Cardiologie", "affectations": [{"etablissement_id": "CHU-RAB-01", "service_affectation": "Cardiologie"}]}'
 ```
 
 **Login** (frontends): OAuth2 authorization code + PKCE with `platform-dev-client` (dev). The authorize request sends the browser to the login pages (through the gateway at `/login/**`):
@@ -369,7 +370,7 @@ Administrators open "Administrateur" on the same page and use **e-mail + passwor
 ```
 GET /oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=openid
     &redirect_uri=http://localhost:3000/callback&code_challenge=...&code_challenge_method=S256&state=...
-    &etablissement_id=CHU_RABAT
+    &etablissement_id=CHU-RAB-01
 ```
 
 **Access-token claims** for user logins (`client_credentials` tokens only carry `scope`):
@@ -411,7 +412,7 @@ Every error from `/api/**` (business rules, validation, missing or invalid token
 
 | Status | Meaning | Codes |
 |---|---|---|
-| 400 | Invalid request | `VALIDATION_ERROR`, `MALFORMED_REQUEST`, `MISSING_PARAMETER`, `INVALID_PARAMETER`, `INVALID_SORT`; business: `DATES_MANDAT_INVALIDES`, `SERVICE_AFFECTATION_INVALIDE`, `INVALID_INS`, `INVALID_CNIE`, `SAME_INS` |
+| 400 | Invalid request | `VALIDATION_ERROR`, `MALFORMED_REQUEST`, `MISSING_PARAMETER`, `INVALID_PARAMETER`, `INVALID_SORT`; business: `DATES_MANDAT_INVALIDES`, `SERVICE_AFFECTATION_INVALIDE`, `ETABLISSEMENT_INCONNU`, `INVALID_INS`, `INVALID_CNIE`, `SAME_INS` |
 | 401 | Missing or invalid token | `UNAUTHENTICATED` |
 | 403 | Authenticated but not allowed | `FORBIDDEN` |
 | 404 | Not found | `RESOURCE_NOT_FOUND`; business: `COMPTE_INTROUVABLE`, `AFFECTATION_INTROUVABLE`, `INS_NOT_FOUND`, `SOURCE_INS_NOT_FOUND`, `TARGET_INS_NOT_FOUND` |

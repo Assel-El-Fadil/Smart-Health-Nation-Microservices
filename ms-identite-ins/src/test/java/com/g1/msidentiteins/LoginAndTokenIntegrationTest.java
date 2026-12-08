@@ -221,7 +221,7 @@ class LoginAndTokenIntegrationTest {
                 """.formatted(cin(10), RUN));
         assertThat(researcher.statusCode()).as(researcher.body()).isEqualTo(201);
         long researcherId = objectMapper.readTree(researcher.body()).path("id").asLong();
-        long doctorId = createDoctor(cin(11), "lecture.medecin." + RUN + "@example.ma", "CHU_L_" + RUN);
+        long doctorId = createDoctor(cin(11), "lecture.medecin." + RUN + "@example.ma", "CHU-RAB-01");
 
         // reads: allowed on every professional account endpoint
         for (String path : List.of("/api/v1/ins/comptes/analystes-cert", "/api/v1/ins/comptes/analystes-cert/" + analystId,
@@ -374,9 +374,9 @@ class LoginAndTokenIntegrationTest {
     void doctorLogsInWithCinAndOneTimePasswordAndGetsAccountClaims() throws Exception {
         String email = "dr.login." + RUN + "@example.ma";
         String cin = cin(1);
-        long id = createDoctor(cin, email, "CHU_A_" + RUN, "CHU_B_" + RUN);
+        long id = createDoctor(cin, email, "CHU-RAB-01", "CHU-FES-01");
 
-        PkceCode code = authorize(cin.toLowerCase(), email, true, "CHU_B_" + RUN);
+        PkceCode code = authorize(cin.toLowerCase(), email, true, "CHU-FES-01");
         assertThat(code).as("login should succeed").isNotNull();
         HttpResponse<String> token = exchange(code);
         assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
@@ -388,8 +388,8 @@ class LoginAndTokenIntegrationTest {
         assertThat(claims.path("email").asText()).isEqualTo(email);
         assertThat(claims.path("inpe").asText()).as("seeded INPE next to uid / email / roles")
                 .isEqualTo(String.format("INPE%09d", id));
-        assertThat(claims.path("etablissements").toString()).contains("CHU_A_" + RUN, "CHU_B_" + RUN);
-        assertThat(claims.path("etablissement_actif").asText()).isEqualTo("CHU_B_" + RUN);
+        assertThat(claims.path("etablissements").toString()).contains("CHU-RAB-01", "CHU-FES-01");
+        assertThat(claims.path("etablissement_actif").asText()).isEqualTo("CHU-FES-01");
         assertThat(claims.path("aud").toString()).contains("platform-api");
     }
 
@@ -397,7 +397,7 @@ class LoginAndTokenIntegrationTest {
     void personWithSeveralRolesGetsThemAllInTheToken() throws Exception {
         String email = "multi." + RUN + "@example.ma";
         String cin = cin(2);
-        long id = createDoctor(cin, email, "CHU_M_" + RUN);
+        long id = createDoctor(cin, email, "HOP-RAB-02");
         HttpResponse<String> added = api("POST", "/api/v1/ins/comptes/pharmaciens", """
                 {"nom": "Ignored", "prenom": "Ignored", "cin": "%s", "email": "%s"}
                 """.formatted(cin, email));
@@ -411,7 +411,7 @@ class LoginAndTokenIntegrationTest {
                 .path("access_token").asText());
         assertThat(claims.path("roles").toString()).isEqualTo("[\"MEDECIN\",\"PHARMACIEN\"]");
         assertThat(claims.path("uid").asText()).isEqualTo(String.valueOf(id));
-        assertThat(claims.path("etablissements").toString()).isEqualTo("[\"CHU_M_" + RUN + "\"]");
+        assertThat(claims.path("etablissements").toString()).isEqualTo("[\"HOP-RAB-02\"]");
         assertThat(claims.path("inpe").asText()).isEqualTo(String.format("INPE%09d", id));
 
         // removing one role keeps the account and the other role; a refresh reflects it at once
@@ -433,9 +433,9 @@ class LoginAndTokenIntegrationTest {
     void requestingAnUnauthorisedEtablissementIsRefusedAtTokenIssuance() throws Exception {
         String email = "dr.etab." + RUN + "@example.ma";
         String cin = cin(3);
-        createDoctor(cin, email, "CHU_C_" + RUN);
+        createDoctor(cin, email, "HOP-TNG-01");
 
-        HttpResponse<String> token = exchange(authorize(cin, email, true, "CHU_OTHER"));
+        HttpResponse<String> token = exchange(authorize(cin, email, true, "HOP-TNG-03"));
 
         assertThat(token.statusCode()).isEqualTo(400);
         assertThat(objectMapper.readTree(token.body()).path("error").asText()).isEqualTo("invalid_request");
@@ -445,7 +445,7 @@ class LoginAndTokenIntegrationTest {
     void wrongCodeUnknownCinPasswordFormAndDeactivatedAccountCannotLogIn() throws Exception {
         String email = "dr.off." + RUN + "@example.ma";
         String cin = cin(4);
-        long id = createDoctor(cin, email, "CHU_D_" + RUN);
+        long id = createDoctor(cin, email, "HOP-TNG-02");
 
         assertThat(authorize(cin, email, false, null)).as("wrong code").isNull();
         assertThat(authorize(String.format("ZZ%06d", RUN_NUM), "nobody@example.ma", true, null)).as("unknown CIN").isNull();
@@ -548,7 +548,7 @@ class LoginAndTokenIntegrationTest {
     void doctorWhoIsAlsoAPatientGetsBothInpeAndIns() throws Exception {
         String cin = cin(6);
         String email = "dr.patient." + RUN + "@example.ma";
-        long id = createDoctor(cin, email, "CHU_P_" + RUN);
+        long id = createDoctor(cin, email, "HOP-RAB-03");
         String ins = "INS-LT-" + RUN.toUpperCase() + "-P3";
         insertIdentity(ins, cin, "VALIDEE", null);
 
