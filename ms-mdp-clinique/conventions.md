@@ -1,7 +1,7 @@
 # S4 — Conventions internes `ms-mdp-clinique`
 
 > Shared reference between the 2 people working on S4. Anything not here is per-person judgment.
-> Last updated: 2026-12-07.
+> Last updated: 2026-12-08.
 
 ---
 
@@ -95,7 +95,7 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 
 **Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny. It only checks the routes it lists: **every new write route must be added there**, or any authenticated caller can reach it.
 
-**Claims we read**: `uid` (who the caller is, §4), `roles`, `inpe` (which practitioner: every doctor-match rule; ignored unless `^INPE\d{9}$`), `ins` (which patient: `PATIENT` accounts), `etablissement_actif`. `ins` is the claim name G1 declares (`PlatformRoles.INS_CLAIM`) but does not emit yet, so patient self-access only works with dev tokens for now.
+**Claims we read**: `uid` (who the caller is, §4), `roles`, `inpe` (which practitioner: every doctor-match rule; ignored unless `^INPE\d{9}$`), `ins` (which patient: `PATIENT` accounts), `etablissement_actif`. G1 puts `ins` in the tokens of PATIENT accounts.
 
 **Read side**: `ReadPermissionFilter`, same package, checks every `GET` / `HEAD` under `/fhir/` (`stats` excepted, see above). It is **closed by default**: a read route it does not list answers `403`, so every new read route must be added there.
 
@@ -161,6 +161,8 @@ With several roles the widest view that admits the request applies, in this orde
 - `POST /files` (upload): `action=C`, `scope=files.write`, `entity.resource=DocumentReference`, `entity.id` = the `storage_key`. Success: `file_uploaded`. Refused (`entity.id=null`): the `POST Observation` reasons, plus `patient_not_found` and `file_already_exists`. Badly formed requests (no or empty file, type not accepted, bad name, missing `patient` / `encounter`) are not audited.
 - `POST DocumentReference`: `action=C`, `scope=documentreference.write`, `entity.resource=DocumentReference`, `entity.id=doc-…`. Success: `documentreference_created`. Refused: the `POST Observation` reasons, plus `storage_key_mismatch`, `file_not_uploaded` and `file_already_attached`.
 
+- `PUT research-consent`: `action=U`, `scope=consent.write`, `entity.resource=Patient`. Success: `research_consent_granted` or `research_consent_revoked`. Refused (`outcome=4`, `entity.id=null`): `permission_denied` (not a `PATIENT`, or not their own INS), `patient_not_found`. `entity.patient_id` is the S4 id, or the INS as sent when it names no dossier or the filter refuses the role. A `400` is not audited.
+
 - Topic C dispensation (consumer, not a REST call): `action=C`, agent `type=system`, `identity=groupe-b.pharmacy-sentinel`, `inpe` = the pharmacist's, from the message (declared, not verified), `role=PHARMACIEN`, `scope=dispensation.write`, `entity.resource=MedicationDispense`, `entity.id=disp-…`, `entity.patient_id` from the prescription. Success: `dispensation_recorded`. Rejected (`outcome=4`, `entity.id=null`): `invalid_event`, `prescription_not_found`. A replayed message writes nothing.
 
 - Topic B dossier (consumer, not a REST call): `action=C` (a patient S4 did not have) or `U`, agent `type=system`, `identity=groupe-e.<source>` (the `source` named in the message: declared, not verified; `groupe-e.unknown` when it names none), no `role` and no `inpe`, `scope=dossier.sync`, `entity.resource=Patient`, `entity.id` and `entity.patient_id` = the patient. Success: `dossier_ingested`. Rejected (`outcome=4`, `action=U`, `entity.id=null`, `patient_id` when the message got far enough to name it): `invalid_event`. A replayed message writes nothing and is not audited.
@@ -199,6 +201,8 @@ Messages in French.
 **Idempotency**: the Kafka consumers (Topics B and C) detect a replay from the message's own identifier (§6). The REST writes have no idempotency key yet (see the POST sections below).
 
 **JSON style**: FHIR routes return FHIR R4 standard JSON (camelCase per spec). Non-FHIR endpoints (consent toggle, file upload response, `GET /fhir/v1/mdp/stats`) return snake_case bodies.
+
+**Research consent** (`PUT /fhir/v1/mdp/patient/{ins}/research-consent`): non-FHIR, body `{"granted": true|false}` (a JSON boolean, anything else is `400`). `PATIENT` only, and only when the token's `ins` equals `{ins}` (an S4 id is not accepted there). Returns `{ "ins", "granted", "updated_at", "updated_by": "patient" }`. It stores the value and publishes nothing: consent only decides whether later dossier changes go on Topic A (§6).
 
 **PATCH Encounter** (`PATCH /fhir/v1/mdp/Encounter/{id}`): a partial FHIR Encounter with `resourceType`, carrying one intention only.
 - Doctor association (`RECEPTIONNISTE`): `participant` with exactly one `individual` holding `reference` = `Practitioner/INPE#########`, `nom`, `prenom`, optional `specialite`. `nom`, `prenom`, `specialite` are our additions to the FHIR `Reference`. Stored as received, nothing is looked up. Reception may reassign while the consultation is open.

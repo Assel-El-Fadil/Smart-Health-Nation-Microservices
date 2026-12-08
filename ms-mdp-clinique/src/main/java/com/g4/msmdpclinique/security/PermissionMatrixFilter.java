@@ -26,6 +26,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -74,7 +75,10 @@ public class PermissionMatrixFilter extends OncePerRequestFilter {
             new GuardedWrite(route(HttpMethod.POST, "/fhir/v1/mdp/DocumentReference"),
                     EnumSet.of(PermissionMatrix.Operation.DOCUMENT_REFERENCE_CREATE), AuditEventService.ACTION_CREATE,
                     "DocumentReference", "documentreference.write",
-                    "Votre rôle ne permet pas de référencer un document."));
+                    "Votre rôle ne permet pas de référencer un document."),
+            new GuardedWrite(route(HttpMethod.PUT, "/fhir/v1/mdp/patient/{ins}/research-consent"),
+                    EnumSet.of(PermissionMatrix.Operation.RESEARCH_CONSENT_UPDATE), AuditEventService.ACTION_UPDATE,
+                    "Patient", "consent.write", "Seul le patient peut modifier son consentement."));
 
     private final AuditEventService audit;
     private final ObjectMapper objectMapper;
@@ -110,12 +114,14 @@ public class PermissionMatrixFilter extends OncePerRequestFilter {
             return;
         }
         try {
-            // A create has no id yet but names the patient in its body; an update names the id in its path.
+            // A create has no id yet but names the patient in its body; an update names the id, or the patient's
+            // INS, in its path.
             boolean create = AuditEventService.ACTION_CREATE.equals(write.action());
+            Map<String, String> path = write.matcher().matcher(request).getVariables();
             AuditEvent.EntityRef entity = create
                     ? new AuditEvent.EntityRef(write.resource(), null, patientIdOf(request))
-                    : new AuditEvent.EntityRef(write.resource(),
-                            EncounterMapper.idOrNull(write.matcher().matcher(request).getVariables().get("id")), null);
+                    : new AuditEvent.EntityRef(write.resource(), EncounterMapper.idOrNull(path.get("id")),
+                            EncounterMapper.idOrNull(path.get("ins")));
             audit.record(write.action(), AuditEventService.OUTCOME_REFUSED, caller, caller.firstRole(), entity,
                     write.scope(), "permission_denied");
         } catch (RuntimeException e) {
