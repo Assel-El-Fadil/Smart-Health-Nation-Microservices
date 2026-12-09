@@ -14,6 +14,7 @@ import ma.healthnation.pharmacy.entity.ShortageAvailability;
 import ma.healthnation.pharmacy.entity.ShortageReportEntity;
 import ma.healthnation.pharmacy.entity.ShortageStatus;
 import ma.healthnation.pharmacy.entity.ShortageSource;
+import ma.healthnation.pharmacy.entity.PharmacySector;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -71,19 +72,22 @@ public class ShortageReportRepository {
         return jdbc.query(sql.toString(), ROW_MAPPER, arguments.toArray());
     }
 
-    public List<ActiveShortage> findActiveForConsolidation(String medicationSystem, String medicationCode) {
+    public List<ActiveShortage> findActiveForConsolidation(String medicationSystem, String medicationCode,
+                                                           PharmacySector sector) {
         StringBuilder sql = new StringBuilder("""
-                select pharmacy_code, medication_system, medication_code, availability
-                from shortage_report
-                where status = 'REPORTED'
+                select report.pharmacy_code, report.medication_system, report.medication_code, report.availability
+                from shortage_report report
+                join pharmacy_office office on office.code = report.pharmacy_code
+                where report.status = 'REPORTED' and office.sector = ?
                 """);
         List<Object> arguments = new ArrayList<>();
+        arguments.add(sector.name());
         if (medicationSystem != null) {
-            sql.append(" and medication_system = ? and medication_code = ?");
+            sql.append(" and report.medication_system = ? and report.medication_code = ?");
             arguments.add(medicationSystem);
             arguments.add(medicationCode);
         }
-        sql.append(" order by medication_system, medication_code, pharmacy_code");
+        sql.append(" order by report.medication_system, report.medication_code, report.pharmacy_code");
         return jdbc.query(sql.toString(), (rs, rowNumber) -> new ActiveShortage(
                 rs.getString("pharmacy_code"),
                 rs.getString("medication_system"),

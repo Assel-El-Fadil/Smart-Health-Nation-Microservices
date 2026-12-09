@@ -9,7 +9,7 @@ export default function FormPage({ token, office, state }) {
   const editing = Boolean(state);
   const closeHref = directory + window.location.search;
   return <FormDrawer title={editing ? 'Modifier une officine' : 'Créer une officine'}
-    description={office?.name || 'Renseignez les informations administratives et géographiques.'} closeHref={closeHref}>
+    description={office?.name || 'Création d’une pharmacie publique avec son pharmacien responsable.'} closeHref={closeHref}>
     {state && <DataFeedback state={state} />}
     {(!editing || office) && <OfficeForm token={token} office={office} cancel={closeHref} />}
   </FormDrawer>;
