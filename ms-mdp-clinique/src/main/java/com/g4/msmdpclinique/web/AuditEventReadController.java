@@ -73,9 +73,13 @@ public class AuditEventReadController {
         return ForwardedHeaderUtils.adaptFromForwardedHeaders(http.getURI(), http.getHeaders()).replaceQuery(null);
     }
 
-    /** Encodes a query value in full: a {@code +} left as is (a date offset) would be read back as a space. */
+    /**
+     * Encodes a query value in full: a {@code +} left as is (a date offset) would be read back as a space. Only the
+     * colon of a time is kept, which RFC 3986 allows in a query: S3 hands the link it follows to a URI template
+     * that encodes every {@code %} again, so {@code %3A} reached us as {@code %253A} and the page was refused.
+     */
     private static String encode(String value) {
-        return UriUtils.encode(value, StandardCharsets.UTF_8);
+        return UriUtils.encode(value, StandardCharsets.UTF_8).replace("%3A", ":");
     }
 
     /** DPI_Reference.md §4.3: the journal is read by account and time window, never in bulk. */

@@ -198,7 +198,7 @@ Messages in French.
 
 **Correlation header**: `X-Correlation-ID`. Generate a UUID if the incoming request doesn't carry one. Propagate to Kafka messages and MinIO calls. Echo back in responses.
 
-**AuditEvent search** (`GET /fhir/v1/mdp/AuditEvent`): `agent` and a date window (`date=ge…` and `date=le…`) are mandatory (`400` otherwise); the journal is never read in bulk. The `next` link is an absolute URL, built from the request and the gateway's `X-Forwarded-*` headers, for this link only: do not set `server.forward-headers-strategy`, which would put a caller's `X-Forwarded-For` into `agent.network` (§4). Pages (`_page`) start at 0.
+**AuditEvent search** (`GET /fhir/v1/mdp/AuditEvent`): `agent` and a date window (`date=ge…` and `date=le…`) are mandatory (`400` otherwise); the journal is never read in bulk. The `next` link is an absolute URL, built from the request and the gateway's `X-Forwarded-*` headers, for this link only: do not set `server.forward-headers-strategy`, which would put a caller's `X-Forwarded-For` into `agent.network` (§4). In the link the colons of a time are left as they are and everything else is percent-encoded (a `+` offset is `%2B`): S3 expands the link as a URI template, which encodes each `%` again, so an encoded colon came back as `%253A` and the page was refused (found 2026-12-09 with the real S3; an offset in S3's own dates would still break, and S3 sends UTC `Z`). Pages (`_page`) start at 0.
 
 **Idempotency**: the Kafka consumers (Topics B and C) detect a replay from the message's own identifier (§6). The REST writes have no idempotency key yet (see the POST sections below).
 
