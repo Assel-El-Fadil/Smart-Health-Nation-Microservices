@@ -96,7 +96,7 @@ class ParcoursExtractionIntegrationTest {
                 VALUES ('Diabète de type 2', 'Étude des complications', 'Fès et Rabat, 2024', ?::jsonb, ?, 'SOUMIS')
                 RETURNING id
                 """, Long.class, """
-                {"regions":["FES","RABAT"],"periode":{"debut":"2024-01-01","fin":"2024-12-31"},
+                {"regions":["FES_MEKNES","RABAT_SALE_KENITRA"],"periode":{"debut":"2024-01-01","fin":"2024-12-31"},
                  "diagnostics":["%s"],"mesures":["%s"],"domaines":["PERSON","MEASUREMENT"]}
                 """.formatted(DIABETE, HBA1C), chercheurId);
     }
@@ -130,9 +130,9 @@ class ParcoursExtractionIntegrationTest {
         mvc.perform(get(API + "/projects/{id}/cohort/stats", id).with(comite()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(3))
-                .andExpect(jsonPath("$.parRegion[0].valeur").value("FES"))
+                .andExpect(jsonPath("$.parRegion[0].valeur").value("FES_MEKNES"))
                 .andExpect(jsonPath("$.parRegion[0].effectif").value(2))
-                .andExpect(jsonPath("$.parRegion[1].valeur").value("RABAT"))
+                .andExpect(jsonPath("$.parRegion[1].valeur").value("RABAT_SALE_KENITRA"))
                 .andExpect(jsonPath("$.parRegion[1].effectif").value(1));
 
         // 2. Avant la décision, le chercheur ne peut pas extraire
@@ -150,7 +150,7 @@ class ParcoursExtractionIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.colonnes[0]").value("region"))
                 .andExpect(jsonPath("$.lignes.length()").value(1))
-                .andExpect(jsonPath("$.lignes[0].region").value("FES"))
+                .andExpect(jsonPath("$.lignes[0].region").value("FES_MEKNES"))
                 .andExpect(jsonPath("$.lignes[0].person_source_value").doesNotExist())
                 .andExpect(jsonPath("$.tronquee").value(true));
 
@@ -161,7 +161,7 @@ class ParcoursExtractionIntegrationTest {
                 .andExpect(content().string(containsString(
                         "region,measurement_id,person_id,measurement_source_value,measurement_date,"
                                 + "value_as_number,unit_source_value\r\n")))
-                .andExpect(content().string(containsString("RABAT,1,3," + HBA1C + ",2024-09-01,7.2,%")));
+                .andExpect(content().string(containsString("RABAT_SALE_KENITRA,1,3," + HBA1C + ",2024-09-01,7.2,%")));
 
         // 6. Domaine hors périmètre, autre chercheur, comité : refusés
         extraire(id, "DRUG", "JSON", chercheur()).andExpect(status().isConflict());
@@ -179,7 +179,7 @@ class ParcoursExtractionIntegrationTest {
 
         // La copie du périmètre est bien stockée en jsonb
         assertThat(jdbc.queryForObject("SELECT count(*) FROM recherche.extraction "
-                + "WHERE projet_id = ? AND jsonb_exists(perimetre -> 'regions', 'FES')", Integer.class, id)).isEqualTo(2);
+                + "WHERE projet_id = ? AND jsonb_exists(perimetre -> 'regions', 'FES_MEKNES')", Integer.class, id)).isEqualTo(2);
     }
 
     @Test
