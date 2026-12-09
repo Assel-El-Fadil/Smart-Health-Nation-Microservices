@@ -388,6 +388,51 @@ class LoginAndTokenIntegrationTest {
         assertThat(location(noPkce)).as(noPkce.body()).startsWith(front).contains("error=");
     }
 
+    /** G4's patient portal (ms-mdp-clinique): public client mdp-portal; a patient gets roles PATIENT + ins. */
+    @Test
+    void mdpPortalLetsAPatientLogInWithPkce() throws Exception {
+        String portal = "http://localhost:5174/auth/callback";
+        String cin = cin(17);
+        String email = "mdp.patient." + RUN + "@example.ma";
+        String ins = "INS-LT-" + RUN.toUpperCase() + "-MDP";
+        insertIdentity(ins, cin.toLowerCase(), "QUALIFIEE", null);
+        assertThat(api("POST", "/api/v1/ins/comptes/patients", """
+                {"ins": "%s", "email": "%s"}
+                """.formatted(ins, email)).statusCode()).isEqualTo(201);
+
+        var start = openLoginPage("mdp-portal", portal, null);
+        PkceCode code = authorize(start, cin, email, true);
+        assertThat(code).isNotNull();
+        HttpResponse<String> token = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=mdp-portal&code="
+                + code.code() + "&redirect_uri=" + enc(portal) + "&code_verifier=" + code.verifier());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(token.body());
+        JsonNode claims = claims(body.path("access_token").asText());
+        assertThat(claims.path("roles").toString()).isEqualTo("[\"PATIENT\"]");
+        assertThat(claims.path("ins").asText()).isEqualTo(ins);
+        HttpResponse<String> refreshed = publicForm("/oauth2/token",
+                "grant_type=refresh_token&client_id=mdp-portal&refresh_token=" + enc(body.path("refresh_token").asText()));
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+
+        // logout (latest id_token) returns to the portal's home page and ends the session
+        HttpClient sameBrowser = start.getKey().client();
+        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(objectMapper.readTree(refreshed.body()).path("id_token").asText())
+                + "&client_id=mdp-portal&post_logout_redirect_uri=" + enc("http://localhost:5174/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(location(logout)).isEqualTo("http://localhost:5174/");
+
+        // the scopes the portal asks for ("openid profile") are accepted; without PKCE nothing is issued
+        HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpResponse<String> withProfile = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=mdp-portal"
+                + "&scope=openid%20profile&redirect_uri=" + enc(portal) + "&state=s&code_challenge=" + challenge(randomVerifier())
+                + "&code_challenge_method=S256")), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(withProfile)).as(withProfile.body()).endsWith("/login");
+        HttpResponse<String> noPkce = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=mdp-portal"
+                + "&scope=openid&redirect_uri=" + enc(portal))), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(noPkce)).as(noPkce.body()).startsWith(portal).contains("error=");
+    }
+
     /** The G1 frontends' public client: space-selector-ui logs in on its own return URL (dev: port 5174). */
     @Test
     void g1PortalPublicClientLogsInAndRefreshesOnItsOwnClientOnly() throws Exception {

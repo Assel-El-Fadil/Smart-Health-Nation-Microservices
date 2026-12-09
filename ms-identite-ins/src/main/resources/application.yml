@@ -131,6 +131,12 @@ identity:
       post-logout-redirect-uris: ${MACERT_FRONT_POST_LOGOUT_REDIRECT_URIS:}
       access-token-ttl: ${MACERT_FRONT_ACCESS_TOKEN_TTL:15m}
       refresh-token-ttl: ${MACERT_FRONT_REFRESH_TOKEN_TTL:8h}  # rotated at each use
+    mdp-portal:                       # G4 ms-mdp-clinique patient portal (Dossier médical): public client
+      client-id: ${MDP_PORTAL_CLIENT_ID:mdp-portal}
+      redirect-uris: ${MDP_PORTAL_REDIRECT_URIS:}
+      post-logout-redirect-uris: ${MDP_PORTAL_POST_LOGOUT_REDIRECT_URIS:}
+      access-token-ttl: ${MDP_PORTAL_ACCESS_TOKEN_TTL:15m}
+      refresh-token-ttl: ${MDP_PORTAL_REFRESH_TOKEN_TTL:8h}  # rotated at each use
 
   # CIN + one-time-password login (every role except SUPER_ADMIN). The code is e-mailed through
   # SMTP_HOST; without it no code can be delivered (dev: logged instead, see application-dev.yml).
