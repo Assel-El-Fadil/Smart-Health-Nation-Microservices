@@ -474,8 +474,8 @@ class LoginAndTokenIntegrationTest {
     @Test
     void supervisionDashboardPublicClientLetsTheSuperAdminLogIn() throws Exception {
         String dashboard = "http://localhost:5175/auth/callback";
-        PkceCode code = passwordLogin(openLoginPage("supervision-dashboard", dashboard, null),
-                "superadmin@smart-health.local", "superadmin-dev-secret");
+        var start = openLoginPage("supervision-dashboard", dashboard, null);
+        PkceCode code = passwordLogin(start, "superadmin@smart-health.local", "superadmin-dev-secret");
         assertThat(code).isNotNull();
         HttpResponse<String> token = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=supervision-dashboard"
                 + "&code=" + code.code() + "&redirect_uri=" + enc(dashboard) + "&code_verifier=" + code.verifier());
@@ -491,6 +491,25 @@ class LoginAndTokenIntegrationTest {
                 "grant_type=refresh_token&client_id=supervision-dashboard&refresh_token=" + enc(refreshToken));
         assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
         assertThat(objectMapper.readTree(refreshed.body()).path("refresh_token").asText()).isNotBlank().isNotEqualTo(refreshToken);
+
+        // logout returns to the dashboard's home page and ends the session: the next login asks again.
+        // A refresh issues a new id_token and only the latest one is accepted as id_token_hint.
+        HttpClient sameBrowser = start.getKey().client();
+        String latestIdToken = objectMapper.readTree(refreshed.body()).path("id_token").asText();
+        assertThat(latestIdToken).isNotBlank().isNotEqualTo(body.path("id_token").asText());
+        HttpResponse<String> stale = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(body.path("id_token").asText()) + "&client_id=supervision-dashboard&post_logout_redirect_uri="
+                + enc("http://localhost:5175/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(stale.statusCode()).as("the id_token from before the refresh").isEqualTo(400);
+        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(latestIdToken) + "&client_id=supervision-dashboard&post_logout_redirect_uri="
+                + enc("http://localhost:5175/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(location(logout)).isEqualTo("http://localhost:5175/");
+        HttpResponse<String> again = sameBrowser.send(htmlGet(url("/oauth2/authorize?response_type=code"
+                + "&client_id=supervision-dashboard&scope=openid&redirect_uri=" + enc(dashboard) + "&state=s&code_challenge="
+                + challenge(randomVerifier()) + "&code_challenge_method=S256")), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(again)).endsWith("/login");
 
         // without PKCE nothing is issued
         HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
