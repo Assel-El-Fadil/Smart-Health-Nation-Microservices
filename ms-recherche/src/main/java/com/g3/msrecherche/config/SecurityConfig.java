@@ -44,8 +44,11 @@ public class SecurityConfig {
                         .requestMatchers("/docs", "/docs/**", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // Interface recherche-ui embarquée : le bundle statique est public,
                         // les appels /api/** restent protégés par le JWT.
-                        .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**").permitAll()
+                        .requestMatchers("/", "/index.html", "/favicon.ico", "/favicon.png", "/favicon.svg", "/assets/**").permitAll()
                         .requestMatchers("/chercheur", "/chercheur/**", "/comite", "/comite/**").permitAll()
+                        // La 404 doit rester une 404 : sans cette règle, toute requête anonyme
+                        // introuvable (ex: /favicon.ico) est re-dispatchée vers /error et devient un 401.
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
