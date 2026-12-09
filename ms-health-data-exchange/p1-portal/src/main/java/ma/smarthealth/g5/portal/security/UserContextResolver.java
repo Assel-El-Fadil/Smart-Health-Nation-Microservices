@@ -28,7 +28,7 @@ public class UserContextResolver {
         String role = readRole(roles);
         List<String> hospitalIds = readHospitalIds(jwt);
         String tokenHospitalId = jwt.getClaimAsString("etablissement_actif");
-        if (oidcMode && (tokenHospitalId == null || tokenHospitalId.isBlank()) && requireActiveHospital) {
+        if (oidcMode && hospitalIds.size() != 1 && (tokenHospitalId == null || tokenHospitalId.isBlank()) && requireActiveHospital) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Reconnectez-vous en sélectionnant un établissement actif auprès de G1");
         }
