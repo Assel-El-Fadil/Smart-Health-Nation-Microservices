@@ -28,6 +28,26 @@ public class MethodSecurityConfig {
     /** Expression used on the GET endpoints of the professional accounts: account managers, or the read scope. */
     public static final String CAN_READ_ACCOUNTS = CAN_MANAGE_ACCOUNTS + " or hasAuthority('SCOPE_" + ACCOUNT_READ_SCOPE + "')";
 
+    /**
+     * Narrow OAuth2 scope for G2 ms-pharmacy-sentinel: create PHARMACIEN accounts, and only brand-new
+     * ones (a CIN that already has an account is refused: no role added to an existing account). No
+     * read, update or deactivation through this scope.
+     */
+    public static final String PHARMACIST_CREATION_SCOPE = "comptes.pharmaciens.creation";
+
+    /**
+     * Separate scope for G2 ms-pharmacy-sentinel: on POST /pharmaciens, also add the PHARMACIEN role to
+     * the existing account of a CIN, under the usual rules (same e-mail, ACTIF, not SUPER_ADMIN, role
+     * not already held). Nothing else: no other role, no update, no deactivation. Kept apart from
+     * {@link #PHARMACIST_CREATION_SCOPE} so this stronger right can be withdrawn on its own.
+     */
+    public static final String PHARMACIST_ASSOCIATION_SCOPE = "comptes.pharmaciens.association";
+
+    /** Expression used on POST /pharmaciens: account managers, or one of the two pharmacist scopes. */
+    public static final String CAN_CREATE_PHARMACISTS = CAN_MANAGE_ACCOUNTS
+            + " or hasAuthority('SCOPE_" + PHARMACIST_CREATION_SCOPE + "')"
+            + " or hasAuthority('SCOPE_" + PHARMACIST_ASSOCIATION_SCOPE + "')";
+
     /** Expression used on the patient account endpoints: account managers, plus receptionists (hospital desk). */
     public static final String CAN_MANAGE_PATIENT_ACCOUNTS = CAN_MANAGE_ACCOUNTS + " or hasRole('RECEPTIONNISTE')";
 
