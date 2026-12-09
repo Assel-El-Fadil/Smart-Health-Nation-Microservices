@@ -316,9 +316,18 @@ class LoginAndTokenIntegrationTest {
         // read: the directory works
         assertThat(apiAs(sentinel, "GET", "/api/v1/ins/comptes/pharmaciens?size=1", null).statusCode()).isEqualTo(200);
 
-        // create a new pharmacist (officine registration)
+        // CIN check before creating: free (any spelling), bad or missing CIN refused, scope needed
         String cin = cin(14);
         String email = "sentinel.pharma." + RUN + "@example.ma";
+        String check = "/api/v1/ins/comptes/pharmaciens/verification-cin?cin=";
+        HttpResponse<String> free = apiAs(sentinel, "GET", check + cin.toLowerCase(), null);
+        assertThat(free.statusCode()).as(free.body()).isEqualTo(200);
+        assertThat(free.body()).isEqualTo("{\"exists\":false}");
+        assertThat(apiAs(sentinel, "GET", check + "12-not-a-cin", null).statusCode()).isEqualTo(400);
+        assertThat(apiAs(sentinel, "GET", "/api/v1/ins/comptes/pharmaciens/verification-cin", null).statusCode()).isEqualTo(400);
+        assertThat(apiAs(plainToken, "GET", check + cin, null).statusCode()).isEqualTo(403);
+
+        // create a new pharmacist (officine registration)
         String newPharmacist = """
                 {"nom": "Officine", "prenom": "Pharma", "cin": "%s", "email": "%s", "telephone": "+212612345678"}
                 """;
@@ -330,11 +339,26 @@ class LoginAndTokenIntegrationTest {
         assertThat(pharmacist.path("inpe").asText()).isNotBlank();
         assertThat(objectMapper.readTree(apiAs(sentinel, "GET", "/api/v1/ins/comptes/pharmaciens/" + pharmacistId, null).body())
                 .path("compte").path("cin").asText()).as("read back by id, to link the officine").isEqualTo(cin);
+        JsonNode found = objectMapper.readTree(apiAs(sentinel, "GET", check + cin, null).body());
+        assertThat(found.path("exists").asBoolean()).isTrue();
+        assertThat(found.path("pharmacien").path("id").asLong()).isEqualTo(pharmacistId);
+        assertThat(found.path("pharmacien").path("statut").asText()).isEqualTo("ACTIF");
+        assertThat(found.path("pharmacien").path("inpe").asText()).isEqualTo(pharmacist.path("inpe").asText());
 
         // an existing CIN is refused, even with its own e-mail: no role added to someone else's account
         String doctorCin = cin(15);
         String doctorEmail = "sentinel.doctor." + RUN + "@example.ma";
         long doctorId = createDoctor(doctorCin, doctorEmail, "CHU-RAB-01");
+        assertThat(apiAs(sentinel, "GET", check + doctorCin, null).body()).as("another role: no details")
+                .isEqualTo("{\"exists\":true}");
+        String patientCin = cin(18);
+        String patientIns = "INS-LT-" + RUN.toUpperCase() + "-SEN";
+        insertIdentity(patientIns, patientCin.toLowerCase(), "QUALIFIEE", null);
+        assertThat(api("POST", "/api/v1/ins/comptes/patients", """
+                {"ins": "%s", "email": "sentinel.patient.%s@example.ma"}
+                """.formatted(patientIns, RUN)).statusCode()).isEqualTo(201);
+        assertThat(apiAs(sentinel, "GET", check + patientCin, null).body()).as("a patient: no details")
+                .isEqualTo("{\"exists\":true}");
         HttpResponse<String> existing = apiAs(sentinel, "POST", "/api/v1/ins/comptes/pharmaciens",
                 newPharmacist.formatted(doctorCin, doctorEmail));
         assertThat(existing.statusCode()).as(existing.body()).isEqualTo(409);

@@ -140,6 +140,11 @@ public class CompteSupport {
         touch(user);
     }
 
+    /** The account holding this CIN (any role, patients and super admins included), if any. */
+    public Optional<User> findByCin(String cin) {
+        return users.findByCin(normaliseCin(cin));
+    }
+
     public void touch(User user) {
         user.setUpdatedBy(currentActor.id());
     }

@@ -34,7 +34,7 @@ You do not need any key from G1 to validate tokens: your JWT library downloads t
 | `ms-macert-soc` | `comptes.lecture` | G4 S3 | **Read** professional accounts (`GET /api/v1/ins/comptes/**`, no patients, no super admins); call S1, S2, S4 |
 | `ms-certification-dm-ia` | *(none)* | G4 S2 | Send committee decisions to S3 (S3 checks `sub`) |
 | `ms-identite-ins`, `ms-ia-fraude` | *(none)* | G1 | Send security alerts to S3 |
-| `ms-pharmacy-sentinel` | `comptes.lecture comptes.pharmaciens.creation` (ask for both) | G2 | **Read** accounts; **create** a pharmacist account for a **new** CIN (`POST /api/v1/ins/comptes/pharmaciens`; an existing CIN: 409 `CIN_DEJA_UTILISE`); without `scope`: send security alerts to S3 |
+| `ms-pharmacy-sentinel` | `comptes.lecture comptes.pharmaciens.creation` (ask for both) | G2 | **Read** accounts; **create** a pharmacist account for a **new** CIN (`POST /api/v1/ins/comptes/pharmaciens`; an existing CIN: 409 `CIN_DEJA_UTILISE`); check a CIN first with `GET /api/v1/ins/comptes/pharmaciens/verification-cin?cin=…`; without `scope`: send security alerts to S3 |
 | `ms-citizen-multilingual` | *(none)* | G2 | Send security alerts to S3 |
 | `ms-health-data-exchange` | *(none)* | G5 | Send security alerts to S3 |
 
