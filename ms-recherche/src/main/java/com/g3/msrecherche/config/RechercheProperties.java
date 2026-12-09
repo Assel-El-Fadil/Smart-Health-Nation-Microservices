@@ -1,12 +1,18 @@
 package com.g3.msrecherche.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 import java.util.List;
 
 /** Propriétés "recherche.*" de application.yml. */
 @ConfigurationProperties(prefix = "recherche")
 public record RechercheProperties(Entrepot entrepot, Confidentialite confidentialite, Cors cors) {
+
+    /** Constructeur canonique utilisé par Spring pour le binding (deux constructeurs ⇒ @ConstructorBinding requis). */
+    @ConstructorBinding
+    public RechercheProperties {
+    }
 
     public RechercheProperties(Entrepot entrepot, Cors cors) {
         this(entrepot, new Confidentialite(10), cors);

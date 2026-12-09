@@ -1,6 +1,7 @@
 package com.g3.msrecherche.service;
 
 import com.g3.msrecherche.config.RechercheProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Masque les effectifs agrégés inférieurs au seuil de confidentialité configuré. */
@@ -9,6 +10,7 @@ public class ConfidentialityPolicy {
 
     private final int seuil;
 
+    @Autowired
     public ConfidentialityPolicy(RechercheProperties properties) {
         this(properties.confidentialite().seuilEffectif());
     }

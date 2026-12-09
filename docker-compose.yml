@@ -379,14 +379,24 @@ services:
       - path: .env
         required: false
     environment:
+      # Profil dev par défaut : décodeur JWT HS256 hors-ligne, ms-recherche démarre
+      # sans ms-identite-ins ni gateway (même usage qu'en local). Pour l'intégration
+      # à la plateforme, définir SPRING_PROFILES_ACTIVE dans le .env racine.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       # Dans le réseau Docker, la base est joignable par son nom de service.
       RECHERCHE_DB_URL: "jdbc:postgresql://recherche-postgres:5432/${RECHERCHE_POSTGRES_DB:-recherche_db}"
       RECHERCHE_POSTGRES_USER: ${RECHERCHE_POSTGRES_USER:-recherche}
       RECHERCHE_POSTGRES_PASSWORD: ${RECHERCHE_POSTGRES_PASSWORD:-recherche-dev}
       # Entrepôt OMOP : lecture directe des vues recherche_vues, rôle en lecture seule.
-      ENTREPOT_DB_URL: "jdbc:postgresql://data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB}"
+      ENTREPOT_DB_URL: "jdbc:postgresql://data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB:-hdh}"
       ENTREPOT_DB_USER: ms_recherche_ro
-      ENTREPOT_DB_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
+      ENTREPOT_DB_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD:-}
+      # Validation des jetons INS (profil non-dev) : JWKS de ms-identite-ins vu via l'hôte.
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8001}
+      IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       recherche-postgres:
         condition: service_healthy
