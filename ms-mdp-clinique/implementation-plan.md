@@ -2,7 +2,7 @@
 
 > The blueprint of the work. 2 people, 5 phases, dependency-driven (no timeline).
 > Companion to `conventions.md` (internal rules) and the 3 reference docs.
-> Last updated: 2026-12-08.
+> Last updated: 2026-12-09.
 
 ---
 
@@ -179,7 +179,7 @@ Open on `POST Observation`:
 **Person 2 — writes out to full catalog + matrix**
 - Remaining writes: (✅ `POST DocumentReference` for the assigned doctor, G5 clients not yet; ✅ `PATCH Encounter` for user roles, ✅ `POST Observation`, ✅ `POST Composition`, ✅ `POST MedicationRequest`, ✅ `POST AllergyIntolerance`)
   - ✅ Schema add on `prescriptions[]` (Topic A bundle follows the read mapper): `dureeTraitement` (treatment duration in days, doctor-entered) → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration`; carry it through `POST MedicationRequest`, the read mapper, and the Topic A bundle (schema change → ping Person 1)
-- ✅ `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT `ins` claim = `{ins}`)
+- ✅ `GET` / `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT `ins` claim = `{ins}`)
 - ✅ `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key` (assigned doctor)
 - Full matrix wired for every role in DPI_Ref §4.3 (Médecin, Réception, Patient, Pharmacien, Scribe, Discharge, Exchange, Analyste CERT)
 - Scoped reads enforced:
@@ -243,7 +243,7 @@ Open on `POST Observation`:
 
 **Goal**: patient can see their dossier and toggle research consent.
 
-**Status** (2026-12-08): Portal built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle UI, and `mdp-portal` container in `docker-compose.yml`. The endpoint the toggle calls is built (Person 2, §2) and was checked with a real patient token. The portal login is G1's work; they push it when ready. Open: the consent page cannot show the stored value (`BACKLOG.md`).
+**Status** (2026-12-08): Portal built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle UI, and `mdp-portal` container in `docker-compose.yml`. The endpoint the toggle calls is built (Person 2, §2) and was checked with a real patient token. The portal login is G1's work; they push it when ready. Open: the consent page does not yet load the stored value; the `GET` for it is built (`BACKLOG.md`).
 
 - Upstream G1 auth token (`?token=...` / sessionStorage, decoded for `INS`) — no `/login` route needed
 - Dossier view page: calls `GET /fhir/v1/mdp/Patient/{patientId}/$everything` scoped to own INS

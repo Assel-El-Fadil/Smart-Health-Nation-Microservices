@@ -14,9 +14,11 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 
 /**
- * {@code research_consent} (DPI_Reference.md §2.1.4): changed by the patient only, on their own dossier.
+ * {@code research_consent} (DPI_Reference.md §2.1.4): read and changed by the patient only, on their own
+ * dossier. The read is checked and logged by {@code ReadPermissionFilter}, the change here.
  * Nothing is published on Topic A here: consent only decides whether later dossier changes are (§4.4).
  */
 @Service
@@ -34,6 +36,14 @@ public class ResearchConsentService {
         this.patients = patients;
         this.mongo = mongo;
         this.audit = audit;
+    }
+
+    /** What is stored; a dossier that never carried the field has not consented (opt-in). */
+    public Patient.ResearchConsent current(String ins) {
+        Patient patient = patients.findByIns(ins)
+                .orElseThrow(() -> new NotFoundException("Patient introuvable."));
+        return Objects.requireNonNullElseGet(patient.researchConsent(),
+                () -> new Patient.ResearchConsent(false, null, null));
     }
 
     public Patient.ResearchConsent update(String ins, boolean granted, AuthenticatedUser caller) {

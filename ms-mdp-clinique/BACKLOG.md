@@ -14,7 +14,7 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Built 2026-12-08** (`conventions.md` §5): `PUT /fhir/v1/mdp/patient/{ins}/research-consent`. The toggle only stores the value: nothing goes on Topic A until the patient's next dossier change.
 
-Left by it: no route returns the current value, so the portal's consent page starts unchecked on every load, even for a patient who consented. It needs a read route (a contract addition on our side) and a change of `ConsentPage` (Person 1).
+**Read route built 2026-12-09**: `GET` on the same path returns the stored value. Left (Person 1): `ConsentPage` must call it on load; until then it starts unchecked, even for a patient who consented.
 
 ## Deployment MinIO image
 
@@ -41,7 +41,7 @@ Two follow-ups left by it:
 The abnormal-access alerts are built (`conventions.md` §3). **Real delivery checked 2026-12-08** against S3 at commit `eee5f6b` (since merged to `main`): a receptionist account logged in through `ms-identite-ins` opened three dossiers, our `macert_alerts` row turned `SENT` on the first attempt, and S3 stored the event and opened an incident. Local run with the dev profile secrets, direct calls (no gateway), the threshold lowered to 3 and shorter timers. To set outside that run: `MACERT_EVENTS_URL` and `IDENTITY_TOKEN_URI` (both default to `api-gateway`), `S4_SERVICE_CLIENT_SECRET` (nothing is sent without it), and `IDENTITY_ISSUER` equal to the issuer G1 puts in its tokens.
 
 Follow-ups left by it:
-- S3's `AuditEvent` read has not run with a real token: G1 has not created the `ms-macert-soc` client yet. We need only `sub=ms-macert-soc`, no scope.
+- S3's `AuditEvent` read has not run with a real token: G1 has not created the `ms-macert-soc` client yet. We need only `sub=ms-macert-soc`, no scope. Our side checked end to end 2026-12-09 with a dev-minted token.
 - `ACCES_HORS_ETABLISSEMENT` is not built (documented TODO).
 - The establishment: we send the `etablissement_actif` the token carried, in our own codes (e.g. `CHU-TET-01`); S3's reference uses G1's (e.g. `CHU_TETOUAN`). Decided 2026-12-07 to keep ours — any mapping is on S3's side.
 - The count includes every human role (a busy reception desk opening 50 dossiers in an hour raises an alert). Decided 2026-12-07: intended — no role is excluded.

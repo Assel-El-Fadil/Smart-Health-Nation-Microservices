@@ -15,11 +15,11 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 
 | Disponible | Pas encore disponible |
 | :--- | :--- |
-| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Lecture de la valeur actuelle du consentement |
-| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Écritures et lectures par les services G5 / G2 en leur nom propre |
-| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | Connexion au portail patient (livrée par G1) |
+| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Écritures et lectures par les services G5 / G2 en leur nom propre |
+| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Connexion au portail patient (livrée par G1) |
+| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | Affichage du consentement enregistré dans le portail |
 | Lectures FHIR (`GET`) et `$everything`, filtrées par rôle et par patient | |
-| Consentement recherche (`PUT /fhir/v1/mdp/patient/{ins}/research-consent`, le patient lui-même) | |
+| Consentement recherche (`GET` / `PUT /fhir/v1/mdp/patient/{ins}/research-consent`, le patient lui-même) | |
 | Dépôt et téléchargement des fichiers attachés (MinIO), `POST DocumentReference` | |
 | Matrice de permissions, refus journalisés | |
 | `AuditEvent` (écritures, lectures sensibles, accès au dossier) et recherche forensique | |
@@ -277,15 +277,16 @@ curl -i $BASE/files/patient-001/consult-042/bilan-sanguin.pdf -H "authorization:
 curl -i $BASE/files/patient-001/consult-042/bilan-sanguin.pdf -H "authorization: Bearer $PHARMACIEN"  # 403
 ```
 
-### Consentement à la recherche (`PUT /fhir/v1/mdp/patient/{ins}/research-consent`)
+### Consentement à la recherche (`GET` / `PUT /fhir/v1/mdp/patient/{ins}/research-consent`)
 
-Réservé au rôle `PATIENT`, sur son propre dossier (claim `ins` égale à `{ins}`). La modification est journalisée ; elle ne publie rien sur le Topic A par elle-même.
+Réservé au rôle `PATIENT`, sur son propre dossier (claim `ins` égale à `{ins}`). La lecture et la modification sont journalisées ; la modification ne publie rien sur le Topic A par elle-même.
 
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8012/dev/mint-token \
   -H 'content-type: application/json' -d '{"uid":"7","roles":["PATIENT"],"ins":"INS-0000000001"}' | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
 curl -i -X PUT http://localhost:8012/fhir/v1/mdp/patient/INS-0000000001/research-consent \
   -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"granted":false}'
+curl -i http://localhost:8012/fhir/v1/mdp/patient/INS-0000000001/research-consent \n  -H "authorization: Bearer $TOKEN"          # valeur enregistrée, même corps que la réponse du PUT
 ```
 
 ### Supervision (`GET /fhir/v1/mdp/stats`)

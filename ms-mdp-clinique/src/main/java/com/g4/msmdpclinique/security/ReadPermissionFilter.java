@@ -56,7 +56,7 @@ public class ReadPermissionFilter extends OncePerRequestFilter {
             List.of("MEDECIN", "RECEPTIONNISTE", "PATIENT", "PHARMACIEN", "ANALYSTE_CERT");
 
     private enum Kind {
-        PATIENT_SEARCH, PATIENT, ENCOUNTER_SEARCH, ENCOUNTER, BY_PATIENT_PARAMETER, FILE, AUDIT
+        PATIENT_SEARCH, PATIENT, PATIENT_BY_INS, ENCOUNTER_SEARCH, ENCOUNTER, BY_PATIENT_PARAMETER, FILE, AUDIT
     }
 
     /** {@code dossierReason} is set on the dossier-level reads, logged whatever the role (conventions.md §4). */
@@ -104,6 +104,8 @@ public class ReadPermissionFilter extends OncePerRequestFilter {
                     "Patient", "patient.read", "patient_read"),
             route("/fhir/v1/mdp/Patient/{patientId}/$everything", Kind.PATIENT, Operation.EVERYTHING_READ,
                     "Patient", "patient.read", "everything_read"),
+            route("/fhir/v1/mdp/patient/{ins}/research-consent", Kind.PATIENT_BY_INS,
+                    Operation.RESEARCH_CONSENT_READ, "Patient", "consent.read", null),
             route("/fhir/v1/mdp/Encounter", Kind.ENCOUNTER_SEARCH, Operation.ENCOUNTER_READ,
                     "Encounter", "encounter.read", "encounter_list_read"),
             route("/fhir/v1/mdp/Encounter/{encounterId}", Kind.ENCOUNTER, Operation.ENCOUNTER_READ,
@@ -221,6 +223,8 @@ public class ReadPermissionFilter extends OncePerRequestFilter {
                 yield ins == null ? Target.missing() : of(patients.findByIns(ins.trim()));
             }
             case PATIENT -> of(patients.findByIdOrIns(variable(route, request, "patientId")));
+            // An INS only, as on the PUT of the same path: an S4 id names nothing here.
+            case PATIENT_BY_INS -> of(patients.findByIns(variable(route, request, "ins")));
             case ENCOUNTER_SEARCH -> {
                 String patient = parameter(request, "patient");
                 if (patient != null) {
@@ -333,7 +337,7 @@ public class ReadPermissionFilter extends OncePerRequestFilter {
     private static AuditEvent.EntityRef entity(Route route, Target target) {
         String patientId = target.patientId();
         return switch (route.kind()) {
-            case PATIENT_SEARCH, PATIENT -> new AuditEvent.EntityRef("Patient", patientId, patientId);
+            case PATIENT_SEARCH, PATIENT, PATIENT_BY_INS -> new AuditEvent.EntityRef("Patient", patientId, patientId);
             // A list for one patient is an access to that dossier; one by practitioner names none.
             case ENCOUNTER_SEARCH -> patientId == null
                     ? new AuditEvent.EntityRef("Encounter", null, null)

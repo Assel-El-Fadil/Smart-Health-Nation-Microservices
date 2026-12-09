@@ -103,7 +103,7 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 |---|---|---|
 | `MEDECIN` | Patient, `$everything`, Encounter, all clinical resources, files | With at least one consultation of theirs that is not `cancelled` (`inpe` = `doctor.inpe`). `Encounter?practitioner=` only with their own `inpe` |
 | `RECEPTIONNISTE` | Patient, Encounter | Any |
-| `PATIENT` | Patient, `$everything`, Encounter, all clinical resources, files | Their own only (`ins` claim) |
+| `PATIENT` | Patient, `$everything`, Encounter, all clinical resources, files, their research consent (§5) | Their own only (`ins` claim) |
 | `PHARMACIEN` | MedicationRequest with `status=active`, AllergyIntolerance, minimal Patient (INS, name, gender, birth date, `active`) | Any |
 | `ANALYSTE_CERT`, or `sub = ms-macert-soc` | AuditEvent | — |
 | Anyone else, machines included | nothing | — |
@@ -202,7 +202,7 @@ Messages in French.
 
 **JSON style**: FHIR routes return FHIR R4 standard JSON (camelCase per spec). Non-FHIR endpoints (consent toggle, file upload response, `GET /fhir/v1/mdp/stats`) return snake_case bodies.
 
-**Research consent** (`PUT /fhir/v1/mdp/patient/{ins}/research-consent`): non-FHIR, body `{"granted": true|false}` (a JSON boolean, anything else is `400`). `PATIENT` only, and only when the token's `ins` equals `{ins}` (an S4 id is not accepted there). Returns `{ "ins", "granted", "updated_at", "updated_by": "patient" }`. It stores the value and publishes nothing: consent only decides whether later dossier changes go on Topic A (§6).
+**Research consent** (`GET` and `PUT /fhir/v1/mdp/patient/{ins}/research-consent`): non-FHIR, `PUT` body `{"granted": true|false}` (a JSON boolean, anything else is `400`). `PATIENT` only, and only when the token's `ins` equals `{ins}` (an S4 id is not accepted there). Returns `{ "ins", "granted", "updated_at", "updated_by": "patient" }`. It stores the value and publishes nothing: consent only decides whether later dossier changes go on Topic A (§6). `GET`: same caller rule (an INS with no dossier here is `403`, where the `PUT` answers `404`), same body; a dossier with no stored value answers `granted: false` with `updated_at` and `updated_by` `null`. It is logged like any patient self-read (§4), `scope=consent.read`.
 
 **PATCH Encounter** (`PATCH /fhir/v1/mdp/Encounter/{id}`): a partial FHIR Encounter with `resourceType`, carrying one intention only.
 - Doctor association (`RECEPTIONNISTE`): `participant` with exactly one `individual` holding `reference` = `Practitioner/INPE#########`, `nom`, `prenom`, optional `specialite`. `nom`, `prenom`, `specialite` are our additions to the FHIR `Reference`. Stored as received, nothing is looked up. Reception may reassign while the consultation is open.

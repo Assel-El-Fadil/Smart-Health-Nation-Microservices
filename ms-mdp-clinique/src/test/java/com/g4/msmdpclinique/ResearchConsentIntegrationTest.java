@@ -12,7 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -28,11 +30,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The patient's consent toggle: who may flip it, what is stored and what the journal keeps. */
+/** The patient's consent toggle: who may read or flip it, what is stored and what the journal keeps. */
 @SpringBootTest(properties = {
         "mdp.minio.access-key=test",
         "mdp.minio.secret-key=test",
@@ -148,6 +152,62 @@ class ResearchConsentIntegrationTest extends AbstractMongoIntegrationTest {
                 .andExpect(status().isNotFound());
         assertThat(audits.findAll()).extracting(AuditEvent::reason).containsExactly("patient_not_found");
         assertThat(patients.count()).isEqualTo(2);
+    }
+
+    @Test
+    void aPatientReadsTheirStoredConsentAndTheReadIsLogged() throws Exception {
+        read(SALMA, patientToken(SALMA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ins").value(SALMA))
+                .andExpect(jsonPath("$.granted").value(false))
+                .andExpect(jsonPath("$.updated_at").value(BEFORE.toString()))
+                .andExpect(jsonPath("$.updated_by").value("patient"));
+        toggle(SALMA, "{\"granted\":true}", patientToken(SALMA)).andExpect(status().isOk());
+        read(SALMA, patientToken(SALMA)).andExpect(jsonPath("$.granted").value(true));
+
+        assertThat(audits.findAll())
+                .filteredOn(event -> "R".equals(event.action()))
+                .extracting(AuditEvent::outcome, AuditEvent::scope, AuditEvent::reason,
+                        event -> event.entity().resource(), event -> event.entity().patientId(),
+                        event -> event.agent().role())
+                .containsExactly(
+                        tuple("0", "consent.read", "patient_self_read", "Patient", "pat-001", "PATIENT"),
+                        tuple("0", "consent.read", "patient_self_read", "Patient", "pat-001", "PATIENT"));
+    }
+
+    @Test
+    void aDossierWithNoStoredConsentReadsAsNotGranted() throws Exception {
+        mongo.updateFirst(new Query(Criteria.where("_id").is("pat-001")), new Update().unset("research_consent"),
+                "patients");
+        read(SALMA, patientToken(SALMA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.granted").value(false))
+                .andExpect(content().json("{\"updated_at\":null,\"updated_by\":null}"));
+    }
+
+    @Test
+    void onlyThePatientThemselvesReadsAConsent() throws Exception {
+        read(OMAR, patientToken(SALMA)).andExpect(status().isForbidden());
+        // No dossier for the INS (even the caller's own), an S4 id in its place, or a token with no INS.
+        read("INS-0000000099", patientToken("INS-0000000099")).andExpect(status().isForbidden());
+        read("pat-001", patientToken(SALMA)).andExpect(status().isForbidden());
+        read(SALMA, user("3", Map.of(), "PATIENT")).andExpect(status().isForbidden());
+        for (String role : List.of("MEDECIN", "RECEPTIONNISTE", "PHARMACIEN", "ANALYSTE_CERT")) {
+            read(SALMA, user("9", Map.of("ins", SALMA), role)).andExpect(status().isForbidden());
+        }
+        read(SALMA, jwt().jwt(token -> token.subject("ms-macert-soc"))).andExpect(status().isForbidden());
+        mvc.perform(get(url(SALMA))).andExpect(status().isUnauthorized());
+
+        assertThat(audits.findAll()).hasSize(9).allSatisfy(event -> {
+            assertThat(event.action()).isEqualTo("R");
+            assertThat(event.outcome()).isEqualTo("4");
+            assertThat(event.scope()).isEqualTo("consent.read");
+            assertThat(event.reason()).isEqualTo("permission_denied");
+        });
+    }
+
+    private ResultActions read(String ins, JwtRequestPostProcessor caller) throws Exception {
+        return mvc.perform(get(url(ins)).with(caller));
     }
 
     private static String url(String ins) {
