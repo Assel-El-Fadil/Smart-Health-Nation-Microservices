@@ -54,8 +54,8 @@ describe('Portal Phase 4b', () => {
         {
           resource: {
             resourceType: 'Organization',
-            id: 'CHU-TET-01',
-            name: 'CHU Mohammed VI — Tétouan',
+            id: 'CHU-RAB-01',
+            name: 'CHU Ibn Sina Rabat',
           },
         },
         {
@@ -81,7 +81,7 @@ describe('Portal Phase 4b', () => {
             status: 'finished',
             class: { code: 'AMB' },
             type: [{ text: 'Consultation de médecine générale' }],
-            serviceProvider: { reference: 'Organization/CHU-TET-01' },
+            serviceProvider: { reference: 'Organization/CHU-RAB-01' },
             period: { start: '2026-11-20T09:00:00+01:00' },
           },
         },

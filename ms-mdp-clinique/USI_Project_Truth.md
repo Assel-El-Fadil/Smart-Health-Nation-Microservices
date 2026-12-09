@@ -2,7 +2,7 @@
 
 > **Purpose**: This is the single source of truth for our group's project. It reflects the current, locked state of all decisions. It is updated as the project progresses.
 >
-> **Last updated**: Dec 4, 2026
+> **Last updated**: Dec 9, 2026
 >
 > **Companion documents**:
 > - `conventions_BPMN.md` — modeling conventions for the BPMN diagrams (notation, acteurs, colors, tool).
@@ -365,6 +365,10 @@ Items not yet decided. Each question has enough context to be understood on its 
 **6 décembre**:
 - **✅ Dispensation par Kafka (Topic C)** — Resolved with Groupe B (G2) and Groupe D (G1): the pharmacist's sale is published as an event; S4 fills `dispensations[]` from it and `ms-facturation-amo` consumes the same event. Replaces `POST MedicationDispense`. The minimal fields S4 needs are in `DPI_Reference.md` §4.6.
 
+**9 décembre**:
+- **✅ Référentiel `etablissements.csv`** — Resolved for hospitals: Groupe A's `ms-entrepot-omop/data/etablissements.csv` is the reference (9 hospitals in Fès, Rabat and Tanger, format `{TYPE}-{VILLE}-{NUM}`). G1 emits these codes in `etablissement_actif`, G5 sends them as `Organization/{code}`, and S4 accepts exactly these in `organizations.json`. Pharmacies are not in the file.
+- **✅ Topic A** — Settled with Groupe A: `g4.dossier.research-consented`, keyed by the patient's INS.
+
 ### 9.2 Partiellement résolues (information collectée, suite requise)
 
 **Q3 — Format JWT (Groupe D)**
@@ -381,8 +385,8 @@ Clinical flow fully clarified. The exact event payload on Kafka Topic B still ne
 The researcher dashboard shows both data requests (Group A territory) and AI models in certification (our territory). Provisionally agreed: Group A hosts the dashboard and pulls our S1/S2 status via API. To confirm at implementation time.
 *Interlocuteur : Groupe A + équipe interne*
 
-**Topic naming + payload shape (Kafka A and B)**
-Topic names are TBD (candidates: `g4.dossier.research-consented` for A, something like `g5.dossier.updated` for B). The payload for Topic B needs an agreed JSON envelope — our side will consume whatever G5 and G1 settle on (likely the full dossier plus message metadata — `patient_ins`, `encounter_id`, `event_type`, `version`).
+**Topic naming + payload shape (Kafka B)**
+The topic name is TBD (candidate: `g5.dossier.updated`). The payload needs an agreed JSON envelope — our side will consume whatever G5 and G1 settle on (likely the full dossier plus message metadata — `patient_ins`, `encounter_id`, `event_type`, `version`).
 *Interlocuteur : Groupe E + Groupe D + nous*
 
 **CIN lookup for the pharmacy flow (proposed 6 Dec 2026)**
@@ -392,10 +396,6 @@ Idea: G2 sends the patient's CIN straight to S4 instead of asking G1's `/ins/mat
 **Role name alignment with G1's JWT**
 G1 emits a `roles` claim with specific uppercase strings (`MEDECIN`, `RECEPTIONNISTE`, `PHARMACIEN`, `AGENT_AMO`, …). Our permission matrix in `DPI_Reference.md` §4.3 uses those strings as emitted, without normalization. The exact string list from G1 must still be confirmed.
 *Interlocuteur : Groupe D (G1)*
-
-**`etablissements.csv` with Groupe A**
-Shared referential of hospitals and pharmacies (format `{TYPE}-{VILLE}-{NUM}` per `DPI_Reference.md` §1). Content and shared storage location to agree with Group A.
-*Interlocuteur : Groupe A*
 
 ### 9.4 Nouveaux items de scope (pas des questions)
 - **Patient read-only interface** : built by us (not Groupe E). Added scope on our side.

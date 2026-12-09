@@ -14,6 +14,11 @@ public interface ConsultationRepository extends MongoRepository<Consultation, St
 
     boolean existsByPatientIdAndDoctorInpeAndStatusNot(String patientId, String inpe, String status);
 
+    /** Whether the patient has a consultation, not in that status, that names an establishment at all. */
+    boolean existsByPatientIdAndStatusNotAndOrganizationIdNotNull(String patientId, String status);
+
+    boolean existsByPatientIdAndStatusNotAndOrganizationId(String patientId, String status, String organizationId);
+
     /** The consultation holding a prescription: where a Topic C dispensation is written. */
     Optional<Consultation> findFirstByPrescriptionsId(String prescriptionId);
 

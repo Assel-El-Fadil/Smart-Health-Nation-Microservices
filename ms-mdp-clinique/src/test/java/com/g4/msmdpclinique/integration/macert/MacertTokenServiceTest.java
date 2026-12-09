@@ -10,6 +10,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,6 +62,26 @@ class MacertTokenServiceTest {
         clock.advance(Duration.ofMinutes(5));
         assertThat(tokens.token()).isEqualTo("tok-1");
         server.verify();
+    }
+
+    /** Read back as G1's authorization server reads it: Base64, then form-decoding. */
+    @Test
+    void aSecretWithPlusOrPercentReachesTheServerUnchanged() {
+        String secret = "a+b/c=d%2F e:f";
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer strict = MockRestServiceServer.bindTo(builder).build();
+        strict.expect(requestTo(MacertTestSupport.TOKEN_URI))
+                .andExpect(request -> {
+                    String basic = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION).substring("Basic ".length());
+                    String[] sent = new String(Base64.getDecoder().decode(basic), StandardCharsets.UTF_8).split(":", 2);
+                    assertThat(URLDecoder.decode(sent[0], StandardCharsets.UTF_8)).isEqualTo("ms-mdp-clinique");
+                    assertThat(URLDecoder.decode(sent[1], StandardCharsets.UTF_8)).isEqualTo(secret);
+                })
+                .andRespond(withSuccess("{\"access_token\":\"tok-1\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(new MacertTokenService(builder.build(), MacertTestSupport.properties(secret), clock).token())
+                .isEqualTo("tok-1");
+        strict.verify();
     }
 
     @Test

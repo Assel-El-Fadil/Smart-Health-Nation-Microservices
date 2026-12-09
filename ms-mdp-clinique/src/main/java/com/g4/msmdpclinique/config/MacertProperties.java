@@ -27,13 +27,20 @@ public record MacertProperties(
         @DefaultValue("5") int nightEndHour,
         /** No second alert of the same type for the same account within this time (anti-avalanche). */
         @DefaultValue("PT1H") Duration cooldown,
+        /** Severity of {@code ACCES_ANORMAL}. */
         @DefaultValue("GRAVE") String gravite,
         @DefaultValue("PT60S") Duration scanInterval,
         @DefaultValue("PT30S") Duration sendInterval,
         /** An alert S3 still has not accepted after this long is given up (S3 doc §11.6). */
         @DefaultValue("PT24H") Duration giveUpAfter,
         @DefaultValue("PT5S") Duration connectTimeout,
-        @DefaultValue("PT10S") Duration readTimeout) {
+        @DefaultValue("PT10S") Duration readTimeout,
+        /** How long a receptionist's read waits before it is judged: time to register the consultation. */
+        @DefaultValue("PT10M") Duration outOfEstablishmentSettle,
+        /** How much longer the first such read is held, so that one alert counts the reads that follow it. */
+        @DefaultValue("PT10M") Duration outOfEstablishmentCollect,
+        /** Distinct patients in one {@code ACCES_HORS_ETABLISSEMENT} alert from which it is GRAVE, not MOYEN. */
+        @DefaultValue("5") int outOfEstablishmentGraveThreshold) {
 
     public boolean active() {
         return enabled && clientSecret != null && !clientSecret.isBlank();

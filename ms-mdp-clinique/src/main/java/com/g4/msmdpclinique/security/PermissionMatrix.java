@@ -30,7 +30,11 @@ public final class PermissionMatrix {
         FILES_WRITE,
         /** POST DocumentReference; also limited to the assigned doctor. */
         DOCUMENT_REFERENCE_CREATE,
+        /** PUT research-consent; also limited to the patient's own dossier. */
+        RESEARCH_CONSENT_UPDATE,
         // Reads. Which patient a role may read is decided by ReadPermissionFilter, not here.
+        /** GET research-consent. */
+        RESEARCH_CONSENT_READ,
         /** GET Patient (search by INS, or by id). */
         PATIENT_READ,
         /** GET Patient/{id}/$everything. */
@@ -59,6 +63,8 @@ public final class PermissionMatrix {
             // admitted with the other service clients, by their own authorization rule, not by the doctor match.
             Map.entry(Operation.FILES_WRITE, Set.of("MEDECIN")),
             Map.entry(Operation.DOCUMENT_REFERENCE_CREATE, Set.of("MEDECIN")),
+            Map.entry(Operation.RESEARCH_CONSENT_UPDATE, Set.of("PATIENT")),
+            Map.entry(Operation.RESEARCH_CONSENT_READ, Set.of("PATIENT")),
             Map.entry(Operation.FILES_READ, Set.of("MEDECIN", "PATIENT")),
             Map.entry(Operation.PATIENT_READ, Set.of("MEDECIN", "RECEPTIONNISTE", "PATIENT", "PHARMACIEN")),
             Map.entry(Operation.EVERYTHING_READ, Set.of("MEDECIN", "PATIENT")),

@@ -49,7 +49,7 @@ class PatientAndEncounterReadIntegrationTest extends AbstractMongoIntegrationTes
 
         patients.insert(new Patient(
                 "pat-001", "INS-0000000001", "L123456", true, "Alaoui", "Salma", "F",
-                LocalDate.of(1990, 5, 14), "12 rue des Orangers", "Tétouan", "+212600000000",
+                LocalDate.of(1990, 5, 14), "12 rue des Orangers", "Rabat", "+212600000000",
                 "salma.alaoui@example.ma",
                 new Patient.Insurance("CNSS", "CNSS-987654321", "actif", LocalDate.of(2015, 3, 1), null, null),
                 List.of(), List.of(),
@@ -60,7 +60,7 @@ class PatientAndEncounterReadIntegrationTest extends AbstractMongoIntegrationTes
                 "Contrôle de la tension artérielle",
                 Instant.parse("2026-11-20T08:00:00Z"), Instant.parse("2026-11-20T08:25:00Z"),
                 new Consultation.Doctor("INPE000000001", "Bennani", "Youssef", "Médecine générale"),
-                new Consultation.Organization("CHU-TET-01", "CHU Mohammed VI — Tétouan", "hospital"),
+                new Consultation.Organization("CHU-RAB-01", "CHU Ibn Sina Rabat", "hospital"),
                 List.of(), List.of(), List.of(), List.of(), null, List.of()));
     }
 
@@ -113,7 +113,7 @@ class PatientAndEncounterReadIntegrationTest extends AbstractMongoIntegrationTes
                   "subject": { "reference": "Patient/pat-001" },
                   "period": { "start": "2026-12-05T10:00:00+01:00" },
                   "reasonCode": [{ "text": "Fièvre" }],
-                  "serviceProvider": { "reference": "Organization/CHU-TET-01" }
+                  "serviceProvider": { "reference": "Organization/CHU-RAB-01" }
                 }
                 """;
 

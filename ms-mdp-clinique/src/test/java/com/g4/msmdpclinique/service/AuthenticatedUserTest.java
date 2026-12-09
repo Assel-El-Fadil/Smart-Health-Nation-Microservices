@@ -16,11 +16,11 @@ class AuthenticatedUserTest {
     @Test
     void aDoctorIsJournalledByUidAndMatchedByInpe() {
         AuthenticatedUser user = AuthenticatedUser.from(jwt().claim("uid", "7").claim("inpe", "INPE000000007")
-                .claim("roles", List.of("MEDECIN")).claim("etablissement_actif", "CHU_TETOUAN").build(), "10.0.0.1");
+                .claim("roles", List.of("MEDECIN")).claim("etablissement_actif", "CHU-RAB-01").build(), "10.0.0.1");
 
         assertThat(user.auditIdentity()).isEqualTo("7");
         assertThat(user.inpe()).isEqualTo("INPE000000007");
-        assertThat(user.etablissement()).isEqualTo("CHU_TETOUAN");
+        assertThat(user.etablissement()).isEqualTo("CHU-RAB-01");
         assertThat(user.isPractitioner("INPE000000007")).isTrue();
         assertThat(user.isPractitioner("INPE000000008")).isFalse();
     }

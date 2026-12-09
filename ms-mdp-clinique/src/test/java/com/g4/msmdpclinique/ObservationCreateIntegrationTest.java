@@ -272,7 +272,7 @@ class ObservationCreateIntegrationTest extends AbstractMongoIntegrationTest {
                                              List<Consultation.Observation> observations) {
         return new Consultation(id, "pat-001", status, "AMB", null, "Contrôle", START, null,
                 inpe == null ? null : new Consultation.Doctor(inpe, "Benali", "Nadia", null),
-                new Consultation.Organization("CHU-TET-01", "CHU", "hospital"),
+                new Consultation.Organization("CHU-RAB-01", "CHU", "hospital"),
                 observations, List.of(), List.of(), List.of(), null, List.of());
     }
 }

@@ -1,7 +1,7 @@
 # S4 — Conventions internes `ms-mdp-clinique`
 
 > Shared reference between the 2 people working on S4. Anything not here is per-person judgment.
-> Last updated: 2026-12-07.
+> Last updated: 2026-12-08.
 
 ---
 
@@ -15,7 +15,7 @@
 Plus three technical collections, not part of the data model:
 - `counters` (`_id` = counter name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN` / `pres-NNN`, initialised from the highest id already stored. `pres-NNN` is global across consultations (counter `prescriptions`).
 - `topic_b_offsets` (`_id` = consultation id, `version`): the last Topic B version applied to each consultation (§6), kept outside the consultation so its schema does not change.
-- `macert_alerts` (`_id` = the `Idempotency-Key`): the outbox of alerts for S3 (§3): `compte_uid`, `type`, `rule` (`DAY`/`NIGHT`), `created_at`, `payload` (the exact JSON sent, kept so a resend is byte-identical), `status` (`PENDING`/`SENT`/`FAILED`), `attempts`, `next_attempt_at`, `last_error`. Operational, **not** an AuditEvent: the alert is about the read log, not an access to a dossier.
+- `macert_alerts` (`_id` = the `Idempotency-Key`): the outbox of alerts for S3 (§3): `compte_uid`, `type`, `rule` (`DAY`/`NIGHT` for `ACCES_ANORMAL`, `HORS_ETAB` for `ACCES_HORS_ETABLISSEMENT`), `created_at`, `payload` (the exact JSON sent, kept so a resend is byte-identical), `status` (`PENDING`/`SENT`/`FAILED`), `attempts`, `next_attempt_at`, `last_error`. Operational, **not** an AuditEvent: the alert is about the read log, not an access to a dossier.
 
 **IDs** — string, following the reference convention (`pat-001`, `cons-042`, `aud-001`). Mongo `_id` **is** this string directly — no ObjectId, no separate field. Matches FHIR references 1-to-1 (`Patient/pat-001`).
 
@@ -63,7 +63,7 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 - `toFhir(internalDoc) → FhirResource`
 - `fromFhir(fhirResource) → internalDoc` (write side only)
 
-**Reference format**: `Patient/pat-001`, `Encounter/cons-042`, `Practitioner/INPE000000001`, `Organization/CHU-TET-01`.
+**Reference format**: `Patient/pat-001`, `Encounter/cons-042`, `Practitioner/INPE000000001`, `Organization/CHU-RAB-01`.
 
 > ⚠️ **INPE is G1-owned and already live.** `ms-identite-ins` V7 ships `INPE` + 9 zero-padded digits (e.g. `INPE000000042`) as the `inpe` claim. Validate with `^INPE\d{9}$`. `DPI_Reference.md` §5 uses the older `INPE-000001` form — follow the implementation, not the reference, for this one field.
 
@@ -87,15 +87,17 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 
 Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10). The supervision endpoint `GET /fhir/v1/mdp/stats` is one such case: it is gated on the service scope `stats.read` (G3's Hub client), not on a user role. The S3 forensic read (`GET AuditEvent`, M4) is another: gated on the service identity `sub = ms-macert-soc` (no scope), `AuditEvent` only.
 
-**Outbound service token** (when *we* call another service — currently S3's alert gate, Phase 4c): S4 authenticates as the `client_credentials` client **`ms-mdp-clinique`** (G1-minted Dec 5; `aud=platform-api`, no scope, `sub=ms-mdp-clinique`). Fetch a token from `IDENTITY_TOKEN_URI` with HTTP Basic `ms-mdp-clinique:<secret>` + `grant_type=client_credentials`. Tokens live **15 min** — request a fresh one on expiry, don't cache longer. Secret via env, never in Git.
+**Outbound service token** (when *we* call another service — currently S3's alert gate, Phase 4c): S4 authenticates as the `client_credentials` client **`ms-mdp-clinique`** (G1-minted Dec 5; `aud=platform-api`, no scope, `sub=ms-mdp-clinique`). Fetch a token from `IDENTITY_TOKEN_URI` with HTTP Basic `ms-mdp-clinique:<secret>` + `grant_type=client_credentials`. Id and secret are form-encoded before Base64 (RFC 6749 §2.3.1), otherwise G1 rejects a secret containing `+` or `%`. Tokens live **15 min** — request a fresh one on expiry, don't cache longer. Secret via env, never in Git.
 
 **Abnormal-access alerts (built, Phase 4c).** `AbnormalAccessDetector` runs every 60 s over the read log (`audit_events`: `action=R`, `outcome=0`, `agent.type=human`, a patient on the entity; the forensic search and refused reads do not count). One account is reported with `ACCES_ANORMAL` (`cible=COMPTE`, `gravite_estimee=GRAVE`) when it opened **≥ 50 distinct patients in the last hour**, or **≥ 10 distinct patients since 00:00 local time while it is between 00:00 and 05:00 in `Africa/Casablanca`**. The same patient read again counts once. At most one alert per account in an hour (the cooldown also covers the other rule). The alert goes in the outbox `macert_alerts`, and `MacertAlertSender` posts it every 30 s: `Idempotency-Key` = the alert id (`mdp-ACCES_ANORMAL-<uid>-<epoch second>`), same body on every resend, retries after 1 min, 5 min, 15 min, then hourly, until 24 h; `400`/`403`/`409` and other refusals are final; a `401` fetches a new token once. The body holds the account `uid`, the establishment when all its reads agree on one, a count in the description and up to 20 audit-event ids as evidence — **no patient data**. Nothing runs until `S4_SERVICE_CLIENT_SECRET` is set (`MDP_MACERT_ENABLED=false` turns it off for good).
+
+**Out-of-establishment alerts (built, Phase 4c).** `OutOfEstablishmentAccessDetector` runs every 60 s over the same read log and reports a **`RECEPTIONNISTE`** who successfully read the dossier of a patient with at least one non-cancelled consultation naming an establishment, and **none at the account's `etablissement_actif`** (`agent.etablissement` against `organization.id`). The read is never blocked. No alert for other roles, for a patient with no consultation, or for an account without an establishment; a consultation without an establishment is ignored. **Timing:** a read is judged only once it is **10 min** old, against the consultations as they are when the scan runs, so one registered just after the lookup clears it (and one cancelled by then does not). The first such read is held **10 min more**, so the alert, queued about 20 min after it, also counts those that follow. At most one `ACCES_HORS_ETABLISSEMENT` per account per hour, independent of `ACCES_ANORMAL`; each alert starts where the previous one stopped, so a read is reported once, and those made in the meantime go in the next. Reads older than about 2 h at scan time (service stopped, secret unset) are not judged. **Body:** `gravite_estimee` `MOYEN`, `GRAVE` from **5 distinct patients** in the alert; `cible=COMPTE`; `etablissement_id` = the account's establishment (omitted if the reads came from several); the description gives that establishment, the count and the times; up to 20 audit-event ids — **no patient data, and nothing about where a patient is followed**. Same outbox, sender, retries and on/off switch as above; `Idempotency-Key` = `mdp-ACCES_HORS_ETABLISSEMENT-<uid>-<epoch second>`. `GET /Encounter/{id}` by reception is not in the read log (§4), so it raises nothing.
 
 **Who calls vs. who is authorized**: G5 forwards the requests. When it forwards a user's token (`RECEPTIONNISTE`, `MEDECIN`), the matrix applies to that user's claims. G5 acting as a system needs service scopes, which are not defined yet.
 
 **Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny. It only checks the routes it lists: **every new write route must be added there**, or any authenticated caller can reach it.
 
-**Claims we read**: `uid` (who the caller is, §4), `roles`, `inpe` (which practitioner: every doctor-match rule; ignored unless `^INPE\d{9}$`), `ins` (which patient: `PATIENT` accounts), `etablissement_actif`. `ins` is the claim name G1 declares (`PlatformRoles.INS_CLAIM`) but does not emit yet, so patient self-access only works with dev tokens for now.
+**Claims we read**: `uid` (who the caller is, §4), `roles`, `inpe` (which practitioner: every doctor-match rule; ignored unless `^INPE\d{9}$`), `ins` (which patient: `PATIENT` accounts), `etablissement_actif`. G1 puts `ins` in the tokens of PATIENT accounts.
 
 **Read side**: `ReadPermissionFilter`, same package, checks every `GET` / `HEAD` under `/fhir/` (`stats` excepted, see above). It is **closed by default**: a read route it does not list answers `403`, so every new read route must be added there.
 
@@ -103,7 +105,7 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 |---|---|---|
 | `MEDECIN` | Patient, `$everything`, Encounter, all clinical resources, files | With at least one consultation of theirs that is not `cancelled` (`inpe` = `doctor.inpe`). `Encounter?practitioner=` only with their own `inpe` |
 | `RECEPTIONNISTE` | Patient, Encounter | Any |
-| `PATIENT` | Patient, `$everything`, Encounter, all clinical resources, files | Their own only (`ins` claim) |
+| `PATIENT` | Patient, `$everything`, Encounter, all clinical resources, files, their research consent (§5) | Their own only (`ins` claim) |
 | `PHARMACIEN` | MedicationRequest with `status=active`, AllergyIntolerance, minimal Patient (INS, name, gender, birth date, `active`) | Any |
 | `ANALYSTE_CERT`, or `sub = ms-macert-soc` | AuditEvent | — |
 | Anyone else, machines included | nothing | — |
@@ -161,6 +163,8 @@ With several roles the widest view that admits the request applies, in this orde
 - `POST /files` (upload): `action=C`, `scope=files.write`, `entity.resource=DocumentReference`, `entity.id` = the `storage_key`. Success: `file_uploaded`. Refused (`entity.id=null`): the `POST Observation` reasons, plus `patient_not_found` and `file_already_exists`. Badly formed requests (no or empty file, type not accepted, bad name, missing `patient` / `encounter`) are not audited.
 - `POST DocumentReference`: `action=C`, `scope=documentreference.write`, `entity.resource=DocumentReference`, `entity.id=doc-…`. Success: `documentreference_created`. Refused: the `POST Observation` reasons, plus `storage_key_mismatch`, `file_not_uploaded` and `file_already_attached`.
 
+- `PUT research-consent`: `action=U`, `scope=consent.write`, `entity.resource=Patient`. Success: `research_consent_granted` or `research_consent_revoked`. Refused (`outcome=4`, `entity.id=null`): `permission_denied` (not a `PATIENT`, or not their own INS), `patient_not_found`. `entity.patient_id` is the S4 id, or the INS as sent when it names no dossier or the filter refuses the role. A `400` is not audited.
+
 - Topic C dispensation (consumer, not a REST call): `action=C`, agent `type=system`, `identity=groupe-b.pharmacy-sentinel`, `inpe` = the pharmacist's, from the message (declared, not verified), `role=PHARMACIEN`, `scope=dispensation.write`, `entity.resource=MedicationDispense`, `entity.id=disp-…`, `entity.patient_id` from the prescription. Success: `dispensation_recorded`. Rejected (`outcome=4`, `entity.id=null`): `invalid_event`, `prescription_not_found`. A replayed message writes nothing.
 
 - Topic B dossier (consumer, not a REST call): `action=C` (a patient S4 did not have) or `U`, agent `type=system`, `identity=groupe-e.<source>` (the `source` named in the message: declared, not verified; `groupe-e.unknown` when it names none), no `role` and no `inpe`, `scope=dossier.sync`, `entity.resource=Patient`, `entity.id` and `entity.patient_id` = the patient. Success: `dossier_ingested`. Rejected (`outcome=4`, `action=U`, `entity.id=null`, `patient_id` when the message got far enough to name it): `invalid_event`. A replayed message writes nothing and is not audited.
@@ -199,6 +203,8 @@ Messages in French.
 **Idempotency**: the Kafka consumers (Topics B and C) detect a replay from the message's own identifier (§6). The REST writes have no idempotency key yet (see the POST sections below).
 
 **JSON style**: FHIR routes return FHIR R4 standard JSON (camelCase per spec). Non-FHIR endpoints (consent toggle, file upload response, `GET /fhir/v1/mdp/stats`) return snake_case bodies.
+
+**Research consent** (`GET` and `PUT /fhir/v1/mdp/patient/{ins}/research-consent`): non-FHIR, `PUT` body `{"granted": true|false}` (a JSON boolean, anything else is `400`). `PATIENT` only, and only when the token's `ins` equals `{ins}` (an S4 id is not accepted there). Returns `{ "ins", "granted", "updated_at", "updated_by": "patient" }`. It stores the value and publishes nothing: consent only decides whether later dossier changes go on Topic A (§6). `GET`: same caller rule (an INS with no dossier here is `403`, where the `PUT` answers `404`), same body; a dossier with no stored value answers `granted: false` with `updated_at` and `updated_by` `null`. It is logged like any patient self-read (§4), `scope=consent.read`.
 
 **PATCH Encounter** (`PATCH /fhir/v1/mdp/Encounter/{id}`): a partial FHIR Encounter with `resourceType`, carrying one intention only.
 - Doctor association (`RECEPTIONNISTE`): `participant` with exactly one `individual` holding `reference` = `Practitioner/INPE#########`, `nom`, `prenom`, optional `specialite`. `nom`, `prenom`, `specialite` are our additions to the FHIR `Reference`. Stored as received, nothing is looked up. Reception may reassign while the consultation is open.
@@ -358,8 +364,8 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `IDENTITY_TOKEN_URI` | `http://api-gateway:8080/oauth2/token` | OAuth2 token endpoint (via gateway) for our outbound service token; dev `http://localhost:8080/oauth2/token` |
 | `S4_SERVICE_CLIENT_ID` | `ms-mdp-clinique` | our `client_credentials` id for outbound calls |
 | `S4_SERVICE_CLIENT_SECRET` | *(required)* | client secret; dev `mdp-clinique-secret`, prod sent privately by G1, never in Git |
-| `MACERT_EVENTS_URL` | `http://api-gateway:8080/api/v1/macert/evenements` | S3 common gate for `ACCES_ANORMAL` alerts (Phase 4c) |
-| `MDP_MACERT_ENABLED` | `true` | Alert detection and delivery run only when this is `true` **and** `S4_SERVICE_CLIENT_SECRET` is set. Thresholds, windows, cooldown and timeouts are the `mdp.macert.*` settings (`MacertProperties`) |
+| `MACERT_EVENTS_URL` | `http://api-gateway:8080/api/v1/macert/evenements` | S3 common gate for the alerts (Phase 4c) |
+| `MDP_MACERT_ENABLED` | `true` | Alert detection and delivery run only when this is `true` **and** `S4_SERVICE_CLIENT_SECRET` is set. Thresholds, windows, cooldown and timeouts are the `mdp.macert.*` settings (`MacertProperties`); for `ACCES_HORS_ETABLISSEMENT`: `out-of-establishment-settle` (`PT10M`), `out-of-establishment-collect` (`PT10M`), `out-of-establishment-grave-threshold` (`5`) |
 
 `MDP_*` entries in the root `.env.example` are a G1-coordinated add, not our file. The gateway host in `IDENTITY_TOKEN_URI` / `MACERT_EVENTS_URL` uses compose DNS by default; the Proxmox deployment IP (e.g. `192.168.1.10:8080`) is environment-specific.
 

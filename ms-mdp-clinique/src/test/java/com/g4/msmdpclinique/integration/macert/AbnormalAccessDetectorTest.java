@@ -64,7 +64,7 @@ class AbnormalAccessDetectorTest extends AbstractMongoIntegrationTest {
     }
 
     private void readDistinct(String uid, int count, Instant at) {
-        IntStream.range(0, count).forEach(i -> audits.insert(read(uid, "pat-" + uid + "-" + i, at, "0", "CHU_TETOUAN")));
+        IntStream.range(0, count).forEach(i -> audits.insert(read(uid, "pat-" + uid + "-" + i, at, "0", "CHU-RAB-01")));
     }
 
     @Test
@@ -91,7 +91,7 @@ class AbnormalAccessDetectorTest extends AbstractMongoIntegrationTest {
         assertThat(body.get("gravite_estimee").asText()).isEqualTo("GRAVE");
         assertThat(body.get("date_detection").asText()).isEqualTo("2026-06-10T12:00:00Z");
         assertThat(body.get("compte_uid").asText()).isEqualTo("uid-doc-1");
-        assertThat(body.get("etablissement_id").asText()).isEqualTo("CHU_TETOUAN");
+        assertThat(body.get("etablissement_id").asText()).isEqualTo("CHU-RAB-01");
         assertThat(body.get("cible").asText()).isEqualTo("COMPTE");
         assertThat(body.get("description").asText()).contains("50").contains("1 h");
         assertThat(body.get("description").asText().length()).isLessThanOrEqualTo(1000);
@@ -105,7 +105,7 @@ class AbnormalAccessDetectorTest extends AbstractMongoIntegrationTest {
     @Test
     void theSamePatientReadFiftyTimesIsNotAbnormal() {
         IntStream.range(0, 50).forEach(i ->
-                audits.insert(read("uid-doc-1", "pat-1", DAYTIME.minus(Duration.ofMinutes(5)), "0", "CHU_TETOUAN")));
+                audits.insert(read("uid-doc-1", "pat-1", DAYTIME.minus(Duration.ofMinutes(5)), "0", "CHU-RAB-01")));
 
         assertThat(detector(new MutableClock(DAYTIME)).scan()).isZero();
         assertThat(alerts.count()).isZero();
@@ -129,7 +129,7 @@ class AbnormalAccessDetectorTest extends AbstractMongoIntegrationTest {
     void onlySuccessfulDossierReadsByPeopleCount() {
         Instant at = DAYTIME.minus(Duration.ofMinutes(10));
         // Refused reads.
-        IntStream.range(0, 60).forEach(i -> audits.insert(read("uid-refused", "pat-r" + i, at, "4", "CHU_TETOUAN")));
+        IntStream.range(0, 60).forEach(i -> audits.insert(read("uid-refused", "pat-r" + i, at, "4", "CHU-RAB-01")));
         // The forensic search of the log: no patient on the entity.
         IntStream.range(0, 60).forEach(i -> audits.insert(new AuditEvent("aud-f%04d".formatted(i), "R", at, "0",
                 new AuditEvent.Agent("human", "uid-forensic", null, "security", null, null),
@@ -172,7 +172,7 @@ class AbnormalAccessDetectorTest extends AbstractMongoIntegrationTest {
         // Past the cooldown, with fresh reads in the new hour: a new alert with a new key.
         clock.advance(Duration.ofMinutes(60));
         IntStream.range(100, 150).forEach(i ->
-                audits.insert(read("uid-doc-1", "pat-new-" + i, clock.instant().minus(Duration.ofMinutes(2)), "0", "CHU_TETOUAN")));
+                audits.insert(read("uid-doc-1", "pat-new-" + i, clock.instant().minus(Duration.ofMinutes(2)), "0", "CHU-RAB-01")));
         assertThat(detector.scan()).isEqualTo(1);
         assertThat(alerts.count()).isEqualTo(2);
     }
@@ -217,7 +217,7 @@ class AbnormalAccessDetectorTest extends AbstractMongoIntegrationTest {
     void theEstablishmentIsSentOnlyWhenTheReadsAgreeOnOne() throws Exception {
         Instant at = DAYTIME.minus(Duration.ofMinutes(10));
         IntStream.range(0, 50).forEach(i ->
-                audits.insert(read("uid-doc-1", "pat-" + i, at, "0", i % 2 == 0 ? "CHU_TETOUAN" : "CHU_RABAT")));
+                audits.insert(read("uid-doc-1", "pat-" + i, at, "0", i % 2 == 0 ? "CHU-RAB-01" : "CHU-FES-01")));
 
         assertThat(detector(new MutableClock(DAYTIME)).scan()).isEqualTo(1);
 

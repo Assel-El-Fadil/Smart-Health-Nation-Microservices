@@ -19,7 +19,7 @@
 - **Identifiants** :
   - Patient : INS (Identifiant National de Santé, référentiel Groupe D) + CIN (optionnel)
   - Professionnel de santé : INPE (Identifiant National des Professionnels Exerçants)
-  - Établissement : format partagé `{TYPE}-{VILLE}-{NUM}` (ex. `CHU-TET-01`) — CSV co-maintenu avec Groupe A
+  - Établissement : format partagé `{TYPE}-{VILLE}-{NUM}` (ex. `CHU-RAB-01`) — CSV co-maintenu avec Groupe A
 
 ---
 
@@ -134,7 +134,7 @@ Tout ce qui se passe pendant une visite patient : identité du soignant, observa
 
 | Sous-champ | Type | Obligatoire | Description |
 |---|---|---|---|
-| `id` | string | ✅ | Identifiant du référentiel partagé (ex. `CHU-TET-01`) |
+| `id` | string | ✅ | Identifiant du référentiel partagé (ex. `CHU-RAB-01`) |
 | `nom` | string | ✅ | Nom de l'établissement |
 | `type` | code | ✅ | `hospital` \| `laboratory` \| `pharmacy` |
 
@@ -198,7 +198,7 @@ L'exécutant est par défaut `consultation.doctor`.
 | `identifier` | string | ✅ | Identifiant unique de la dispensation, attribué par G2 (ex. `40a97a7a-482b-4d83-89a4-2bb2cd69305c-1`). Sert à ignorer un message Kafka livré deux fois (§4.6). Exposé en `MedicationDispense.identifier`. |
 | `pharmacien.inpe` | string | ✅ | INPE du pharmacien |
 | `pharmacien.nom` | string | ❌ | Nom du pharmacien (optionnel — G2 n'envoie que les références) |
-| `pharmacie.id` | string | ✅ | Identifiant du référentiel partagé (ex. `PHARM-TET-012`) |
+| `pharmacie.id` | string | ✅ | Identifiant du référentiel partagé (ex. `PHARM-RAB-012`) |
 | `pharmacie.nom` | string | ❌ | Nom de la pharmacie (optionnel — G2 n'envoie que les références) |
 | `whenHandedOver` | dateTime | ✅ | Date/heure de la remise au patient |
 | `quantity` | number | ✅ | Quantité effectivement remise |
@@ -404,7 +404,7 @@ Toute opération d'écriture passant la matrice est enregistrée avec `AuditEven
 
 ### 4.4 Topic A — sortant vers Groupe A (entrepôt OMOP)
 
-**Topic Kafka détenu par G4.** Nom à finaliser (ex. `g4.dossier.research-consented`).
+**Topic Kafka détenu par G4.** Nom : `g4.dossier.research-consented`, clé de message : l'INS (réglé avec G3 le 9 décembre 2026).
 
 **Déclencheur de publication** : tout changement durable dans le dossier d'un patient dont `research_consent.granted == true`. Les changements proviennent soit d'une écriture directe via notre API, soit d'une mise à jour ingérée depuis le Topic B de G5 (§4.5). Un patient qui change d'avis et décoche la case voit ses publications futures stoppées ; les messages déjà publiés ne sont pas rappelés (G3 pseudonymise à l'ingestion, il n'y a pas de retour arrière utile).
 
@@ -449,7 +449,7 @@ Toute opération d'écriture passant la matrice est enregistrée avec `AuditEven
 | Identifiant unique de la dispensation | `identifier[0].value` | `dispensations[].identifier` |
 | Prescription délivrée | `authorizingPrescription[0].reference`, forme `MedicationRequest/pres-108` : l'`id` renvoyé par notre `GET MedicationRequest` | retrouve la prescription |
 | Pharmacien | `performer[0].actor.reference`, forme `Practitioner/{inpe}` | `pharmacien.inpe` |
-| Pharmacie | `performer[0].onBehalfOf.reference`, forme `Organization/{id}` (ex. `PHARM-TET-012`) | `pharmacie.id` |
+| Pharmacie | `performer[0].onBehalfOf.reference`, forme `Organization/{id}` (ex. `PHARM-RAB-012`) | `pharmacie.id` |
 | Date et heure de remise | `whenHandedOver`, ISO-8601 avec fuseau (ou `Z`) | `whenHandedOver` |
 | Quantité remise | `quantity.value`, nombre strictement positif | `quantity` |
 | Médicament réellement délivré (même s'il est identique au prescrit) | `medicationCodeableConcept.text`, non vide | `medicament` |
@@ -476,7 +476,7 @@ Tout le reste du message est ignoré (`status`, `subject`, noms, unités, systè
 
 ## 5. Exemple complet
 
-Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS, hypertendue reconnue en ALD, allergique à la pénicilline. Consultation de suivi avec mesure de constantes, prescription d'Amlodipine, suture d'une petite plaie, et dispensation ultérieure en pharmacie.
+Patient fictif : **Salma Alaoui**, 36 ans, résidant à Rabat, assurée CNSS, hypertendue reconnue en ALD, allergique à la pénicilline. Consultation de suivi avec mesure de constantes, prescription d'Amlodipine, suture d'une petite plaie, et dispensation ultérieure en pharmacie.
 
 ### 5.1 Vue interne — document Patient
 
@@ -491,7 +491,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
   "gender": "F",
   "birthDate": "1990-05-14",
   "address": "12 rue des Orangers",
-  "ville": "Tétouan",
+  "ville": "Rabat",
   "phone_number": "+212600000000",
   "email": "salma.alaoui@example.ma",
   "insurance": {
@@ -553,8 +553,8 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
     "specialite": "Médecine générale"
   },
   "organization": {
-    "id": "CHU-TET-01",
-    "nom": "CHU Mohammed VI — Tétouan",
+    "id": "CHU-RAB-01",
+    "nom": "CHU Ibn Sina Rabat",
     "type": "hospital"
   },
   "observations": [
@@ -614,7 +614,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
             "nom": "Idrissi, Nadia"
           },
           "pharmacie": {
-            "id": "PHARM-TET-012",
+            "id": "PHARM-RAB-012",
             "nom": "Pharmacie Al Andalous"
           },
           "whenHandedOver": "2026-11-21T11:30:00+01:00",
@@ -634,7 +634,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
       "format": "pdf",
       "storage_key": "patient-001/consult-042/bilan-sanguin.pdf",
       "uploaded_at": "2026-11-20T14:00:00+01:00",
-      "uploaded_by": "CHU-TET-01",
+      "uploaded_by": "CHU-RAB-01",
       "description": "Numération formule sanguine — résultats normaux"
     }
   ]
@@ -654,7 +654,7 @@ Patient fictif : **Salma Alaoui**, 36 ans, résidant à Tétouan, assurée CNSS,
     "identity": "142",
     "role": "RECEPTIONNISTE",
     "network": "10.0.0.12",
-    "etablissement": "CHU-TET-01"
+    "etablissement": "CHU-RAB-01"
   },
   "entity": {
     "resource": "Patient",
@@ -744,7 +744,7 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
           "end": "2026-11-20T09:25:00+01:00"
         },
         "reasonCode": [{ "text": "Contrôle de la tension artérielle" }],
-        "serviceProvider": { "reference": "Organization/CHU-TET-01" }
+        "serviceProvider": { "reference": "Organization/CHU-RAB-01" }
       }
     },
     {
@@ -796,7 +796,7 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
         },
         "subject": { "reference": "Patient/pat-001" },
         "authorizingPrescription": [{ "reference": "MedicationRequest/pres-108" }],
-        "performer": [{ "actor": { "reference": "Organization/PHARM-TET-012" } }],
+        "performer": [{ "actor": { "reference": "Organization/PHARM-RAB-012" } }],
         "whenHandedOver": "2026-11-21T11:30:00+01:00",
         "quantity": { "value": 30 },
         "daysSupply": { "value": 30, "unit": "jours" }
@@ -813,8 +813,8 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 
 | # | Sujet | Statut |
 |---|---|---|
-| 1 | Finalisation du référentiel `etablissements.csv` avec Groupe A (contenu initial, dépôt partagé) | À convenir avec Groupe A |
-| 2 | Nommage définitif des topics Kafka (Topic A chez nous, Topic B chez G5) + convention de clé de message | À convenir avec G5 et G1 |
+| 1 | Finalisation du référentiel `etablissements.csv` avec Groupe A (contenu initial, dépôt partagé) | Résolu le 9 décembre 2026 pour les hôpitaux : `ms-entrepot-omop/data/etablissements.csv` (9 codes, Fès / Rabat / Tanger). Les pharmacies n'y figurent pas. |
+| 2 | Nommage définitif des topics Kafka (Topic A chez nous, Topic B chez G5) + convention de clé de message | Topic A réglé le 9 décembre 2026 (`g4.dossier.research-consented`, clé INS). Topic B à convenir avec G5 et G1 |
 | 3 | Format exact du payload Kafka (Topic B entrant) — dossier complet en JSON interne, mais nommage des champs à aligner | À convenir avec G5 et G1 |
 | 4 | Résolution INS ↔ `patientId` interne : S4 accepte les deux dans les routes `?patient={patientId}`. Convention d'appel à documenter côté clients (G5, G2). | À documenter |
 | 5 | Format du contexte autorisé pour G5 Exchange sur les appels FHIR GET (patient + médecin + établissement + motif). Nécessaire pour appliquer la matrice §4.3. | À spécifier avec G5 |

@@ -34,7 +34,6 @@ public class AbnormalAccessDetector {
 
     private static final Logger log = LoggerFactory.getLogger(AbnormalAccessDetector.class);
     private static final int MAX_REFERENCES = 20;
-    private static final int MAX_ID_LENGTH = 128;
 
     static final String RULE_DAY = "DAY";
     static final String RULE_NIGHT = "NIGHT";
@@ -165,12 +164,7 @@ public class AbnormalAccessDetector {
         return minutes % 60 == 0 ? (minutes / 60) + " h" : minutes + " min";
     }
 
-    /** {@code mdp-ACCES_ANORMAL-<uid>-<epoch second>}: unique per account and detection, at most 128 characters. */
     static String idempotencyKey(String uid, Instant detected) {
-        String suffix = "-" + detected.getEpochSecond();
-        String prefix = "mdp-" + AlertPayload.TYPE_ABNORMAL_ACCESS + "-";
-        String safe = uid.replaceAll("[^A-Za-z0-9._-]", "_");
-        int room = MAX_ID_LENGTH - prefix.length() - suffix.length();
-        return prefix + (safe.length() > room ? safe.substring(0, room) : safe) + suffix;
+        return MacertAlert.idempotencyKey(AlertPayload.TYPE_ABNORMAL_ACCESS, uid, detected);
     }
 }

@@ -23,13 +23,13 @@ class EncounterMapperTest {
              "subject":{"reference":"Patient/pat-001"},
              "period":{"start":"2026-12-04T10:00:00+01:00"},
              "reasonCode":[{"text":"Contrôle"}],
-             "serviceProvider":{"reference":"Organization/CHU-TET-01"}}
+             "serviceProvider":{"reference":"Organization/CHU-RAB-01"}}
             """;
 
     private final ObjectMapper json = new ObjectMapper();
     private final EncounterMapper mapper = new EncounterMapper();
     private final Consultation.Organization organization =
-            new Consultation.Organization("CHU-TET-01", "CHU", "hospital");
+            new Consultation.Organization("CHU-RAB-01", "CHU", "hospital");
 
     private FhirEncounter encounter(Consumer<ObjectNode> change) throws Exception {
         ObjectNode node = (ObjectNode) json.readTree(VALID);
@@ -76,7 +76,7 @@ class EncounterMapperTest {
         FhirEncounter missing = encounter(node -> node.remove("serviceProvider"));
 
         assertThatThrownBy(() -> mapper.organizationId(missing)).isInstanceOf(BadRequestException.class);
-        assertThat(mapper.organizationId(encounter(node -> { }))).isEqualTo("CHU-TET-01");
+        assertThat(mapper.organizationId(encounter(node -> { }))).isEqualTo("CHU-RAB-01");
     }
 
     private void rejected(Consumer<ObjectNode> change, String field) throws Exception {
@@ -102,7 +102,7 @@ class EncounterMapperTest {
         assertThat(fhir.status()).isEqualTo("finished");
         assertThat(fhir.encounterClass().code()).isEqualTo("AMB");
         assertThat(fhir.subject().reference()).isEqualTo("Patient/pat-001");
-        assertThat(fhir.serviceProvider().reference()).isEqualTo("Organization/CHU-TET-01");
+        assertThat(fhir.serviceProvider().reference()).isEqualTo("Organization/CHU-RAB-01");
         assertThat(fhir.participant()).hasSize(1);
         assertThat(fhir.participant().get(0).individual().reference()).isEqualTo("Practitioner/INPE-000001");
         assertThat(fhir.period().start()).isEqualTo("2026-11-20T08:00:00Z");

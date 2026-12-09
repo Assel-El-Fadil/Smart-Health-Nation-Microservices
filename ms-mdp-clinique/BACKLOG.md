@@ -8,7 +8,13 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 ## Patient `ins` claim
 
-**Closed 2026-12-07.** The merged `ms-identite-ins` `AccessTokenCustomizer` emits `ins` for PATIENT accounts. (Whether G1 issues PATIENT tokens at all is a separate open item — see `implementation-plan.md` §10.)
+**Closed 2026-12-07.** The merged `ms-identite-ins` `AccessTokenCustomizer` emits `ins` for PATIENT accounts. G1 now creates those accounts (`/api/v1/ins/comptes/patients`, from an existing INS), so PATIENT tokens exist. **Tried with a real one 2026-12-08**: own `$everything` and file download, consent on and off, and a refusal on another dossier.
+
+## Research consent endpoint
+
+**Built 2026-12-08** (`conventions.md` §5): `PUT /fhir/v1/mdp/patient/{ins}/research-consent`. The toggle only stores the value: nothing goes on Topic A until the patient's next dossier change.
+
+**Read route built 2026-12-09**: `GET` on the same path returns the stored value. Left (Person 1): `ConsentPage` must call it on load; until then it starts unchecked, even for a patient who consented.
 
 ## Deployment MinIO image
 
@@ -26,23 +32,26 @@ The local stack uses `cgr.dev/chainguard/minio`, pinned by digest. Signature ver
 
 The consumer is built (`conventions.md` §6). Still to agree with G2 and G1: the final topic name (an env var, `KAFKA_TOPIC_C`, default `g2.dispensation.completed`), the dead-letter topic `<topic>.dlq` and broker access for G2's producer (`DPI_Reference.md` §6, point 8). The message key does not matter to us — each dispensation is idempotent by its own `identifier` (decided 2026-12-07). The broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count).
 
+Seen in the class repo `main` at `e8f5fee` (2026-12-09), in `ms-pharmacy-sentinel`: it reads the active prescriptions over REST, as agreed, but at `/fhir/v1/mdp/fhir/MedicationRequest` — our route has no second `fhir`, so the URL is the thing to fix on their side. It also still sends the dispensation as `POST /fhir/v1/mdp/fhir/MedicationDispense`, which we do not serve (Topic C replaced it); it has no Kafka producer yet.
+
 Two follow-ups left by it:
 - Closed 2026-12-07: the `MedicationDispense` reads (`$everything`, the search, Topic A) report the dispensed drug and expose the stored `identifier`. A dispensation that records no drug falls back to the prescription's.
 - Closed 2026-12-07: the seed dispensation `disp-pres108-01` now carries `identifier` (`seed-disp-pres108-01`, a value G2 will not send), `medicament` and `atc_code`. A database seeded earlier keeps the old entry until it is reloaded.
 
 ## S3 alerts: left to settle
 
-The abnormal-access alerts are built (`conventions.md` §3) and tested against stubs: S3's `POST /api/v1/macert/evenements` does not exist yet, so nothing has been accepted by the real S3. Once it does, run one real burst and check the stored `macert_alerts` row turns `SENT`. On hold 2026-12-07: S3 is still building the endpoint.
+The abnormal-access and out-of-establishment alerts are built (`conventions.md` §3). **Real delivery checked 2026-12-08** against S3 at commit `eee5f6b` (since merged to `main`): a receptionist account logged in through `ms-identite-ins` opened three dossiers, our `macert_alerts` row turned `SENT` on the first attempt, and S3 stored the event and opened an incident. Local run with the dev profile secrets, direct calls (no gateway), the threshold lowered to 3 and shorter timers. To set outside that run: `MACERT_EVENTS_URL` and `IDENTITY_TOKEN_URI` (both default to `api-gateway`), `S4_SERVICE_CLIENT_SECRET` (nothing is sent without it), and `IDENTITY_ISSUER` equal to the issuer G1 puts in its tokens.
 
 Follow-ups left by it:
-- `ACCES_HORS_ETABLISSEMENT` is not built (documented TODO).
-- The establishment: we send the `etablissement_actif` the token carried, in our own codes (e.g. `CHU-TET-01`); S3's reference uses G1's (e.g. `CHU_TETOUAN`). Decided 2026-12-07 to keep ours — any mapping is on S3's side.
+- S3's `AuditEvent` read has not run with a real token. G1 has now created the `ms-macert-soc` client (class repo `main` at `e8f5fee`; this branch's `ms-identite-ins` does not have it yet). We check only `sub=ms-macert-soc`, so its `comptes.lecture` scope does not matter. Our side checked end to end 2026-12-09 with a dev-minted token.
+- `ACCES_HORS_ETABLISSEMENT` — **built 2026-12-09** (`conventions.md` §3), as S3 asked. Checked on a local stack up to the queued `macert_alerts` row; **not yet sent to the real S3** (same sender as `ACCES_ANORMAL`, which was). Decided 2026-12-09: queued about 20 min after the first such read; `MOYEN`, `GRAVE` from 5 patients; a consultation without an establishment is ignored; `GET /Encounter/{id}` by reception stays out of the read log, so consultations requested directly by id are not seen.
+- **Establishment codes — resolved 2026-12-09.** One code across the platform: G3's `ms-entrepot-omop/data/etablissements.csv` (`{TYPE}-{VILLE}-{NUM}`, 9 hospitals in Fès, Rabat and Tanger). G1 emits it in `etablissement_actif`, validated against `identity.etablissements.codes` (verified in the class repo `main` at `e8f5fee`; the underscore form is retired). G5 confirmed on 2026-12-09 that it sends G1's value as `Organization/{code}`, without conversion. On our side `organizations.json` holds the 9 codes and the demo is re-based on `CHU-RAB-01`; `agent.etablissement` is still the token's value passed through verbatim. Still open: this branch's copy of `ms-identite-ins` predates G1's change, so no real staff token carrying these codes has been tried against us; pharmacies are not in G3's CSV (`PHARM-RAB-012` is our own demo value); a dev database seeded before this change keeps the old codes, because the seeder only inserts what is missing.
 - The count includes every human role (a busy reception desk opening 50 dossiers in an hour raises an alert). Decided 2026-12-07: intended — no role is excluded.
 - Closed 2026-12-07: the `next` link of our `AuditEvent` search is an absolute URL (`conventions.md` §5). To check at deployment: if S3 calls through the gateway, its address must match the gateway's `GATEWAY_TRUSTED_PROXIES`, or the gateway sends no `X-Forwarded-Host` and the link names our internal address. The value in `api-gateway/.env.example` covers `192.168.1.x`.
 
 ## Topic B: left to settle
 
-The consumer is built (`conventions.md` §6) against a payload shape of our own: `{source, patient, consultations[{version, consultation}]}` in the field names of `DPI_Reference.md` §2. Still to agree with G5 and G1: the real payload (`DPI_Reference.md` §6, point 3), the final topic name, the message key (the INS or the consultation id would keep one patient's messages in order, which the version check assumes), the dead-letter topic `<topic>.dlq` and broker access for G5's producers. Until then the name is the setting `KAFKA_TOPIC_B` (default `g5.dossier.updated`), and the shared broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count). The reshaping is confined to `TopicBMessageReader` and `TopicBMessage`.
+The consumer is built (`conventions.md` §6) against a payload shape of our own: `{source, patient, consultations[{version, consultation}]}` in the field names of `DPI_Reference.md` §2. Still to agree with G5 and G1: the real payload (`DPI_Reference.md` §6, point 3), the final topic name, the message key (the INS or the consultation id would keep one patient's messages in order, which the version check assumes), the dead-letter topic `<topic>.dlq` and broker access for G5's producers. Until then the name is the setting `KAFKA_TOPIC_B` (default `g5.dossier.updated`), and the shared broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count). The reshaping is confined to `TopicBMessageReader` and `TopicBMessage`. G5 is still developing (2026-12-09): its services on the class repo `main` do not publish to Kafka yet.
 
 Follow-ups left by it:
 - **Closed 2026-12-07:** G5's copy may overwrite what S4 wrote on the same dossier (allergies, conditions, observations, attached documents, the visit report — a replaced report is not appended to `compte_rendu_history`); only insurance, consent and dispensations stay protected. We let G5 own those fields — no field-ownership logic to add.
@@ -52,7 +61,7 @@ Follow-ups left by it:
 
 ## Topic A: left to settle
 
-The producer is built (`conventions.md` §6). The final topic name is an env var (`KAFKA_TOPIC_A`, default `g4.dossier.research-consented`); G3 confirmed 2026-12-07 their Topic A reader is built. Still to confirm with G3/G1: the exact topic name, the INS message key and broker access (`DPI_Reference.md` §6, point 2). The shared broker creates no topic by itself.
+The producer is built (`conventions.md` §6). **Settled with G3 (2026-12-09):** the topic is `g4.dossier.research-consented` (setting `KAFKA_TOPIC_A`), which G3's reader listens on by default (class repo `main` at `e8f5fee`), and the message key is the INS. The shared broker creates no topic by itself.
 
 Follow-ups left by it:
 - **No outbox** — a publish that fails (broker away) is logged and dropped, then made up for by the patient's next durable change. Decided 2026-12-07: acceptable to G3; no transactional outbox needed.

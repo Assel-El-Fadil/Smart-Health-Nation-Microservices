@@ -2,7 +2,7 @@
 
 > The blueprint of the work. 2 people, 5 phases, dependency-driven (no timeline).
 > Companion to `conventions.md` (internal rules) and the 3 reference docs.
-> Last updated: 2026-12-07.
+> Last updated: 2026-12-09.
 
 ---
 
@@ -159,7 +159,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
 
-**Status** (2026-12-06): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor), `POST Observation`, `POST Composition`, `POST MedicationRequest` (assigned doctor) and `POST AllergyIntolerance` (doctor who has seen the patient) are built ✅, as are the read side of the matrix for user roles and `ms-macert-soc` (`ReadPermissionFilter`), read auditing, `uid` as the audit agent key and a local MinIO ✅. Remaining: `DocumentReference`, `POST /files`, consent, and the G5 / G2 service scopes (their reads are refused until then). The dispensation write moved to Phase 4a (Kafka Topic C, decided 6 Dec 2026).
+**Status** (2026-12-06): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor), `POST Observation`, `POST Composition`, `POST MedicationRequest` (assigned doctor) and `POST AllergyIntolerance` (doctor who has seen the patient) are built ✅, as are the read side of the matrix for user roles and `ms-macert-soc` (`ReadPermissionFilter`), read auditing, `uid` as the audit agent key and a local MinIO ✅. `DocumentReference`, `POST /files` and consent followed. Remaining: the G5 / G2 service scopes (their reads are refused until then). The dispensation write moved to Phase 4a (Kafka Topic C, decided 6 Dec 2026).
 
 Open on `POST Observation`:
 - A wrong observation cannot be marked as such: the model has no `status`, so the correction sits beside the original. Adding one is a schema change, to agree with Person 1.
@@ -179,7 +179,7 @@ Open on `POST Observation`:
 **Person 2 — writes out to full catalog + matrix**
 - Remaining writes: (✅ `POST DocumentReference` for the assigned doctor, G5 clients not yet; ✅ `PATCH Encounter` for user roles, ✅ `POST Observation`, ✅ `POST Composition`, ✅ `POST MedicationRequest`, ✅ `POST AllergyIntolerance`)
   - ✅ Schema add on `prescriptions[]` (Topic A bundle follows the read mapper): `dureeTraitement` (treatment duration in days, doctor-entered) → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration`; carry it through `POST MedicationRequest`, the read mapper, and the Topic A bundle (schema change → ping Person 1)
-- `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT subject = INS)
+- ✅ `GET` / `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT `ins` claim = `{ins}`)
 - ✅ `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key` (assigned doctor)
 - Full matrix wired for every role in DPI_Ref §4.3 (Médecin, Réception, Patient, Pharmacien, Scribe, Discharge, Exchange, Analyste CERT)
 - Scoped reads enforced:
@@ -243,7 +243,7 @@ Open on `POST Observation`:
 
 **Goal**: patient can see their dossier and toggle research consent.
 
-**Status** (2026-12-06): Built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle (`PUT /patient/{ins}/research-consent`), and `mdp-portal` container in `docker-compose.yml`.
+**Status** (2026-12-08): Portal built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle UI, and `mdp-portal` container in `docker-compose.yml`. The endpoint the toggle calls is built (Person 2, §2) and was checked with a real patient token. The portal login is G1's work; they push it when ready. Open: the consent page does not yet load the stored value; the `GET` for it is built (`BACKLOG.md`).
 
 - Upstream G1 auth token (`?token=...` / sessionStorage, decoded for `INS`) — no `/login` route needed
 - Dossier view page: calls `GET /fhir/v1/mdp/Patient/{patientId}/$everything` scoped to own INS
@@ -257,16 +257,17 @@ Open on `POST Observation`:
 
 ### Phase 4c — S3 security alerts (Person 2)
 
-**Goal**: S4 reports abnormal access to the S3 maCERT common gate.
+**Goal**: S4 reports abnormal and out-of-establishment access to the S3 maCERT common gate.
 
 - [x] `integration/macert` outbound client → `POST /api/v1/macert/evenements` (via gateway)
 - [x] `client_credentials` token (`sub=ms-mdp-clinique`, audience `platform-api`) — depends on G1 minting our client
 - [x] Detect `ACCES_ANORMAL` from the read log: ≥50 distinct dossiers/h, or ≥10 between 00:00–05:00 (`Africa/Casablanca`), per account
 - [x] Outbox + non-blocking retry (1 min / 5 min / 15 min, then hourly for 24 h, same key); stable `Idempotency-Key`; anti-avalanche (here: one alert per account per hour); payload carries **no PII**
-- **Deferred**: `ACCES_HORS_ETABLISSEMENT` (documented TODO)
+- [x] Detect `ACCES_HORS_ETABLISSEMENT` from the read log: a receptionist reads a patient followed only at other establishments; `MOYEN`/`GRAVE`, same outbox, one per account per hour (`conventions.md` §3)
 
 **Done when**
-- [x] A simulated access burst produces one `ACCES_ANORMAL` alert accepted by S3 (or a local stub), idempotent on resend — against stubs only: S3's `POST /evenements` is not built yet, so no real end-to-end
+- [x] A simulated access burst produces one `ACCES_ANORMAL` alert accepted by S3 (or a local stub), idempotent on resend — accepted by the real S3 on 2026-12-08 (`BACKLOG.md`, S3 alerts)
+- [x] A receptionist reading a patient followed only elsewhere queues one `ACCES_HORS_ETABLISSEMENT` alert, and the same read from the patient's establishment none (local stack, 2026-12-09; not yet sent to the real S3)
 
 ### Converges to Phase 5
 4a, 4b and 4c must be done before Phase 5 starts.
@@ -316,17 +317,20 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `ms-mdp-clinique` `client_credentials` client (`sub=ms-mdp-clinique`) for outbound S3 alerts | G1 | ✅ Done Dec 5 — `aud=platform-api`, no scope; token at `/oauth2/token` (15-min), dev secret `mdp-clinique-secret` | Prod secret sent privately; gateway IP is Proxmox-dependent |
 | S3 maCERT M4 auth | S3 (G4) | ✅ Confirmed Dec 5: accept `sub=ms-macert-soc` on `AuditEvent` only; `agent` search = G1 uid | — |
 | Topic B payload shape | G5 | ✅ Agreed: whole medical file | — |
-| Topic B name | G5 | 🔸 Open | Use `g5.dossier.updated` as placeholder; rename before Phase 5 |
-| Topic A consumer lives | G3 (`ms-entrepot-omop`) | 🔸 Confirm with G3 before Phase 5 | Publish anyway, G3 consumes on their schedule |
-| Topic A payload format | G3 (`ms-entrepot-omop`) | ✅ Decided: **FHIR R4 Bundle** (G3 required it + teacher ask) | Reuse read-side `EverythingService` (+ `Organization`/`DiagnosticReport` + `system` fields); confirm topic name + INS key with G3 |
-| `etablissements.csv` referential | G1 + G3 | 🔸 Open | Use Salma's `CHU-TET-01` + `PHARM-TET-012` as hardcoded values until shared |
+| Topic B name | G5 | 🔸 Open — G5 still developing (2026-12-09) | Use `g5.dossier.updated` as placeholder; rename before Phase 5 |
+| Topic A consumer lives | G3 (`ms-entrepot-omop`) | ✅ Confirmed 2026-12-07 (reader built) | Listens on `g4.dossier.research-consented` |
+| Topic A payload format | G3 (`ms-entrepot-omop`) | ✅ Decided: **FHIR R4 Bundle** (G3 required it + teacher ask) | Reuse read-side `EverythingService` (+ `Organization`/`DiagnosticReport` + `system` fields); topic name and INS key settled with G3 (2026-12-09) |
+| `etablissements.csv` referential (one establishment code across the platform) | G3 (owns CSV) + G1 (emits it in `etablissement_actif`) + G5 (sends it as `serviceProvider`) | ✅ Resolved 2026-12-09 — G1 verified (class `main` `e8f5fee`), G5 confirmed | `organizations.json` holds G3's 9 codes; demo re-based on `CHU-RAB-01`. `ACCES_HORS_ETABLISSEMENT`, which needed them, is built. Pharmacies are not in the CSV |
 | G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
-| PATIENT accounts in G1 (`Role.PATIENT` not stored in `users`, no tokens issued today) | G1 | 🔸 Open — blocks Phase 4b end-to-end | Stub PATIENT JWTs locally for portal + consent dev; ask G1 on GC when patient accounts land |
+| PATIENT accounts in G1 | G1 | ✅ Done — accounts are created from an INS (`/api/v1/ins/comptes/patients`) and tokens carry `ins` | Tried with a real token 2026-12-08 (reads and consent) |
+| Portal login | G1 | 🔸 G1's work, pushed when ready | Portal keeps taking the token from `?token=` / sessionStorage |
+| `ms-macert-soc` `client_credentials` client, for S3's `AuditEvent` read | G1 | ✅ Created — in the class `main` (`e8f5fee`), not yet in this branch | We check only `sub=ms-macert-soc`; not yet tried with a real token |
 | Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | ✅ Decided 2026-12-07 — not pursued | Final rule = the fallback in `conventions.md` §4 (role used to pass the matrix); it labels the audit line only |
-| G3 adds Kafka consumer for Topic A | G3 | ✅ Done — G3 confirmed 2026-12-07 their Topic A reader is built | Topic name is an env var (`KAFKA_TOPIC_A`); still confirm the exact name with G3 |
+| G3 adds Kafka consumer for Topic A | G3 | ✅ Done — G3 confirmed 2026-12-07 their Topic A reader is built | Topic name settled: `g4.dossier.research-consented` (env var `KAFKA_TOPIC_A`) |
 | `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; our producer behavior is unchanged |
-| `stats.read` service scope for G3's Hub client | G1 | 🔸 Open — ask on GC | `/stats` is built; until the scope exists, test with a dev-minted token carrying it. Not yet exercised with a real G1 token |
-| G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | ✅ Sent; G3 confirmed Dec 5 they will add our source, `stats.json` and URL | Our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting). A real collection by the Hub is still to be tested |
+| `stats.read` service scope for G3's Hub client | G1 | ✅ Done — G1's `entrepot-omop` client carries it | `/stats` exercised with that real token 2026-12-08 |
+| G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | ✅ Sent; G3 confirmed Dec 5 they will add our source, `stats.json` and URL | Our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting). Settled with G3 (2026-12-09) |
+| Pharmacy Sentinel's REST URL | G2 | 🔸 To fix on their side | They call `/fhir/v1/mdp/fhir/...`; our routes are `/fhir/v1/mdp/...` (`BACKLOG.md`, Topic C) |
 
 Nothing here blocks Phases 1–3. Phase 4a has one soft ask (Topic B name); the Phase 4c G1 client is minted (prod secret delivered privately). Everything else is already enough to build against.
 

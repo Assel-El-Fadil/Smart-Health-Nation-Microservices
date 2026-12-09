@@ -64,7 +64,7 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
 
         patients.insert(new Patient(
                 "pat-001", "INS-0000000001", "L123456", true, "Alaoui", "Salma", "F",
-                LocalDate.of(1990, 5, 14), "12 rue des Orangers", "Tétouan", "+212600000000",
+                LocalDate.of(1990, 5, 14), "12 rue des Orangers", "Rabat", "+212600000000",
                 "salma.alaoui@example.ma",
                 new Patient.Insurance("CNSS", "CNSS-987654321", "actif", LocalDate.of(2015, 3, 1), null, null),
                 List.of(new Patient.Allergy("all-pat001-01", "Pénicilline", "allergy", "high", "active",
@@ -78,7 +78,7 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
                 "Contrôle de la tension artérielle",
                 Instant.parse("2026-11-20T08:00:00Z"), Instant.parse("2026-11-20T08:25:00Z"),
                 new Consultation.Doctor("INPE000000001", "Bennani", "Youssef", "Médecine générale"),
-                new Consultation.Organization("CHU-TET-01", "CHU Mohammed VI — Tétouan", "hospital"),
+                new Consultation.Organization("CHU-RAB-01", "CHU Ibn Sina Rabat", "hospital"),
                 List.of(
                         new Consultation.Observation("obs-cons042-01", "8867-4", "Heart rate", "vital-signs",
                                 72, "/min", Instant.parse("2026-11-20T08:05:00Z")),
@@ -92,7 +92,7 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
                                 30.0, "comprimé", null, 2, LocalDate.of(2026, 11, 20), LocalDate.of(2027, 2, 20), "active",
                                 List.of(new Consultation.Dispensation("disp-pres108-01",
                                         new Consultation.Pharmacien("INPE000087654", "Idrissi"),
-                                        new Consultation.Pharmacie("PHARM-TET-012", "Pharmacie Al Andalous"),
+                                        new Consultation.Pharmacie("PHARM-RAB-012", "Pharmacie Al Andalous"),
                                         Instant.parse("2026-11-21T10:30:00Z"), 30.0, 30, "completed"))),
                         new Consultation.Prescription("pres-109", "Paracétamol 1 g", "N02BE01", "si besoin",
                                 10.0, "comprimé", null, 0, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), "completed",
@@ -103,7 +103,7 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
                         Instant.parse("2026-11-20T08:30:00Z"), "manual"),
                 List.of(new Consultation.AttachedDocument("doc-cons042-01", "lab_report", "pdf",
                         "patient-pat-001/consult-cons-042/bilan.pdf",
-                        Instant.parse("2026-11-20T13:00:00Z"), "CHU-TET-01", "Bilan sanguin"))));
+                        Instant.parse("2026-11-20T13:00:00Z"), "CHU-RAB-01", "Bilan sanguin"))));
     }
 
     @Test
@@ -115,9 +115,9 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
                 .andExpect(jsonPath("$.entry.length()").value(16))
                 .andExpect(jsonPath("$.entry[?(@.resource.resourceType=='Patient')].resource.identifier[0].system")
                         .value("urn:ma:ins"))
-                .andExpect(jsonPath("$.entry[?(@.resource.id=='CHU-TET-01')].resource.identifier[0].system")
+                .andExpect(jsonPath("$.entry[?(@.resource.id=='CHU-RAB-01')].resource.identifier[0].system")
                         .value("urn:ma:etablissement"))
-                .andExpect(jsonPath("$.entry[?(@.resource.id=='PHARM-TET-012')].resource.resourceType")
+                .andExpect(jsonPath("$.entry[?(@.resource.id=='PHARM-RAB-012')].resource.resourceType")
                         .value("Organization"))
                 .andExpect(jsonPath("$.entry[?(@.resource.id=='cond-pat001-01')].resource.category[0].coding[0].code")
                         .value("problem-list-item"))
@@ -233,10 +233,10 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
     @Test
     void searchesAuditEventsByAgentAndDateRange() throws Exception {
         audits.insert(new AuditEvent("aud-100", "R", Instant.parse("2026-11-15T10:00:00Z"), "0",
-                new AuditEvent.Agent("human", "42", "INPE000000001", "MEDECIN", "10.0.0.1", "CHU_TETOUAN"),
+                new AuditEvent.Agent("human", "42", "INPE000000001", "MEDECIN", "10.0.0.1", "CHU-RAB-01"),
                 new AuditEvent.EntityRef("Patient", "pat-001", "pat-001"), "patient.read", "consultation"));
         audits.insert(new AuditEvent("aud-101", "R", Instant.parse("2026-12-01T10:00:00Z"), "4",
-                new AuditEvent.Agent("human", "42", "INPE000000001", "MEDECIN", "10.0.0.1", "CHU_TETOUAN"),
+                new AuditEvent.Agent("human", "42", "INPE000000001", "MEDECIN", "10.0.0.1", "CHU-RAB-01"),
                 new AuditEvent.EntityRef("Patient", "pat-001", "pat-001"), "patient.read", "denied"));
         audits.insert(new AuditEvent("aud-102", "R", Instant.parse("2026-11-20T10:00:00Z"), "0",
                 new AuditEvent.Agent("human", "99", null, "PHARMACIEN", "10.0.0.2", null),
@@ -254,7 +254,7 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
                 .andExpect(jsonPath("$.entry.length()").value(1))
                 .andExpect(jsonPath("$.entry[0].resource.id").value("aud-101"))
                 .andExpect(jsonPath("$.entry[0].resource.agent[0].who.identifier.value").value("42"))
-                .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU_TETOUAN"))
+                .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU-RAB-01"))
                 .andExpect(jsonPath("$.entry[0].resource.agent[0].network.address").value("10.0.0.1"))
                 .andExpect(jsonPath("$.entry[0].resource.entity[0].what.reference").value("Patient/pat-001"));
     }

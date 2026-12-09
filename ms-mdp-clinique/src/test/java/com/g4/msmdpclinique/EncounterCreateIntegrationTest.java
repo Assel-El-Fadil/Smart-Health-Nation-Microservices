@@ -71,7 +71,7 @@ class EncounterCreateIntegrationTest extends AbstractMongoIntegrationTest {
 
         Consultation stored = consultations.findById("cons-043").orElseThrow();
         assertThat(stored.patientId()).isEqualTo("pat-001");
-        assertThat(stored.organization().nom()).isEqualTo("CHU Mohammed VI — Tétouan");
+        assertThat(stored.organization().nom()).isEqualTo("CHU Ibn Sina Rabat");
         assertThat(patients.findById("pat-001").orElseThrow().insurance().numeroBeneficiaire()).isEqualTo("CNSS-1");
 
         assertThat(audits.findAll()).singleElement().satisfies(event -> {
@@ -153,7 +153,7 @@ class EncounterCreateIntegrationTest extends AbstractMongoIntegrationTest {
     @Test
     void unknownOrganizationAndBrokenJsonAreMalformedRequests() throws Exception {
         mvc.perform(post(PATH).with(reception()).contentType(MediaType.APPLICATION_JSON)
-                        .content(body("pat-001").replace("CHU-TET-01", "NOPE")))
+                        .content(body("pat-001").replace("CHU-RAB-01", "NOPE")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
         mvc.perform(post(PATH).with(reception()).contentType(MediaType.APPLICATION_JSON).content("{"))
@@ -195,7 +195,7 @@ class EncounterCreateIntegrationTest extends AbstractMongoIntegrationTest {
                 {"resourceType":"Encounter","status":"arrived","class":{"code":"AMB"},
                  "subject":{"reference":"Patient/%s"},
                  "period":{"start":"2026-12-04T10:00:00+01:00"},
-                 "serviceProvider":{"reference":"Organization/CHU-TET-01"}}
+                 "serviceProvider":{"reference":"Organization/CHU-RAB-01"}}
                 """.formatted(patientId);
     }
 

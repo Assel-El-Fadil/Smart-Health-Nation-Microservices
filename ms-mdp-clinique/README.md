@@ -15,17 +15,21 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 
 | Disponible | Pas encore disponible |
 | :--- | :--- |
-| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | `POST DocumentReference` |
-| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Dépôt de fichiers (`POST /files`) |
-| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | Consentement recherche |
-| Lectures FHIR (`GET`) et `$everything`, filtrées par rôle et par patient | Écritures et lectures par les services G5 / G2 en leur nom propre |
-| Téléchargement des fichiers attachés (MinIO) | Kafka Topic B (consommation des dossiers de G5) |
-| Matrice de permissions, refus journalisés | Portail patient |
+| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Écritures et lectures par les services G5 / G2 en leur nom propre |
+| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Connexion au portail patient (livrée par G1) |
+| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | Affichage du consentement enregistré dans le portail |
+| Lectures FHIR (`GET`) et `$everything`, filtrées par rôle et par patient | |
+| Consentement recherche (`GET` / `PUT /fhir/v1/mdp/patient/{ins}/research-consent`, le patient lui-même) | |
+| Dépôt et téléchargement des fichiers attachés (MinIO), `POST DocumentReference` | |
+| Matrice de permissions, refus journalisés | |
 | `AuditEvent` (écritures, lectures sensibles, accès au dossier) et recherche forensique | |
 | Modèle MongoDB et données de démonstration | |
 | `/health`, `/metrics`, `/docs` | |
 | `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
 | Dispensations : consommation du Topic C (événement Kafka de G2), rejets sur `<topic>.dlq` | |
+| Topic B : consommation des dossiers de G5 | |
+| Alertes vers S3 (`ms-macert-soc`) : accès anormal, accès hors établissement | |
+| Portail patient (dossier et fichiers) | |
 | Topic A : publication du dossier complet (Bundle FHIR, clé = INS) à chaque écriture sur un patient ayant consenti à la recherche | |
 
 Le découpage par phase est dans [`implementation-plan.md`](implementation-plan.md).
@@ -60,7 +64,7 @@ L'image `minio/minio` n'est plus téléchargeable : la pile utilise la version d
 
 ## 3. Authentification
 
-Toutes les routes `/fhir/**` exigent un JWT RS256 (`aud` = `platform-api`), revalidé par le service. En fonctionnement normal, il vient de `ms-identite-ins` (`IDENTITY_ISSUER`, `IDENTITY_JWK_SET_URI`). Ce parcours avec un vrai jeton n'a pas encore été testé.
+Toutes les routes `/fhir/**` exigent un JWT RS256 (`aud` = `platform-api`), revalidé par le service. En fonctionnement normal, il vient de `ms-identite-ins` (`IDENTITY_ISSUER`, `IDENTITY_JWK_SET_URI`). Testé avec de vrais jetons le 8 décembre 2026 : lecture de `Patient` par un `RECEPTIONNISTE` ; dossier, fichier et consentement par un `PATIENT` ; `/stats` par le client `entrepot-omop`.
 
 ### Jeton de développement
 
@@ -76,7 +80,7 @@ La matrice utilise les valeurs de la claim `roles` telles que G1 les émet : `RE
 | :--- | :--- |
 | `MEDECIN` | Tout le dossier d'un patient qu'il suit (une consultation non annulée à son `inpe`) |
 | `RECEPTIONNISTE` | `Patient` et `Encounter` |
-| `PATIENT` | Son propre dossier (claim `ins`, que `ms-identite-ins` n'émet pas encore) |
+| `PATIENT` | Son propre dossier (claim `ins`, émise par `ms-identite-ins`) |
 | `PHARMACIEN` | `MedicationRequest?status=active`, `AllergyIntolerance`, `Patient` réduit |
 | `ANALYSTE_CERT` ou service `ms-macert-soc` | `AuditEvent` uniquement |
 
@@ -97,7 +101,7 @@ curl -i -X POST http://localhost:8012/fhir/v1/mdp/Encounter \
         "class": { "code": "AMB" },
         "subject": { "reference": "Patient/pat-001" },
         "period": { "start": "2026-12-04T10:00:00+01:00" },
-        "serviceProvider": { "reference": "Organization/CHU-TET-01" }
+        "serviceProvider": { "reference": "Organization/CHU-RAB-01" }
       }'
 ```
 
@@ -245,7 +249,7 @@ mint() {
   curl -s -X POST http://localhost:8012/dev/mint-token -H 'content-type: application/json' -d "$1" \
     | sed -E 's/.*"access_token":"([^"]+)".*/\1/'
 }
-DOCTOR=$(mint '{"uid":"9","roles":["MEDECIN"],"inpe":"INPE000000042","etablissement_actif":"CHU-TET-01"}')
+DOCTOR=$(mint '{"uid":"9","roles":["MEDECIN"],"inpe":"INPE000000042","etablissement_actif":"CHU-RAB-01"}')
 AUTRE=$(mint '{"uid":"10","roles":["MEDECIN"],"inpe":"INPE000000099"}')
 PATIENT=$(mint '{"uid":"7","roles":["PATIENT"],"ins":"INS-0000000001"}')
 PHARMACIEN=$(mint '{"uid":"8","roles":["PHARMACIEN"]}')
@@ -273,9 +277,21 @@ curl -i $BASE/files/patient-001/consult-042/bilan-sanguin.pdf -H "authorization:
 curl -i $BASE/files/patient-001/consult-042/bilan-sanguin.pdf -H "authorization: Bearer $PHARMACIEN"  # 403
 ```
 
+### Consentement à la recherche (`GET` / `PUT /fhir/v1/mdp/patient/{ins}/research-consent`)
+
+Réservé au rôle `PATIENT`, sur son propre dossier (claim `ins` égale à `{ins}`). La lecture et la modification sont journalisées ; la modification ne publie rien sur le Topic A par elle-même.
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8012/dev/mint-token \
+  -H 'content-type: application/json' -d '{"uid":"7","roles":["PATIENT"],"ins":"INS-0000000001"}' | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+curl -i -X PUT http://localhost:8012/fhir/v1/mdp/patient/INS-0000000001/research-consent \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"granted":false}'
+curl -i http://localhost:8012/fhir/v1/mdp/patient/INS-0000000001/research-consent \n  -H "authorization: Bearer $TOKEN"          # valeur enregistrée, même corps que la réponse du PUT
+```
+
 ### Supervision (`GET /fhir/v1/mdp/stats`)
 
-Appelé par le Health Data Hub (`ms-entrepot-omop`). Réservé au scope de service `stats.read` : un rôle utilisateur ne suffit pas. Ce scope reste à créer par G1 ; en attendant, utiliser un jeton de développement.
+Appelé par le Health Data Hub (`ms-entrepot-omop`). Réservé au scope de service `stats.read` : un rôle utilisateur ne suffit pas. G1 l'a donné à son client `entrepot-omop` (testé le 8 décembre 2026). En local, l'exemple ci-dessous utilise un jeton de développement.
 
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8012/dev/mint-token \
