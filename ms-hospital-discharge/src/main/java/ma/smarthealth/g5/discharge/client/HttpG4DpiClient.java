@@ -42,6 +42,14 @@ public class HttpG4DpiClient implements G4DpiClient {
         this.restClient = RestClient.builder()
             .baseUrl(properties.getG4().getBaseUrl())
             .requestFactory(requestFactory)
+            .requestInterceptor((request, body, execution) -> {
+                var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                if (!(authentication instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken token)
+                        || !token.isAuthenticated())
+                    throw new org.springframework.security.authentication.InsufficientAuthenticationException("G1 user token required");
+                request.getHeaders().setBearerAuth(token.getToken().getTokenValue());
+                return execution.execute(request, body);
+            })
             .build();
     }
 
