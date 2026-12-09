@@ -195,6 +195,13 @@ docker compose exec -T data-hub-postgres psql -U hdh -d hdh \
 ```
 Si `vocab` ou un schéma protégé comme `analytics` est créé ultérieurement, relancer le script pour appliquer les droits. Les scripts d'initialisation Compose ne sont pas rejoués sur un volume PostgreSQL déjà initialisé.
 
+Après les migrations et l'application des droits, vérifier la configuration avec le script SQL de contrôle :
+```powershell
+Get-Content -Raw .\ms-entrepot-omop\tests\sql\assert_readonly_role.sql |
+  docker compose exec -T data-hub-postgres psql -U hdh -d hdh -v ON_ERROR_STOP=1
+```
+Le script échoue avec le privilège ou schéma concerné si les droits ne correspondent pas aux attentes.
+
 ## 9. Ce dont nous avons besoin des autres groupes
 
 ### G1 — `ms-identite-ins` et `api-gateway`
