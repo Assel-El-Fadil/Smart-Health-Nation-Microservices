@@ -64,7 +64,7 @@ L'image `minio/minio` n'est plus téléchargeable : la pile utilise la version d
 
 ## 3. Authentification
 
-Toutes les routes `/fhir/**` exigent un JWT RS256 (`aud` = `platform-api`), revalidé par le service. En fonctionnement normal, il vient de `ms-identite-ins` (`IDENTITY_ISSUER`, `IDENTITY_JWK_SET_URI`). Testé avec de vrais jetons le 8 décembre 2026 : lecture de `Patient` par un `RECEPTIONNISTE` ; dossier, fichier et consentement par un `PATIENT` ; `/stats` par le client `entrepot-omop`.
+Toutes les routes `/fhir/**` exigent un JWT RS256 (`aud` = `platform-api`), revalidé par le service. En fonctionnement normal, il vient de `ms-identite-ins` (`IDENTITY_ISSUER`, `IDENTITY_JWK_SET_URI`). Testé avec de vrais jetons le 8 décembre 2026 : lecture de `Patient` par un `RECEPTIONNISTE` ; dossier, fichier et consentement par un `PATIENT` ; `/stats` par le client `entrepot-omop`. Le 9 décembre 2026, avec le vrai `ms-macert-soc` (sans la gateway) : un `RECEPTIONNISTE` de `CHU-RAB-01` lit des dossiers, les deux alertes sont acceptées (`202`) et l'enquête de S3 lit notre journal d'audit.
 
 ### Jeton de développement
 
