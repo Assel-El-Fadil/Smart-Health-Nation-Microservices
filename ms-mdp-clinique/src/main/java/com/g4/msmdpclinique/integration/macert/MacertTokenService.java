@@ -10,6 +10,8 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,7 +63,7 @@ public class MacertTokenService {
         try {
             body = http.post()
                     .uri(properties.tokenUri())
-                    .headers(h -> h.setBasicAuth(properties.clientId(), properties.clientSecret()))
+                    .headers(h -> h.setBasicAuth(encoded(properties.clientId()), encoded(properties.clientSecret())))
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .accept(MediaType.APPLICATION_JSON)
                     .body(form)
@@ -77,6 +79,11 @@ public class MacertTokenService {
         long lifetime = body.get("expires_in") instanceof Number n ? n.longValue() : DEFAULT_LIFETIME_SECONDS;
         Instant refreshAt = now.plusSeconds(lifetime).minus(REFRESH_MARGIN);
         return new Cached(value, refreshAt);
+    }
+
+    /** RFC 6749 §2.3.1: form-encoded inside Basic, or the server reads a {@code +} in a secret as a space. */
+    private static String encoded(String credential) {
+        return URLEncoder.encode(credential, StandardCharsets.UTF_8);
     }
 
     /** The token could not be obtained; the alert stays queued and is tried again later. */
