@@ -32,7 +32,7 @@ public class LocalIdentityFilter extends OncePerRequestFilter {
                     .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(3600))
                     .claim("uid", uid).claim("roles", List.of(role)).claim("inpe", "TEST-INPE-001")
                     .claim("etablissement_actif", hospital).claim("etablissements", hospitals).build();
-            SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token, List.of()));
+            SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + role))));
         }
         chain.doFilter(request, response);
     }

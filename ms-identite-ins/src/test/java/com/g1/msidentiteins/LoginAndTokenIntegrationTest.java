@@ -144,7 +144,8 @@ class LoginAndTokenIntegrationTest {
                 """.formatted(cin, email));
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
 
-        PkceCode code = authorize(openLoginPage("pharmacy-sentinel", sentinel, null), cin, email, true);
+        var sentinelLogin = openLoginPage("pharmacy-sentinel", sentinel, null);
+        PkceCode code = authorize(sentinelLogin, cin, email, true);
         assertThat(code).isNotNull();
         // what the React app sends: client_id + code_verifier in the body, no secret, no Basic header
         HttpResponse<String> token = http.send(HttpRequest.newBuilder(URI.create(url("/oauth2/token")))
@@ -179,6 +180,17 @@ class LoginAndTokenIntegrationTest {
                 + enc(nextRefreshToken)).statusCode()).isEqualTo(200);
         assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=pharmacy-sentinel&refresh_token="
                 + enc(nextRefreshToken)).statusCode()).isEqualTo(400);
+        // then the OIDC logout (latest id_token) ends the identity session and returns to Sentinel's home page
+        HttpClient sameBrowser = sentinelLogin.getKey().client();
+        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(renewed.path("id_token").asText()) + "&client_id=pharmacy-sentinel&post_logout_redirect_uri="
+                + enc("http://localhost:5173/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(location(logout)).isEqualTo("http://localhost:5173/");
+        HttpResponse<String> again = sameBrowser.send(htmlGet(url("/oauth2/authorize?response_type=code"
+                + "&client_id=pharmacy-sentinel&scope=openid&redirect_uri=" + enc(sentinel) + "&state=s&code_challenge="
+                + challenge(randomVerifier()) + "&code_challenge_method=S256")), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(again)).as("CIN / code asked again").endsWith("/login");
 
         // an unregistered return URL is refused before any login page
         HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
@@ -221,7 +233,7 @@ class LoginAndTokenIntegrationTest {
                 """.formatted(cin(10), RUN));
         assertThat(researcher.statusCode()).as(researcher.body()).isEqualTo(201);
         long researcherId = objectMapper.readTree(researcher.body()).path("id").asLong();
-        long doctorId = createDoctor(cin(11), "lecture.medecin." + RUN + "@example.ma", "CHU_L_" + RUN);
+        long doctorId = createDoctor(cin(11), "lecture.medecin." + RUN + "@example.ma", "CHU-RAB-01");
 
         // reads: allowed on every professional account endpoint
         for (String path : List.of("/api/v1/ins/comptes/analystes-cert", "/api/v1/ins/comptes/analystes-cert/" + analystId,
@@ -374,9 +386,9 @@ class LoginAndTokenIntegrationTest {
     void doctorLogsInWithCinAndOneTimePasswordAndGetsAccountClaims() throws Exception {
         String email = "dr.login." + RUN + "@example.ma";
         String cin = cin(1);
-        long id = createDoctor(cin, email, "CHU_A_" + RUN, "CHU_B_" + RUN);
+        long id = createDoctor(cin, email, "CHU-RAB-01", "CHU-FES-01");
 
-        PkceCode code = authorize(cin.toLowerCase(), email, true, "CHU_B_" + RUN);
+        PkceCode code = authorize(cin.toLowerCase(), email, true, "CHU-FES-01");
         assertThat(code).as("login should succeed").isNotNull();
         HttpResponse<String> token = exchange(code);
         assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
@@ -388,8 +400,8 @@ class LoginAndTokenIntegrationTest {
         assertThat(claims.path("email").asText()).isEqualTo(email);
         assertThat(claims.path("inpe").asText()).as("seeded INPE next to uid / email / roles")
                 .isEqualTo(String.format("INPE%09d", id));
-        assertThat(claims.path("etablissements").toString()).contains("CHU_A_" + RUN, "CHU_B_" + RUN);
-        assertThat(claims.path("etablissement_actif").asText()).isEqualTo("CHU_B_" + RUN);
+        assertThat(claims.path("etablissements").toString()).contains("CHU-RAB-01", "CHU-FES-01");
+        assertThat(claims.path("etablissement_actif").asText()).isEqualTo("CHU-FES-01");
         assertThat(claims.path("aud").toString()).contains("platform-api");
     }
 
@@ -397,7 +409,7 @@ class LoginAndTokenIntegrationTest {
     void personWithSeveralRolesGetsThemAllInTheToken() throws Exception {
         String email = "multi." + RUN + "@example.ma";
         String cin = cin(2);
-        long id = createDoctor(cin, email, "CHU_M_" + RUN);
+        long id = createDoctor(cin, email, "HOP-RAB-02");
         HttpResponse<String> added = api("POST", "/api/v1/ins/comptes/pharmaciens", """
                 {"nom": "Ignored", "prenom": "Ignored", "cin": "%s", "email": "%s"}
                 """.formatted(cin, email));
@@ -411,7 +423,7 @@ class LoginAndTokenIntegrationTest {
                 .path("access_token").asText());
         assertThat(claims.path("roles").toString()).isEqualTo("[\"MEDECIN\",\"PHARMACIEN\"]");
         assertThat(claims.path("uid").asText()).isEqualTo(String.valueOf(id));
-        assertThat(claims.path("etablissements").toString()).isEqualTo("[\"CHU_M_" + RUN + "\"]");
+        assertThat(claims.path("etablissements").toString()).isEqualTo("[\"HOP-RAB-02\"]");
         assertThat(claims.path("inpe").asText()).isEqualTo(String.format("INPE%09d", id));
 
         // removing one role keeps the account and the other role; a refresh reflects it at once
@@ -433,9 +445,9 @@ class LoginAndTokenIntegrationTest {
     void requestingAnUnauthorisedEtablissementIsRefusedAtTokenIssuance() throws Exception {
         String email = "dr.etab." + RUN + "@example.ma";
         String cin = cin(3);
-        createDoctor(cin, email, "CHU_C_" + RUN);
+        createDoctor(cin, email, "HOP-TNG-01");
 
-        HttpResponse<String> token = exchange(authorize(cin, email, true, "CHU_OTHER"));
+        HttpResponse<String> token = exchange(authorize(cin, email, true, "HOP-TNG-03"));
 
         assertThat(token.statusCode()).isEqualTo(400);
         assertThat(objectMapper.readTree(token.body()).path("error").asText()).isEqualTo("invalid_request");
@@ -445,7 +457,7 @@ class LoginAndTokenIntegrationTest {
     void wrongCodeUnknownCinPasswordFormAndDeactivatedAccountCannotLogIn() throws Exception {
         String email = "dr.off." + RUN + "@example.ma";
         String cin = cin(4);
-        long id = createDoctor(cin, email, "CHU_D_" + RUN);
+        long id = createDoctor(cin, email, "HOP-TNG-02");
 
         assertThat(authorize(cin, email, false, null)).as("wrong code").isNull();
         assertThat(authorize(String.format("ZZ%06d", RUN_NUM), "nobody@example.ma", true, null)).as("unknown CIN").isNull();
@@ -474,8 +486,8 @@ class LoginAndTokenIntegrationTest {
     @Test
     void supervisionDashboardPublicClientLetsTheSuperAdminLogIn() throws Exception {
         String dashboard = "http://localhost:5175/auth/callback";
-        PkceCode code = passwordLogin(openLoginPage("supervision-dashboard", dashboard, null),
-                "superadmin@smart-health.local", "superadmin-dev-secret");
+        var start = openLoginPage("supervision-dashboard", dashboard, null);
+        PkceCode code = passwordLogin(start, "superadmin@smart-health.local", "superadmin-dev-secret");
         assertThat(code).isNotNull();
         HttpResponse<String> token = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=supervision-dashboard"
                 + "&code=" + code.code() + "&redirect_uri=" + enc(dashboard) + "&code_verifier=" + code.verifier());
@@ -491,6 +503,25 @@ class LoginAndTokenIntegrationTest {
                 "grant_type=refresh_token&client_id=supervision-dashboard&refresh_token=" + enc(refreshToken));
         assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
         assertThat(objectMapper.readTree(refreshed.body()).path("refresh_token").asText()).isNotBlank().isNotEqualTo(refreshToken);
+
+        // logout returns to the dashboard's home page and ends the session: the next login asks again.
+        // A refresh issues a new id_token and only the latest one is accepted as id_token_hint.
+        HttpClient sameBrowser = start.getKey().client();
+        String latestIdToken = objectMapper.readTree(refreshed.body()).path("id_token").asText();
+        assertThat(latestIdToken).isNotBlank().isNotEqualTo(body.path("id_token").asText());
+        HttpResponse<String> stale = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(body.path("id_token").asText()) + "&client_id=supervision-dashboard&post_logout_redirect_uri="
+                + enc("http://localhost:5175/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(stale.statusCode()).as("the id_token from before the refresh").isEqualTo(400);
+        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(latestIdToken) + "&client_id=supervision-dashboard&post_logout_redirect_uri="
+                + enc("http://localhost:5175/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(location(logout)).isEqualTo("http://localhost:5175/");
+        HttpResponse<String> again = sameBrowser.send(htmlGet(url("/oauth2/authorize?response_type=code"
+                + "&client_id=supervision-dashboard&scope=openid&redirect_uri=" + enc(dashboard) + "&state=s&code_challenge="
+                + challenge(randomVerifier()) + "&code_challenge_method=S256")), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(again)).endsWith("/login");
 
         // without PKCE nothing is issued
         HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
@@ -548,7 +579,7 @@ class LoginAndTokenIntegrationTest {
     void doctorWhoIsAlsoAPatientGetsBothInpeAndIns() throws Exception {
         String cin = cin(6);
         String email = "dr.patient." + RUN + "@example.ma";
-        long id = createDoctor(cin, email, "CHU_P_" + RUN);
+        long id = createDoctor(cin, email, "HOP-RAB-03");
         String ins = "INS-LT-" + RUN.toUpperCase() + "-P3";
         insertIdentity(ins, cin, "VALIDEE", null);
 

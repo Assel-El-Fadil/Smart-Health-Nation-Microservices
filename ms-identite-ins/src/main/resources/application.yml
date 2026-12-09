@@ -109,6 +109,7 @@ identity:
     pharmacy-sentinel:                # Pharmacy Sentinel (React, public client)
       client-id: ${SENTINEL_CLIENT_ID:pharmacy-sentinel}
       redirect-uris: ${SENTINEL_REDIRECT_URIS:}
+      post-logout-redirect-uris: ${SENTINEL_POST_LOGOUT_REDIRECT_URIS:}   # after /connect/logout (Sentinel's home page)
       access-token-ttl: ${SENTINEL_ACCESS_TOKEN_TTL:15m}
       refresh-token-ttl: ${SENTINEL_REFRESH_TOKEN_TTL:8h}   # rotated at each use
     g1-portal:                        # G1 frontends (space-selector-ui, g1-portal-ui): public client, single sign-on between them
@@ -147,6 +148,11 @@ identity:
       password: ${SMTP_PASSWORD:}
       starttls: ${SMTP_STARTTLS:true}
 
+  # Établissement codes accepted in affectations (and so in the etablissement_actif / etablissements
+  # token claims): G3's reference list, ms-entrepot-omop/data/etablissements.csv. Comma-separated, case
+  # ignored. Keep it in step with that file; set it empty to accept any code (not recommended).
+  etablissements:
+    codes: ${ETABLISSEMENTS_CODES:CHU-FES-01,HOP-FES-02,HOP-FES-03,CHU-RAB-01,HOP-RAB-02,HOP-RAB-03,HOP-TNG-01,HOP-TNG-02,HOP-TNG-03}
   # First platform administrator (role SUPER_ADMIN), created at startup only when no active
   # super admin exists. Set both or neither; the password is never logged. See README section 11.
   super-admin:

@@ -77,6 +77,7 @@ Package layout:
 | `FORWARD_HEADERS_STRATEGY` | `native` | How `X-Forwarded-*` headers are honoured. With `native`, Tomcat trusts them only from private-range or loopback proxies. |
 | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | *(unset)*; dev: `superadmin@smart-health.local` / `superadmin-dev-secret` | First platform administrator, created at startup when no active `SUPER_ADMIN` exists (section 11). Set both or neither; password min. 8 characters, never logged. |
 | `SUPER_ADMIN_NOM` / `SUPER_ADMIN_PRENOM` | `Administrateur` / `Plateforme` | Name of that account. |
+| `ETABLISSEMENTS_CODES` | G3's 9 codes (`CHU-FES-01` … `HOP-TNG-03`) | Établissement codes an affectation may use (comma-separated, case ignored), so the `etablissement_actif` claim is always one of G3's codes (`ms-entrepot-omop/data/etablissements.csv`). Empty: any code accepted. Unknown code: 400 `ETABLISSEMENT_INCONNU`. |
 | `SMTP_HOST` | *(unset)* | SMTP server that e-mails the one-time passwords. Unset: no code can be delivered (dev: logged instead). |
 | `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS` | `587` / *(unset)* / *(unset)* / `true` | SMTP port, login (auth enabled when a username is set; password never logged) and STARTTLS (required when `true`). |
 | `OTP_MAIL_FROM` / `OTP_MAIL_SUBJECT` | `no-reply@smart-health.local` / `Votre code de connexion Smart Health` | Sender and subject of the OTP e-mail. |
@@ -101,9 +102,9 @@ Package layout:
 | `<SOURCE>_CLIENT_ID` / `<SOURCE>_CLIENT_SECRET` for `IDENTITE_INS`, `IA_FRAUDE`, `CITIZEN_MULTILINGUAL`, `PHARMACY_SENTINEL_SERVICE`, `HEALTH_DATA_EXCHANGE` | `ms-identite-ins`, `ms-ia-fraude`, `ms-citizen-multilingual`, `ms-pharmacy-sentinel`, `ms-health-data-exchange` / dev: `<name without ms->-secret`; otherwise empty = not created | Alert sources of S3, no scope: ms-macert-soc accepts an alert only from a token whose `sub` is the exact service name. |
 | `ENTREPOT_CLIENT_ACCESS_TOKEN_TTL`, `DPI_INGEST_CLIENT_ACCESS_TOKEN_TTL`, `MDP_CLINIQUE_CLIENT_ACCESS_TOKEN_TTL`, `MACERT_SOC_CLIENT_ACCESS_TOKEN_TTL`, `CERTIFICATION_DM_IA_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Their access-token lifetimes. |
 | **groups' frontend login clients** (each only if it has a redirect URI) | | |
-| `SENTINEL_CLIENT_ID` / `SENTINEL_REDIRECT_URIS` | `pharmacy-sentinel` / dev: `http://localhost:5173/auth/callback`; otherwise empty = not created | Pharmacy Sentinel (React), **public** client: authorization code + PKCE S256, no secret, rotated refresh tokens (`SENTINEL_REFRESH_TOKEN_TTL`, default `8h`). Comma-separated exact return URLs. |
+| `SENTINEL_CLIENT_ID` / `SENTINEL_REDIRECT_URIS` | `pharmacy-sentinel` / dev: `http://localhost:5173/auth/callback`; otherwise empty = not created | Pharmacy Sentinel (React), **public** client: authorization code + PKCE S256, no secret, rotated refresh tokens (`SENTINEL_REFRESH_TOKEN_TTL`, default `8h`). Comma-separated exact return URLs. `SENTINEL_POST_LOGOUT_REDIRECT_URIS` (dev: `http://localhost:5173/`, otherwise empty): pages the browser may return to after `/connect/logout`. |
 | `G1_PORTAL_CLIENT_ID` / `G1_PORTAL_REDIRECT_URIS` | `g1-portal` / dev: `http://localhost:5174/auth/callback,http://localhost:5173/auth/callback`; otherwise empty = not created | G1 frontends (space-selector-ui, g1-portal-ui: each logs in with it; the second gets in without CIN / code while the identity session lasts), **public** client, same settings as `pharmacy-sentinel` (`G1_PORTAL_REFRESH_TOKEN_TTL`, default `8h`). `G1_PORTAL_POST_LOGOUT_REDIRECT_URIS` (dev: `http://localhost:5174/`): pages the browser may return to after `/connect/logout`. |
-| `SUPERVISION_CLIENT_ID` / `SUPERVISION_REDIRECT_URIS` | `supervision-dashboard` / dev: `http://localhost:5175/auth/callback`; otherwise empty = not created | Super admin supervision screen, **public** client, same settings as `pharmacy-sentinel` (`SUPERVISION_REFRESH_TOKEN_TTL`, default `8h`). `SUPERVISION_POST_LOGOUT_REDIRECT_URIS` (default empty): pages the browser may return to after `/connect/logout`. |
+| `SUPERVISION_CLIENT_ID` / `SUPERVISION_REDIRECT_URIS` | `supervision-dashboard` / dev: `http://localhost:5175/auth/callback`; otherwise empty = not created | Super admin supervision screen, **public** client, same settings as `pharmacy-sentinel` (`SUPERVISION_REFRESH_TOKEN_TTL`, default `8h`). `SUPERVISION_POST_LOGOUT_REDIRECT_URIS` (dev: `http://localhost:5175/`, otherwise empty): pages the browser may return to after `/connect/logout`. |
 | `MACERT_FRONT_CLIENT_ID` / `MACERT_FRONT_REDIRECT_URIS` | `macert-soc` / dev: `http://localhost:5176/auth/callback`; otherwise empty = not created | S3 ms-macert-soc frontend (G4), **public** client, same settings as `pharmacy-sentinel` (`MACERT_FRONT_REFRESH_TOKEN_TTL`, default `8h`). `MACERT_FRONT_POST_LOGOUT_REDIRECT_URIS` (default empty): pages the browser may return to after `/connect/logout`. |
 | **docker-compose.yml** | | |
 | `MYSQL_DATABASE` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` | `identity_db` / `root-dev-only` / `3306` | MySQL container (bound to `127.0.0.1`). It also uses `DB_USERNAME` and `DB_PASSWORD`. Deployment values: [.env.example](.env.example). |
@@ -356,7 +357,7 @@ TOKEN=$(curl -s -u platform-backoffice:backoffice-secret -d grant_type=client_cr
   http://localhost:8080/oauth2/token | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" http://localhost:8080/api/v1/ins/comptes/medecins \
   -d '{"compte": {"nom": "Benali", "prenom": "Karim", "cin": "AB123456", "email": "dr@example.ma", "telephone": "+212612345678"},
-       "specialite": "Cardiologie", "affectations": [{"etablissement_id": "CHU_RABAT", "service_affectation": "Cardiologie"}]}'
+       "specialite": "Cardiologie", "affectations": [{"etablissement_id": "CHU-RAB-01", "service_affectation": "Cardiologie"}]}'
 ```
 
 **Login** (frontends): OAuth2 authorization code + PKCE with `platform-dev-client` (dev). The authorize request sends the browser to the login pages (through the gateway at `/login/**`):
@@ -369,7 +370,7 @@ Administrators open "Administrateur" on the same page and use **e-mail + passwor
 ```
 GET /oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=openid
     &redirect_uri=http://localhost:3000/callback&code_challenge=...&code_challenge_method=S256&state=...
-    &etablissement_id=CHU_RABAT
+    &etablissement_id=CHU-RAB-01
 ```
 
 **Access-token claims** for user logins (`client_credentials` tokens only carry `scope`):
@@ -411,7 +412,7 @@ Every error from `/api/**` (business rules, validation, missing or invalid token
 
 | Status | Meaning | Codes |
 |---|---|---|
-| 400 | Invalid request | `VALIDATION_ERROR`, `MALFORMED_REQUEST`, `MISSING_PARAMETER`, `INVALID_PARAMETER`, `INVALID_SORT`; business: `DATES_MANDAT_INVALIDES`, `SERVICE_AFFECTATION_INVALIDE`, `INVALID_INS`, `INVALID_CNIE`, `SAME_INS` |
+| 400 | Invalid request | `VALIDATION_ERROR`, `MALFORMED_REQUEST`, `MISSING_PARAMETER`, `INVALID_PARAMETER`, `INVALID_SORT`; business: `DATES_MANDAT_INVALIDES`, `SERVICE_AFFECTATION_INVALIDE`, `ETABLISSEMENT_INCONNU`, `INVALID_INS`, `INVALID_CNIE`, `SAME_INS` |
 | 401 | Missing or invalid token | `UNAUTHENTICATED` |
 | 403 | Authenticated but not allowed | `FORBIDDEN` |
 | 404 | Not found | `RESOURCE_NOT_FOUND`; business: `COMPTE_INTROUVABLE`, `AFFECTATION_INTROUVABLE`, `INS_NOT_FOUND`, `SOURCE_INS_NOT_FOUND`, `TARGET_INS_NOT_FOUND` |
