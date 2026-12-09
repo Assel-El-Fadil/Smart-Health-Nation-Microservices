@@ -18,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -150,5 +151,18 @@ class ExtractionServiceTest {
 
         assertThat(reponse.lignes().get(0).get("tranche_age")).isEqualTo(Instant.parse("2024-03-01T10:00:00Z"));
         assertThat(reponse.lignes().get(0).get("region")).isEqualTo("TANGER_TETOUAN_AL_HOCEIMA");
+    }
+
+    @Test
+    void lesDatesLocalesDeviennentDesLocalDate() {
+        projet(StatutProjet.ACCEPTE);
+        Map<String, Object> ligne = personne("fes", 1);
+        ligne.put("tranche_age", Date.valueOf("2024-03-01"));
+        when(entrepot.lignes(anyString(), any())).thenReturn(List.of(ligne));
+        when(extractionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExtractionResponse reponse = service().extraire(1L, Domaine.PERSON, "chercheur-1");
+
+        assertThat(reponse.lignes().get(0).get("tranche_age")).isEqualTo(java.time.LocalDate.of(2024, 3, 1));
     }
 }

@@ -67,17 +67,20 @@ class ParcoursExtractionIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    /** Fès : 2 diabétiques en 2024 (dont une femme) ; Rabat : 1 diabétique avec HbA1c ; Tanger : hors périmètre. */
+    /**
+     * Fès : 2 diabétiques en 2024 (dont une femme) ; Rabat : 1 diabétique avec HbA1c ; Tanger : hors périmètre.
+     * person_id est le même dans toutes les régions : chaque patient a ici un identifiant différent.
+     */
     @BeforeAll
     static void donneesEntrepot() {
         JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(
                 ENTREPOT.getJdbcUrl(), ENTREPOT.getUsername(), ENTREPOT.getPassword()));
         patient(admin, "region_fes", 1, 8532, "40-44", "2024-03-01");
         patient(admin, "region_fes", 2, 8507, "45-49", "2024-06-01");
-        patient(admin, "region_rabat", 1, 8507, "45-49", "2024-09-01");
-        patient(admin, "region_tanger", 1, 8532, "40-44", "2024-09-01");
+        patient(admin, "region_rabat", 3, 8507, "45-49", "2024-09-01");
+        patient(admin, "region_tanger", 4, 8532, "40-44", "2024-09-01");
         admin.update("INSERT INTO region_rabat.measurement (person_id, measurement_source_value, measurement_datetime, "
-                + "value_as_number, unit_source_value) VALUES (1, ?, '2024-09-01T10:00:00Z', 7.2, '%')", HBA1C);
+                + "value_as_number, unit_source_value) VALUES (3, ?, '2024-09-01T10:00:00Z', 7.2, '%')", HBA1C);
     }
 
     private static void patient(JdbcTemplate admin, String region, long id, int sexe, String tranche, String jour) {
@@ -156,9 +159,9 @@ class ParcoursExtractionIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Extraction-Tronquee", "false"))
                 .andExpect(content().string(containsString(
-                        "region,measurement_id,person_id,measurement_source_value,measurement_datetime,"
+                        "region,measurement_id,person_id,measurement_source_value,measurement_date,"
                                 + "value_as_number,unit_source_value\r\n")))
-                .andExpect(content().string(containsString("RABAT,1,1," + HBA1C + ",2024-09-01T10:00:00Z,7.2,%")));
+                .andExpect(content().string(containsString("RABAT,1,3," + HBA1C + ",2024-09-01,7.2,%")));
 
         // 6. Domaine hors périmètre, autre chercheur, comité : refusés
         extraire(id, "DRUG", "JSON", chercheur()).andExpect(status().isConflict());
