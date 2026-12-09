@@ -54,7 +54,7 @@ public class SecurityConfiguration {
             @Value("${app.auth.g1.audience:}") String audience,
             Environment environment) {
         if ("mock".equalsIgnoreCase(authMode)) {
-            if (!environment.acceptsProfiles(Profiles.of("local & !prod & !production & !mysql"))) {
+            if (!environment.acceptsProfiles(Profiles.of("local & !prod & !production & !mysql", "test & !prod & !production & !mysql"))) {
                 throw new IllegalStateException("Mock authentication requires the isolated local profile");
             }
             return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
@@ -72,6 +72,8 @@ public class SecurityConfiguration {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(resolvedJwksUri).build();
         List<OAuth2TokenValidator<Jwt>> validators = new ArrayList<>();
         validators.add(JwtValidators.createDefaultWithIssuer(issuerUri));
+        validators.add(jwt -> jwt.getExpiresAt() != null ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Expiration required", null)));
         validators.add(jwt -> jwt.getAudience().contains(audience)
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(
@@ -111,17 +113,18 @@ public class SecurityConfiguration {
             JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
-                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
+                .sessionManagement(session -> session.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
+                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()).referrerPolicy(referrer -> referrer.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/discharge/**", "/reception/**", "/medical-scribe/**", "/branding/smart-health-nation-logo.png",
                                 "/api/v1/auth/config", "/favicon.ico").permitAll()
                         .requestMatchers("/api/v1/auth/mock-login").permitAll()
-                        .requestMatchers("/api/v1/auth/oidc/token", "/oauth2/callback").permitAll()
+                        .requestMatchers("/api/v1/auth/oidc/token", "/api/v1/auth/oidc/refresh", "/api/v1/auth/oidc/logout", "/oauth2/callback").permitAll()
                         .requestMatchers("/api/v1/auth/me").authenticated()
                         .requestMatchers("/api/v1/scribe/**", "/api/v1/discharge/**").hasRole("MEDECIN")
                         .requestMatchers("/api/reception/**").hasRole("RECEPTIONNISTE")
-                        .requestMatchers("/api/v1/patients/**", "/api/v1/encounters/**",
-                                "/api/v1/exchange/**")
+                        .requestMatchers("/api/v1/exchange/**").hasRole("MEDECIN")
+                        .requestMatchers("/api/v1/patients/**", "/api/v1/encounters/**")
                         .hasAnyRole("MEDECIN", "RECEPTIONNISTE")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer

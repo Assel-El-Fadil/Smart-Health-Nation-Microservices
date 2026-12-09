@@ -12,7 +12,9 @@ async function exchangeRequest(url, options = {}) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (hospital) headers.set('X-Active-Hospital-Id', hospital);
   if (consultation.patientIns) headers.set('X-Patient-Ins', consultation.patientIns);
-  return fetch(url, {...options, headers}); // Preserve FormData, AbortSignal and PDF Response.
+  const session = window.parent !== window ? window.parent.G5Session : window.G5Session;
+  if (!session) throw new Error("Ouvrez Medical Scribe depuis le portail G5 connect?.");
+  return session.fetch(url, {...options, headers}); // One refresh owner; preserve FormData, AbortSignal and PDF.
 }
 
 function ExchangeScribe() {

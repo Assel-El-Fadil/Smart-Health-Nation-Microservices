@@ -19,14 +19,14 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
-@ConditionalOnProperty(name = "scribe.exchange.enabled", havingValue = "true")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("'${scribe.exchange.enabled:false}' == 'true' && '${scribe.auth.mode:g1}' == 'mock'")
 public class ExchangeSecurityConfiguration {
     @Bean @Order(0)
     SecurityFilterChain exchangeSecurity(HttpSecurity http, HealthDataExchangeClient exchange, ObjectMapper mapper) throws Exception {
         http.securityMatcher("/api/v1/scribe/**")
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("DOCTOR"));
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("MEDECIN"));
         http.addFilterBefore(new OncePerRequestFilter() {
             @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                     throws IOException, ServletException {
@@ -40,7 +40,7 @@ public class ExchangeSecurityConfiguration {
                 }
                 var context = SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(new UsernamePasswordAuthenticationToken(doctor, null,
-                        List.of(new SimpleGrantedAuthority("ROLE_DOCTOR"))));
+                        List.of(new SimpleGrantedAuthority("ROLE_MEDECIN"))));
                 SecurityContextHolder.setContext(context);
                 try { chain.doFilter(request, response); }
                 finally { SecurityContextHolder.clearContext(); }
