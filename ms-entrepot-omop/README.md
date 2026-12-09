@@ -97,7 +97,7 @@ Les ressources non conservées sont ignorées et comptées dans le journal d'ing
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `journal_ingestion` | `id`, `recu_le`, `client_sub`, `region`, `statut` (`accepte`, `rejete`, `exclu`), `nb_recues`, `nb_gardees`, `nb_ecartees`, `erreur` | Savoir qui a envoyé quoi, quand, et ce qu'on en a fait                                                                 |
 | `opposition`        | `pseudonyme`, `date_opposition`, `source`                                                                                            | Exclure les patients opposés. Copie locale tenue à jour par les messages de G5, avec une resynchronisation quotidienne |
-| `rapport_qualite`   | `id`, `date`, `region`, `table_cible`, `regle`, `nb_lignes`, `nb_anomalies`, `bloquant`                                              | `GET /quality/reports`                                                                                                 |
+| `rapport_qualite`   | `id`, `date`, `region`, `table_cible`, `regle`, `nb_lignes`, `nb_anomalies`, `bloquant`                                              | `GET /api/v1/entrepot/quality/reports`                                                                                 |
 
 ## 5. Configuration
 
@@ -112,7 +112,7 @@ Les ressources non conservées sont ignorées et comptées dans le journal d'ing
 | `IDENTITY_JWK_SET_URI`   | `http://localhost:8001/oauth2/jwks`                      | Clés publiques de `ms-identite-ins` (URL directe)                           |
 | `JWT_AUDIENCE`           | `platform-api`                                           | `aud` attendu                                                               |
 | `ROLES_CLAIM`            | *(à fixer avec G1)*                                      | Nom du claim qui porte les rôles                                            |
-| `INGEST_SCOPE`           | *(à fixer avec G1)*                                      | Scope requis pour appeler `/ingest/fhir`, ex. `entrepot.ingest`             |
+| `INGEST_SCOPE`           | *(à fixer avec G1)*                                      | Scope requis pour appeler `/api/v1/entrepot/ingest/fhir`, ex. `entrepot.ingest` |
 | `EUREKA_URL`             | `http://localhost:8761/eureka/`                          | Serveur Eureka                                                              |
 
 Le vrai fichier `.env` n'est jamais poussé sur GitHub ; seul `.env.example` l'est.
@@ -140,7 +140,7 @@ Tous les endpoints sont servis **sous le préfixe `/api/v1/entrepot`**, car la g
 | `GET /api/v1/entrepot/stats`              | administrateur | rôle `admin`      | Volumes par région et par table                                 |
 | `GET /docs`                               | développeurs   | —                 | Documentation OpenAPI                                           |
 
-**Réponses de `POST /ingest/fhir`**
+**Réponses de `POST /api/v1/entrepot/ingest/fhir`**
 
 > ⚠️ **Changement de contrat HTTP ** — à communiquer 
 > consommateur de l'API : le succès renvoie désormais **`200`** (et non `201`) avec le
@@ -227,7 +227,7 @@ Si `vocab` ou un schéma protégé comme `analytics` est créé ultérieurement,
 | Conversion       | Un Bundle d'exemple produit les bonnes lignes dans les bonnes tables, avec les bons concepts OMOP       |
 | Opposition       | Un patient opposé n'est pas chargé, et ses données déjà chargées sont retirées                          |
 | Sécurité         | Jeton absent, expiré, mauvais `iss` ou mauvais `aud` → `401` ; client non autorisé → `403`              |
-| Qualité          | Un défaut volontairement introduit apparaît dans `GET /quality/reports`                                 |
+| Qualité          | Un défaut volontairement introduit apparaît dans `GET /api/v1/entrepot/quality/reports`                 |
 
 ## 11. Points ouverts
 
