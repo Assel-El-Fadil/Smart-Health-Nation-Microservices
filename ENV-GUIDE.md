@@ -23,15 +23,28 @@ The root `docker-compose.yml` and `.env.example` (the whole platform on one mach
    - 🔒 **Secret**: never commit it, never paste it in a chat or a report.
 3. Variables that are not in `.env.example` are listed at the end of each page ("Advanced"). Leave them out of `.env` unless you have the reason given there.
 
-## 2. Example host layout
+## 2. Host layout (shared deployment plan)
 
-The templates assume this layout. Replace the IPs with your own (for example your Proxmox LXC containers):
+The templates use the addresses of the shared deployment plan (subnet `172.16.1.0/24`). The control plane runs on node `Control` (`172.16.1.231`), one LXC per service, static IPs:
 
-| Host (example IP) | Runs | Ports open to the LAN |
+| LXC (static IP) | Runs | Ports open to the LAN |
 |---|---|---|
-| `192.168.1.10` | service-registry, api-gateway (+ its Redis) | 8761 (internal network only), 8080 |
-| `192.168.1.11` | ms-identite-ins (+ its MySQL), ms-facturation-amo, ms-ia-fraude | 8001, 8002, 8003 |
-| `192.168.1.13` | ms-entrepot-omop | 8006 |
+| `172.16.1.241` | service-registry | 8761 (internal network only) |
+| `172.16.1.242` | api-gateway (+ its Redis, not published) | 8080 |
+| `172.16.1.243` | ms-identite-ins (+ its MySQL, not published) | 8001 |
+| `172.16.1.244` | Kafka broker | 9092 |
+
+Each group runs its services in one LXC on its own node:
+
+| Group | LXC (static IP) | Services used by these templates |
+|---|---|---|
+| G1 | `172.16.1.221` | ms-facturation-amo (8002), ms-ia-fraude (8003), g1-portal-ui (5173), space-selector-ui (5174) |
+| G2 | `172.16.1.222` | Pharmacy Sentinel frontend (5173) |
+| G3 | `172.16.1.223` | ms-entrepot-omop (8006), ms-recherche (8007), supervision-dashboard (5175) |
+| G4 | `172.16.1.224` | ms-macert-soc (8011) and its frontend (5176) |
+| G5 | `172.16.1.225` | ms-health-data-exchange portal (8013) |
+
+If an address changes, `scripts/setup-env.sh --registry-ip/--gateway-ip/--identity-ip` rewrites the control-plane ones; fix a group's address directly in the three `.env` files.
 
 Browsers only talk to the gateway (`:8080`) and to the frontends. Port 8761 has no authentication: keep it off the public network.
 
@@ -69,8 +82,8 @@ Most deployment failures come from these. Check every row once all three `.env` 
 | Duration | number + unit: `ms`, `s`, `m`, `h`, `d` (a bare number means milliseconds) | `500ms`, `30s`, `15m`, `8h` |
 | Boolean | `true` or `false` (lower case) | `true` |
 | List | comma-separated; spaces around commas are ignored | `http://a:5173,http://b:5174` |
-| URL | full, with `http://` and the port | `http://192.168.1.10:8080` |
-| Regex | Java regex, between single quotes in `.env` so the backslashes stay | `'192\.168\.1\.\d{1,3}'` |
+| URL | full, with `http://` and the port | `http://172.16.1.242:8080` |
+| Regex | Java regex, between single quotes in `.env` so the backslashes stay | `'172\.16\.1\.\d{1,3}'` |
 
 In `.env`, write `KEY=value` with no spaces around `=` and no quotes, except for the regex above. A line starting with `#` is a comment.
 
