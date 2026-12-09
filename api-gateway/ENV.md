@@ -23,7 +23,7 @@ Every variable of `api-gateway/.env`, with its allowed values. Shared rules (sec
 
 | Variable | Status | Allowed values | Default | Example | Guidelines |
 |---|---|---|---|---|---|
-| `CORS_ALLOWED_ORIGINS` | **Required** | comma-separated origins: `http://<host>:<port>`, no path, no trailing `/` | `http://localhost:3000,http://localhost:5173,http://localhost:5174,http://localhost:5175` | `http://192.168.1.10:5173,http://192.168.1.10:5174,http://192.168.1.10:5175` | One entry per frontend, exactly as in the browser's address bar (`localhost` and the IP are different origins). Missing origin: the browser blocks the frontend's calls (CORS error in the console). If a TLS proxy sits in front of the gateway, also add its public `https://…` origin, or the login form gets a 403 (finding F4). Avoid `*`. |
+| `CORS_ALLOWED_ORIGINS` | **Required** | comma-separated origins: `http://<host>:<port>`, no path, no trailing `/` | `http://localhost:3000,http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176` | `http://192.168.1.10:5173,http://192.168.1.10:5174,http://192.168.1.10:5175,http://192.168.1.10:5176` | One entry per frontend, exactly as in the browser's address bar (`localhost` and the IP are different origins). Missing origin: the browser blocks the frontend's calls (CORS error in the console). If a TLS proxy sits in front of the gateway, also add its public `https://…` origin, or the login form gets a 403 (finding F4). Avoid `*`. |
 | `CORS_ALLOW_CREDENTIALS` | Optional | `true`, `false` | `false` | `false` | Keep `false`: the frontends send their token in the `Authorization` header, not in cookies. `true` only if a frontend needs cookies, and never together with `*`. |
 | `GATEWAY_TRUSTED_PROXIES` | **Required** | Java regex of client IPs, in single quotes | `127\.0\.0\.1\|0:0:0:0:0:0:0:1` (this machine only) | `'192\.168\.1\.\d{1,3}\|127\.0\.0\.1\|0:0:0:0:0:0:0:1'` | Must match **the IPs of the browsers** (your LAN), or of the reverse proxy if there is one. For those callers the gateway tells the identity service its public address, so the login page stays on `:8080`. If it doesn't match, the login sends browsers to `<identity host>:8001` and fails. Escape each dot as `\.`. For a `10.0.0.x` LAN: `'10\.0\.0\.\d{1,3}\|127\.0\.0\.1\|0:0:0:0:0:0:0:1'`. |
 | `RATE_LIMIT_TRUSTED_PROXIES` | **Check** | `0`, `1`, `2`, … | `0` | `0` | `0` when browsers connect directly (the gateway then ignores `X-Forwarded-For`, so a client cannot fake its IP). Set it to the number of proxies in front of the gateway (usually `1` behind a reverse proxy). Otherwise every user shares the proxy's IP and its rate limit (only 1 token request per second for everyone). |
@@ -60,6 +60,7 @@ Direct base URLs, used **only** by this status page: a wrong value shows that se
 | `HEALTH_FACTURATION_URI` | **Check** | same | `http://localhost:8002` | `http://192.168.1.11:8002` |
 | `HEALTH_FRAUDE_URI` | **Check** | same | `http://localhost:8003` | `http://192.168.1.11:8003` |
 | `HEALTH_ENTREPOT_URI` | **Check** | same | `http://localhost:8006` | `http://192.168.1.13:8006` |
+| `HEALTH_MACERT_URI` | **Check** | `http://<host>:8011/actuator` (S3 serves `/actuator/health`) | `http://localhost:8011/actuator` | `http://192.168.1.13:8011/actuator` |
 
 Advanced: `DOWNSTREAM_HEALTH_USE_DISCOVERY=true` takes the addresses from Eureka instead (the four lines are then only a fallback). `DOWNSTREAM_HEALTH_TIMEOUT` (default `1500ms`) and `DOWNSTREAM_HEALTH_CACHE_TTL` (default `5s`) set how long a check waits and how long a result is reused.
 
@@ -86,6 +87,9 @@ The defaults were tested together (E2E report). Change them only to fix a measur
 | `CB_SLIDING_WINDOW_TYPE`, `CB_SLIDING_WINDOW_SIZE`, `CB_MINIMUM_NUMBER_OF_CALLS` | `COUNT_BASED`, `20`, `10` | Calls looked at to compute those rates. |
 | `CB_WAIT_DURATION_IN_OPEN_STATE`, `CB_PERMITTED_CALLS_IN_HALF_OPEN_STATE`, `CB_AUTO_TRANSITION_TO_HALF_OPEN` | `10s`, `3`, `true` | While open, the service gets no traffic for this long, then a few test calls. |
 | `FALLBACK_RETRY_AFTER` | `CB_WAIT_DURATION_IN_OPEN_STATE` | `Retry-After` header of the 503 answer. |
+| `MACERT_RESPONSE_TIMEOUT_MS` / `MACERT_CONNECT_TIMEOUT_MS` | `5000` / `1000` | S3 (ms-macert-soc) route: its M4 investigation can take up to 5 s. |
+| `MACERT_TIMEOUT_DURATION` | `16s` | S3's total time limit: (2 retries + 1) × 5 s + backoffs = 15.3 s. Raise it with `MACERT_RESPONSE_TIMEOUT_MS`. |
+| `MACERT_SLOW_CALL_DURATION_THRESHOLD` | `5s` | S3 calls count as slow above this (default for others: 2 s), so normal 5 s answers do not open its breaker. |
 | `RATE_LIMIT_TOKEN_REPLENISH_RATE` / `_BURST_CAPACITY` / `_REQUESTED_TOKENS` | `1` / `10` / `1` | `POST /oauth2/token`, per client IP: 1 per second, bursts of 10. |
 | `RATE_LIMIT_OAUTH2_REPLENISH_RATE` / `_BURST_CAPACITY` / `_REQUESTED_TOKENS` | `10` / `20` / `1` | Login pages and other `/oauth2/**`, per client IP. |
 | `RATE_LIMIT_API_REPLENISH_RATE` / `_BURST_CAPACITY` / `_REQUESTED_TOKENS` | `20` / `40` / `1` | Business APIs, per user (token `sub`). |
