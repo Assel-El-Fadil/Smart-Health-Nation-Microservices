@@ -19,6 +19,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.util.DefaultUriBuilderFactory;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -278,7 +279,7 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
                 .header("X-Forwarded-Host", "api.sante.ma:8443")
                 .header("X-Forwarded-For", "203.0.113.9"));
         assertThat(next).isEqualTo("https://api.sante.ma:8443/fhir/v1/mdp/AuditEvent?_count=1&_page=1&agent=77"
-                + "&date=ge2026-11-01T00%3A00%3A00%2B01%3A00&date=le2026-12-31");
+                + "&date=ge2026-11-01T00:00:00%2B01:00&date=le2026-12-31");
 
         mvc.perform(get(URI.create(next)).with(userToken("ANALYSTE_CERT")))
                 .andExpect(status().isOk())
@@ -291,6 +292,35 @@ class Phase3ReadIntegrationTest extends AbstractMongoIntegrationTest {
                 .filteredOn(event -> "forensic_search".equals(event.reason()))
                 .hasSize(3)
                 .allSatisfy(event -> assertThat(event.agent().network()).isEqualTo("127.0.0.1"));
+    }
+
+    @Test
+    void theNextLinkSurvivesTheUriTemplateThatS3FollowsItWith() throws Exception {
+        for (String id : List.of("aud-100", "aud-101")) {
+            audits.insert(new AuditEvent(id, "R", Instant.parse("2026-11-15T10:00:00Z"), "0",
+                    new AuditEvent.Agent("human", "77", null, "MEDECIN", "10.0.0.1", null),
+                    new AuditEvent.EntityRef("Patient", "pat-001", "pat-001"), "patient.read", "consultation"));
+        }
+        // S3 asks with UTC dates (Instant.toString) and gives the link to RestClient.uri(String), which expands it
+        // as a template: a % in the link comes back as %25 and the colons of the dates are no longer dates.
+        String body = mvc.perform(get("/fhir/v1/mdp/AuditEvent")
+                        .param("agent", "77")
+                        .param("date", "ge2026-11-01T00:00:00Z")
+                        .param("date", "le2026-12-31T00:00:00Z")
+                        .param("_count", "1")
+                        .with(userToken("ANALYSTE_CERT")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String next = JsonPath.read(body, "$.link[0].url");
+
+        URI followed = new DefaultUriBuilderFactory().expand(next);
+        assertThat(followed).hasToString(next);
+
+        mvc.perform(get(followed).with(userToken("ANALYSTE_CERT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.entry.length()").value(1))
+                .andExpect(jsonPath("$.link").doesNotExist());
     }
 
     private String nextLink(MockHttpServletRequestBuilder request) throws Exception {

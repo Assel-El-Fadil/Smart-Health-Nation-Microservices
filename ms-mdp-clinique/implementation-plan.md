@@ -267,7 +267,9 @@ Open on `POST Observation`:
 
 **Done when**
 - [x] A simulated access burst produces one `ACCES_ANORMAL` alert accepted by S3 (or a local stub), idempotent on resend — accepted by the real S3 on 2026-12-08 (`BACKLOG.md`, S3 alerts)
-- [x] A receptionist reading a patient followed only elsewhere queues one `ACCES_HORS_ETABLISSEMENT` alert, and the same read from the patient's establishment none (local stack, 2026-12-09; not yet sent to the real S3)
+- [x] A receptionist reading a patient followed only elsewhere queues one `ACCES_HORS_ETABLISSEMENT` alert, and the same read from the patient's establishment none (local stack, 2026-12-09)
+- [x] Both alert types sent to the real S3 on one local network, behind the reads of a real `CHU-RAB-01` receptionist: `202`, held by S3 as ours (2026-12-09). S3's own investigation then read our `AuditEvent` log with its real client: it found a paging bug on S3's side, worked around here (`BACKLOG.md`, S3 alerts)
+- [ ] The same run through the live gateway
 
 ### Converges to Phase 5
 4a, 4b and 4c must be done before Phase 5 starts.
@@ -280,7 +282,7 @@ Open on `POST Observation`:
 
 - **Scenario 2 (consultation)**: G5 Reception creates Encounter → Scribe POSTs Composition + Observations → G5 publishes updated dossier on Topic B → S4 consumes → if consent, Topic A publishes
 - **Scenario 5 (patient portal + consent)**: patient logs in, sees dossier, toggles consent, we verify Topic A behavior changes accordingly
-- **Scenario 7 (pharmacy)**: G2 Pharmacy Sentinel reads active prescriptions by INS (scoped), posts MedicationDispense, matrix enforces write scope, AuditEvent logs the dispensation
+- **Scenario 7 (pharmacy)**: G2 Pharmacy Sentinel reads active prescriptions by INS (scoped), then publishes the dispensation on Kafka Topic C (`g2.dispensation.completed`); our consumer records it on the prescription (idempotent by `identifier`) and `AuditEvent` logs it
 - Fix gaps other groups find when they plug in
 - OpenAPI final pass at `/docs`
 - Dockerfile cleanup, `docker-compose.yml` final version
@@ -324,7 +326,7 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
 | PATIENT accounts in G1 | G1 | ✅ Done — accounts are created from an INS (`/api/v1/ins/comptes/patients`) and tokens carry `ins` | Tried with a real token 2026-12-08 (reads and consent) |
 | Portal login | G1 | 🔸 G1's work, pushed when ready | Portal keeps taking the token from `?token=` / sessionStorage |
-| `ms-macert-soc` `client_credentials` client, for S3's `AuditEvent` read | G1 | ✅ Created — in the class `main` (`e8f5fee`), not yet in this branch | We check only `sub=ms-macert-soc`; not yet tried with a real token |
+| `ms-macert-soc` `client_credentials` client, for S3's `AuditEvent` read | G1 | ✅ Merged into this branch 2026-12-09 (class `main` `e8f5fee`) | We check only `sub=ms-macert-soc`; shared test secret in `SHARED-TEST-CREDENTIALS.md`; run by the real S3 on 2026-12-09 (local, dev secret, no gateway); not yet against the live gateway |
 | Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | ✅ Decided 2026-12-07 — not pursued | Final rule = the fallback in `conventions.md` §4 (role used to pass the matrix); it labels the audit line only |
 | G3 adds Kafka consumer for Topic A | G3 | ✅ Done — G3 confirmed 2026-12-07 their Topic A reader is built | Topic name settled: `g4.dossier.research-consented` (env var `KAFKA_TOPIC_A`) |
 | `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; our producer behavior is unchanged |
