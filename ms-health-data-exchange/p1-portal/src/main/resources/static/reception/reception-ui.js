@@ -102,7 +102,7 @@
     if (bridge.getToken()) headers.set("Authorization", `Bearer ${bridge.getToken()}`);
     if (bridge.getHospitalId()) headers.set("X-Active-Hospital-Id", bridge.getHospitalId());
     if (options.body) headers.set("Content-Type", "application/json");
-    const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    const response = await bridge.fetch(`${API_BASE}${path}`, { ...options, headers });
     if (response.status === 401) {
       bridge.logout("Votre session a expiré. Veuillez vous reconnecter.");
       throw new Error("Session expirée.");
@@ -122,7 +122,7 @@
       const headers = new Headers();
       if (bridge.getToken()) headers.set("Authorization", `Bearer ${bridge.getToken()}`);
       if (bridge.getHospitalId()) headers.set("X-Active-Hospital-Id", bridge.getHospitalId());
-      const res = await fetch(`${API_BASE}${path}`, { headers });
+      const res = await bridge.fetch(`${API_BASE}${path}`, { headers });
       if (!res.ok) throw new Error(`Impossible de télécharger le PDF (${res.status}).`);
       const disposition = res.headers?.get("Content-Disposition") || "";
       const fileMatch = disposition.match(/filename="?([^";]+)"?/i);

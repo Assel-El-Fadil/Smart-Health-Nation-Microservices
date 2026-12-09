@@ -5,7 +5,7 @@ Configuration de développement avec données fictives uniquement : portail P1/P
 Prérequis : Java 21, Maven, Node.js, npm et client `mysql` dans le PATH, MySQL accessible localement et accès aux dépôts de dépendances. Depuis la racine du dépôt, préparer une base locale **neuve** avec un compte MySQL autorisé à créer les bases :
 
 ```powershell
-Get-Content -Raw .\database\local-g5-setup.sql | mysql -u root -p
+Get-Content -Raw .\ms-health-data-exchange\p1-portal\sql\local-g5-setup.sql | mysql -u root -p
 ```
 
 Le script crée `exchange_db` et ses tables à partir du schéma officiel et crée une base `scribe_db` vide. Le premier démarrage de Medical Scribe applique ses migrations Flyway. Ne pas utiliser une base Scribe existante sans historique Flyway : elle doit d'abord être examinée ; ce script ne la vide ni ne la répare. Le compte applicatif doit disposer des droits requis sur les deux bases, notamment pour les migrations Scribe. Le schéma officiel et la propriété des factures ne sont pas modifiés.

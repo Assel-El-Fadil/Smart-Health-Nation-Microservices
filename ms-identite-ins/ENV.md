@@ -95,7 +95,7 @@ Each client is created only if its redirect URIs are set. Rules for every URI:
 | `G1_PORTAL_POST_LOGOUT_REDIRECT_URIS` | **Required** | list of URLs | empty | `http://192.168.1.10:5174/` | The selector's home page, **with** the final `/`. Without it, "Se déconnecter" gets a 400 error. |
 | `SUPERVISION_CLIENT_ID` | Optional | client id | `supervision-dashboard` | | Super admin supervision screen. Keep the default. |
 | `SUPERVISION_REDIRECT_URIS` | **Check** | list of URLs | empty = not created | `http://192.168.1.10:5175/auth/callback` | Port 5175 (5174 is the selector's). |
-| `SUPERVISION_POST_LOGOUT_REDIRECT_URIS` | Optional | list of URLs | empty | `http://192.168.1.10:5175/` | Only if the dashboard calls `/connect/logout`. |
+| `SUPERVISION_POST_LOGOUT_REDIRECT_URIS` | **Check** | list of URLs | empty (dev: `http://localhost:5175/`) | `http://192.168.1.10:5175/` | The dashboard's home page after `/connect/logout` (the dashboard uses it). Keep the final `/`: it must match exactly. |
 | `MACERT_FRONT_CLIENT_ID` | Optional | client id | `macert-soc` | | S3 ms-macert-soc frontend (G4). Keep the default. |
 | `MACERT_FRONT_REDIRECT_URIS` | **Check** | list of URLs | empty = not created | `http://192.168.1.10:5176/auth/callback` | Port 5176. Ask S3's team for the real URL on the server. |
 | `MACERT_FRONT_POST_LOGOUT_REDIRECT_URIS` | Optional | list of URLs | empty | `http://192.168.1.10:5176/` | Only if that frontend calls `/connect/logout`. |
