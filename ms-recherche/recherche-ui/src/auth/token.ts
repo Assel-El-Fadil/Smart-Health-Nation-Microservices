@@ -1,6 +1,12 @@
 // Jeton JWT fourni par le groupe INS (stocké par le portail / la page de casting).
 const TOKEN_KEY = "token";
 
+// En développement local, si aucun token n'est présent, injecte le token de dev
+// défini dans VITE_DEV_TOKEN (signé avec la clé DEV_JWT_SECRET du backend dev).
+if (import.meta.env.DEV && import.meta.env.VITE_DEV_TOKEN && !localStorage.getItem(TOKEN_KEY)) {
+  localStorage.setItem(TOKEN_KEY, import.meta.env.VITE_DEV_TOKEN as string);
+}
+
 export type Role = "CHERCHEUR" | "COMITE_RECHERCHE";
 
 export interface Utilisateur {

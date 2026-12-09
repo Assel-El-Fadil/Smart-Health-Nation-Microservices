@@ -3,6 +3,7 @@ package com.g1.apigateway.security;
 import com.g1.apigateway.config.CorsProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
@@ -12,6 +13,7 @@ import org.springframework.security.oauth2.server.resource.web.access.server.Bea
 import org.springframework.security.oauth2.server.resource.web.server.BearerTokenServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.header.ReferrerPolicyServerHttpHeadersWriter.ReferrerPolicy;
 import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
@@ -39,9 +41,33 @@ public class SecurityConfig {
             "/login",
             "/login/**",       // CIN + one-time-password steps (/login/otp, /login/otp/send)
             "/logout",
+            "/connect/logout", // OIDC logout of the frontends (ends the identity session)
             "/actuator/health",
             "/actuator/health/**",
             "/actuator/info"
+    };
+
+    /**
+     * G2 citizen portal: account-free reads of the public catalog (pharmacies, medications,
+     * alerts, zones) and of the caller's own subscriptions/notifications. Ownership of the
+     * latter is enforced by ms-citizen-multilingual through the X-Citizen-Token header.
+     */
+    static final String[] PUBLIC_CITIZEN_GET_PATHS = {
+            "/api/v1/citizen/pharmacies",
+            "/api/v1/citizen/medications",
+            "/api/v1/citizen/alerts",
+            "/api/v1/citizen/zones",
+            "/api/v1/citizen/subscriptions",
+            "/api/v1/citizen/notifications"
+    };
+
+    /** G2 citizen portal: chat, subscription creation and the account-free
+     * unsubscribe journey (code request then confirmation) work without an account. */
+    static final String[] PUBLIC_CITIZEN_POST_PATHS = {
+            "/api/v1/citizen/assistant/chat",
+            "/api/v1/citizen/subscriptions",
+            "/api/v1/citizen/subscriptions/unsubscribe",
+            "/api/v1/citizen/subscriptions/unsubscribe/confirm"
     };
 
     @Bean
@@ -58,12 +84,23 @@ public class SecurityConfig {
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .logout(ServerHttpSecurity.LogoutSpec::disable)
+                // The identity login pages (CIN form, code form) are served through here. Spring's WebFlux default
+                // "Referrer-Policy: no-referrer" makes browsers send "Origin: null" on those form POSTs, which the
+                // CORS check below rejects (403). "same-origin" keeps the real origin on same-origin requests and
+                // still sends nothing to other sites.
+                .headers(headers -> headers.referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.SAME_ORIGIN)))
                 .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 // CORS (incl. preflight) is answered here, before authentication, from platform.cors.*.
                 .cors(cors -> cors.configurationSource(corsConfigurationSource(corsProperties)))
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(PUBLIC_PATHS).permitAll()
+                        // G2 citizen portal: enumerate each method+path pair instead of opening
+                        // the whole /api/v1/citizen/** prefix. Internal dispatch endpoints
+                        // (/channels/**) and any unlisted method stay authenticated.
+                        .pathMatchers(HttpMethod.GET, PUBLIC_CITIZEN_GET_PATHS).permitAll()
+                        .pathMatchers(HttpMethod.POST, PUBLIC_CITIZEN_POST_PATHS).permitAll()
+                        .pathMatchers(HttpMethod.DELETE, "/api/v1/citizen/subscriptions/*").permitAll()
                         .pathMatchers("/api/v1/fraud/cases", "/api/v1/fraud/cases/**",
                                 "/api/v1/fraude/cases", "/api/v1/fraude/cases/**")
                         .access((authentication, context) -> authentication

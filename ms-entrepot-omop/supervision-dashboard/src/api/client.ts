@@ -1,7 +1,8 @@
-import { getToken } from "../auth/token";
+import { getValidAccessToken, refreshTokens } from "../auth/oidc";
 import {
   getDemoCollecte,
   getDemoHistorique,
+  getDemoHub,
   getDemoIndicateurs,
   getDemoQualityReports,
   getDemoSources,
@@ -11,11 +12,15 @@ import type { QualityReportItem, StatsResponse } from "../types/quality";
 import type {
   CollecteResponse,
   HistoriqueResponse,
+  HubEnvelope,
   SourceEtat,
   SourceIndicateurs,
 } from "../types/supervision";
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+// Préfixe commun des endpoints de ms-entrepot-omop (la gateway ne réécrit pas
+// les chemins). Surchargeable via VITE_API_BASE_URL ; par défaut on cible le
+// préfixe servi par le service, en s'appuyant sur le proxy Vite en développement.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1/entrepot").replace(/\/+$/, "");
 export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
 export class ApiError extends Error {
@@ -27,8 +32,8 @@ export class ApiError extends Error {
   }
 }
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
+async function apiFetch<T>(path: string, init?: RequestInit, retrying = false): Promise<T> {
+  const token = await getValidAccessToken();
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
   if (token) {
@@ -49,10 +54,19 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (response.status === 401) {
-    throw new ApiError(401, "Session expirée ou jeton manquant (401). Veuillez vous reconnecter.");
+    // One single refresh attempt (the refresh token is rotated); a second 401 means login is required.
+    if (!retrying) {
+      try {
+        await refreshTokens();
+        return apiFetch<T>(path, init, true);
+      } catch {
+        // refresh impossible (expired/revoked): fall through to the login request below
+      }
+    }
+    throw new ApiError(401, "Session expirée. Veuillez vous reconnecter.");
   }
   if (response.status === 403) {
-    throw new ApiError(403, "Accès refusé : le rôle supervision est requis (403).");
+    throw new ApiError(403, "Accès réservé au super admin");
   }
   if (response.status === 503) {
     throw new ApiError(503, "Service d'authentification JWT non configuré côté serveur (503).");
@@ -116,4 +130,18 @@ export function getQualityReports(region?: string): Promise<QualityReportItem[]>
 export function getStats(): Promise<StatsResponse> {
   if (IS_DEMO_MODE) return Promise.resolve(getDemoStats());
   return apiFetch<StatsResponse>("/stats");
+}
+
+export function getSupervisionHub(
+  region?: string,
+  du?: string,
+  au?: string,
+): Promise<HubEnvelope> {
+  if (IS_DEMO_MODE) return Promise.resolve(getDemoHub());
+  const params = new URLSearchParams();
+  if (region) params.set("region", region);
+  if (du) params.set("du", du);
+  if (au) params.set("au", au);
+  const qs = params.toString();
+  return apiFetch<HubEnvelope>(`/supervision/hub${qs ? `?${qs}` : ""}`);
 }

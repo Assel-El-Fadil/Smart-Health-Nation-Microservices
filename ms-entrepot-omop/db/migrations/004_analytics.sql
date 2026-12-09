@@ -161,24 +161,38 @@ WITH mesures AS (
     FROM region_tanger.measurement
     WHERE measurement_source_value = 'http://loinc.org|4548-4'
       AND unit_source_value = '%'
+),
+-- Statistiques brutes (avant masquage) : nb_patients_reels porte le seuil.
+stats AS (
+    SELECT region,
+           count(DISTINCT person_id) FILTER (WHERE valeur BETWEEN 3 AND 20) AS nb_patients_reels,
+           count(*) FILTER (WHERE valeur BETWEEN 3 AND 20)                  AS nb_mesures,
+           round(avg(valeur) FILTER (WHERE valeur BETWEEN 3 AND 20), 2)     AS valeur_moyenne,
+           round(
+               (percentile_cont(0.5) WITHIN GROUP (ORDER BY valeur)
+                   FILTER (WHERE valeur BETWEEN 3 AND 20))::numeric, 2
+           )                                                                AS valeur_mediane,
+           count(*) FILTER (WHERE valeur IS NULL OR valeur NOT BETWEEN 3 AND 20) AS mesures_hors_plage
+    FROM mesures
+    GROUP BY GROUPING SETS ((region), ())
 )
+-- Confidentialité : si l'effectif patient distinct < 5, TOUTES les colonnes
+-- (nb_mesures, nb_patients, valeur_moyenne, valeur_mediane, mesures_hors_plage)
+-- sont NULL. Le seul fait de publier une statistique (moyenne, médiane, …)
+-- sur un groupe de moins de 5 patients permettrait de réidentifier des valeurs
+-- individuelles. À partir de 5 patients inclus, les statistiques sont conservées.
 SELECT region,
-       count(*) FILTER (WHERE valeur BETWEEN 3 AND 20)                       AS nb_mesures,
-       analytics.masquer_effectif(
-           count(DISTINCT person_id) FILTER (WHERE valeur BETWEEN 3 AND 20)
-       )                                                                     AS nb_patients,
-       round(avg(valeur) FILTER (WHERE valeur BETWEEN 3 AND 20), 2)          AS valeur_moyenne,
-       round(
-           (percentile_cont(0.5) WITHIN GROUP (ORDER BY valeur)
-               FILTER (WHERE valeur BETWEEN 3 AND 20))::numeric, 2
-       )                                                                     AS valeur_mediane,
-       count(*) FILTER (WHERE valeur IS NULL OR valeur NOT BETWEEN 3 AND 20) AS mesures_hors_plage
-FROM mesures
-GROUP BY GROUPING SETS ((region), ());
+       CASE WHEN nb_patients_reels >= 5 THEN nb_mesures         END AS nb_mesures,
+       analytics.masquer_effectif(nb_patients_reels)               AS nb_patients,
+       CASE WHEN nb_patients_reels >= 5 THEN valeur_moyenne     END AS valeur_moyenne,
+       CASE WHEN nb_patients_reels >= 5 THEN valeur_mediane     END AS valeur_mediane,
+       CASE WHEN nb_patients_reels >= 5 THEN mesures_hors_plage END AS mesures_hors_plage
+FROM stats;
 
 COMMENT ON VIEW analytics.v_hba1c_par_region IS
-    'HbA1c (LOINC 4548-4, NGSP %) : nb de mesures et de patients, moyenne, médiane et '
-    'mesures hors plage 3–20, par région. region IS NULL = national. IFCC exclu. Masqué < 5.';
+    'HbA1c (LOINC 4548-4, NGSP %, plage 3–20) : nb de mesures et de patients, moyenne, '
+    'médiane et mesures hors plage, par région. region IS NULL = national. IFCC exclu. '
+    'Toutes les colonnes sont masquées (NULL) tant que l''effectif patient distinct < 5.';
 
 
 -- =============================================================================

@@ -5,36 +5,22 @@ Routes de supervision DWH (/supervision/*).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
 from app.config import get_role_supervision
-from app.database import get_connection, get_read_connection
+from app.database import get_read_connection
 from app.security.jwt_auth import require_role
 from app.services.collecte import collecte_lock, collecter_toutes
+from app.services.journal_supervision import journaliser_appel
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/supervision", tags=["supervision"])
 _exiger_supervision = require_role(get_role_supervision)
-
-
-def _journaliser_supervision(client_sub: str, route: str, source: str | None = None) -> None:
-    """Écrit un appel dans admin.journal_supervision sans jamais faire échouer la requête."""
-    try:
-        with get_connection() as conn:
-            with conn.transaction():
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "INSERT INTO admin.journal_supervision (appele_le, client_sub, route, source) "
-                        "VALUES (%s, %s, %s, %s)",
-                        (datetime.now(timezone.utc), client_sub, route, source),
-                    )
-    except Exception:
-        logger.exception("Échec de journalisation dans admin.journal_supervision.")
 
 
 def _statuts_sources(conn) -> dict[str, str]:
@@ -105,7 +91,7 @@ def lister_sources(claims: dict[str, Any] = Depends(_exiger_supervision)) -> lis
             for src, st, dt in dernieres
         ]
     finally:
-        _journaliser_supervision(client_sub, "/supervision/sources")
+        journaliser_appel(client_sub, "/supervision/sources")
 
     return resultat
 
@@ -158,7 +144,7 @@ def lister_indicateurs(
                 }
             )
     finally:
-        _journaliser_supervision(client_sub, "/supervision/indicateurs", source=source)
+        journaliser_appel(client_sub, "/supervision/indicateurs", source=source)
 
     return list(groupes.values())
 
@@ -205,7 +191,7 @@ def lire_historique(
                     for collecte_le, donnees in cur.fetchall()
                 ]
     finally:
-        _journaliser_supervision(client_sub, "/supervision/historique", source=source)
+        journaliser_appel(client_sub, "/supervision/historique", source=source)
 
     return {
         "source": source,
@@ -221,13 +207,13 @@ async def declencher_collecte(claims: dict[str, Any] = Depends(_exiger_supervisi
     """Déclenche manuellement collecter_toutes() si aucune collecte n'est en cours."""
     client_sub = str(claims.get("sub") or "inconnu")
     if not collecte_lock.acquire(blocking=False):
-        _journaliser_supervision(client_sub, "/supervision/collecte")
+        journaliser_appel(client_sub, "/supervision/collecte")
         raise HTTPException(status_code=409, detail="Une collecte est déjà en cours.")
 
     try:
         resume = await run_in_threadpool(collecter_toutes)
     finally:
         collecte_lock.release()
-        _journaliser_supervision(client_sub, "/supervision/collecte")
+        journaliser_appel(client_sub, "/supervision/collecte")
 
     return resume

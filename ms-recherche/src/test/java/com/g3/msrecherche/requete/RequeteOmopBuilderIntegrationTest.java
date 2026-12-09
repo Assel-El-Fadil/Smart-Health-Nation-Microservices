@@ -69,7 +69,7 @@ class RequeteOmopBuilderIntegrationTest {
     }
 
     private static PerimetreRecherche perimetre(Set<Sexe> sexes, Set<String> diagnostics, Set<String> mesures) {
-        return new PerimetreRecherche(Set.of(Region.FES, Region.RABAT),
+        return new PerimetreRecherche(Set.of(Region.FES_MEKNES, Region.RABAT_SALE_KENITRA),
                 new Periode(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)),
                 sexes, Set.of(), diagnostics, mesures, Set.of(), Set.of(Domaine.values()));
     }

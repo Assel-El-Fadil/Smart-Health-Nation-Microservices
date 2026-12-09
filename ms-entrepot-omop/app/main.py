@@ -8,6 +8,7 @@ from app.config import get_collecte_intervalle_min, get_sources_stats
 from app.routers.ingest import router as ingest_router
 from app.routers.quality import router as quality_router
 from app.routers.supervision import router as supervision_router
+from app.routers.supervision_hub import router as supervision_hub_router
 from app.services.collecte import collecte_lock, collecter_toutes
 
 logger = logging.getLogger(__name__)
@@ -58,8 +59,11 @@ def health():
     return {"status": "ok", "service": "ms-entrepot-omop"}
 
 
-# Chaque dev ajoute ses routes dans son propre APIRouter (app/routers/)
-# puis une ligne app.include_router(...) ici.
-app.include_router(ingest_router)       # Dev 3 : POST /ingest/fhir
-app.include_router(quality_router)      # Dev 4 : GET /quality/reports, /stats
-app.include_router(supervision_router)  # Supervision : /supervision/*
+# Tous les endpoints du service sont servis sous le préfixe /api/v1/entrepot
+# (la gateway transmet les chemins sans les réécrire). /health, /docs et
+# /openapi.json restent à la racine. Chaque dev ajoute ses routes dans son
+# propre APIRouter (app/routers/) puis une ligne include_router(...) ici.
+app.include_router(ingest_router, prefix="/api/v1/entrepot")       # POST /api/v1/entrepot/ingest/fhir
+app.include_router(quality_router, prefix="/api/v1/entrepot")      # GET /api/v1/entrepot/quality/reports, /api/v1/entrepot/stats
+app.include_router(supervision_router, prefix="/api/v1/entrepot")  # /api/v1/entrepot/supervision/*
+app.include_router(supervision_hub_router, prefix="/api/v1/entrepot")  # GET /api/v1/entrepot/supervision/hub
