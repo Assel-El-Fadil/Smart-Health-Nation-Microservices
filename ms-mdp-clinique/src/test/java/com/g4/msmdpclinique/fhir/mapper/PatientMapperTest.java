@@ -57,6 +57,6 @@ class PatientMapperTest {
                 new FhirPatient.ContactPoint("phone", "+212600000000"),
                 new FhirPatient.ContactPoint("email", "salma.alaoui@example.ma"));
         assertThat(fhir.address()).containsExactly(
-                new FhirPatient.Address(java.util.List.of("12 rue des Orangers"), "Tétouan"));
+                new FhirPatient.Address(java.util.List.of("12 rue des Orangers"), "Rabat"));
     }
 }

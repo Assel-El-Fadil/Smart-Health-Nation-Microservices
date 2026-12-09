@@ -63,7 +63,7 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 - `toFhir(internalDoc) → FhirResource`
 - `fromFhir(fhirResource) → internalDoc` (write side only)
 
-**Reference format**: `Patient/pat-001`, `Encounter/cons-042`, `Practitioner/INPE000000001`, `Organization/CHU-TET-01`.
+**Reference format**: `Patient/pat-001`, `Encounter/cons-042`, `Practitioner/INPE000000001`, `Organization/CHU-RAB-01`.
 
 > ⚠️ **INPE is G1-owned and already live.** `ms-identite-ins` V7 ships `INPE` + 9 zero-padded digits (e.g. `INPE000000042`) as the `inpe` claim. Validate with `^INPE\d{9}$`. `DPI_Reference.md` §5 uses the older `INPE-000001` form — follow the implementation, not the reference, for this one field.
 

@@ -14,8 +14,8 @@
     "specialite": "Médecine générale"
   },
   "organization": {
-    "id": "CHU-TET-01",
-    "nom": "CHU Mohammed VI — Tétouan",
+    "id": "CHU-RAB-01",
+    "nom": "CHU Ibn Sina Rabat",
     "type": "hospital"
   },
   "observations": [
@@ -67,7 +67,7 @@
           "id": "disp-pres108-01",
           "identifier": "seed-disp-pres108-01",
           "pharmacien": { "inpe": "INPE-087654", "nom": "Idrissi, Nadia" },
-          "pharmacie": { "id": "PHARM-TET-012", "nom": "Pharmacie Al Andalous" },
+          "pharmacie": { "id": "PHARM-RAB-012", "nom": "Pharmacie Al Andalous" },
           "whenHandedOver": "2026-11-21T11:30:00+01:00",
           "quantity": 30,
           "medicament": "Amlodipine 5 mg, comprimé",
@@ -85,7 +85,7 @@
       "format": "pdf",
       "storage_key": "patient-001/consult-042/bilan-sanguin.pdf",
       "uploaded_at": "2026-11-20T14:00:00+01:00",
-      "uploaded_by": "CHU-TET-01",
+      "uploaded_by": "CHU-RAB-01",
       "description": "Numération formule sanguine — résultats normaux"
     }
   ]

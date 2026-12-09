@@ -101,7 +101,7 @@ curl -i -X POST http://localhost:8012/fhir/v1/mdp/Encounter \
         "class": { "code": "AMB" },
         "subject": { "reference": "Patient/pat-001" },
         "period": { "start": "2026-12-04T10:00:00+01:00" },
-        "serviceProvider": { "reference": "Organization/CHU-TET-01" }
+        "serviceProvider": { "reference": "Organization/CHU-RAB-01" }
       }'
 ```
 
@@ -249,7 +249,7 @@ mint() {
   curl -s -X POST http://localhost:8012/dev/mint-token -H 'content-type: application/json' -d "$1" \
     | sed -E 's/.*"access_token":"([^"]+)".*/\1/'
 }
-DOCTOR=$(mint '{"uid":"9","roles":["MEDECIN"],"inpe":"INPE000000042","etablissement_actif":"CHU-TET-01"}')
+DOCTOR=$(mint '{"uid":"9","roles":["MEDECIN"],"inpe":"INPE000000042","etablissement_actif":"CHU-RAB-01"}')
 AUTRE=$(mint '{"uid":"10","roles":["MEDECIN"],"inpe":"INPE000000099"}')
 PATIENT=$(mint '{"uid":"7","roles":["PATIENT"],"ins":"INS-0000000001"}')
 PHARMACIEN=$(mint '{"uid":"8","roles":["PHARMACIEN"]}')

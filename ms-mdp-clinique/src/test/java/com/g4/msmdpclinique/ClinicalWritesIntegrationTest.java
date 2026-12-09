@@ -360,7 +360,7 @@ class ClinicalWritesIntegrationTest extends AbstractMongoIntegrationTest {
                                              List<Consultation.Prescription> prescriptions) {
         return new Consultation(id, "pat-001", status, "AMB", null, "Contrôle", START, null,
                 new Consultation.Doctor(inpe, "Benali", "Nadia", null),
-                new Consultation.Organization("CHU-TET-01", "CHU", "hospital"),
+                new Consultation.Organization("CHU-RAB-01", "CHU", "hospital"),
                 List.of(), List.of(), List.of(), prescriptions, null, List.of());
     }
 }

@@ -10,7 +10,7 @@
     "gender": "F",
     "birthDate": "1990-05-14",
     "address": "12 rue des Orangers",
-    "ville": "Tétouan",
+    "ville": "Rabat",
     "phone_number": "+212600000000",
     "email": "salma.alaoui@example.ma",
     "allergies": [
@@ -50,7 +50,7 @@
         "startDate": "2026-12-05T09:00:00+01:00",
         "endDate": "2026-12-05T09:25:00+01:00",
         "doctor": { "inpe": "INPE000000042", "nom": "Benali", "prenom": "Nadia", "specialite": "Médecine générale" },
-        "organization": { "id": "CHU-TET-01", "nom": "CHU Mohammed VI — Tétouan", "type": "hospital" },
+        "organization": { "id": "CHU-RAB-01", "nom": "CHU Ibn Sina Rabat", "type": "hospital" },
         "observations": [
           {
             "id": "obs-cons001-01",

@@ -433,14 +433,14 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
 
     private static Consultation.Dispensation dispensation(String id, String identifier) {
         return new Consultation.Dispensation(id, identifier,
-                new Consultation.Pharmacien("INPE000000321", null), new Consultation.Pharmacie("PHARM-TET-012", null),
+                new Consultation.Pharmacien("INPE000000321", null), new Consultation.Pharmacie("PHARM-RAB-012", null),
                 START, 30.0, "Amlodipine 5 mg", "C08CA01", 30, "completed");
     }
 
     private static Consultation consultation(String id, String patientId, Consultation.Prescription... prescriptions) {
         return new Consultation(id, patientId, "in-progress", "AMB", null, "Contrôle", START, null,
                 new Consultation.Doctor("INPE000000042", "Benali", "Nadia", null),
-                new Consultation.Organization("CHU-TET-01", "CHU", "hospital"),
+                new Consultation.Organization("CHU-RAB-01", "CHU", "hospital"),
                 List.of(), List.of(), List.of(), List.of(prescriptions), null, List.of());
     }
 }

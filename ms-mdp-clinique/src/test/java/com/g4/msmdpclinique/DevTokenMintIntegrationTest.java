@@ -30,7 +30,7 @@ class DevTokenMintIntegrationTest extends AbstractMongoIntegrationTest {
             {"resourceType":"Encounter","status":"arrived","class":{"code":"AMB"},
              "subject":{"reference":"Patient/pat-001"},
              "period":{"start":"2026-12-04T10:00:00+01:00"},
-             "serviceProvider":{"reference":"Organization/CHU-TET-01"}}
+             "serviceProvider":{"reference":"Organization/CHU-RAB-01"}}
             """;
 
     @Autowired MockMvc mvc;
@@ -69,14 +69,14 @@ class DevTokenMintIntegrationTest extends AbstractMongoIntegrationTest {
     @Test
     void theActiveEstablishmentClaimReachesTheJournal() throws Exception {
         String reception = mintFrom("{\"uid\":\"314\",\"roles\":[\"RECEPTIONNISTE\"],"
-                + "\"etablissement_actif\":\"CHU_TETOUAN\"}");
+                + "\"etablissement_actif\":\"CHU-RAB-01\"}");
         read("/fhir/v1/mdp/Patient/pat-001", reception, status().isOk());
 
         String analyst = mintFrom("{\"uid\":\"1\",\"roles\":[\"ANALYSTE_CERT\"]}");
         mvc.perform(get("/fhir/v1/mdp/AuditEvent?agent=314&date=ge2026-01-01&date=le2099-12-31")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + analyst))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU_TETOUAN"))
+                .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU-RAB-01"))
                 .andExpect(jsonPath("$.entry[0].resource.agent[0].who.identifier.value").value("314"));
     }
 

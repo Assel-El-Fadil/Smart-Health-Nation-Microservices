@@ -31,7 +31,7 @@ class DispensationEventMapperTest {
              "subject":{"reference":"Patient/pat-001","display":"Salma Alaoui"},
              "authorizingPrescription":[{"reference":"MedicationRequest/pres-108"}],
              "performer":[{"actor":{"reference":"Practitioner/INPE000000321"},
-                           "onBehalfOf":{"reference":"Organization/PHARM-TET-012"}}],
+                           "onBehalfOf":{"reference":"Organization/PHARM-RAB-012"}}],
              "whenHandedOver":"2026-12-06T10:30:00+01:00",
              "quantity":{"value":30,"unit":"comprimé","system":"http://unitsofmeasure.org","code":"1"},
              "medicationCodeableConcept":{"coding":[{"system":"http://www.whocc.no/atc","code":"C08CA01",
@@ -64,7 +64,7 @@ class DispensationEventMapperTest {
         DispensationEventMapper.Parsed parsed = mapper.parse(VALID);
 
         assertThat(parsed).isEqualTo(new DispensationEventMapper.Parsed(
-                "40a97a7a-482b-4d83-89a4-2bb2cd69305c-1", "pres-108", "INPE000000321", "PHARM-TET-012",
+                "40a97a7a-482b-4d83-89a4-2bb2cd69305c-1", "pres-108", "INPE000000321", "PHARM-RAB-012",
                 Instant.parse("2026-12-06T09:30:00Z"), 30.0, "Amlodipine 5 mg", "C08CA01", 30));
     }
 
@@ -121,7 +121,7 @@ class DispensationEventMapperTest {
                         mutated(m -> at(m, "/performer/0/actor").put("reference", "Practitioner/"))),
                 Arguments.of("no pharmacist", mutated(m -> at(m, "/performer/0").remove("actor"))),
                 Arguments.of("pharmacy without its type",
-                        mutated(m -> at(m, "/performer/0/onBehalfOf").put("reference", "PHARM-TET-012"))),
+                        mutated(m -> at(m, "/performer/0/onBehalfOf").put("reference", "PHARM-RAB-012"))),
                 Arguments.of("no pharmacy", mutated(m -> at(m, "/performer/0").remove("onBehalfOf"))),
 
                 Arguments.of("no date", mutated(m -> m.remove("whenHandedOver"))),

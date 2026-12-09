@@ -365,6 +365,9 @@ Items not yet decided. Each question has enough context to be understood on its 
 **6 décembre**:
 - **✅ Dispensation par Kafka (Topic C)** — Resolved with Groupe B (G2) and Groupe D (G1): the pharmacist's sale is published as an event; S4 fills `dispensations[]` from it and `ms-facturation-amo` consumes the same event. Replaces `POST MedicationDispense`. The minimal fields S4 needs are in `DPI_Reference.md` §4.6.
 
+**9 décembre**:
+- **✅ Référentiel `etablissements.csv`** — Resolved for hospitals: Groupe A's `ms-entrepot-omop/data/etablissements.csv` is the reference (9 hospitals in Fès, Rabat and Tanger, format `{TYPE}-{VILLE}-{NUM}`). G1 emits these codes in `etablissement_actif`, G5 sends them as `Organization/{code}`, and S4 accepts exactly these in `organizations.json`. Pharmacies are not in the file.
+
 ### 9.2 Partiellement résolues (information collectée, suite requise)
 
 **Q3 — Format JWT (Groupe D)**
@@ -392,10 +395,6 @@ Idea: G2 sends the patient's CIN straight to S4 instead of asking G1's `/ins/mat
 **Role name alignment with G1's JWT**
 G1 emits a `roles` claim with specific uppercase strings (`MEDECIN`, `RECEPTIONNISTE`, `PHARMACIEN`, `AGENT_AMO`, …). Our permission matrix in `DPI_Reference.md` §4.3 uses those strings as emitted, without normalization. The exact string list from G1 must still be confirmed.
 *Interlocuteur : Groupe D (G1)*
-
-**`etablissements.csv` with Groupe A**
-Shared referential of hospitals and pharmacies (format `{TYPE}-{VILLE}-{NUM}` per `DPI_Reference.md` §1). Content and shared storage location to agree with Group A.
-*Interlocuteur : Groupe A*
 
 ### 9.4 Nouveaux items de scope (pas des questions)
 - **Patient read-only interface** : built by us (not Groupe E). Added scope on our side.

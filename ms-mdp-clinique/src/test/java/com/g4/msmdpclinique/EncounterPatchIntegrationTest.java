@@ -239,7 +239,7 @@ class EncounterPatchIntegrationTest extends AbstractMongoIntegrationTest {
         send("cons-002", doctor(DOCTOR), """
                 {"resourceType":"Encounter","id":"cons-002","status":"arrived","class":{"code":"AMB"},
                  "subject":{"reference":"Patient/pat-001"},"reasonCode":[{"text":"Contrôle"}],
-                 "serviceProvider":{"reference":"Organization/CHU-TET-01"},
+                 "serviceProvider":{"reference":"Organization/CHU-RAB-01"},
                  "period":{"start":"2026-12-05T10:00:00+01:00"}}
                 """).andExpect(status().isOk());
     }
@@ -313,7 +313,7 @@ class EncounterPatchIntegrationTest extends AbstractMongoIntegrationTest {
     }
 
     private static Consultation.Organization organization() {
-        return new Consultation.Organization("CHU-TET-01", "CHU", "hospital");
+        return new Consultation.Organization("CHU-RAB-01", "CHU", "hospital");
     }
 
     private static Consultation consultation(String id, String status, String inpe) {

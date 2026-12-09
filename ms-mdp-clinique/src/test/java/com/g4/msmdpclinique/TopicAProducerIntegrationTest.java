@@ -129,7 +129,7 @@ class TopicAProducerIntegrationTest extends AbstractMongoIntegrationTest {
         assertThat(bundle.get("resourceType").asText()).isEqualTo("Bundle");
         assertThat(bundle.get("type").asText()).isEqualTo("collection");
         assertThat(entries(bundle, "Patient")).containsExactly("pat-001");
-        assertThat(entries(bundle, "Organization")).containsExactly("CHU-TET-01");
+        assertThat(entries(bundle, "Organization")).containsExactly("CHU-RAB-01");
         assertThat(entries(bundle, "Encounter")).containsExactlyInAnyOrder("cons-001", "cons-002", "cons-003");
         // The new prescription and the earlier one: the dossier, not a delta.
         assertThat(entries(bundle, "MedicationRequest")).containsExactlyInAnyOrder("pres-108", "pres-109");
@@ -169,7 +169,7 @@ class TopicAProducerIntegrationTest extends AbstractMongoIntegrationTest {
         assertThat(full.at("/telecom/0/value").asText()).isEqualTo(PHONE);
         assertThat(full.at("/telecom/1/value").asText()).isEqualTo(EMAIL);
         assertThat(full.at("/address/0/line/0").asText()).isEqualTo("12 rue des Orangers");
-        assertThat(full.at("/address/0/city").asText()).isEqualTo("Tétouan");
+        assertThat(full.at("/address/0/city").asText()).isEqualTo("Rabat");
     }
 
     @Test
@@ -296,7 +296,7 @@ class TopicAProducerIntegrationTest extends AbstractMongoIntegrationTest {
 
     private static Patient patient(boolean consent) {
         return new Patient("pat-001", INS, CIN, true, "Alaoui", "Salma", "female", LocalDate.of(1990, 5, 14),
-                "12 rue des Orangers", "Tétouan", PHONE, EMAIL, null,
+                "12 rue des Orangers", "Rabat", PHONE, EMAIL, null,
                 List.of(new Patient.Allergy("all-pat001-01", "Pénicilline", "allergy", "high", "active", null, null,
                         null)),
                 List.of(), new Patient.ResearchConsent(consent, START, "pat-001"));
@@ -310,7 +310,7 @@ class TopicAProducerIntegrationTest extends AbstractMongoIntegrationTest {
     private static Consultation consultation(String id, String status, Consultation.Prescription... prescriptions) {
         return new Consultation(id, "pat-001", status, "AMB", null, "Contrôle", START, null,
                 new Consultation.Doctor(DOCTOR, "Benali", "Nadia", null),
-                new Consultation.Organization("CHU-TET-01", "CHU", "hospital"),
+                new Consultation.Organization("CHU-RAB-01", "CHU", "hospital"),
                 List.of(), List.of(), List.of(), List.of(prescriptions), null, List.of());
     }
 
@@ -365,7 +365,7 @@ class TopicAProducerIntegrationTest extends AbstractMongoIntegrationTest {
                  "identifier":[{"value":"%s"}],
                  "authorizingPrescription":[{"reference":"MedicationRequest/%s"}],
                  "performer":[{"actor":{"reference":"Practitioner/INPE000000321"},
-                               "onBehalfOf":{"reference":"Organization/PHARM-TET-012"}}],
+                               "onBehalfOf":{"reference":"Organization/PHARM-RAB-012"}}],
                  "whenHandedOver":"2026-12-06T10:30:00+01:00",
                  "quantity":{"value":30},
                  "medicationCodeableConcept":{"coding":[{"code":"C08CA01"}],"text":"Amlodipine 5 mg"},

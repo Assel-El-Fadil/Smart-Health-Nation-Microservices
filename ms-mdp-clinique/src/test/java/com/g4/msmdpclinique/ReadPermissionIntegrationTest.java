@@ -329,7 +329,7 @@ class ReadPermissionIntegrationTest extends AbstractMongoIntegrationTest {
     @Test
     void dossierAccessesAreLoggedOnceAndSubResourceReadsAreNot() throws Exception {
         JwtRequestPostProcessor doctor = jwt().jwt(token -> token.claim("uid", "9")
-                .claim("roles", List.of("MEDECIN")).claim("inpe", DOCTOR).claim("etablissement_actif", "CHU_TETOUAN"));
+                .claim("roles", List.of("MEDECIN")).claim("inpe", DOCTOR).claim("etablissement_actif", "CHU-RAB-01"));
         read("Patient/pat-001", doctor);
         read("Patient?identifier=INS-0000000001", doctor);
         read("Patient/pat-001/$everything", doctor);
@@ -348,7 +348,7 @@ class ReadPermissionIntegrationTest extends AbstractMongoIntegrationTest {
                         tuple("R", "0", "encounter.read", "encounter_list_read"));
         assertThat(audits.findAll()).allSatisfy(event -> {
             assertThat(event.agent()).isEqualTo(new AuditEvent.Agent("human", "9", DOCTOR, "MEDECIN", "127.0.0.1",
-                    "CHU_TETOUAN"));
+                    "CHU-RAB-01"));
             assertThat(event.entity()).isEqualTo(new AuditEvent.EntityRef("Patient", "pat-001", "pat-001"));
         });
     }
@@ -391,7 +391,7 @@ class ReadPermissionIntegrationTest extends AbstractMongoIntegrationTest {
     @Test
     void s3FindsAnAccountsAccessesByUidWithTheEstablishment() throws Exception {
         JwtRequestPostProcessor reception = jwt().jwt(token -> token.claim("uid", "1042")
-                .claim("roles", List.of("RECEPTIONNISTE")).claim("etablissement_actif", "CHU_TETOUAN"));
+                .claim("roles", List.of("RECEPTIONNISTE")).claim("etablissement_actif", "CHU-RAB-01"));
         read("Patient/pat-001", reception);
 
         read("AuditEvent?agent=1042&date=ge2026-01-01T00:00:00Z&date=le2099-12-31T23:59:59Z&_count=100",
@@ -402,7 +402,7 @@ class ReadPermissionIntegrationTest extends AbstractMongoIntegrationTest {
                 .andExpect(jsonPath("$.entry[0].resource.agent[0].who.identifier.value").value("1042"))
                 .andExpect(jsonPath("$.entry[0].resource.agent[0].network.address").value("127.0.0.1"))
                 .andExpect(jsonPath("$.entry[0].resource.entity[0].what.reference").value("Patient/pat-001"))
-                .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU_TETOUAN"));
+                .andExpect(jsonPath("$.entry[0].resource.source.site").value("CHU-RAB-01"));
     }
 
     @Test
@@ -449,7 +449,7 @@ class ReadPermissionIntegrationTest extends AbstractMongoIntegrationTest {
 
     private static Patient patient(String id, String ins) {
         return new Patient(id, ins, "L" + id, true, "Alaoui", "Salma", "F", LocalDate.of(1990, 5, 14),
-                "12 rue des Orangers", "Tétouan", "+212600000000", "salma@example.ma", null,
+                "12 rue des Orangers", "Rabat", "+212600000000", "salma@example.ma", null,
                 List.of(new Patient.Allergy("all-" + id.replace("-", "") + "-01", "Pénicilline", "allergy", "high",
                         "active", null, null, null)),
                 List.of(), null);
@@ -458,11 +458,11 @@ class ReadPermissionIntegrationTest extends AbstractMongoIntegrationTest {
     private static Consultation consultation(String id, String patientId, String status, String inpe, String file) {
         List<Consultation.AttachedDocument> documents = file == null ? List.of() : List.of(
                 new Consultation.AttachedDocument("doc-" + id.replace("-", "") + "-01", "lab_report", "pdf", file,
-                        Instant.parse("2026-11-20T13:00:00Z"), "CHU-TET-01", null));
+                        Instant.parse("2026-11-20T13:00:00Z"), "CHU-RAB-01", null));
         String suffix = id.substring(id.length() - 1);
         return new Consultation(id, patientId, status, "AMB", null, null, Instant.parse("2026-11-20T08:00:00Z"),
                 null, inpe == null ? null : new Consultation.Doctor(inpe, "Benali", "Nadia", null),
-                new Consultation.Organization("CHU-TET-01", "CHU", "hospital"),
+                new Consultation.Organization("CHU-RAB-01", "CHU", "hospital"),
                 List.of(), List.of(), List.of(),
                 List.of(new Consultation.Prescription("pres-10" + suffix, "Amlodipine", null, "1/jour", null, null,
                         null, null, LocalDate.of(2026, 11, 20), null, "active", List.of())),

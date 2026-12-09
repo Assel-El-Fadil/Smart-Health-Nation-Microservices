@@ -80,11 +80,11 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
     {
       "resource": {
         "resourceType": "Organization",
-        "id": "CHU-TET-01",
+        "id": "CHU-RAB-01",
         "identifier": [
-          { "system": "urn:ma:etablissement", "value": "CHU-TET-01" }
+          { "system": "urn:ma:etablissement", "value": "CHU-RAB-01" }
         ],
-        "name": "CHU Mohammed VI — Tétouan",
+        "name": "CHU Ibn Sina Rabat",
         "type": [{ "text": "hospital" }]
       }
     },
@@ -122,7 +122,7 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
         "subject": { "reference": "Patient/pat-001" },
         "period": { "start": "2026-11-20T09:00:00+01:00", "end": "2026-11-20T09:25:00+01:00" },
         "reasonCode": [{ "text": "Contrôle de la tension artérielle" }],
-        "serviceProvider": { "reference": "Organization/CHU-TET-01" },
+        "serviceProvider": { "reference": "Organization/CHU-RAB-01" },
         "participant": [
           { "individual": { "reference": "Practitioner/INPE000000001", "nom": "Bennani", "prenom": "Youssef", "specialite": "Médecine générale" } }
         ]
@@ -211,7 +211,7 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
           "text": "Amlodipine 5 mg, comprimé"
         },
         "authorizingPrescription": [{ "reference": "MedicationRequest/pres-108" }],
-        "performer": [{ "actor": { "reference": "Organization/PHARM-TET-012" } }],
+        "performer": [{ "actor": { "reference": "Organization/PHARM-RAB-012" } }],
         "whenHandedOver": "2026-11-21T11:30:00+01:00",
         "quantity": { "value": 30 },
         "daysSupply": { "value": 30, "unit": "jours" }

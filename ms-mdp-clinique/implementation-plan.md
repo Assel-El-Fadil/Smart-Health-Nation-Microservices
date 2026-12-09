@@ -319,7 +319,7 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | Topic B name | G5 | 🔸 Open | Use `g5.dossier.updated` as placeholder; rename before Phase 5 |
 | Topic A consumer lives | G3 (`ms-entrepot-omop`) | ✅ Confirmed 2026-12-07 (reader built) | Confirm the exact topic name |
 | Topic A payload format | G3 (`ms-entrepot-omop`) | ✅ Decided: **FHIR R4 Bundle** (G3 required it + teacher ask) | Reuse read-side `EverythingService` (+ `Organization`/`DiagnosticReport` + `system` fields); confirm topic name + INS key with G3 |
-| `etablissements.csv` referential | G1 + G3 | 🔸 Open | Use Salma's `CHU-TET-01` + `PHARM-TET-012` as hardcoded values until shared |
+| `etablissements.csv` referential (one establishment code across the platform) | G3 (owns CSV) + G1 (emits it in `etablissement_actif`) + G5 (sends it as `serviceProvider`) | ✅ Resolved 2026-12-09 — G1 verified (class `main` `e8f5fee`), G5 confirmed | `organizations.json` holds G3's 9 codes; demo re-based on `CHU-RAB-01`. `ACCES_HORS_ETABLISSEMENT` is no longer blocked by the codes (still to build). Pharmacies are not in the CSV |
 | G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
 | PATIENT accounts in G1 | G1 | ✅ Done — accounts are created from an INS (`/api/v1/ins/comptes/patients`) and tokens carry `ins` | Tried with a real token 2026-12-08 (reads and consent) |
 | Portal login | G1 | 🔸 G1's work, pushed when ready | Portal keeps taking the token from `?token=` / sessionStorage |
