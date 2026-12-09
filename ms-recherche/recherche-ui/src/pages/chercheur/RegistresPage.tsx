@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { searchRegistry, type RegistryResult } from "../../api/cohortes";
+import AvertissementDonnees from "../../components/ui/AvertissementDonnees";
 
 export default function RegistresPage() {
   const [query, setQuery] = useState("");
@@ -121,6 +122,7 @@ export default function RegistresPage() {
           )}
         </article>
       )}
+      {state === "ready" && result && <AvertissementDonnees contexte="registre" />}
     </section>
   );
 }

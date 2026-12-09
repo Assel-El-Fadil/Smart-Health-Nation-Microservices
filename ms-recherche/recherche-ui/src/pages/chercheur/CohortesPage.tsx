@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { getCohortStats, type CohortStats } from "../../api/cohortes";
+import AvertissementDonnees from "../../components/ui/AvertissementDonnees";
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -120,7 +121,7 @@ export default function CohortesPage() {
             <article className="p3-kpi">
               <span>Effectif patient</span>
               <strong>{formatEffectif(stats.patientCount)}</strong>
-              <small>Patients de la cohorte</small>
+              <small>Patients distincts, toutes régions</small>
             </article>
             <article className="p3-kpi">
               <span>Régions</span>
@@ -133,6 +134,8 @@ export default function CohortesPage() {
               <small>Données agrégées</small>
             </article>
           </div>
+
+          <AvertissementDonnees contexte="cohorte" />
 
           <section className="p3-panel">
             <div className="p3-panel-heading">
