@@ -68,6 +68,7 @@ springdoc:
 
 eureka:
   client:
+    enabled: ${RECHERCHE_EUREKA_ENABLED:false}
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
   instance:
