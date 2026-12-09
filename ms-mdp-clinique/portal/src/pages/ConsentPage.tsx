@@ -23,7 +23,8 @@ export const ConsentPage: React.FC = () => {
     setSaving(true);
     setNotice(null);
     try {
-      const updated = await updateResearchConsent(ins, nextValue, token);
+      // Read again: the token may have been renewed since the page loaded.
+      const updated = await updateResearchConsent(ins, nextValue, getStoredToken() ?? token);
       setGranted(updated.granted);
       setNotice({
         kind: 'success',

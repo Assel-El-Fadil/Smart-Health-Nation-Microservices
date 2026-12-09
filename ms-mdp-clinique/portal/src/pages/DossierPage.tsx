@@ -125,7 +125,8 @@ export const DossierPage: React.FC = () => {
     setError(null);
     try {
       const filename = attachment.url.split('/').pop() || `${doc.id}.bin`;
-      await downloadAttachedFile(attachment.url, token, filename);
+      // Read again: the token may have been renewed since the page loaded.
+      await downloadAttachedFile(attachment.url, getStoredToken() ?? token, filename);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Échec du téléchargement.');
     } finally {

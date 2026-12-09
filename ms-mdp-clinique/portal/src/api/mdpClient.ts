@@ -1,6 +1,6 @@
 import type { ConsentUpdateResponse, FhirBundle } from '../types/fhir';
 
-const TOKEN_STORAGE_KEY = 'mdp_portal_jwt';
+export const TOKEN_STORAGE_KEY = 'mdp_portal_jwt';
 
 export interface DecodedToken {
   raw: string;
@@ -12,6 +12,8 @@ export interface DecodedToken {
 
 export function getStoredToken(): string | null {
   if (typeof window === 'undefined') return null;
+  // DEVELOPMENT / TEST FALLBACK ONLY: `?token=` is for local testing (curl, /dev/mint-token) and the
+  // portal tests. In deployment the real login is OIDC (src/auth/oidc.ts), which writes the same key.
   const params = new URLSearchParams(window.location.search);
   const fromQuery = params.get('token');
   if (fromQuery) {
