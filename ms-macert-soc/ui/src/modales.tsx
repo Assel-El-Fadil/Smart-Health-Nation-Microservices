@@ -497,7 +497,7 @@ function SimulerAlerte({ fermer }: { fermer: () => void }) {
   const types = SOURCES[source].types as readonly TypeEvenement[];
   const [type, setType] = useState<TypeEvenement>(types[0]);
   const [gravite, setGravite] = useState<Gravite>("GRAVE");
-  const [compte, setCompte] = useState("5120");
+  const [compte, setCompte] = useState("3305");
   const [cible, setCible] = useState("COMPTE");
   const [etab, setEtab] = useState("");
   const [description, setDescription] = useState("12 échecs de connexion en 5 min sur le compte");
@@ -507,8 +507,8 @@ function SimulerAlerte({ fermer }: { fermer: () => void }) {
   return (
     <Modal titre="Simuler une alerte entrante" surtitre="OUTIL DE DÉMONSTRATION · PORTE COMMUNE" onClose={fermer}>
       <Text className="muted">
-        Joue le rôle d’un service source qui appelle POST /evenements. Astuce : le compte 5120 a une alerte de moins de 2 h
-        (INC-2026-0596) → regroupement ; un autre compte → nouvel incident.
+        Joue le rôle d’un service source qui appelle POST /evenements. Astuce : le compte 3305 a une alerte de moins de 2 h
+        (INC-2026-0571) → regroupement ; un autre compte → nouvel incident.
       </Text>
       <div className="form-grid">
         <Select

@@ -54,6 +54,7 @@ services:
       IDENTITY_BASE_URL: ${IDENTITY_BASE_URL:-http://host.docker.internal:8001}
       EUREKA_URL: ${EUREKA_URL:-http://host.docker.internal:8761/eureka/}
       MACERT_CLIENT_SECRET: ${MACERT_CLIENT_SECRET:-}
+      MACERT_SCOPE_COMPTES: ${MACERT_SCOPE_COMPTES:-comptes.lecture}
       MACERT_STUBS_ENABLED: ${MACERT_STUBS_ENABLED:-true}
 
 volumes:

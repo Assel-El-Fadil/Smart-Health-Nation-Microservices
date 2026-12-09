@@ -5,7 +5,7 @@
 > **Version :** 2.4 · décisions arrêtées (v2.4 : un référent par groupe, enregistré sur chacun de ses services ; lecture d'une IA sur la route existante de S1 `GET /api/v1/ai-grc/ai-systems/{aiId}`, classe de risque sur trois niveaux `FAIBLE`, `MOYEN`, `ELEVE` comme S1 et S2, lien `next` de S4 accepté absolu ou relatif ; `ACCES_HORS_ETABLISSEMENT` précisé sur les droits réels de S4 (réceptionniste) ; comptes G1 lus sur les routes existantes de `ms-identite-ins` (plus de route ni de scope nouveaux à créer chez G1), client de connexion `macert-soc` pour le front, routes `GET /moi` et `GET /analystes`, filtre `m2=true` pour la supervision M2 par l'administrateur ; v2.3 : statistiques de supervision `GET /stats` pour le Health Data Hub, lecture seule des comptes G1 par S3 ; v2.2 : pièces jointes, rattachement manuel des alertes, rapport PDF, suivi des recommandations par l'analyste, regroupement sur cible identifiée, assignation à un autre analyste)
 > **Destinataires :** équipes G1, G2, G3, G5, et équipes S1, S2, S4 du groupe G4
 > **Contrat JSON associé :** [`doc/payloads/g4-ms-macert-soc.json`](payloads/g4-ms-macert-soc.json)
-> **Maquette interactive :** [`ms-macert-soc/maquettes/`](../ms-macert-soc/maquettes/README.md) (`npm install` puis `npm run dev`) : chaque écran indique l'endpoint qu'il utilise
+> **Maquette interactive :** [`ms-macert-soc/ui/`](../ms-macert-soc/ui/README.md) (`npm install` puis `npm run dev`) : chaque écran indique l'endpoint qu'il utilise
 > **Questions et remarques :** ouvrir une *issue* sur le dépôt commun, ou commenter la Pull Request de G4, avec le préfixe `[G4-S3]`
 
 Ce document est **la référence** pour tout échange avec S3. Il fixe ce que fait S3, comment il communique, et **ce que chaque groupe doit implémenter**. Toutes les décisions y sont arrêtées : il n'y a plus de point ouvert. Si un point est incompatible avec votre service, signalez-le à G4 **avant** de développer ; toute modification passera par une nouvelle version de ce document.
@@ -54,7 +54,7 @@ Ce document est **la référence** pour tout échange avec S3. Il fixe ce que fa
 | D1 | Protocole | **REST** (JSON sur HTTP) pour **tous** les échanges avec S3, via l'api-gateway. **Pas de Kafka pour S3.** |
 | D2 | Fiabilité de M2 | **Outbox** dans S3 : la notification est enregistrée en base, puis renvoyée jusqu'à l'accusé de réception de S2 |
 | D3 | Porte commune | **Adoptée.** Un seul endpoint, `POST /api/v1/macert/evenements`, un seul format, 7 services sources (§11) |
-| D4 | Sources | `ms-identite-ins`, `ms-ia-fraude` (G1) · `ms-citizen-multilingual`, `ms-pharmacy-sentinel` (G2) · `ms-entrepot-omop` (G3) · `ms-health-data-exchange` (G5) · `ms-mdp-clinique` (S4) |
+| D4 | Sources | **Actives :** `ms-identite-ins`, `ms-ia-fraude` (G1) · `ms-mdp-clinique` (S4). **Désactivées (D24) :** `ms-citizen-multilingual`, `ms-pharmacy-sentinel` (G2) · `entrepot-omop` (G3) · `ms-health-data-exchange` (G5) |
 | D5 | Proposition de G1 (`POST /api/v1/macert/incidents` pour les alertes de fraude) | **Remplacée** par `/evenements`, limitée aux alertes de **sécurité**. La fraude financière reste chez G1 |
 | D6 | Délais de qualification | **4 h** par défaut ; **30 min** si la gravité estimée est `CRITIQUE` |
 | D7 | Recommandations | **Adoptées.** S3 recommande, le groupe propriétaire applique et confirme ; clôture impossible tant qu'une recommandation n'est pas confirmée |
@@ -72,7 +72,8 @@ Ce document est **la référence** pour tout échange avec S3. Il fixe ce que fa
 | D20 | Suivi des alertes | Un émetteur peut lire ce que sont devenues **ses** alertes : `GET /api/v1/macert/evenements/{id}` |
 | D21 | Listes de valeurs | Exposées par `GET /api/v1/macert/referentiels` : les interfaces et les émetteurs ne codent pas les listes en dur |
 | D22 | Supervision | S3 expose ses statistiques de synthèse au Health Data Hub (G3) par `GET /api/v1/macert/stats` ; source **`macert`** (une source par service de G4 : un nom par service, jamais un nom commun `gouvernance`) ; jeton de service portant le scope **`stats.read`** (§9.9) |
-| D23 | Comptes G1 | S3 **lit** les comptes de G1, sans jamais les modifier ni les copier, sur les **routes existantes** de `ms-identite-ins` (une route par type de compte : `/api/v1/ins/comptes/analystes-cert/{id}`…) : liste des analystes et lecture d'un compte (§10.1). Scope demandé par le client `ms-macert-soc` : **`comptes.gestion`**, le seul que G1 accepte aujourd'hui sur ces routes ; S3 passera à un scope de lecture seule dès que G1 en proposera un (réglage `MACERT_SCOPE_COMPTES`, sans changement de code). S3 ne stocke que l'`uid` |
+| D23 | Comptes G1 | S3 **lit** les comptes de G1, sans jamais les modifier ni les copier, sur les **routes existantes** de `ms-identite-ins` (une route par type de compte : `/api/v1/ins/comptes/analystes-cert/{id}`…) : liste des analystes et lecture d'un compte (§10.1). Scope demandé par le client `ms-macert-soc` : **`comptes.lecture`**, scope de lecture seule que G1 accepte sur les `GET` de ces routes (réglage `MACERT_SCOPE_COMPTES`). S3 ne stocke que l'`uid` |
+| D24 | Sources actives | Seules les sources de **G1** (`ms-identite-ins`, `ms-ia-fraude`) et de **G4** (`ms-mdp-clinique`) envoient des alertes automatiques. Les sources de G2, G3 et G5 sont **désactivées** (migration V5), sans être supprimées : le super admin peut en réactiver une (`PUT /admin/sources/{service}`). Les incidents de leurs services sont **déclarés par les RSSI** (§9), et leurs **référents** reçoivent les recommandations (§12). Chaque groupe fournit l'`uid` d'un compte G1 existant, que l'administrateur de S3 enregistre comme référent |
 | D17 | Truth §4.4 | G4 met à jour le Truth : S3 consomme G1 (authentification), S1 (lecture IA), S4 (M4), produit M2, et reçoit les alertes de la porte commune |
 
 ---
@@ -157,8 +158,8 @@ Les rôles viennent de la claim `roles` du jeton émis par `ms-identite-ins` (G1
 | Administrateur | Rôle `SUPER_ADMIN` | Gère les référents et les sources autorisées ; supervise les notifications M2 ; indicateurs |
 | Référent d'un groupe | Tout compte G1 dont l'`uid` est enregistré comme référent dans S3 (D8) | Lit et confirme les recommandations de son service |
 | S3 (appels sortants) | Jeton `client_credentials`, `sub = ms-macert-soc` | Appelle S1, S2 (M2), S4 (M4) et lit les comptes G1 (D23) |
-| Services sources | Jeton `client_credentials`, `sub` = nom du service | Envoient leurs alertes à `/evenements` |
-| Health Data Hub (G3) | Jeton `client_credentials` de `ms-entrepot-omop` portant le scope `stats.read` | Collecte les statistiques de supervision (`GET /stats`, §9.9) |
+| Services sources (G1, S4) | Jeton `client_credentials`, `sub` = nom du service | Envoient leurs alertes à `/evenements` (sources actives seulement, D24) |
+| Health Data Hub (G3) | Jeton `client_credentials` du client `entrepot-omop` portant le scope `stats.read` | Collecte les statistiques de supervision (`GET /stats`, §9.9) |
 
 ---
 
@@ -166,9 +167,9 @@ Les rôles viennent de la claim `roles` du jeton émis par `ms-identite-ins` (G1
 
 ```
    Utilisateurs (RSSI, analystes, référents)          Services sources (porte commune)
-              │                          ms-identite-ins, ms-ia-fraude (G1) · ms-citizen-multilingual,
-              │                          ms-pharmacy-sentinel (G2) · ms-entrepot-omop (G3) ·
-              │                          ms-health-data-exchange (G5) · ms-mdp-clinique (S4)
+              │                          ms-identite-ins, ms-ia-fraude (G1) ·
+              │                          ms-mdp-clinique (S4)
+              │                          (G2, G3, G5 : sources désactivées, D24)
               ▼                                              │
    ┌──────────────────────┐                                 │
    │  api-gateway (G1)    │ ◄───────────────────────────────┘
@@ -204,15 +205,15 @@ Les rôles viennent de la claim `roles` du jeton émis par `ms-identite-ins` (G1
 | G1 | `ms-identite-ins` | Source d'alertes + référent | → S3 / S3 → | `ECHECS_CONNEXION`, `CONNEXIONS_MASSIVES`, `COMPTE_BLOQUE`, `JETON_SUSPECT` ; recommandations (suspension, blocage d'IP, OTP) |
 | G1 | `ms-ia-fraude` | Source d'alertes + référent | → S3 / S3 → | `COMPTE_COMPROMIS`, `USURPATION` ; pas la fraude financière |
 | G1 | `ms-facturation-amo` | Référent uniquement | S3 → | Recommandations (ex. annuler des FSE frauduleuses) |
-| G2 | `ms-citizen-multilingual` | Source d'alertes + référent | → S3 / S3 → | `FAUSSE_ALERTE_PUBLIQUE`, `HAMECONNAGE`, `ABUS_PORTAIL` ; recommandations (retrait, démenti, information des citoyens) |
-| G2 | `ms-pharmacy-sentinel` | Source d'alertes + référent | → S3 / S3 → | `ACCES_ANORMAL`, `COMPTE_PARTAGE`, `DONNEES_FALSIFIEES` ; recommandations (contact de l'officine) |
-| G3 | `ms-entrepot-omop` | Source d'alertes + référent + supervision | → S3 / S3 → | `EXPORT_ANORMAL`, `ACCES_NON_AUTORISE` ; le Health Data Hub collecte `GET /stats` toutes les heures (§9.9) |
+| G2 | `ms-citizen-multilingual` | Référent (source désactivée, D24) | S3 → | Incidents déclarés par un RSSI ; recommandations (retrait, démenti, information des citoyens) |
+| G2 | `ms-pharmacy-sentinel` | Référent (source désactivée, D24) | S3 → | Incidents déclarés par un RSSI ; recommandations (contact de l'officine) |
+| G3 | `ms-entrepot-omop` | Référent + supervision (source désactivée, D24) | → S3 / S3 → | Incidents déclarés par un RSSI ; le Health Data Hub collecte `GET /stats` toutes les heures (§9.9) |
 | G3 | `ms-recherche` | Référent uniquement | S3 → | Recommandations (bloquer un chercheur, réexamen par le comité) |
 | G3 | `ms-ia-complications` | Référent uniquement | S3 → | Recommandations ; un incident sur cette IA se déclare comme `INCIDENT_IA` (pas de M2 : IA non certifiée par S2) |
 | G4 | `ms-ai-grc` (S1) | Lecture d'une IA | S3 → | `GET /api/v1/ai-grc/ai-systems/{aiId}` (§10.4) |
 | G4 | `ms-certification-dm-ia` (S2) | **M2** + retour de décision | S3 → / → S3 | `POST /api/v1/certification/incidents` (§10.2) ; `POST /api/v1/macert/incidents/{numero}/decisions-s2` (§10.5) |
 | G4 | `ms-mdp-clinique` (S4) | **M4** + source d'alertes | S3 → / → S3 | `GET AuditEvent` (§10.3) ; `ACCES_ANORMAL`, `ACCES_HORS_ETABLISSEMENT` |
-| G5 | `ms-health-data-exchange` | Source d'alertes + référent | → S3 / S3 → | `PARTENAIRE_INCONNU`, `ECHANGE_REFUSE` |
+| G5 | `ms-health-data-exchange` | Référent (source désactivée, D24) | S3 → | Incidents déclarés par un RSSI ; recommandations |
 | G5 | `ms-hospital-discharge` | Référent uniquement | S3 → | Recommandations |
 | G5 | `ms-medical-scribe` | Référent uniquement | S3 → | Recommandations ; un incident sur le Scribe se déclare comme `INCIDENT_IA` |
 
@@ -512,7 +513,7 @@ DECLARE ──► QUALIFIE ──► EN_TRAITEMENT ──► EN_ATTENTE_CONFIRMA
 
 ### 9.9 Statistiques de supervision (`GET /stats`)
 
-Le Health Data Hub (G3, `ms-entrepot-omop`) appelle cette route **toutes les heures** pour l'interface de supervision du super admin système, et historise chaque réponse. S3 calcule lui-même ce qu'il expose : le Hub ne lit jamais la base de S3.
+Le Health Data Hub (G3, `ms-entrepot-omop`, client `entrepot-omop`) appelle cette route **toutes les heures** pour l'interface de supervision du super admin système, et historise chaque réponse. S3 calcule lui-même ce qu'il expose : le Hub ne lit jamais la base de S3.
 
 | Sujet | Règle |
 |---|---|
@@ -552,7 +553,7 @@ Extrait de réponse :
 | `GET {IDENTITY}/api/v1/ins/comptes/analystes-cert/{id}` | Vérifier l'analyste à qui un incident est assigné | Un seul appel ; `404` = le compte n'est pas un analyste |
 | `GET {IDENTITY}/api/v1/ins/comptes/{route}/{id}` | Vérifier un référent avant de l'enregistrer (`POST /admin/referents`) | Son rôle n'est pas connu : S3 essaie les routes professionnelles dans cet ordre et s'arrête au premier compte trouvé : `analystes-cert`, `declarants-hopital`, `agents-agence`, `admins-pharmacie`, `pharmaciens`, `medecins`, `analystes-fraude`, `agents-amo`, `membres-comite-certification`, `chercheurs`, `membres-comite-recherche`, `receptionnistes` ; jamais `patients` ni `super-admins` |
 
-Ces routes sont celles de `ms-identite-ins`, **sans modification** : réponse `{ "compte": { "id": 2215, "nom": "…", "prenom": "…", "roles": ["ANALYSTE_CERT"], "statut_compte": "ACTIF", … }, … }` dont S3 ne garde que `id` (= `uid`), `prenom` + `nom` (nom affiché), `roles` et `statut_compte` ; listes au format `{ content, page, size, total_elements, total_pages }`. Le jeton système est demandé avec le scope **`comptes.gestion`**, exigé par G1 sur ces routes ; S3 n'appelle que les `GET`. Un `uid` non numérique est inconnu, sans appel.
+Ces routes sont celles de `ms-identite-ins`, **sans modification** : réponse `{ "compte": { "id": 2215, "nom": "…", "prenom": "…", "roles": ["ANALYSTE_CERT"], "statut_compte": "ACTIF", … }, … }` dont S3 ne garde que `id` (= `uid`), `prenom` + `nom` (nom affiché), `roles` et `statut_compte` ; listes au format `{ content, page, size, total_elements, total_pages }`. Le jeton système est demandé avec le scope de lecture seule **`comptes.lecture`**, accepté par G1 sur les `GET` de ces routes ; S3 n'appelle que les `GET`. Un `uid` non numérique est inconnu, sans appel.
 
 Règles d'usage des comptes G1 (D23) :
 
@@ -703,6 +704,7 @@ Le contenu complet est celui du §18. Une valeur ajoutée à ces listes n'est pa
 - **Un seul format.**
 - Les services envoient **uniquement des alertes de sécurité**, pas leurs journaux.
 - S3 **regroupe** automatiquement les alertes liées en un seul incident.
+- **Sources actives (D24) :** `ms-identite-ins`, `ms-ia-fraude` (G1) et `ms-mdp-clinique` (G4, S4). Les sources de G2, G3 et G5 restent dans le tableau du §11.4 mais sont **désactivées** : leurs alertes sont refusées (`403`) tant que le super admin ne les réactive pas.
 
 ### 11.2 Format du message
 
@@ -766,20 +768,20 @@ Une source ne peut lire **que ses propres alertes** (sinon `404`). Elle ne voit 
 | | | `JETON_SUSPECT` | Jeton rejoué ou utilisé après révocation |
 | `ms-ia-fraude` | G1 | `COMPTE_COMPROMIS` | Rafale anormale d'actes sur un compte (ex. ≥ 50 FSE en 30 min, ou hors horaires) |
 | | | `USURPATION` | INPE d'un praticien décédé, radié ou hors du territoire |
-| `ms-citizen-multilingual` | G2 | `FAUSSE_ALERTE_PUBLIQUE` | Alerte diffusée sans la validation humaine prévue |
+| `ms-citizen-multilingual` *(désactivée, D24)* | G2 | `FAUSSE_ALERTE_PUBLIQUE` | Alerte diffusée sans la validation humaine prévue |
 | | | `HAMECONNAGE` | ≥ 5 signalements citoyens du même message frauduleux en 1 h |
 | | | `ABUS_PORTAIL` | Trafic anormal sur le portail public (robots, déni de service) |
-| `ms-pharmacy-sentinel` | G2 | `ACCES_ANORMAL` | ≥ 20 lectures de dossiers sans délivrance en 1 h pour une officine |
+| `ms-pharmacy-sentinel` *(désactivée, D24)* | G2 | `ACCES_ANORMAL` | ≥ 20 lectures de dossiers sans délivrance en 1 h pour une officine |
 | | | `COMPTE_PARTAGE` | Même compte utilisé depuis 2 officines en moins de 30 min |
 | | | `DONNEES_FALSIFIEES` | Remontée de ventes d'une officine inconnue ou incohérente |
-| `ms-entrepot-omop` | G3 | `EXPORT_ANORMAL` | Export de ≥ 10 000 lignes hors d'un projet autorisé, ou ≥ 5 fois le volume habituel |
+| `entrepot-omop` *(désactivée, D24)* | G3 | `EXPORT_ANORMAL` | Export de ≥ 10 000 lignes hors d'un projet autorisé, ou ≥ 5 fois le volume habituel |
 | | | `ACCES_NON_AUTORISE` | Tentative de lecture d'un schéma ou de données non autorisés |
-| `ms-health-data-exchange` | G5 | `PARTENAIRE_INCONNU` | ≥ 3 demandes en 1 h depuis un certificat ou partenaire inconnu |
+| `ms-health-data-exchange` *(désactivée, D24)* | G5 | `PARTENAIRE_INCONNU` | ≥ 3 demandes en 1 h depuis un certificat ou partenaire inconnu |
 | | | `ECHANGE_REFUSE` | ≥ 10 échanges refusés en 1 h pour un même partenaire |
 | `ms-mdp-clinique` (S4) | G4 | `ACCES_ANORMAL` | ≥ 50 dossiers ouverts en 1 h par un compte, ou ≥ 10 entre 0 h et 5 h |
 | | | `ACCES_HORS_ETABLISSEMENT` | Un réceptionniste lit le dossier d'un patient qui n'a aucune consultation dans l'`etablissement_actif` du compte (au plus 1 alerte par compte et par heure) |
 
-Un type non autorisé pour la source est refusé (`403 FORBIDDEN`). Les seuils sont des **valeurs de départ** ; chaque groupe peut les ajuster dans son service sans changer le contrat.
+Une source désactivée, ou un type non autorisé pour la source, est refusé (`403 FORBIDDEN`). Les seuils sont des **valeurs de départ** ; chaque groupe peut les ajuster dans son service sans changer le contrat.
 
 **Ne jamais envoyer :**
 - la fraude financière pure (acte facturé en double) : elle reste chez G1 ;
@@ -788,6 +790,9 @@ Un type non autorisé pour la source est refusé (`403 FORBIDDEN`). Les seuils s
 - toute donnée de santé ou identité de patient.
 
 ### 11.5 Regroupement
+
+Un incident **déclaré** par un RSSI n'a pas encore d'alerte : il ne reçoit pas d'alerte automatiquement tant que l'analyste n'y en a pas rattaché une (§9.8).
+
 
 Une alerte rejoint un incident existant si elle concerne **le même `compte_uid` ou la même `cible` identifiée** (forme `NATURE:identifiant` ; `COMPTE` ou `FSE` seuls ne suffisent pas), dans une **fenêtre de 2 h** après une alerte de cet incident, et si l'incident n'est ni `CLOS` ni `FAUSSE_ALERTE`. Sinon, S3 crée un nouvel incident de statut `DECLARE`, avec le type d'incident correspondant (§18.4) et une échéance de qualification calculée sur `gravite_estimee`.
 
@@ -801,6 +806,8 @@ Une alerte rejoint un incident existant si elle concerne **le même `compte_uid`
 6. Anti-avalanche : au plus **1 alerte par minute** pour un même couple (compte ou cible, type). Au-delà, agréger dans la `description` (ex. « 37 signalements en 1 h »).
 
 ### 11.7 Exemples par groupe
+
+Les exemples de G2, G3 et G5 restent valables si le super admin réactive leur source ; par défaut, seules les sources de G1 et de G4 envoient des alertes (D24).
 
 **G1 · `ms-identite-ins`**
 ```json
@@ -826,9 +833,9 @@ Une alerte rejoint un incident existant si elle concerne **le même `compte_uid`
   "description": "Compte utilisé depuis PHARMACIE_RABAT_014 et PHARMACIE_SALE_007 à 12 min d'intervalle" }
 ```
 
-**G3 · `ms-entrepot-omop`**
+**G3 · `ms-entrepot-omop` (client `entrepot-omop`)**
 ```json
-{ "source": "ms-entrepot-omop", "type": "EXPORT_ANORMAL", "gravite_estimee": "GRAVE",
+{ "source": "entrepot-omop", "type": "EXPORT_ANORMAL", "gravite_estimee": "GRAVE",
   "date_detection": "2026-12-06T02:15:00Z", "compte_uid": "4410", "etablissement_id": null,
   "cible": "SCHEMA:region_fes",
   "description": "Export de 100 000 lignes en 10 min, hors projet de recherche autorisé" }
@@ -938,43 +945,40 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 | # | À faire |
 |---|---|
 | G1-1 | Créer le client `client_credentials` **`ms-macert-soc`** (audience `platform-api`, `sub = ms-macert-soc`) et transmettre son secret à G4 par un canal sûr (jamais dans Git) |
-| G1-2 | Créer un client `client_credentials` pour **chaque service source**, avec `client_id` = nom exact du service : `ms-identite-ins`, `ms-ia-fraude`, `ms-citizen-multilingual`, `ms-pharmacy-sentinel`, `ms-entrepot-omop`, `ms-health-data-exchange`, `ms-mdp-clinique`, ainsi que `ms-certification-dm-ia` (retour de décision S2). *État sur `main` :* `ms-mdp-clinique` existe déjà ; le client de l'entrepôt existe sous le nom `entrepot-omop`, à renommer `ms-entrepot-omop` |
+| G1-2 | Créer un client `client_credentials` pour **chaque service source**, avec `client_id` = nom exact du service : `ms-identite-ins`, `ms-ia-fraude`, `ms-mdp-clinique`, ainsi que `ms-certification-dm-ia` (retour de décision S2). **Fait par G1**, y compris les clients de G2 et de G5 (inutilisés tant que leurs sources sont désactivées, D24) ; l'entrepôt garde son client `entrepot-omop` |
 | G1-3 | Garantir la stabilité des claims `roles`, `uid`, `etablissements`, `etablissement_actif` (contrat utilisé par S3) |
 | G1-4 | Gateway : ajouter `ms-macert-soc` aux instances Resilience4j (circuit breaker, timeout, retry GET/HEAD) et au contrôle de santé des services en aval |
 | G1-5 | `ms-identite-ins` : envoyer `ECHECS_CONNEXION`, `CONNEXIONS_MASSIVES`, `COMPTE_BLOQUE`, `JETON_SUSPECT` |
 | G1-6 | `ms-ia-fraude` : envoyer `COMPTE_COMPROMIS`, `USURPATION` (pas la fraude financière) |
 | G1-7 | Mettre à jour `doc/payloads/EXPECTED-services-transversaux.json` : `journalisation_incident_securite` devient `POST /api/v1/macert/evenements` |
 | G1-8 | Désigner le référent du groupe (enregistré sur `ms-identite-ins`, `ms-ia-fraude` et `ms-facturation-amo`) |
-| G1-9 | Scope de service `stats.read` attribué au client de l'entrepôt (collecte de supervision, §9.9). *État sur `main` :* fait, sur le client `entrepot-omop` ; il suffit du renommage de G1-2 |
-| G1-10 | Attribuer le scope **`comptes.gestion`** au client `ms-macert-soc` (lecture des comptes sur les routes existantes, §10.1, D23). Aucune nouvelle route n'est demandée. *Souhaitable :* un scope de lecture seule accepté sur les `GET /api/v1/ins/comptes/**`, que S3 adoptera sans changement de code |
-| G1-11 | Fournir des comptes de test : 2 `ANALYSTE_CERT`, 1 `DECLARANT_HOPITAL` avec 2 établissements, 1 `SUPER_ADMIN` |
+| G1-9 | Scope de service `stats.read` attribué au client de l'entrepôt (collecte de supervision, §9.9). **Fait**, sur le client `entrepot-omop` |
+| G1-10 | Attribuer au client `ms-macert-soc` le scope de lecture seule **`comptes.lecture`** (lecture des comptes sur les routes existantes, §10.1, D23). Aucune nouvelle route n'est demandée. **Fait par G1** |
+| G1-11 | Fournir des comptes de test : 2 `ANALYSTE_CERT`, 1 `DECLARANT_HOPITAL` avec 2 établissements, 1 `AGENT_AGENCE` (référent de test). Pas de `SUPER_ADMIN` sur la plateforme : l'administration de S3 se teste avec le profil dev de G1 |
 | G1-12 | Déclarer le client de connexion **public** `macert-soc` dans `identity.frontend-clients` (authorization code + PKCE S256, sans secret, refresh token tourné) avec l'URL de retour exacte `http://localhost:5176/auth/callback` (plus celle du déploiement), et autoriser cette origine dans le CORS de la gateway (`/oauth2/token`, `/oauth2/revoke`, `/api/v1/macert/**`) |
 
 ### 13.2 G2 (Groupe B) : pharmacie et citoyen
 
 | # | À faire |
 |---|---|
-| G2-1 | `ms-citizen-multilingual` : implémenter les déclencheurs et envoyer `FAUSSE_ALERTE_PUBLIQUE`, `HAMECONNAGE`, `ABUS_PORTAIL` |
-| G2-2 | `ms-pharmacy-sentinel` : implémenter les déclencheurs et envoyer `ACCES_ANORMAL`, `COMPTE_PARTAGE`, `DONNEES_FALSIFIEES` |
-| G2-3 | Désigner le référent du groupe (enregistré sur les deux services) |
-| G2-4 | Ne **pas** envoyer les alertes sanitaires à S3 |
+| G2-1, G2-2 | **Aucun code à faire** : les sources `ms-citizen-multilingual` et `ms-pharmacy-sentinel` sont désactivées (D24). Leurs incidents sont déclarés par les RSSI |
+| G2-3 | Référent : envoyer à G4 l'`uid` d'un compte G1 existant du groupe, enregistré par l'administrateur de S3 sur les deux services |
 
 ### 13.3 G3 (Groupe A) : recherche
 
 | # | À faire |
 |---|---|
-| G3-1 | `ms-entrepot-omop` : surveiller les volumes d'export et les accès ; envoyer `EXPORT_ANORMAL`, `ACCES_NON_AUTORISE` |
-| G3-2 | Ne jamais mettre de pseudonyme ni d'identifiant patient dans la `description` |
-| G3-4 | Aligner `etablissements.csv` sur les codes d'établissement de G1 (D19) |
-| G3-3 | Désigner le référent du groupe (enregistré sur `ms-entrepot-omop`, `ms-recherche` et `ms-ia-complications`) |
-| G3-5 | Health Data Hub : collecter `GET /api/v1/macert/stats` (source `macert`) avec un jeton portant `stats.read`, et reprendre le catalogue de §9.9 |
+| G3-5 | Health Data Hub : ajouter `macert=http://<gateway>:8080/api/v1/macert/stats` à `SOURCES_STATS` (le collecteur et le jeton `stats.read` sont déjà en place), et reprendre le catalogue de §9.9 |
+| G3-1, G3-2 | **Aucun code à faire** : la source `entrepot-omop` est désactivée (D24) |
+| G3-3 | Référent : envoyer à G4 l'`uid` d'un compte G1 existant du groupe, enregistré par l'administrateur de S3 sur `ms-entrepot-omop`, `ms-recherche` et `ms-ia-complications` |
+| G3-4 | Facultatif : aligner `etablissements.csv` sur les codes d'établissement de G1 (D19) |
 
 ### 13.4 G5 (Groupe E) : échanges et hôpital
 
 | # | À faire |
 |---|---|
-| G5-1 | `ms-health-data-exchange` : envoyer `PARTENAIRE_INCONNU`, `ECHANGE_REFUSE` |
-| G5-2 | Désigner le référent du groupe (enregistré sur `ms-health-data-exchange`, `ms-hospital-discharge` et `ms-medical-scribe`) |
+| G5-1 | **Aucun code à faire** : la source `ms-health-data-exchange` est désactivée (D24) |
+| G5-2 | Référent : envoyer à G4 l'`uid` d'un compte G1 existant du groupe, enregistré par l'administrateur de S3 sur `ms-health-data-exchange`, `ms-hospital-discharge` et `ms-medical-scribe` |
 | G5-3 | Rappel : l'AI Medical Scribe se **déclare dans S1** ; un incident sur le Scribe se déclare dans S3 comme `INCIDENT_IA` |
 
 ### 13.5 Équipes internes de G4
@@ -1032,8 +1036,8 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 
 | # | Qui | Action |
 |---|---|---|
-| 1 | `ms-citizen-multilingual` (G2) | Alerte diffusée sans validation → `FAUSSE_ALERTE_PUBLIQUE`, `CRITIQUE` |
-| 2 | `ms-identite-ins` (G1) | Échecs de connexion sur le même compte → regroupée |
+| 1 | RSSI | Déclare la fausse alerte publique repérée (`POST /incidents`, type `FAUSSE_ALERTE_PUBLIQUE`, `CRITIQUE`) ; la source G2 est désactivée (D24) |
+| 2 | `ms-identite-ins` (G1) puis analyste CERT | Échecs de connexion sur le compte émetteur → nouvel incident ; l'analyste **rattache** cette alerte à l'incident déclaré (`POST /incidents/{numero}/evenements/{evenement_id}`, §9.8). Les alertes suivantes du même compte le rejoignent ensuite automatiquement (§11.5) |
 | 3 | Analyste CERT | Qualifie `CRITIQUE` en moins de 30 min ; recommande à G2 (retrait + démenti) et à G1 (suspension) |
 | 4 | Référents G2 et G1 | Appliquent et confirment |
 | 5 | Analyste CERT | Clôture avec retour d'expérience |
@@ -1042,8 +1046,8 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 
 | # | Qui | Action |
 |---|---|---|
-| 1 | `ms-citizen-multilingual` (G2) | 37 signalements du même SMS → `HAMECONNAGE` |
-| 2 | `ms-identite-ins` (G1) | 220 connexions depuis une IP → `CONNEXIONS_MASSIVES` |
+| 1 | `ms-identite-ins` (G1) | 220 connexions depuis une IP → `CONNEXIONS_MASSIVES` : incident créé automatiquement |
+| 2 | Analyste CERT | Rapproche l'incident des signalements de SMS frauduleux (pas d'alerte automatique de G2, D24) |
 | 3 | Analyste CERT | Qualifie `GRAVE` ; signale le faux site au maCERT national (hors application) |
 | 4 | Référents G1 / G2 | G1 bloque l'IP et renouvelle les codes ; G2 prévient les citoyens ; confirmations |
 | 5 | Analyste CERT | Enquête M4 sur les comptes volés ; fuite confirmée → avis CNDP ; clôture |
@@ -1116,7 +1120,7 @@ L'analyste peut fixer une autre échéance. Une recommandation en retard est sig
 | `EUREKA_URL` | `http://localhost:8761/eureka/` |
 | `MACERT_CLIENT_ID` / `MACERT_CLIENT_SECRET` | `ms-macert-soc` / fourni par G1 |
 | `S1_BASE_URL` / `S2_BASE_URL` / `S4_BASE_URL` | `http://localhost:8009` / `8010` / `8012` |
-| `MACERT_SOURCES_AUTORISEES` | `ms-identite-ins,ms-ia-fraude,ms-citizen-multilingual,ms-pharmacy-sentinel,ms-entrepot-omop,ms-health-data-exchange,ms-mdp-clinique` |
+| `MACERT_SOURCES_AUTORISEES` | `ms-identite-ins,ms-ia-fraude,ms-mdp-clinique` (G1 et G4, D24) |
 | `MACERT_DELAI_QUALIFICATION` / `_CRITIQUE` | `PT4H` / `PT30M` |
 | `MACERT_REGROUPEMENT_FENETRE` | `PT2H` |
 | `MACERT_M4_PERIODE_MAX` / `MACERT_M4_TIMEOUT` | `P31D` / `3s` |

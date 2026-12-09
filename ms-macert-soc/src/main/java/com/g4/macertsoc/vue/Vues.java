@@ -27,7 +27,7 @@ import java.util.List;
 
 /**
  * Réponses de l'API (JSON en snake_case, §8.3). Les formes suivent le contrat v2.3 et les types
- * de la maquette ({@code maquettes/src/api.ts}), base du front définitif (T29, T30).
+ * de la maquette ({@code ui/src/api.ts}), base du front définitif (T29, T30).
  */
 public final class Vues {
 

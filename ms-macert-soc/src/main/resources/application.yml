@@ -59,7 +59,7 @@ macert:
   delai-qualification: ${MACERT_DELAI_QUALIFICATION:PT4H}
   delai-qualification-critique: ${MACERT_DELAI_QUALIFICATION_CRITIQUE:PT30M}
   regroupement-fenetre: ${MACERT_REGROUPEMENT_FENETRE:PT2H}
-  sources-autorisees: ${MACERT_SOURCES_AUTORISEES:ms-identite-ins,ms-ia-fraude,ms-citizen-multilingual,ms-pharmacy-sentinel,ms-entrepot-omop,ms-health-data-exchange,ms-mdp-clinique}
+  sources-autorisees: ${MACERT_SOURCES_AUTORISEES:ms-identite-ins,ms-ia-fraude,ms-mdp-clinique}   # G1 et G4 seulement (V5)
   m4:
     periode-max: ${MACERT_M4_PERIODE_MAX:P31D}
     timeout: ${MACERT_M4_TIMEOUT:3s}
@@ -67,7 +67,7 @@ macert:
   client:
     id: ${MACERT_CLIENT_ID:ms-macert-soc}
     secret: ${MACERT_CLIENT_SECRET:}         # fourni par G1, jamais dans Git
-    scope-comptes: ${MACERT_SCOPE_COMPTES:comptes.gestion}   # scope G1 des routes /api/v1/ins/comptes/* (lecture seule dès que G1 en propose un)
+    scope-comptes: ${MACERT_SCOPE_COMPTES:comptes.lecture}   # scope G1 de lecture seule des GET /api/v1/ins/comptes/*
   services:
     identity-base-url: ${IDENTITY_BASE_URL:${IDENTITY_ISSUER:http://localhost:8001}}   # G1 joignable (jeton système, comptes)
     s1-base-url: ${S1_BASE_URL:http://localhost:8009}

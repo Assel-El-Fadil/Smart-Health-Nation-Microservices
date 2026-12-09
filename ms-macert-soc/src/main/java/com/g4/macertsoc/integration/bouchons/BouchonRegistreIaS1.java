@@ -10,7 +10,7 @@ import java.util.Optional;
 
 /**
  * Bouchon de développement/test pour S1 ({@code ms-ai-grc}), actif lorsque {@code MACERT_STUBS_ENABLED=true} (§17.2, T6).
- * Reprend le registre de démonstration de la maquette ({@code maquettes/src/data.ts}).
+ * Reprend le registre de démonstration de la maquette ({@code ui/src/data.ts}).
  */
 @Component
 @ConditionalOnProperty(name = "macert.stubs-enabled", havingValue = "true")

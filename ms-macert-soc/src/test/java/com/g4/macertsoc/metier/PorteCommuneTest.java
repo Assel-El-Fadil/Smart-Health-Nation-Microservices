@@ -95,11 +95,17 @@ class PorteCommuneTest extends BaseTestMetier {
         Reponse b = poster("/evenements", "source-identite", alerte("ms-identite-ins", "CONNEXIONS_MASSIVES", null, ip));
         assertThat(b.texte("incident_id")).isEqualTo(a);
 
-        String c = poster("/evenements", "source-citoyen", alerte("ms-citizen-multilingual", "ABUS_PORTAIL", null, "PORTAIL"))
-                .texte("incident_id");
-        Reponse d = poster("/evenements", "source-citoyen", alerte("ms-citizen-multilingual", "ABUS_PORTAIL", null, "PORTAIL"));
-        assertThat(d.texte("incident_id")).as("« PORTAIL » seul ne suffit pas").isNotEqualTo(c);
-        assertThat(lire("/incidents/" + c, "analyste").texte("type")).isEqualTo("INDISPONIBILITE");
+        // ms-citizen-multilingual (G2) est désactivée depuis V5 : réactivée le temps du test.
+        assertThat(activer("ms-citizen-multilingual", true)).isEqualTo(200);
+        try {
+            String c = poster("/evenements", "source-citoyen", alerte("ms-citizen-multilingual", "ABUS_PORTAIL", null, "PORTAIL"))
+                    .texte("incident_id");
+            Reponse d = poster("/evenements", "source-citoyen", alerte("ms-citizen-multilingual", "ABUS_PORTAIL", null, "PORTAIL"));
+            assertThat(d.texte("incident_id")).as("« PORTAIL » seul ne suffit pas").isNotEqualTo(c);
+            assertThat(lire("/incidents/" + c, "analyste").texte("type")).isEqualTo("INDISPONIBILITE");
+        } finally {
+            activer("ms-citizen-multilingual", false);
+        }
     }
 
     @Test
@@ -180,22 +186,38 @@ class PorteCommuneTest extends BaseTestMetier {
     /* ------------------------------------------------------------------ T28 · source désactivée */
 
     @Test
+    void seulesLesSourcesDeG1EtG4SontActivesAuDepart() throws Exception {
+        JsonNode sources = lire("/admin/sources", "admin").corps();
+        java.util.Map<String, Boolean> actives = new java.util.HashMap<>();
+        sources.findParents("service").forEach(s -> actives.put(s.get("service").asText(), s.get("active").asBoolean()));
+        // Les tests réactivent parfois ms-citizen-multilingual, puis la désactivent de nouveau.
+        assertThat(actives).containsEntry("ms-identite-ins", true).containsEntry("ms-ia-fraude", true)
+                .containsEntry("ms-mdp-clinique", true)
+                .containsEntry("ms-pharmacy-sentinel", false).containsEntry("entrepot-omop", false)
+                .containsEntry("ms-health-data-exchange", false);
+    }
+
+    @Test
     void uneSourceDesactiveeEstRefusee() throws Exception {
         String compte = nouvelUid();
-        assertThat(remplacer("/admin/sources/ms-citizen-multilingual", "admin", Map.of("active", false)).statut())
-                .isEqualTo(200);
+        // ms-citizen-multilingual (G2) est désactivée par V5 : refusée tant que le super admin ne la réactive pas.
+        assertThat(poster("/evenements", "source-citoyen",
+                alerte("ms-citizen-multilingual", "HAMECONNAGE", compte, "ALERTE_PUBLIQUE:ALR-1")).statut())
+                .isEqualTo(403);
+        assertThat(activer("ms-citizen-multilingual", true)).isEqualTo(200);
         try {
             assertThat(poster("/evenements", "source-citoyen",
-                    alerte("ms-citizen-multilingual", "HAMECONNAGE", compte, "ALERTE_PUBLIQUE:ALR-1")).statut())
-                    .isEqualTo(403);
+                    alerte("ms-citizen-multilingual", "HAMECONNAGE", compte, "ALERTE_PUBLIQUE:ALR-1")).statut()).isEqualTo(202);
+            JsonNode citoyen = lire("/admin/sources", "admin").corps().findParents("service").stream()
+                    .filter(s -> s.get("service").asText().equals("ms-citizen-multilingual")).findFirst().orElseThrow();
+            assertThat(citoyen.get("active").asBoolean()).isTrue();
+            assertThat(citoyen.get("derniere_alerte").asText()).as("date de la dernière alerte reçue").isNotBlank();
         } finally {
-            remplacer("/admin/sources/ms-citizen-multilingual", "admin", Map.of("active", true));
+            activer("ms-citizen-multilingual", false);
         }
-        assertThat(poster("/evenements", "source-citoyen",
-                alerte("ms-citizen-multilingual", "HAMECONNAGE", compte, "ALERTE_PUBLIQUE:ALR-1")).statut()).isEqualTo(202);
-        JsonNode citoyen = lire("/admin/sources", "admin").corps().findParents("service").stream()
-                .filter(s -> s.get("service").asText().equals("ms-citizen-multilingual")).findFirst().orElseThrow();
-        assertThat(citoyen.get("active").asBoolean()).isTrue();
-        assertThat(citoyen.get("derniere_alerte").asText()).as("date de la dernière alerte reçue").isNotBlank();
+    }
+
+    private int activer(String service, boolean active) throws Exception {
+        return remplacer("/admin/sources/" + service, "admin", Map.of("active", active)).statut();
     }
 }

@@ -139,12 +139,19 @@ export const SOURCES = {
     groupe: "G2",
     types: ["ACCES_ANORMAL", "COMPTE_PARTAGE", "DONNEES_FALSIFIEES"],
   },
-  "ms-entrepot-omop": { groupe: "G3", types: ["EXPORT_ANORMAL", "ACCES_NON_AUTORISE"] },
+  "entrepot-omop": { groupe: "G3", types: ["EXPORT_ANORMAL", "ACCES_NON_AUTORISE"] },
   "ms-health-data-exchange": { groupe: "G5", types: ["PARTENAIRE_INCONNU", "ECHANGE_REFUSE"] },
   "ms-mdp-clinique": { groupe: "G4", types: ["ACCES_ANORMAL", "ACCES_HORS_ETABLISSEMENT"] },
 } as const satisfies Record<string, { groupe: Groupe; types: readonly string[] }>;
 export type SourceService = keyof typeof SOURCES;
-export const SOURCES_AUTORISEES = Object.keys(SOURCES) as SourceService[];
+/** Sources qui envoient des alertes automatiques : G1 et G4 seulement (V5). Les autres restent dans SOURCES pour lire l'historique. */
+export const SOURCES_AUTORISEES = (Object.keys(SOURCES) as SourceService[]).filter((s) => ["G1", "G4"].includes(SOURCES[s].groupe));
+
+/** Sources à afficher à l'analyste : les sources actives par défaut, plus toute source dont des alertes ont été reçues (source réactivée par le super admin). */
+export function sourcesAffichees(evenements: { source: string }[]): SourceService[] {
+  const recues = new Set(evenements.map((e) => e.source));
+  return (Object.keys(SOURCES) as SourceService[]).filter((s) => SOURCES_AUTORISEES.includes(s) || recues.has(s));
+}
 
 export type TypeEvenement = (typeof SOURCES)[SourceService]["types"][number];
 
@@ -200,15 +207,15 @@ export const SERVICES_DESTINATAIRES: { groupe: Groupe; service: string; source: 
   { groupe: "G1", service: "ms-identite-ins", source: true },
   { groupe: "G1", service: "ms-ia-fraude", source: true },
   { groupe: "G1", service: "ms-facturation-amo", source: false },
-  { groupe: "G2", service: "ms-citizen-multilingual", source: true },
-  { groupe: "G2", service: "ms-pharmacy-sentinel", source: true },
-  { groupe: "G3", service: "ms-entrepot-omop", source: true },
+  { groupe: "G2", service: "ms-citizen-multilingual", source: false },
+  { groupe: "G2", service: "ms-pharmacy-sentinel", source: false },
+  { groupe: "G3", service: "ms-entrepot-omop", source: false },
   { groupe: "G3", service: "ms-recherche", source: false },
   { groupe: "G3", service: "ms-ia-complications", source: false },
   { groupe: "G4", service: "ms-ai-grc", source: false },
   { groupe: "G4", service: "ms-certification-dm-ia", source: false },
   { groupe: "G4", service: "ms-mdp-clinique", source: true },
-  { groupe: "G5", service: "ms-health-data-exchange", source: true },
+  { groupe: "G5", service: "ms-health-data-exchange", source: false },
   { groupe: "G5", service: "ms-hospital-discharge", source: false },
   { groupe: "G5", service: "ms-medical-scribe", source: false },
 ];

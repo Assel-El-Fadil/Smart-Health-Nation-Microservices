@@ -7,6 +7,7 @@ import {
   delaiQualificationMin,
   espacesDuCompte,
   m2Applicable,
+  sourcesAffichees,
   statutApresRecommandations,
 } from "./domain";
 import { incidentPourRegroupement } from "./store";
@@ -54,9 +55,13 @@ describe("porte commune (§11)", () => {
     expect(SOURCES["ms-pharmacy-sentinel"].groupe).toBe("G2");
     expect(SOURCES["ms-mdp-clinique"].groupe).toBe("G4");
   });
+  it("sources affichées : G1 et G4, plus une source réactivée dès sa première alerte", () => {
+    expect(sourcesAffichees([])).toEqual(["ms-identite-ins", "ms-ia-fraude", "ms-mdp-clinique"]);
+    expect(sourcesAffichees([{ source: "ms-citizen-multilingual" }])).toContain("ms-citizen-multilingual");
+  });
   it("regroupe sur le même compte dans la fenêtre de 2 h", () => {
     const d = creerDonnees();
-    expect(incidentPourRegroupement({ compte_uid: "5120", cible: "COMPTE" }, d.incidents, d.evenements)?.numero).toBe("INC-2026-0596");
+    expect(incidentPourRegroupement({ compte_uid: "3305", cible: "COMPTE" }, d.incidents, d.evenements)?.numero).toBe("INC-2026-0571");
   });
   it("ne regroupe pas au-delà de 2 h, ni sur une cible sans identifiant", () => {
     const d = creerDonnees();
@@ -64,9 +69,11 @@ describe("porte commune (§11)", () => {
     expect(incidentPourRegroupement({ compte_uid: null, cible: "COMPTE" }, d.incidents, d.evenements)).toBeUndefined();
   });
   it("ne regroupe jamais dans un incident clos ou en fausse alerte", () => {
-    const d = creerDonnees(Date.now() - 23 * 3600_000);
-    const evt = d.evenements.find((e) => e.incident_id === "INC-2026-0560")!;
-    expect(incidentPourRegroupement({ compte_uid: null, cible: evt.cible }, d.incidents, d.evenements)).toBeUndefined();
+    const d = creerDonnees();
+    const termine = d.incidents.find((i) => (i.statut === "CLOS" || i.statut === "FAUSSE_ALERTE") && i.evenements.length > 0)!;
+    const evt = d.evenements.find((e) => e.evenement_id === termine.evenements[0])!;
+    const juste_apres = new Date(evt.recu_le).getTime() + 10 * 60_000;
+    expect(incidentPourRegroupement({ compte_uid: evt.compte_uid, cible: evt.cible }, d.incidents, d.evenements, juste_apres)).toBeUndefined();
   });
 });
 

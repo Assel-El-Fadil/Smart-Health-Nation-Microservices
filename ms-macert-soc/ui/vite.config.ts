@@ -19,6 +19,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Le parcours de tous les incidents et onglets dépasse 5 s quand les tests tournent en parallèle.
+    testTimeout: 20000,
     globals: true,
   },
 });

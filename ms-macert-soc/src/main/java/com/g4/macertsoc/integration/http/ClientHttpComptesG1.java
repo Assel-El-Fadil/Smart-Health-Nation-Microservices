@@ -41,15 +41,15 @@ import java.util.function.Supplier;
  * {@code {compte: {id, nom, prenom, roles, statut_compte}, …}}, listes au format
  * {@code {content, page, size, total_elements, total_pages}}.
  * <p>
- * G1 protège ces routes par le scope {@code comptes.gestion} (ou le rôle SUPER_ADMIN) ; le scope demandé est
- * réglable ({@code MACERT_SCOPE_COMPTES}) pour passer à un scope de lecture seule dès que G1 en propose un.
+ * G1 ouvre les {@code GET} de ces routes au scope de lecture seule {@code comptes.lecture}, attribué au client
+ * {@code ms-macert-soc} ; le scope demandé reste réglable ({@code MACERT_SCOPE_COMPTES}).
  * Délai de 3 s, une nouvelle tentative.
  */
 @Component
 @ConditionalOnProperty(name = "macert.stubs-enabled", havingValue = "false", matchIfMissing = true)
 public class ClientHttpComptesG1 implements ClientComptesG1 {
 
-    static final String SCOPE_PAR_DEFAUT = "comptes.gestion";
+    static final String SCOPE_PAR_DEFAUT = "comptes.lecture";
     static final String COMPTES = "/api/v1/ins/comptes/";
     /** Au-delà, la liste des analystes est tronquée (100 par page). */
     static final int PAGES_MAX = 10;

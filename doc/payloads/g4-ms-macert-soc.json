@@ -91,6 +91,7 @@
   "sources_autorisees": {
     "ms-identite-ins": {
       "groupe": "G1",
+      "active": true,
       "types": [
         "ECHECS_CONNEXION",
         "CONNEXIONS_MASSIVES",
@@ -100,6 +101,7 @@
     },
     "ms-ia-fraude": {
       "groupe": "G1",
+      "active": true,
       "types": [
         "COMPTE_COMPROMIS",
         "USURPATION"
@@ -107,6 +109,7 @@
     },
     "ms-citizen-multilingual": {
       "groupe": "G2",
+      "active": false,
       "types": [
         "FAUSSE_ALERTE_PUBLIQUE",
         "HAMECONNAGE",
@@ -115,14 +118,16 @@
     },
     "ms-pharmacy-sentinel": {
       "groupe": "G2",
+      "active": false,
       "types": [
         "ACCES_ANORMAL",
         "COMPTE_PARTAGE",
         "DONNEES_FALSIFIEES"
       ]
     },
-    "ms-entrepot-omop": {
+    "entrepot-omop": {
       "groupe": "G3",
+      "active": false,
       "types": [
         "EXPORT_ANORMAL",
         "ACCES_NON_AUTORISE"
@@ -130,6 +135,7 @@
     },
     "ms-health-data-exchange": {
       "groupe": "G5",
+      "active": false,
       "types": [
         "PARTENAIRE_INCONNU",
         "ECHANGE_REFUSE"
@@ -137,12 +143,14 @@
     },
     "ms-mdp-clinique": {
       "groupe": "G4",
+      "active": true,
       "types": [
         "ACCES_ANORMAL",
         "ACCES_HORS_ETABLISSEMENT"
       ]
     }
   },
+  "sources_note": "D24 : seules les sources de G1 et G4 sont actives ; celles de G2, G3 et G5 sont désactivées (migration V5), réactivables par le super admin (PUT /admin/sources/{service}).",
   "endpoints_exposes": [
     {
       "id": "declarer_incident",
@@ -1053,7 +1061,7 @@
       "vers": "ms-identite-ins (G1)",
       "method": "GET",
       "endpoint": "/api/v1/ins/comptes/analystes-cert?page=&size=100&sort=id",
-      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.gestion (lecture seule dès que G1 en propose un)",
+      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.lecture (lecture seule)",
       "but": "Liste des analystes assignables (GET /analystes) ; toutes les pages (10 au plus) ; comptes non ACTIF écartés par S3 ; cache 5 min, jamais en base",
       "response_200_example": {
         "content": [
@@ -1080,7 +1088,7 @@
       "vers": "ms-identite-ins (G1)",
       "method": "GET",
       "endpoint": "/api/v1/ins/comptes/{route}/{id}",
-      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.gestion (lecture seule dès que G1 en propose un)",
+      "authentification": "Jeton client_credentials, sub = ms-macert-soc, scope comptes.lecture (lecture seule)",
       "but": "Vérifier un analyste assigné (route analystes-cert, ACTIF) ou un référent (ACTIF) avant de l'enregistrer",
       "routes_essayees_pour_un_referent": [
         "analystes-cert",
@@ -1216,11 +1224,8 @@
     "ms-macert-soc",
     "ms-identite-ins",
     "ms-ia-fraude",
-    "ms-citizen-multilingual",
-    "ms-pharmacy-sentinel",
-    "ms-entrepot-omop",
-    "ms-health-data-exchange",
     "ms-mdp-clinique",
-    "ms-certification-dm-ia"
+    "ms-certification-dm-ia",
+    "entrepot-omop"
   ]
 }

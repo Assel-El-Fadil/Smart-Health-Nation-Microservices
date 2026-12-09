@@ -13,7 +13,7 @@ G4 : ajoutez ici l'implémentation du service et exposez sa documentation OpenAP
 
 | Dossier | Contenu |
 | :--- | :--- |
-| [`maquettes/`](maquettes/README.md) | Maquette interactive de tous les écrans de S3 (React + Vite), base du front définitif |
+| [`ui/`](ui/README.md) | Front de S3 (React + Vite) : mode réel branché sur S3, ou mode maquette avec données simulées |
 | [`../doc/g4-ms-macert-soc-integration.md`](../doc/g4-ms-macert-soc-integration.md) | Document d'intégration v2.4 (contrat de référence) |
 | [`supervision/`](supervision/g4-ms-macert-soc-supervision-catalogue.md) | Statistiques exposées au Health Data Hub de G3 (`GET /stats`) : catalogue et exemple JSON |
 
