@@ -1,5 +1,5 @@
 target/
-maquettes/
+ui/
 .mvn/
 mvnw
 mvnw.cmd

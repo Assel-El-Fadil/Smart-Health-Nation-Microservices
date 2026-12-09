@@ -1,7 +1,7 @@
-# Maquettes de S3 (maCERT-Santé & SOC)
+# Front de S3 (maCERT-Santé & SOC)
 
-Maquette cliquable du service **S3 · `ms-macert-soc`** (groupe G4). Elle suit le contrat
-[`doc/g4-ms-macert-soc-integration.md`](../../doc/g4-ms-macert-soc-integration.md) **v2.2** et
+Interface web du service **S3 · `ms-macert-soc`** (groupe G4), en React + Vite. Il suit le contrat
+[`doc/g4-ms-macert-soc-integration.md`](../../doc/g4-ms-macert-soc-integration.md) **v2.4** et
 [`doc/payloads/g4-ms-macert-soc.json`](../../doc/payloads/g4-ms-macert-soc.json) :
 
 - mêmes valeurs ;
@@ -9,15 +9,17 @@ Maquette cliquable du service **S3 · `ms-macert-soc`** (groupe G4). Elle suit l
 - mêmes champs JSON ;
 - mêmes endpoints.
 
-Elle sert à **montrer** le service (soutenance, autres groupes) et de **base** au front définitif.
+Deux modes :
+- **mode réel** (`npm run dev:reel`, `npm run build:reel`, image Docker) : branché sur S3 et la connexion G1 ;
+- **mode maquette** (`npm run dev`) : données simulées, sans backend, pour montrer les écrans.
 
 ## Lancer
 
 ```bash
-cd ms-macert-soc/maquettes
+cd ms-macert-soc/ui
 npm install
 npm run dev        # http://localhost:5176
-npm test           # 46 tests : règles du contrat, parcours de tous les écrans, mode réel
+npm test           # 47 tests : règles du contrat, parcours de tous les écrans, mode réel
 npm run build
 ```
 
@@ -95,6 +97,24 @@ Prérequis côté G1 (à demander au groupe 1) :
 - un client public `macert-soc` (sans secret, PKCE obligatoire) ;
 - l'URL de retour exacte `http://localhost:5176/auth/callback` ;
 - l'origine `http://localhost:5176` autorisée par le CORS de la gateway.
+
+## Déploiement (Proxmox, Docker)
+
+Le `Dockerfile` construit le front en mode réel (`npm run build:reel`) puis le sert avec nginx. nginx relaie `/api/v1/macert/**`, `/oauth2/token` et `/oauth2/revoke` vers la gateway G1 : même origine, donc aucun CORS à régler.
+
+```bash
+docker build -t macert-soc-front .
+docker run -d --name macert-soc-front -p 5176:80 -e GATEWAY_URL=http://192.168.1.10:8080 macert-soc-front
+```
+
+| Réglage | Quand | Défaut |
+|---|---|---|
+| `VITE_G1_AUTHORIZE_URL` (`--build-arg`) | Construction | `http://192.168.1.10:8080/oauth2/authorize` |
+| `VITE_G1_REDIRECT_URI` (`--build-arg`) | Construction | `http://192.168.1.14:5176/auth/callback` |
+| `VITE_G1_CLIENT_ID` (`--build-arg`) | Construction | `macert-soc` |
+| `GATEWAY_URL` (`-e`) | Démarrage | `http://192.168.1.10:8080` |
+
+L’URL de retour doit être déclarée **à l’identique** chez G1, sur le client `macert-soc` (`MACERT_FRONT_REDIRECT_URIS`), sinon la connexion est refusée.
 
 ## Écarts corrigés par rapport à la première maquette
 
