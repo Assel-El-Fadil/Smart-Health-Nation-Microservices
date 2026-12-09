@@ -81,7 +81,8 @@ public class G1PharmacistDirectory {
         }
         var form = new LinkedMultiValueMap<String, String>();
         form.add("grant_type", "client_credentials");
-        form.add("scope", "comptes.gestion");
+        // G1's read-only scope permits GET on professional account endpoints, including pharmacists.
+        form.add("scope", "comptes.lecture");
         try {
             AccessToken token = client.post().uri(baseUrl + "/oauth2/token")
                     .headers(headers -> headers.setBasicAuth(clientId, secret))
