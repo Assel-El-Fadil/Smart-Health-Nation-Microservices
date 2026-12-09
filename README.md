@@ -38,6 +38,26 @@ Afin de garantir la cohérence entre l'arborescence Git, le DNS interne Docker/P
 
 ---
 
+## Ports locaux et flux du portail citoyen
+
+Pour le développement local, le microservice `ms-citizen-multilingual` utilise
+les ports suivants :
+
+| Composant | Adresse locale | Usage |
+| :--- | :--- | :--- |
+| Frontend Citizen Layer (Docker/Nginx) | `http://localhost` (`80:80`) | Interface d'accueil citoyenne |
+| Frontend Citizen Layer (Vite) | `http://localhost:80` par défaut | Développement frontend ; configurable avec `CITIZEN_FRONTEND_PORT` |
+| Backend `ms-citizen-multilingual` | `http://localhost:8005` | API FastAPI et documentation OpenAPI (`/docs`) |
+| API Gateway | `http://localhost:8080` | Point d'entrée inter-microservices |
+| Frontend d'authentification G1 | `http://localhost:5174` en local | Point d'entrée de la connexion et de la sélection d'espace |
+
+Le bouton « Se connecter » du Citizen Layer redirige vers le frontend G1.
+Le groupe G1 prend en charge la connexion OAuth2/OIDC, le callback, les tokens
+et les rôles. Après authentification, G1 redirige directement l'utilisateur
+vers l'espace du microservice `ms-mdp-clinique` selon ses droits. Le Citizen
+Layer ne reçoit donc pas de callback d'authentification et ne gère pas la
+session OIDC.
+
 ## Prérequis
 - **Proxmox VE** (Postes salle TP4) ou environnement local
 - **Docker** et **Docker Compose**
