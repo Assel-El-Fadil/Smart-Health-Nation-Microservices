@@ -45,6 +45,7 @@ The gateway finds services in Eureka (`lb://<name>`). Only set these to force a 
 | Variable | Status | Allowed values | Default | Example | Guidelines |
 |---|---|---|---|---|---|
 | `FRAUDE_SERVICE_URI` | **Check** | `lb://ms-ia-fraude` or `http://<host>:8003` | `lb://ms-ia-fraude` | `http://192.168.1.11:8003` | ms-ia-fraude now registers in Eureka (`EUREKA_ENABLED=true` on its side). Then remove the line and the default (Eureka) applies. Keep a direct URL only if ms-ia-fraude runs without Eureka. |
+| `RECHERCHE_SERVICE_URI` | Optional | `lb://ms-recherche` or `http://<host>:8007` | `lb://ms-recherche` | `http://192.168.1.13:8007` | Leave unset if ms-recherche registers in Eureka under the name `ms-recherche`. Set a direct URL only if it runs without Eureka. |
 | `IDENTITY_SERVICE_URI` (Advanced) | Optional | `lb://ms-identite-ins` or `http://<host>:8001` | `lb://ms-identite-ins` | | Leave unset. |
 | `FACTURATION_SERVICE_URI` (Advanced) | Optional | `lb://ms-facturation-amo` or `http://<host>:8002` | `lb://ms-facturation-amo` | | Leave unset. |
 

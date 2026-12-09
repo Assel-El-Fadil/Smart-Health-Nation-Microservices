@@ -90,6 +90,7 @@ Each client is created only if its redirect URIs are set. Rules for every URI:
 |---|---|---|---|---|---|
 | `SENTINEL_CLIENT_ID` | Optional | client id | `pharmacy-sentinel` | | Pharmacy Sentinel (React). Keep the default. |
 | `SENTINEL_REDIRECT_URIS` | **Check** | list of URLs | empty = not created | `http://192.168.1.10:5173/auth/callback` | Sentinel's real callback on the server. |
+| `SENTINEL_POST_LOGOUT_REDIRECT_URIS` | **Check** | list of URLs | empty (dev: `http://localhost:5173/`) | `http://192.168.1.10:5173/` | Sentinel's home page after `/connect/logout`. Keep the final `/`: it must match exactly. (`G1_PORTAL_POST_LOGOUT_REDIRECT_URIS` is for the `g1-portal` client only.) |
 | `G1_PORTAL_CLIENT_ID` | Optional | client id | `g1-portal` | | G1 frontends: space-selector-ui and g1-portal-ui. Keep the default: `space-selector-ui` uses it. |
 | `G1_PORTAL_REDIRECT_URIS` | **Required** | list of URLs | empty = not created | `http://192.168.1.10:5174/auth/callback,http://192.168.1.10:5173/auth/callback` | One `/auth/callback` per G1 frontend. Without the selector's URL, its login button gets a 400 error. |
 | `G1_PORTAL_POST_LOGOUT_REDIRECT_URIS` | **Required** | list of URLs | empty | `http://192.168.1.10:5174/` | The selector's home page, **with** the final `/`. Without it, "Se déconnecter" gets a 400 error. |
