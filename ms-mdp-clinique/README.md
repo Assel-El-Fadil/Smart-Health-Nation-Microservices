@@ -5,7 +5,7 @@
 | Service Name | `ms-mdp-clinique` |
 | Groupe | G4 — Gouvernance IA, Cybersécurité & DPI |
 | Rôle fonctionnel | Dossier Médical Partagé / DPI centralisé basé sur l'INS (HL7 FHIR R4 / DICOM) couvrant consultations, prescriptions, biologie et consentement. |
-| IP Proxmox | `192.168.1.14` |
+| IP Proxmox | `172.16.1.224` |
 | Port | `8012` |
 | Route API Gateway | `/fhir/v1/mdp/**` |
 
@@ -15,9 +15,9 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 
 | Disponible | Pas encore disponible |
 | :--- | :--- |
-| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Écritures et lectures par les services G5 / G2 en leur nom propre |
-| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | Connexion au portail patient (livrée par G1) |
-| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | Affichage du consentement enregistré dans le portail |
+| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Connexion réelle au portail avec G1 : le code est prêt, le client `mdp-portal` reste à enregistrer chez G1 |
+| `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | |
+| `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | |
 | Lectures FHIR (`GET`) et `$everything`, filtrées par rôle et par patient | |
 | Consentement recherche (`GET` / `PUT /fhir/v1/mdp/patient/{ins}/research-consent`, le patient lui-même) | |
 | Dépôt et téléchargement des fichiers attachés (MinIO), `POST DocumentReference` | |
@@ -29,7 +29,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | Dispensations : consommation du Topic C (événement Kafka de G2), rejets sur `<topic>.dlq` | |
 | Topic B : consommation des dossiers de G5 | |
 | Alertes vers S3 (`ms-macert-soc`) : accès anormal, accès hors établissement | |
-| Portail patient (dossier et fichiers) | |
+| Portail patient (dossier, fichiers, consentement) avec connexion OIDC via G1 | |
 | Topic A : publication du dossier complet (Bundle FHIR, clé = INS) à chaque écriture sur un patient ayant consenti à la recherche | |
 
 Le découpage par phase est dans [`implementation-plan.md`](implementation-plan.md).
@@ -45,6 +45,7 @@ curl http://localhost:8012/health
 
 | Adresse | Contenu |
 | :--- | :--- |
+| `http://localhost:5174` | Portail patient (voir §3) |
 | `http://localhost:8012/docs` | Interface OpenAPI (spécification : `/docs/openapi.json`) |
 | `http://localhost:8012/metrics` | Métriques Prometheus |
 | `http://localhost:8761` | Eureka local |
@@ -83,6 +84,28 @@ La matrice utilise les valeurs de la claim `roles` telles que G1 les émet : `RE
 | `PATIENT` | Son propre dossier (claim `ins`, émise par `ms-identite-ins`) |
 | `PHARMACIEN` | `MedicationRequest?status=active`, `AllergyIntolerance`, `Patient` réduit |
 | `ANALYSTE_CERT` ou service `ms-macert-soc` | `AuditEvent` uniquement |
+
+### Connexion au portail patient
+
+Le portail ([`portal/`](portal/)) a deux modes, choisis à la construction (variables Vite) :
+
+| Mode | Quand | Connexion |
+| :--- | :--- | :--- |
+| OIDC (réel) | `VITE_OIDC_AUTHORITY` renseignée | Le visiteur est envoyé sur la page de G1 (CIN + code), revient sur `/auth/callback` ; jeton renouvelé automatiquement, bouton « Déconnexion » |
+| Développement | `VITE_OIDC_AUTHORITY` absente | `http://localhost:5174/consent?token=<jeton PATIENT>` (jeton de développement ci-dessus) |
+
+| Variable | Valeur par défaut |
+| :--- | :--- |
+| `VITE_OIDC_AUTHORITY` | aucune (OIDC désactivé) ; l'adresse de la gateway, `http://localhost:8080` en local |
+| `VITE_OIDC_CLIENT_ID` | `mdp-portal` |
+| `VITE_OIDC_SCOPE` | `openid profile` |
+
+G1 doit enregistrer `mdp-portal` comme client public (PKCE), avec l'adresse du portail suivie de `/auth/callback` (retour) et de `/` (après déconnexion), et autoriser cette adresse en CORS sur la gateway. Le conteneur `mdp-portal` du `docker-compose.yml` est construit sans ces variables : il est en mode développement. Pour essayer OIDC, depuis `portal/` :
+
+```bash
+npm install
+VITE_OIDC_AUTHORITY=http://localhost:8080 npm run dev
+```
 
 ## 4. Exemple : créer une consultation
 
@@ -267,7 +290,27 @@ curl -i "$BASE/Observation?patient=pat-001" -H "authorization: Bearer $PHARMACIE
 curl -s "$BASE/AuditEvent?agent=9&date=ge2026-01-01&date=le2030-12-31" -H "authorization: Bearer $CERT"
 ```
 
-Aucun dépôt de fichier n'existe encore dans l'API. Pour tester le téléchargement, placer à la main dans le bucket le fichier que référence la consultation de démonstration :
+Le médecin associé à la consultation envoie un fichier (`pdf`, `dicom`, `jpeg` ou `png`), puis le rattache au dossier avec un `DocumentReference` : sans lui, le fichier n'en fait pas partie.
+
+```bash
+printf '%%PDF-1.4\nCompte rendu de demonstration\n' > compte-rendu.pdf
+
+curl -i -X POST $BASE/files -H "authorization: Bearer $DOCTOR" \
+  -F "file=@compte-rendu.pdf;type=application/pdf" -F patient=pat-001 -F encounter=cons-043   # 201
+
+curl -i -X POST $BASE/DocumentReference \
+  -H "authorization: Bearer $DOCTOR" -H 'content-type: application/fhir+json' \
+  -d '{"resourceType":"DocumentReference","status":"current",
+       "type":{"coding":[{"code":"other"}]},"subject":{"reference":"Patient/pat-001"},
+       "description":"Compte rendu",
+       "content":[{"attachment":{"contentType":"application/pdf",
+         "url":"/fhir/v1/mdp/files/patient-pat-001/consult-cons-043/compte-rendu.pdf"}}],
+       "context":{"encounter":[{"reference":"Encounter/cons-043"}]}}'                        # 201
+
+curl -i $BASE/files/patient-pat-001/consult-cons-043/compte-rendu.pdf -H "authorization: Bearer $PATIENT"   # 200
+```
+
+Le fichier que référence la consultation de démonstration `cons-042` n'est pas dans le bucket. Pour le télécharger, le placer à la main :
 
 ```bash
 echo "Bilan de démonstration" | docker exec -i mdp-minio sh -c \
@@ -286,7 +329,8 @@ TOKEN=$(curl -s -X POST http://localhost:8012/dev/mint-token \
   -H 'content-type: application/json' -d '{"uid":"7","roles":["PATIENT"],"ins":"INS-0000000001"}' | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
 curl -i -X PUT http://localhost:8012/fhir/v1/mdp/patient/INS-0000000001/research-consent \
   -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"granted":false}'
-curl -i http://localhost:8012/fhir/v1/mdp/patient/INS-0000000001/research-consent \n  -H "authorization: Bearer $TOKEN"          # valeur enregistrée, même corps que la réponse du PUT
+curl -i http://localhost:8012/fhir/v1/mdp/patient/INS-0000000001/research-consent \
+  -H "authorization: Bearer $TOKEN"          # valeur enregistrée, même corps que la réponse du PUT
 ```
 
 ### Supervision (`GET /fhir/v1/mdp/stats`)

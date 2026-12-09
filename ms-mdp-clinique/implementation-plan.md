@@ -159,7 +159,7 @@ Carried into Phase 2: the JWT validation with a real `ms-identite-ins` token is 
 
 **Goal**: every route in DPI_Ref §4.2 answers. Matrix fully applied. Files uploadable and downloadable.
 
-**Status** (2026-12-06): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor), `POST Observation`, `POST Composition`, `POST MedicationRequest` (assigned doctor) and `POST AllergyIntolerance` (doctor who has seen the patient) are built ✅, as are the read side of the matrix for user roles and `ms-macert-soc` (`ReadPermissionFilter`), read auditing, `uid` as the audit agent key and a local MinIO ✅. `DocumentReference`, `POST /files` and consent followed. Remaining: the G5 / G2 service scopes (their reads are refused until then). The dispensation write moved to Phase 4a (Kafka Topic C, decided 6 Dec 2026).
+**Status** (2026-12-06): Person 1's read catalog, `$everything`, `AuditEvent` forensic search, and MinIO streaming are built ✅. Of Person 2's part, `GET /fhir/v1/mdp/stats`, `PATCH Encounter` (reception, assigned doctor), `POST Observation`, `POST Composition`, `POST MedicationRequest` (assigned doctor) and `POST AllergyIntolerance` (doctor who has seen the patient) are built ✅, as are the read side of the matrix for user roles and `ms-macert-soc` (`ReadPermissionFilter`), read auditing, `uid` as the audit agent key and a local MinIO ✅. `DocumentReference`, `POST /files` and consent followed. No G5 / G2 service scope is needed (closed 2026-12-07, `BACKLOG.md`, read access for other services). The dispensation write moved to Phase 4a (Kafka Topic C, decided 6 Dec 2026).
 
 Open on `POST Observation`:
 - A wrong observation cannot be marked as such: the model has no `status`, so the correction sits beside the original. Adding one is a schema change, to agree with Person 1.
@@ -243,13 +243,13 @@ Open on `POST Observation`:
 
 **Goal**: patient can see their dossier and toggle research consent.
 
-**Status** (2026-12-08): Portal built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle UI, and `mdp-portal` container in `docker-compose.yml`. The endpoint the toggle calls is built (Person 2, §2) and was checked with a real patient token. The portal login is G1's work; they push it when ready. Open: the consent page does not yet load the stored value; the `GET` for it is built (`BACKLOG.md`).
+**Status** (2026-12-09): Portal built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle that shows the stored value, and `mdp-portal` container in `docker-compose.yml`. The consent endpoint (Person 2, §2) was checked with a real patient token. Sign-in through G1 (OIDC, authorization code + PKCE) is in the portal, built by Person 2 with Person 1's agreement; a login against the real G1 waits for them to register the `mdp-portal` client.
 
-- Upstream G1 auth token (`?token=...` / sessionStorage, decoded for `INS`) — no `/login` route needed
+- Sign-in: OIDC through the gateway when `VITE_OIDC_AUTHORITY` is set (callback `/auth/callback`); otherwise the `?token=` development fallback. The token is decoded for `ins` — no `/login` route
 - Dossier view page: calls `GET /fhir/v1/mdp/Patient/{patientId}/$everything` scoped to own INS
 - Renders Patient header, Conditions (`problem-list-item` + `encounter-diagnosis`), Allergies, Encounters list, per-Encounter detail (Observations, Prescriptions + Dispensations, Procedures, Compositions)
 - Attached documents: click → `GET /fhir/v1/mdp/files/{storage_key}` streamed
-- Consent toggle UI → calls `PUT /fhir/v1/mdp/patient/{ins}/research-consent`
+- Consent toggle UI → reads with `GET`, saves with `PUT /fhir/v1/mdp/patient/{ins}/research-consent`
 - Portal served from its own container (`mdp-portal`) in `docker-compose.yml` (Person 1 adds the block, Person 2 reviews)
 
 **Done when**
@@ -325,7 +325,7 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `etablissements.csv` referential (one establishment code across the platform) | G3 (owns CSV) + G1 (emits it in `etablissement_actif`) + G5 (sends it as `serviceProvider`) | ✅ Resolved 2026-12-09 — G1 verified (class `main` `e8f5fee`), G5 confirmed | `organizations.json` holds G3's 9 codes; demo re-based on `CHU-RAB-01`. `ACCES_HORS_ETABLISSEMENT`, which needed them, is built. Pharmacies are not in the CSV |
 | G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
 | PATIENT accounts in G1 | G1 | ✅ Done — accounts are created from an INS (`/api/v1/ins/comptes/patients`) and tokens carry `ins` | Tried with a real token 2026-12-08 (reads and consent) |
-| Portal login | G1 | 🔸 G1's work, pushed when ready | Portal keeps taking the token from `?token=` / sessionStorage |
+| Portal OIDC client `mdp-portal` | G1 | 🔸 Code done on our side; G1 to register the client and allow the portal origin (CORS) | Without OIDC configured the portal takes `?token=` |
 | `ms-macert-soc` `client_credentials` client, for S3's `AuditEvent` read | G1 | ✅ Merged into this branch 2026-12-09 (class `main` `e8f5fee`) | We check only `sub=ms-macert-soc`; shared test secret in `SHARED-TEST-CREDENTIALS.md`; run by the real S3 on 2026-12-09 (local, dev secret, no gateway); not yet against the live gateway |
 | Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | ✅ Decided 2026-12-07 — not pursued | Final rule = the fallback in `conventions.md` §4 (role used to pass the matrix); it labels the audit line only |
 | G3 adds Kafka consumer for Topic A | G3 | ✅ Done — G3 confirmed 2026-12-07 their Topic A reader is built | Topic name settled: `g4.dossier.research-consented` (env var `KAFKA_TOPIC_A`) |

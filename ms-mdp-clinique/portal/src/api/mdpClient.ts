@@ -109,6 +109,19 @@ export async function downloadAttachedFile(fileUrl: string, token: string, filen
   URL.revokeObjectURL(objectUrl);
 }
 
+export async function fetchResearchConsent(ins: string, token: string): Promise<ConsentUpdateResponse> {
+  const response = await fetch(`/fhir/v1/mdp/patient/${encodeURIComponent(ins)}/research-consent`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response));
+  }
+  return (await response.json()) as ConsentUpdateResponse;
+}
+
 export async function updateResearchConsent(
   ins: string,
   granted: boolean,
