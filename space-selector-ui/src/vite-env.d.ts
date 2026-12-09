@@ -1,10 +1,14 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** URL du portail G1 (espace Inspecteur AMO). Dev : port 5173. */
+  /** Public URL of the platform (api-gateway). Default: same host as the page, port 8080. */
+  readonly VITE_GATEWAY_URL?: string;
+  /** OAuth2 client of the G1 frontends in ms-identite-ins. Default: g1-portal. */
+  readonly VITE_OIDC_CLIENT_ID?: string;
+  /** URL of g1-portal-ui (Inspecteur AMO space). */
   readonly VITE_G1_PORTAL_URL?: string;
-  /** URL de recherche-ui (espaces Chercheur et Comité). Dev : port 5175. */
-  readonly VITE_RECHERCHE_UI_URL?: string;
+  /** "true": use a fake token instead of logging in (dev server only, design work). */
+  readonly VITE_USE_MOCK_TOKEN?: string;
 }
 
 interface ImportMeta {

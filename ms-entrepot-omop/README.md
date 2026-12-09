@@ -97,7 +97,7 @@ Les ressources non conservées sont ignorées et comptées dans le journal d'ing
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `journal_ingestion` | `id`, `recu_le`, `client_sub`, `region`, `statut` (`accepte`, `rejete`, `exclu`), `nb_recues`, `nb_gardees`, `nb_ecartees`, `erreur` | Savoir qui a envoyé quoi, quand, et ce qu'on en a fait                                                                 |
 | `opposition`        | `pseudonyme`, `date_opposition`, `source`                                                                                            | Exclure les patients opposés. Copie locale tenue à jour par les messages de G5, avec une resynchronisation quotidienne |
-| `rapport_qualite`   | `id`, `date`, `region`, `table_cible`, `regle`, `nb_lignes`, `nb_anomalies`, `bloquant`                                              | `GET /quality/reports`                                                                                                 |
+| `rapport_qualite`   | `id`, `date`, `region`, `table_cible`, `regle`, `nb_lignes`, `nb_anomalies`, `bloquant`                                              | `GET /api/v1/entrepot/quality/reports`                                                                                 |
 
 ## 5. Configuration
 
@@ -112,7 +112,7 @@ Les ressources non conservées sont ignorées et comptées dans le journal d'ing
 | `IDENTITY_JWK_SET_URI`   | `http://localhost:8001/oauth2/jwks`                      | Clés publiques de `ms-identite-ins` (URL directe)                           |
 | `JWT_AUDIENCE`           | `platform-api`                                           | `aud` attendu                                                               |
 | `ROLES_CLAIM`            | *(à fixer avec G1)*                                      | Nom du claim qui porte les rôles                                            |
-| `INGEST_SCOPE`           | *(à fixer avec G1)*                                      | Scope requis pour appeler `/ingest/fhir`, ex. `entrepot.ingest`             |
+| `INGEST_SCOPE`           | *(à fixer avec G1)*                                      | Scope requis pour appeler `/api/v1/entrepot/ingest/fhir`, ex. `entrepot.ingest` |
 | `EUREKA_URL`             | `http://localhost:8761/eureka/`                          | Serveur Eureka                                                              |
 
 Le vrai fichier `.env` n'est jamais poussé sur GitHub ; seul `.env.example` l'est.
@@ -140,15 +140,35 @@ Tous les endpoints sont servis **sous le préfixe `/api/v1/entrepot`**, car la g
 | `GET /api/v1/entrepot/stats`              | administrateur | rôle `admin`      | Volumes par région et par table                                 |
 | `GET /docs`                               | développeurs   | —                 | Documentation OpenAPI                                           |
 
-**Réponses de `POST /ingest/fhir`**
+**Réponses de `POST /api/v1/entrepot/ingest/fhir`**
 
-| Code  | Cas                                                                                                                                                                                      |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200` | Bundle traité : `{"statut": "accepte", "region": "region_fes", "nb_recues": 128, "nb_gardees": 120, "nb_ecartees": 8}`. Un patient opposé renvoie aussi `200`, avec `"statut": "exclu"`. |
-| `400` | Bundle qui n'est pas du FHIR R4 valide                                                                                                                                                   |
-| `401` | Jeton absent ou invalide                                                                                                                                                                 |
-| `403` | Jeton valide, mais client non autorisé                                                                                                                                                   |
-| `422` | Établissement inconnu : la région ne peut pas être déterminée                                                                                                                            |
+> ⚠️ **Changement de contrat HTTP ** — à communiquer 
+> consommateur de l'API : le succès renvoie désormais **`200`** (et non `201`) avec le
+> nouveau format ci-dessous ; les rejets utilisent `400` / `422` ; une erreur interne
+> renvoie `500`. Les codes `401` / `403` (sécurité JWT) sont inchangés.
+
+Corps de réponse en cas de succès (`200`) :
+
+```json
+{
+  "statut": "accepte",
+  "regions": ["region_fes"],
+  "inseres":  {"region_fes": {"person": 1, "visit_occurrence": 2}},
+  "supprimes": {"region_fes": {"person": 0}},
+  "nb_anomalies": 3
+}
+```
+
+| Code  | Cas                                                                                                                                                                                                                                             |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200` | Bundle traité. `"statut": "accepte"` : données écrites (voir le format ci-dessus). `"statut": "sans_region"` : aucune région n'a pu être déterminée depuis le référentiel → `regions: []`, aucune écriture ; **ce n'est pas une ingestion réussie**, c'est un trou de référentiel signalé explicitement. |
+| `400` | Bundle **illisible** (pas un FHIR R4 exploitable).                                                                                                                                                                                              |
+| `401` | Jeton absent ou invalide.                                                                                                                                                                                                                       |
+| `403` | Jeton valide, mais scope d'ingestion (`INGEST_SCOPE`) absent.                                                                                                                                                                                    |
+| `422` | Bundle **inutilisable** (structure FHIR lisible mais inexploitable : entrées invalides, etc.).                                                                                                                                                  |
+| `500` | Erreur interne (écriture OMOP, journal d'ingestion, erreur de programmation). Réponse **générique**, sans aucune donnée sensible (ni INS, ni pseudonyme, ni contenu médical).                                                                    |
+
+Les réponses d'erreur (`400`, `422`, `500`) ont la forme générique `{"detail": "..."}` et n'exposent **jamais** de donnée patient ni d'identifiant interne. Un JSON syntaxiquement invalide est rejeté directement par FastAPI (`422`).
 
 Le contrat détaillé sera publié dans `doc/payloads/g3-ms-entrepot-omop.json`.
 
@@ -166,12 +186,14 @@ Le script idempotent `db/02_roles_readonly.sql` crée le rôle `entrepot_readonl
 - `CONNECT` sur la base, `USAGE` et `SELECT` (tables actuelles et futures) sur `region_fes`, `region_rabat`, `region_tanger` (et `vocab` s'il existe).
 - Aucun droit d'écriture (`INSERT`, `UPDATE`, `DELETE`) et révocation explicite de tout accès à `admin` (ainsi que `analytics` et `dwh` s'ils existent).
 
-Exécution et configuration (voir `.env.example` pour le placeholder de dev) :
+Dans le Compose racine, `db/02_roles_readonly.sql` s'exécute après la création des schémas régionaux et de `dwh`/`admin`. Le mot de passe initial vient de `DATA_HUB_READONLY_PASSWORD` dans le `.env` racine (valeur d'exemple seulement dans `.env.example`). Sur une base déjà initialisée, exécuter le script manuellement :
 ```bash
-psql "$DATABASE_URL" -f db/02_roles_readonly.sql
+docker compose exec -T data-hub-postgres psql -U hdh -d hdh \
+  -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/02_roles_readonly.sql
 # Côté ms-recherche / ms-ia-complications :
 # DATABASE_URL=postgresql://entrepot_readonly:<mot_de_passe>@data-hub-postgres:5432/hdh
 ```
+Si `vocab` ou un schéma protégé comme `analytics` est créé ultérieurement, relancer le script pour appliquer les droits. Les scripts d'initialisation Compose ne sont pas rejoués sur un volume PostgreSQL déjà initialisé.
 
 ## 9. Ce dont nous avons besoin des autres groupes
 
@@ -205,7 +227,7 @@ psql "$DATABASE_URL" -f db/02_roles_readonly.sql
 | Conversion       | Un Bundle d'exemple produit les bonnes lignes dans les bonnes tables, avec les bons concepts OMOP       |
 | Opposition       | Un patient opposé n'est pas chargé, et ses données déjà chargées sont retirées                          |
 | Sécurité         | Jeton absent, expiré, mauvais `iss` ou mauvais `aud` → `401` ; client non autorisé → `403`              |
-| Qualité          | Un défaut volontairement introduit apparaît dans `GET /quality/reports`                                 |
+| Qualité          | Un défaut volontairement introduit apparaît dans `GET /api/v1/entrepot/quality/reports`                 |
 
 ## 11. Points ouverts
 

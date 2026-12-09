@@ -11,6 +11,7 @@ import type {
   CollecteResponse,
   ElementIndicateur,
   HistoriqueResponse,
+  HubEnvelope,
   PointHistorique,
   SourceEtat,
   SourceIndicateurs,
@@ -212,5 +213,76 @@ export function getDemoStats(): StatsResponse {
       measurement: 2740,
       drug_exposure: 880,
     },
+  };
+}
+
+export function getDemoHub(): HubEnvelope {
+  return {
+    source: "hub",
+    genere_le: "2026-12-07T19:30:00+00:00",
+    elements: [
+      {
+        code: "hub_ingestion_par_jour",
+        libelle: "Ingestion par jour",
+        affichage: "courbe",
+        donnees: {
+          points: [
+            { jour: "2026-12-03", dpi: 120 },
+            { jour: "2026-12-04", dpi: 145 },
+            { jour: "2026-12-05", dpi: 132 },
+            { jour: "2026-12-06", dpi: 168 },
+          ],
+          unite: "dossiers",
+        },
+      },
+      {
+        code: "hub_ingestion_synthese",
+        libelle: "Synthèse des ingestions",
+        affichage: "tableau",
+        donnees: {
+          colonnes: ["source", "recus", "acceptes", "sans_region", "rejetes", "erreurs", "patients_distincts"],
+          lignes: [["dpi", 565, 558, 2, 4, 1, 512]],
+        },
+      },
+      {
+        code: "hub_patients_par_region",
+        libelle: "Patients par région",
+        affichage: "tableau",
+        donnees: {
+          colonnes: ["region", "nb_patients"],
+          lignes: [["national", 1121]],
+        },
+      },
+      {
+        code: "hub_prevalence_par_pathologie",
+        libelle: "Prévalence par pathologie",
+        affichage: "tableau",
+        donnees: {
+          colonnes: ["concept_id", "code_source", "nb_patients"],
+          lignes: [
+            [201826, "SNOMED|44054006", 74],
+            [316866, "SNOMED|59621000", 118],
+          ],
+        },
+      },
+      {
+        code: "hub_hba1c_par_region",
+        libelle: "HbA1c par région",
+        affichage: "tableau",
+        donnees: {
+          colonnes: ["region", "nb_mesures", "nb_patients", "valeur_moyenne", "valeur_mediane", "mesures_hors_plage"],
+          lignes: [["national", 240, 185, 6.8, 6.5, 2]],
+        },
+      },
+      {
+        code: "hub_avertissements",
+        libelle: "Avertissements",
+        affichage: "texte",
+        donnees: {
+          texte:
+            "Les indicateurs de prévalence et HbA1c reflètent l'état courant de l'entrepôt et ne sont pas filtrés historiquement par 'du'/'au'.",
+        },
+      },
+    ],
   };
 }

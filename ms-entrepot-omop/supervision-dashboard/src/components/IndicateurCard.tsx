@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Bar,
   BarChart,
@@ -20,6 +21,7 @@ import {
   type PeriodeObjet,
 } from "../lib/normalizers";
 import type { ElementIndicateur } from "../types/supervision";
+import { Pagination, paginer } from "./Pagination";
 
 const COULEURS_SERIES = [
   "var(--color-blue)",
@@ -39,10 +41,13 @@ function formaterPeriode(periode: string | PeriodeObjet | null): string | null {
 interface IndicateurCardProps {
   source: string;
   element: ElementIndicateur;
-  onSelect: (source: string, element: ElementIndicateur) => void;
+  onSelect?: (source: string, element: ElementIndicateur) => void;
 }
 
+const PAGE_SIZE_TABLE_CARD = 5;
+
 export function IndicateurCard({ source, element, onSelect }: IndicateurCardProps) {
+  const [tablePage, setTablePage] = useState(1);
   const titre = element.libelle || element.code;
   const aff = element.affichage?.toLowerCase();
 
@@ -119,7 +124,7 @@ export function IndicateurCard({ source, element, onSelect }: IndicateurCardProp
               </div>
             )}
             <div className="chart-container" role="img" aria-label={`Graphique en courbe : ${titre}`}>
-              <ResponsiveContainer width="100%" height={220}>
+              <ResponsiveContainer width="100%" height={300}>
                 <LineChart data={courbe.points} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis dataKey="label" tick={{ fill: "var(--color-text-secondary)", fontSize: 11 }} />
@@ -151,20 +156,20 @@ export function IndicateurCard({ source, element, onSelect }: IndicateurCardProp
     }
 
     if (aff === "tableau") {
-      const tab = normaliserTableau(element.donnees);
-      if (tab) {
+      if (tabNormalise) {
+        const lignesPage = paginer(tabNormalise.lignes, tablePage, PAGE_SIZE_TABLE_CARD);
         return (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  {tab.colonnes.map((col) => (
+                  {tabNormalise.colonnes.map((col) => (
                     <th key={col}>{col}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {tab.lignes.map((ligne, i) => (
+                {lignesPage.map((ligne, i) => (
                   <tr key={i}>
                     {ligne.map((cell, j) => (
                       <td key={j}>{cell}</td>
@@ -173,6 +178,13 @@ export function IndicateurCard({ source, element, onSelect }: IndicateurCardProp
                 ))}
               </tbody>
             </table>
+            <Pagination
+              totalItems={tabNormalise.lignes.length}
+              pageSize={PAGE_SIZE_TABLE_CARD}
+              currentPage={tablePage}
+              onPageChange={setTablePage}
+              ariaLabel={`Pagination de ${titre}`}
+            />
           </div>
         );
       }
@@ -206,28 +218,41 @@ export function IndicateurCard({ source, element, onSelect }: IndicateurCardProp
     return <pre className="json-fallback">{repli.json}</pre>;
   };
 
+  const cliquable = typeof onSelect === "function";
+  const tabNormalise = aff === "tableau" ? normaliserTableau(element.donnees) : null;
+  const estLarge =
+    aff === "courbe" || (tabNormalise !== null && tabNormalise.colonnes.length >= 5);
+
   return (
     <article
-      className="indicator-card"
-      onClick={() => onSelect(source, element)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect(source, element);
-        }
-      }}
-      tabIndex={0}
-      role="button"
-      aria-label={`Voir l'historique de ${titre} (${source})`}
+      className={`indicator-card ${cliquable ? "" : "indicator-card-static"} ${
+        estLarge ? "indicator-card-wide" : ""
+      }`}
+      onClick={cliquable ? () => onSelect(source, element) : undefined}
+      onKeyDown={
+        cliquable
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onSelect(source, element);
+              }
+            }
+          : undefined
+      }
+      tabIndex={cliquable ? 0 : undefined}
+      role={cliquable ? "button" : undefined}
+      aria-label={cliquable ? `Voir l'historique de ${titre} (${source})` : undefined}
     >
       <header className="indicator-header">
         <h3 className="indicator-title">{titre}</h3>
         <span className="indicator-code">{element.code}</span>
       </header>
       <div className="indicator-body">{renderContenu()}</div>
-      <footer className="indicator-footer">
-        <span>Cliquer pour voir l’historique</span>
-      </footer>
+      {cliquable && (
+        <footer className="indicator-footer">
+          <span>Cliquer pour voir l’historique</span>
+        </footer>
+      )}
     </article>
   );
 }

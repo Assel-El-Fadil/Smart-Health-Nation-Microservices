@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { transformerStatsVolumes } from "../lib/quality";
 import type { StatsResponse } from "../types/quality";
+import { Pagination, paginer } from "./Pagination";
 
 const COULEURS_TABLES = [
   "var(--color-blue)",
@@ -26,10 +27,23 @@ interface VolumesPanelProps {
   error: string | null;
 }
 
+const PAGE_SIZE_VOLUMES = 5;
+
 export function VolumesPanel({ stats, loading, error }: VolumesPanelProps) {
+  const [page, setPage] = useState(1);
+
   const transformed = useMemo(
     () => (stats ? transformerStatsVolumes(stats) : null),
     [stats],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [stats]);
+
+  const lignesPage = useMemo(
+    () => (transformed ? paginer(transformed.lignes, page, PAGE_SIZE_VOLUMES) : []),
+    [transformed, page],
   );
 
   return (
@@ -100,7 +114,7 @@ export function VolumesPanel({ stats, loading, error }: VolumesPanelProps) {
                 </tr>
               </thead>
               <tbody>
-                {transformed.lignes.map((row) => (
+                {lignesPage.map((row) => (
                   <tr key={`${row.region}-${row.table}`}>
                     <td>{row.region}</td>
                     <td>
@@ -111,6 +125,13 @@ export function VolumesPanel({ stats, loading, error }: VolumesPanelProps) {
                 ))}
               </tbody>
             </table>
+            <Pagination
+              totalItems={transformed.lignes.length}
+              pageSize={PAGE_SIZE_VOLUMES}
+              currentPage={page}
+              onPageChange={setPage}
+              ariaLabel="Pagination du tableau des volumes"
+            />
           </div>
         </div>
       )}
