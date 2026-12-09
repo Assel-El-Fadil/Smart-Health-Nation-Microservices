@@ -89,18 +89,31 @@ In `.env`, write `KEY=value` with no spaces around `=` and no quotes, except for
 
 ## 6. Start order and checks
 
-1. **service-registry.** `docker compose up -d --build`, then open `http://<registry host>:8761/`: the dashboard shows.
-2. **ms-identite-ins.** Prepare the keystore first (`ms-identite-ins/DEPLOYMENT.md`), then `docker compose up -d --build`.
+On the control plane, each LXC clones the repository and runs **its** service from `deploy-compose.control.yml` (repository root), with `scripts/control-plane.sh` (it passes the service's own `.env` to compose):
+
+| LXC | Once | Start | Logs |
+|---|---|---|---|
+| `172.16.1.241` | `scripts/setup-env.sh` | `scripts/control-plane.sh registry` | `scripts/control-plane.sh registry logs -f` |
+| `172.16.1.243` | `scripts/setup-env.sh` (also creates the keystore) | `scripts/control-plane.sh identity` | `… identity logs -f ms-identite-ins` |
+| `172.16.1.242` | `scripts/setup-env.sh` | `scripts/control-plane.sh gateway` | `… gateway logs -f api-gateway` |
+| `172.16.1.244` | | `scripts/control-plane.sh kafka`, then `scripts/create-kafka-topics.sh` | `… kafka logs -f` |
+
+Each LXC runs `setup-env.sh` itself: no secret has to be copied between LXCs (the identity secrets and keystore are only used on `.243`, the gateway only needs its own Redis password, the registry has none). Then check, in this order:
+
+1. **service-registry.** Open `http://172.16.1.241:8761/`: the dashboard shows.
+2. **ms-identite-ins.** Started after the registry (the keystore is created by `setup-env.sh`).
    - `docker logs ms-identite-ins` shows `Started` and one `Seeded OAuth2 client` (or `already registered`) line per client.
    - `MS-IDENTITE-INS` appears in the Eureka dashboard with the identity host's IP.
-3. **api-gateway.** `docker compose up -d --build`, then:
+3. **api-gateway.** Started after the identity service, then:
    - `curl http://<gateway host>:8080/.well-known/openid-configuration` answers 200, and its `"issuer"` is exactly `IDENTITY_ISSUER`;
    - `curl http://<gateway host>:8080/actuator/health` answers `{"status":"UP"}`.
 4. **From a browser on another machine of the LAN:** open a frontend, log in with a CIN, then log out.
    - A 403 on the login form means the frontend or gateway origin is missing from `CORS_ALLOWED_ORIGINS`.
    - Landing on `<identity host>:8001` means `GATEWAY_TRUSTED_PROXIES` is wrong.
 
-After restarting ms-identite-ins, the gateway can answer 503 for up to about a minute, until the registry has its new address (finding F3). Wait before testing again.
+5. **Kafka.** `scripts/create-kafka-topics.sh` lists the 3 topics of the plan and their `.dlq` (3 partitions, replication factor 1).
+
+After starting or restarting ms-identite-ins, the gateway can answer 503 for up to about a minute, until the registry has its new address (finding F3). Wait before testing again.
 
 ## 7. Final checklist
 
