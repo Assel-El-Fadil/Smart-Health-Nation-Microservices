@@ -4,6 +4,7 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public interface MacertAlertRepository extends MongoRepository<MacertAlert, String> {
 
@@ -11,4 +12,6 @@ public interface MacertAlertRepository extends MongoRepository<MacertAlert, Stri
             Instant due);
 
     boolean existsByCompteUidAndTypeAndCreatedAtAfter(String compteUid, String type, Instant after);
+
+    Optional<MacertAlert> findFirstByCompteUidAndTypeOrderByCreatedAtDesc(String compteUid, String type);
 }

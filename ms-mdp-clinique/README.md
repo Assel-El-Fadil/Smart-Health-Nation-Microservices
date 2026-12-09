@@ -28,7 +28,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
 | Dispensations : consommation du Topic C (événement Kafka de G2), rejets sur `<topic>.dlq` | |
 | Topic B : consommation des dossiers de G5 | |
-| Alertes d'accès anormal vers S3 (`ms-macert-soc`) | |
+| Alertes vers S3 (`ms-macert-soc`) : accès anormal, accès hors établissement | |
 | Portail patient (dossier et fichiers) | |
 | Topic A : publication du dossier complet (Bundle FHIR, clé = INS) à chaque écriture sur un patient ayant consenti à la recherche | |
 

@@ -2,7 +2,7 @@
 
 > **Purpose**: This is the single source of truth for our group's project. It reflects the current, locked state of all decisions. It is updated as the project progresses.
 >
-> **Last updated**: Dec 4, 2026
+> **Last updated**: Dec 9, 2026
 >
 > **Companion documents**:
 > - `conventions_BPMN.md` — modeling conventions for the BPMN diagrams (notation, acteurs, colors, tool).
@@ -367,6 +367,7 @@ Items not yet decided. Each question has enough context to be understood on its 
 
 **9 décembre**:
 - **✅ Référentiel `etablissements.csv`** — Resolved for hospitals: Groupe A's `ms-entrepot-omop/data/etablissements.csv` is the reference (9 hospitals in Fès, Rabat and Tanger, format `{TYPE}-{VILLE}-{NUM}`). G1 emits these codes in `etablissement_actif`, G5 sends them as `Organization/{code}`, and S4 accepts exactly these in `organizations.json`. Pharmacies are not in the file.
+- **✅ Topic A** — Settled with Groupe A: `g4.dossier.research-consented`, keyed by the patient's INS.
 
 ### 9.2 Partiellement résolues (information collectée, suite requise)
 
@@ -384,8 +385,8 @@ Clinical flow fully clarified. The exact event payload on Kafka Topic B still ne
 The researcher dashboard shows both data requests (Group A territory) and AI models in certification (our territory). Provisionally agreed: Group A hosts the dashboard and pulls our S1/S2 status via API. To confirm at implementation time.
 *Interlocuteur : Groupe A + équipe interne*
 
-**Topic naming + payload shape (Kafka A and B)**
-Topic names are TBD (candidates: `g4.dossier.research-consented` for A, something like `g5.dossier.updated` for B). The payload for Topic B needs an agreed JSON envelope — our side will consume whatever G5 and G1 settle on (likely the full dossier plus message metadata — `patient_ins`, `encounter_id`, `event_type`, `version`).
+**Topic naming + payload shape (Kafka B)**
+The topic name is TBD (candidate: `g5.dossier.updated`). The payload needs an agreed JSON envelope — our side will consume whatever G5 and G1 settle on (likely the full dossier plus message metadata — `patient_ins`, `encounter_id`, `event_type`, `version`).
 *Interlocuteur : Groupe E + Groupe D + nous*
 
 **CIN lookup for the pharmacy flow (proposed 6 Dec 2026)**

@@ -404,7 +404,7 @@ Toute opération d'écriture passant la matrice est enregistrée avec `AuditEven
 
 ### 4.4 Topic A — sortant vers Groupe A (entrepôt OMOP)
 
-**Topic Kafka détenu par G4.** Nom à finaliser (ex. `g4.dossier.research-consented`).
+**Topic Kafka détenu par G4.** Nom : `g4.dossier.research-consented`, clé de message : l'INS (réglé avec G3 le 9 décembre 2026).
 
 **Déclencheur de publication** : tout changement durable dans le dossier d'un patient dont `research_consent.granted == true`. Les changements proviennent soit d'une écriture directe via notre API, soit d'une mise à jour ingérée depuis le Topic B de G5 (§4.5). Un patient qui change d'avis et décoche la case voit ses publications futures stoppées ; les messages déjà publiés ne sont pas rappelés (G3 pseudonymise à l'ingestion, il n'y a pas de retour arrière utile).
 
@@ -814,7 +814,7 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 | # | Sujet | Statut |
 |---|---|---|
 | 1 | Finalisation du référentiel `etablissements.csv` avec Groupe A (contenu initial, dépôt partagé) | Résolu le 9 décembre 2026 pour les hôpitaux : `ms-entrepot-omop/data/etablissements.csv` (9 codes, Fès / Rabat / Tanger). Les pharmacies n'y figurent pas. |
-| 2 | Nommage définitif des topics Kafka (Topic A chez nous, Topic B chez G5) + convention de clé de message | À convenir avec G5 et G1 |
+| 2 | Nommage définitif des topics Kafka (Topic A chez nous, Topic B chez G5) + convention de clé de message | Topic A réglé le 9 décembre 2026 (`g4.dossier.research-consented`, clé INS). Topic B à convenir avec G5 et G1 |
 | 3 | Format exact du payload Kafka (Topic B entrant) — dossier complet en JSON interne, mais nommage des champs à aligner | À convenir avec G5 et G1 |
 | 4 | Résolution INS ↔ `patientId` interne : S4 accepte les deux dans les routes `?patient={patientId}`. Convention d'appel à documenter côté clients (G5, G2). | À documenter |
 | 5 | Format du contexte autorisé pour G5 Exchange sur les appels FHIR GET (patient + médecin + établissement + motif). Nécessaire pour appliquer la matrice §4.3. | À spécifier avec G5 |

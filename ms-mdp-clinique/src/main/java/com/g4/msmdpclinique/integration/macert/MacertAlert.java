@@ -26,6 +26,17 @@ public record MacertAlert(
 
     public enum Status { PENDING, SENT, FAILED }
 
+    private static final int MAX_ID_LENGTH = 128;
+
+    /** {@code mdp-<type>-<uid>-<epoch second>}: unique per type, account and detection, at most 128 characters. */
+    static String idempotencyKey(String type, String uid, Instant detected) {
+        String suffix = "-" + detected.getEpochSecond();
+        String prefix = "mdp-" + type + "-";
+        String safe = uid.replaceAll("[^A-Za-z0-9._-]", "_");
+        int room = MAX_ID_LENGTH - prefix.length() - suffix.length();
+        return prefix + (safe.length() > room ? safe.substring(0, room) : safe) + suffix;
+    }
+
     public static MacertAlert pending(String id, String compteUid, String type, String rule, Instant now,
             String payload) {
         return new MacertAlert(id, compteUid, type, rule, now, payload, Status.PENDING, 0, now, null);

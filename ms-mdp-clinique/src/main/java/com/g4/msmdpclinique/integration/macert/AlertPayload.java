@@ -22,5 +22,6 @@ public record AlertPayload(
         @JsonProperty("references") List<String> references) {
 
     public static final String TYPE_ABNORMAL_ACCESS = "ACCES_ANORMAL";
+    public static final String TYPE_OUT_OF_ESTABLISHMENT = "ACCES_HORS_ETABLISSEMENT";
     public static final String TARGET_ACCOUNT = "COMPTE";
 }
