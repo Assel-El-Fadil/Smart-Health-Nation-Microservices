@@ -133,12 +133,15 @@ export default function SalesImportPage({ token, office }) {
     </section>}
 
     <section className="registry-section">
-      <div className="registry-section-title"><h2>Historique des imports</h2></div>
+      <div className="registry-section-title"><h2>Historique des imports</h2>
+        {history.data && <span>{history.data.length === 30 ? '30 derniers imports' : `${number.format(history.data.length)} import(s)`}</span>}
+      </div>
       <div className="registry-card">
         <DataFeedback state={history} />
-        {history.data && (history.data.length ? <div className="registry-table-scroll">
-          <table className="registry-table registry-table-compact safety-table">
-            <thead><tr><th>Date des ventes</th><th>Statut</th><th>Lignes</th><th>Boîtes</th><th>Reçu le</th><th></th></tr></thead>
+        {history.data && (history.data.length ? <div className="registry-table-scroll" role="region" aria-label="Historique des imports" tabIndex={0}>
+          <table className="registry-table registry-table-compact pharmacist-safety-table">
+            <thead><tr><th scope="col">Date des ventes</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Boîtes</th>
+              <th scope="col">Reçu le</th><th scope="col">Actions</th></tr></thead>
             <tbody>{history.data.map(batch => <React.Fragment key={batch.id}>
               <tr>
                 <td>{batch.salesDate}</td>

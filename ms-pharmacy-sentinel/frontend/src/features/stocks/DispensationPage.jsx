@@ -34,6 +34,7 @@ export default function DispensationPage({ office, token }) {
   const maxQuantity = Math.min(prescribedMax, product?.quantity ?? Infinity);
   const published = status?.publication === 'PUBLIEE';
   const pendingId = status?.publication === 'EN_ATTENTE' ? status.dispensationId : null;
+  const step = status ? 3 : line ? 2 : patient ? 1 : 0;
 
   useEffect(() => {
     if (!pendingId) return undefined;
@@ -114,6 +115,13 @@ export default function DispensationPage({ office, token }) {
   }
 
   return <div className="dispensation">
+    <ol className="pharmacist-workflow" aria-label="Étapes de la dispensation">
+      {['Identifier le patient', 'Choisir la prescription', 'Confirmer la remise'].map((label, index) =>
+        <li key={label} aria-current={index === step ? 'step' : undefined} data-complete={index < step}>
+          <span aria-hidden="true">{index < step ? '✓' : index + 1}</span>{label}
+          {index < step && <span className="visually-hidden"> terminée</span>}
+        </li>)}
+    </ol>
     <div className="dispensation-grid" aria-busy={busy}>
       <div className="dispensation-stack">
         <section className="registry-card dispensation-panel" aria-labelledby="dispensation-patient">
