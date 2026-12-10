@@ -35,6 +35,8 @@ services:
         VITE_MACERT_SOC_URL: ${MACERT_SOC_URL:-}
         VITE_MDP_PORTAL_URL: ${MDP_PORTAL_URL:-}
         VITE_G5_PORTAL_URL: ${G5_PORTAL_URL:-}
+        # G3 recherche-ui: where the Chercheur / Comité tiles go (plain links). Empty = plan address.
+        VITE_RECHERCHE_UI_URL: ${RECHERCHE_UI_URL:-}
     image: smart-health/space-selector-ui:${IMAGE_TAG:-latest}
     container_name: space-selector-ui
     restart: unless-stopped
