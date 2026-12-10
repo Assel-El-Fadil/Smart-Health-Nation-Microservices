@@ -58,12 +58,15 @@ public class ClientHttpAuditS4 implements ClientAuditS4 {
     @Override
     public List<AccesM4> rechercherAcces(String compteUid, Instant debut, Instant fin) {
         String base = proprietes.services().s4BaseUrl().replaceAll("/+$", "");
-        String urlCourante = UriComponentsBuilder.fromUriString(base + "/fhir/v1/mdp/AuditEvent")
-                .queryParam("agent", compteUid)
-                .queryParam("date", "ge" + debut.toString())
-                .queryParam("date", "le" + fin.toString())
+        // Valeurs passées en variables : encode() les encode entièrement (espace, ':', '+'...), une seule fois.
+        URI urlCourante = UriComponentsBuilder.fromUriString(base + "/fhir/v1/mdp/AuditEvent")
+                .queryParam("agent", "{agent}")
+                .queryParam("date", "{debut}")
+                .queryParam("date", "{fin}")
                 .queryParam("_count", TAILLE_PAGE)
-                .toUriString();
+                .encode()
+                .buildAndExpand(compteUid, "ge" + debut, "le" + fin)
+                .toUri();
 
         List<AccesM4> acces = new ArrayList<>();
         int page = 0;
@@ -79,19 +82,28 @@ public class ClientHttpAuditS4 implements ClientAuditS4 {
                     }
                 }
             }
-            urlCourante = absolue(base, lienSuivant(bundle));
+            urlCourante = uriSuivante(absolue(base, lienSuivant(bundle)));
             page++;
         }
         return List.copyOf(acces);
     }
 
-    private BundleFhir chargerPageAvecReessais(String url) {
-        URI uri;
+    /**
+     * Le lien {@code next} de S4 est déjà encodé : il est repris tel quel dans une {@link URI}. Passé en
+     * {@code String}, RestClient le traiterait comme un modèle et ré-encoderait les {@code %} ({@code %3A} → {@code %253A}).
+     */
+    private static URI uriSuivante(String lien) {
+        if (lien == null) {
+            return null;
+        }
         try {
-            uri = URI.create(url);
+            return URI.create(lien);
         } catch (IllegalArgumentException e) {
             throw new ApiException(CodeErreur.AUDIT_ERREUR, "Lien de pagination S4 invalide.");
         }
+    }
+
+    private BundleFhir chargerPageAvecReessais(URI uri) {
         RestClientException derniereErreur = null;
         for (int essai = 0; essai <= NOUVELLES_TENTATIVES; essai++) {
             try {
