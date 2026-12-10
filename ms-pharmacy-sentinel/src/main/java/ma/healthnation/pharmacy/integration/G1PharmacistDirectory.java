@@ -63,12 +63,12 @@ public class G1PharmacistDirectory {
         }
     }
 
-    /** Reuse an active G1 pharmacist account for this CIN, or create one if the CIN is free. */
+    /** Reuse an existing pharmacist, create a free account, or ask G1 to add PHARMACIEN to an existing account. */
     public Pharmacist findOrCreateForRegistration(PublicPharmacyCreateRequest.Pharmacist request) {
         String token = token();
         String cin = normalize(request.cin());
         CinVerification verification = verifyCin(cin, token);
-        if (verification.exists()) {
+        if (verification.pharmacien() != null) {
             return reuseExistingPharmacist(request, cin, token, verification);
         }
 
@@ -88,10 +88,14 @@ public class G1PharmacistDirectory {
                     created.compte().nom(), created.inpe());
         } catch (RestClientResponseException failure) {
             if (failure.getStatusCode().value() == 409) {
-                // A concurrent request may have claimed the CIN after verification. Resolve it via G1.
-                return reuseExistingPharmacist(request, cin, token, verifyCin(cin, token));
+                // A concurrent request may have claimed the CIN after verification. Reuse it if it
+                // became a pharmacist; otherwise preserve G1's conflict (for example email mismatch).
+                CinVerification current = verifyCin(cin, token);
+                if (current.pharmacien() != null) {
+                    return reuseExistingPharmacist(request, cin, token, current);
+                }
             }
-            throw unavailable();
+            throw registrationFailure(failure);
         } catch (RestClientException failure) {
             throw unavailable();
         }
@@ -146,6 +150,31 @@ public class G1PharmacistDirectory {
         }
     }
 
+    private ResponseStatusException registrationFailure(RestClientResponseException failure) {
+        String body = failure.getResponseBodyAsString();
+        if (body.contains("EMAIL_DIFFERENT_POUR_CE_CIN")) {
+            return new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette CIN existe déjà dans G1 : l'e-mail doit être identique à celui du compte.");
+        }
+        if (body.contains("COMPTE_INACTIF")) {
+            return new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le compte G1 existe mais est inactif; G1 doit le réactiver avant l'association.");
+        }
+        if (body.contains("COMPTE_ADMINISTRATEUR_EXCLUSIF")) {
+            return new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Un compte SUPER_ADMIN ne peut pas être associé comme pharmacien.");
+        }
+        if (body.contains("ROLE_DEJA_ATTRIBUE")) {
+            return new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce compte G1 possède déjà le rôle PHARMACIEN.");
+        }
+        if (failure.getStatusCode().value() == 409) {
+            return new ResponseStatusException(HttpStatus.CONFLICT,
+                    "G1 a refusé la création ou l'association du compte pharmacien. Vérifiez le CIN et l'e-mail.");
+        }
+        return unavailable();
+    }
+
     private DirectoryEntry getById(long id, String token) {
         return client.get().uri(baseUrl + PHARMACISTS + "/{id}", id)
                 .headers(headers -> headers.setBearerAuth(token)).retrieve().body(DirectoryEntry.class);
@@ -175,7 +204,7 @@ public class G1PharmacistDirectory {
         }
         var form = new LinkedMultiValueMap<String, String>();
         form.add("grant_type", "client_credentials");
-        form.add("scope", "comptes.lecture comptes.pharmaciens.creation");
+        form.add("scope", "comptes.lecture comptes.pharmaciens.creation comptes.pharmaciens.association");
         try {
             AccessToken token = client.post().uri(baseUrl + "/oauth2/token")
                     .headers(headers -> headers.setBasicAuth(clientId, secret))
