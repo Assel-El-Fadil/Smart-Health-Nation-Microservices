@@ -6,18 +6,24 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Built:** Phases 1 to 4 of `implementation-plan.md`. **Not done:** Phase 5, the scenarios against the deployment.
 
-**Last checked locally (2026-12-10), with S3's fix merged on our branch (`e735224`):** every G4 test suite (Java: ours 326, S1 24, S2 50, S3 135; UI: our portal 13, `g4-governance-ui` 14, S3's 47, each with its type check and build) and all the modes of `verify/README.md`, A to H: all passed. Mode G first found a problem with their `eventId` (Topic B, below).
+**Last checked locally (2026-12-10):** on the branch with the synced class `main` and S1's screens (`7e8255c2`), `verify/README.md` modes A, D, E, G and H, the ones that build or run code the sync changed: all passed. `g4-governance-ui`: 20 tests, type check and build passed. Before the sync (with S3's fix, `e735224`) every G4 test suite (Java: ours 326, S1 24, S2 50, S3 135; UI: our portal 13, S3's 47) and modes B, C and F passed too; not rerun, as the sync changes no G4 folder.
 
-**Git (2026-12-10):** our work up to `214dff5` is merged into `main` (pull request #12, `bc30c4a`) and S1's into `main` too (pull request #13, `a8c9cdc`). S3's `next` link fix (`de2cab1`, `be63458`) is merged on our branch and reaches `main` with the next pull request.
+**Git (2026-12-10):** our work up to `214dff5` is merged into `main` (pull request #12, `bc30c4a`) and S1's into `main` too (pull request #13, `a8c9cdc`). S3's `next` link fix (`de2cab1`, `be63458`) is merged on our branch and reaches `main` with the next pull request. The class repo's `main` was then synced into ours (`cd276343`) and merged on our branch (`2c882386`, no conflict). It changes no G4 folder; it does change, among others, G1's identity service, space selector and api-gateway, and G2's services.
 
-**Next:** push, then the pull request. G1 has been sent our portal's address and role, and has confirmed them (Portal sign-in); G5 has been sent what the run found (Topic B).
+**Next:** push, then the pull request into `main`.
+
+**Demo video (2026-12-10):** planned, not filmed. `demo/RUNBOOK.md` has three takes, each rehearsed locally. Through G1's gateway and registry they also ran what no `verify/` mode had: the alerts and S3's audit read behind the gateway, and G3's Kafka consumer on our Topic A.
+
+**What the sync means for us** (read 2026-12-10): G1 added single logout (Portal sign-in), an `admin-ui` login client and public certification routes at the gateway; G2 added a Kafka producer (Topic C). Nothing to change on our side.
+
+**Also in that pull request:** S1's screens in `g4-governance-ui` (`e016a32`, then S1's build fix `1eb52cda`), merged on our branch; not tried in a browser against the services. **Never run live:** S3 reading S1 (`fa086aa`, pull request #13). G1 has been sent our portal's address and role, and has confirmed them (Portal sign-in); G5 has been sent what the run found (Topic B).
 
 **Waiting on others**
 
 | Group | What is left |
 |---|---|
 | G5 | Make `eventId` unique; turn the publisher on (`DISCHARGE_KAFKA_ENABLED`) on the deployment; close the stay at discharge |
-| G2 | Push their rework, then: prescriptions URL, dispensations on Topic C, topic name, reading a discharge prescription |
+| G2 | Remove the second `fhir` in the prescriptions URL; publish dispensations on our topic (both sectors); then try reading a discharge prescription (Topic C) |
 | G1 | SMTP on the server, so patients receive their login code |
 | S3 | Check that the gateway's 5 s response timeout suits an investigation of up to 10 pages |
 | Fraud service (`ms-ia-fraude`) | Fix the address it calls us at, and agree how it is allowed to read (below) |
@@ -26,7 +32,8 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Open points on our side** (details in the sections below)
 - Known, left as is: a repeated `eventId` from G5 drops a discharge silently (Topic B).
-- Known, left as is: logging out on G1's selector leaves an open portal tab signed in; G1 says this is intended (Portal sign-in).
+- Noted, not fixed: G5's Topic B message now names itself in a `source` header, which we do not read; our audit still says `groupe-e.unknown` (`conventions.md` §4).
+- Closed 2026-12-10: logging out now carries over between the selector and our portal (Portal sign-in).
 - Noted, not fixed: portal report layout and two messages seen in the selector test (Portal sign-in).
 - Not decided: `POST` and `PATCH Encounter` publish nothing on Topic A (Topic A).
 - Not decided: four leftovers whose removal would change behaviour or the build (Codebase cleanup).
@@ -68,7 +75,9 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Tested from G1's selector 2026-12-10, locally** (`verify/README.md`, mode H; `space-selector-ui` built unchanged, `main` `eeb325d`). A `PATIENT` signs in once with CIN and code, sees only « Mon dossier médical », and gets their own dossier in a new tab without being asked again. It works because both log in on the same identity session; no token passes between them. Reload keeps the session. A patient with no dossier with us gets an empty page. A `MEDECIN` is offered G5's portal only, and our address typed by hand shows them no dossier. On the server this still needs the image built with `VITE_OIDC_AUTHORITY`, and G1's SMTP.
 
-**Logging out does not carry over** (seen in that run):
+**Closed 2026-12-10 by G1's single logout** (in the synced `main`, mode H rerun): logging out in the portal or on the selector now ends the other one too. The other tab is refused at its next token renewal, and asks for the CIN when reloaded; an access token already issued stays valid until it expires (15 min). Nothing changed on our side.
+
+**Before the sync, logging out did not carry over** (seen in the earlier run):
 - Logout in the portal: the selector tab stays signed in and still renews its token; its link then asks for the CIN again.
 - Logout on the selector: an open portal tab stays signed in, renews its token and shows the dossier after a reload; a new portal tab asks for the CIN. On a shared computer the dossier stays readable until that tab is closed or logged out. **G1 answered 2026-12-10 that this is intended**: each application keeps its own tokens, and a new login after the selector's logout asks for the CIN again. **Left as is**: the portal has its own « Déconnexion ». If reopened, on our side only: sign the patient out after a few minutes without activity.
 
@@ -97,9 +106,12 @@ Seen in `main` `eb0fe1f` (2026-12-10), not run. It simulates us by default (`USE
 
 The consumer is built (`conventions.md` §6). Still to agree with G2 and G1: the final topic name (an env var, `KAFKA_TOPIC_C`, default `g2.dispensation.completed`), the dead-letter topic `<topic>.dlq` and broker access for G2's producer (`DPI_Reference.md` §6, point 8). The message key does not matter to us — each dispensation is idempotent by its own `identifier` (decided 2026-12-07). The broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count).
 
-Seen in the class repo `main` at `e8f5fee` (2026-12-09), in `ms-pharmacy-sentinel`: it reads the active prescriptions over REST, as agreed, but at `/fhir/v1/mdp/fhir/MedicationRequest` — our route has no second `fhir`, so the URL is the thing to fix on their side. It also still sends the dispensation as `POST /fhir/v1/mdp/fhir/MedicationDispense`, which we do not serve (Topic C replaced it); it has no Kafka producer yet.
+**G2's code as synced (`cd276343`, read 2026-12-10, not run):**
+- It reads the active prescriptions at `/fhir/v1/mdp/fhir/MedicationRequest`. Our route has no second `fhir`, and the path is a constant (`DispensationClients.FHIR_PATH`), so no setting fixes it. Confirming a dispensation starts with this read, so none can be made.
+- It now has a Kafka producer, and its `MedicationDispense` carries the nine values our consumer reads, in the shape we parse.
+- It publishes on `g2.dispensation.private.completed` (private pharmacies) and `g4.dispensation.public.completed` (public ones); we listen on `g2.dispensation.completed`. The root compose sets `PHARMACY_DISPENSATION_TOPIC`, which their code does not read: it reads `PHARMACY_DISPENSATION_PRIVATE_TOPIC` and `PHARMACY_DISPENSATION_PUBLIC_TOPIC`.
 
-**G2's side waits (decided 2026-12-10):** their code is still changing, so there is no stable baseline to compare with. Check it again once it settles; our work above does not depend on it. G2 has since told us that they are reworking their code and way of working, including how the pharmacist reads a prescription, and have not pushed it: our `MedicationRequest?status=active` is unchanged. When they push, also check that they cope with a prescription from G5's discharge (id `pres-g5-…`, no ATC code, no quantity, dosing as one line of text).
+**To ask G2:** drop the second `fhir`; set both topic variables to `g2.dispensation.completed`. Then check they cope with a prescription from G5's discharge (id `pres-g5-…`, no ATC code, no quantity, dosing as one line of text). Our `MedicationRequest?status=active` is unchanged.
 
 Two follow-ups left by it:
 - Closed 2026-12-07: the `MedicationDispense` reads (`$everything`, the search, Topic A) report the dispensed drug and expose the stored `identifier`. A dispensation that records no drug falls back to the prescription's.
@@ -158,6 +170,8 @@ Found by the run:
 ## Topic A: left to settle
 
 The producer is built (`conventions.md` §6). **Settled with G3 (2026-12-09):** the topic is `g4.dossier.research-consented` (setting `KAFKA_TOPIC_A`), which G3's reader listens on by default (class repo `main` at `e8f5fee`), and the message key is the INS. The shared broker creates no topic by itself.
+
+**Run together (2026-12-10, `demo/`, take 3):** G3's consumer accepted our two messages into its Rabat region under a pseudonym, and its database held none of the patient's name, INS, CIN, e-mail or phone.
 
 Follow-ups left by it:
 - **No outbox** — a publish that fails (broker away) is logged and dropped, then made up for by the patient's next durable change. Decided 2026-12-07: acceptable to G3; no transactional outbox needed.

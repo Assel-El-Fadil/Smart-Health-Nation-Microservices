@@ -1152,5 +1152,6 @@ def g5():
     sys.exit(1 if failures else 0)
 
 
-{"m4": forensic, "hors": out_of_establishment, "integration": integration, "topicb": topic_b, "g5": g5,
- "login-setup": login_setup, "selector-setup": selector_setup}.get(" ".join(sys.argv[1:]), main)()
+if __name__ == "__main__":   # demo/demo.py imports the helpers above
+    {"m4": forensic, "hors": out_of_establishment, "integration": integration, "topicb": topic_b, "g5": g5,
+     "login-setup": login_setup, "selector-setup": selector_setup}.get(" ".join(sys.argv[1:]), main)()
