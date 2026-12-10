@@ -5,9 +5,10 @@ import renderOfficinesRoute from '../features/officines/routes';
 import renderMedicationsRoute from '../features/medications/routes';
 import StocksPage, { isPharmacistPage } from '../features/stocks/StocksPage';
 import renderSafetyRoute from '../features/safety/routes';
+import renderCollecteRoute from '../features/collecte/routes';
 import AuthCallback from '../shared/auth/AuthCallback';
 
-const renderRoutes = [renderOfficinesRoute, renderMedicationsRoute, renderSafetyRoute];
+const renderRoutes = [renderOfficinesRoute, renderMedicationsRoute, renderSafetyRoute, renderCollecteRoute];
 
 export default function App() {
   const pathname = window.location.pathname.replace(/\/$/, '');
