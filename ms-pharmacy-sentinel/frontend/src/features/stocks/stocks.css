@@ -16,10 +16,12 @@
 .stock-table td small { margin-top: 2px; }
 .stock-number { font-variant-numeric: tabular-nums; font-weight: 650; }
 .stock-row-out_of_stock { background: var(--danger-soft); }
+.stock-row-low_stock { background: var(--warning-soft); }
 .stock-row-unknown { background: var(--subtle); }
 .stock-badge-available, .stock-positive { color: var(--accent-text); }
 .stock-badge-available { border-color: var(--accent-border); }
 .stock-badge-out_of_stock, .stock-negative { color: var(--danger); }
+.stock-badge-low_stock { color: var(--warning); border-color: var(--warning); }
 .stock-correction { color: var(--muted); }
 .stock-shortage-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; margin-top: 10px; text-decoration: none; background: var(--subtle); }
 .stock-shortage-link strong { color: var(--accent-text); }

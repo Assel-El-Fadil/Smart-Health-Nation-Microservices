@@ -5,7 +5,10 @@ import java.util.List;
 import jakarta.validation.Valid;
 import ma.healthnation.pharmacy.dto.PharmacyDto;
 import ma.healthnation.pharmacy.entity.PharmacyEntity;
+import ma.healthnation.pharmacy.entity.PharmacySector;
 import ma.healthnation.pharmacy.service.PharmacyService;
+import ma.healthnation.pharmacy.service.PublicPharmacyRegistrationService;
+import ma.healthnation.pharmacy.dto.PublicPharmacyCreateRequest;
 import ma.healthnation.pharmacy.service.RegistryHistory;
 import ma.healthnation.pharmacy.repository.PharmacyRepository.Territory;
 import org.springframework.http.HttpStatus;
@@ -27,10 +30,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class PharmacyController {
     private final PharmacyService service;
     private final RegistryHistory history;
+    private final PublicPharmacyRegistrationService publicRegistration;
 
-    public PharmacyController(PharmacyService service, RegistryHistory history) {
+    public PharmacyController(PharmacyService service, RegistryHistory history,
+                              PublicPharmacyRegistrationService publicRegistration) {
         this.history = history;
         this.service = service;
+        this.publicRegistration = publicRegistration;
     }
 
     @GetMapping
@@ -38,27 +44,34 @@ public class PharmacyController {
                                      @RequestParam(required = false) String q,
                                      @RequestParam(required = false) String provinceCode,
                                      @RequestParam(required = false) String regionCode,
-                                     @RequestParam(required = false) Boolean active) {
+                                     @RequestParam(required = false) Boolean active,
+                                     @RequestParam(defaultValue = "PUBLIC") PharmacySector sector) {
         requireAdmin(jwt);
-        return service.list(q, provinceCode, regionCode, active);
+        if (sector != PharmacySector.PUBLIC) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "La surveillance nominative est limitée aux pharmacies publiques.");
+        }
+        return service.list(q, provinceCode, regionCode, active, sector);
     }
 
     @GetMapping("/{code}")
     public PharmacyEntity find(@AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
         requireAdmin(jwt);
-        return service.find(code);
+        return service.requirePublic(code);
     }
 
     @PutMapping("/{code}")
     public PharmacyEntity update(@AuthenticationPrincipal Jwt jwt, @PathVariable String code,
                                  @Valid @RequestBody PharmacyDto request) {
         requireAdmin(jwt);
+        service.requirePublic(code);
         return history.writeAs(jwt, () -> service.update(code, request));
     }
 
     @PutMapping("/{code}/deactivation")
     public PharmacyEntity deactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
         requireAdmin(jwt);
+        service.requirePublic(code);
         return history.writeAs(jwt, () -> service.deactivate(code));
     }
 
@@ -66,7 +79,16 @@ public class PharmacyController {
     @ResponseStatus(HttpStatus.CREATED)
     public PharmacyEntity create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PharmacyDto request) {
         requireAdmin(jwt);
-        return history.writeAs(jwt, () -> service.create(request));
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Utilisez /api/v1/sentinel/pharmacies/public avec le pharmacien associé.");
+    }
+
+    @PostMapping("/public")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PharmacyEntity createPublic(@AuthenticationPrincipal Jwt jwt,
+                                       @Valid @RequestBody PublicPharmacyCreateRequest request) {
+        requireAdmin(jwt);
+        return history.writeAs(jwt, () -> publicRegistration.create(request));
     }
 
     @GetMapping("/territories")
@@ -78,12 +100,13 @@ public class PharmacyController {
     @GetMapping("/{code}/history")
     public List<RegistryHistory.Entry> history(@AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
         requireAdmin(jwt);
-        return history.list("office", service.find(code).code());
+        return history.list("office", service.requirePublic(code).code());
     }
 
     @PutMapping("/{code}/reactivation")
     public PharmacyEntity reactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
         requireAdmin(jwt);
+        service.requirePublic(code);
         return history.writeAs(jwt, () -> service.reactivate(code));
     }
 

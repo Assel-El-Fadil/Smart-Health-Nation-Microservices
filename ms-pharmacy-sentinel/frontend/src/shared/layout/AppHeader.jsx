@@ -2,6 +2,7 @@ import React from 'react';
 import logo from '../assets/smart-health-nation-logo-transparent.png';
 import Icon from '../ui/Icon';
 import { clearDevToken, getAccessToken, getDevToken } from '../auth/session';
+import { logoutFromG1 } from '../auth/oauth';
 
 function profileFromToken() {
   try {
@@ -40,6 +41,7 @@ export default function AppHeader({ dark, toggleTheme, expanded, toggleNavigatio
         <div className="admin-profile-menu">
           <a href="/officines">Annuaire public</a>
           {portal && <a href={portal}>Portail global</a>}
+          {getAccessToken() && <button type="button" onClick={() => logoutFromG1()}>Se déconnecter</button>}
           {import.meta.env.DEV && getDevToken() && <button type="button" onClick={() => {
             clearDevToken();
             window.location.reload();
