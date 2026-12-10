@@ -7,9 +7,12 @@ python -I check.py integration
                         Real G1 and real S3 (compose.integration.yml): staff login, both alerts delivered,
                         S3's investigation reading our audit log
 python -I check.py topicb
-                        G5's discharge sample on Topic B and our acknowledgement, dev-minted tokens
+                        G5's discharge sample on Topic B, dev-minted tokens
+python -I check.py g5   G5's real discharge service (compose.g5.yml): doctor, reception, Topic B, real tokens
 python -I check.py login-setup
                         Setup only, for the browser login rehearsal (login.mjs runs it itself)
+python -I check.py selector-setup
+                        Setup only, for the check from G1's space selector (selector-login.mjs runs it itself)
 """
 import base64
 import datetime
@@ -29,8 +32,10 @@ import urllib.request
 ID = "http://localhost:8001"
 MDP = "http://localhost:8012"
 S3 = "http://localhost:8011"
+DISCHARGE = "http://localhost:8014"   # G5's service, g4-verify-g5 only
 GATEWAY = "http://localhost:8080"   # g4-login only
 PORTAL = "http://localhost:5174"    # g4-login only
+SELECTOR = "http://localhost:5173"  # g4-login with compose.selector.yml
 BASE = MDP + "/fhir/v1/mdp"
 COMPOSE = ["docker", "compose", "-f", os.path.join(os.path.dirname(os.path.abspath(__file__)), "compose.yml")]
 INS = "INS-MA-2026-77120345"   # a G1 seeded identity
@@ -40,7 +45,6 @@ KEY = "patient-900/consult-900/bilan-sanguin.pdf"
 PDF = b"%PDF-1.4 g4-verify test file\n"
 REDIRECT = "http://localhost:3000/callback"
 TOPIC_A = "g4.dossier.research-consented"
-TOPIC_ACK = "g4.discharge.sync-ack"
 failures = []
 
 
@@ -344,6 +348,71 @@ def login_setup():
     seed_patient(client_token("platform-backoffice", "backoffice-secret", "comptes.gestion"))
     issuer = json.loads(call("GET", GATEWAY + "/.well-known/openid-configuration")[2])["issuer"]
     check("issuer served through the gateway is its public URL", issuer == "http://gateway.lan:8080", issuer)
+    sys.exit(1 if failures else 0)
+
+
+def discharge_report():
+    """A G5 discharge of pat-900's stay on Topic B, so its visit report has the multi-line sections G5's documents give."""
+    number = int(time.time())   # a new eventId each run: a repeated one is ignored
+    documents = [
+        ("report", "Compte rendu médical validé", {"validatedBy": "INPE000000001", "draft": {
+            "motif_consultation": "Douleur thoracique à l'effort depuis trois jours, sans irradiation, avec un "
+                                  "essoufflement qui cède au repos et une tension élevée mesurée à plusieurs reprises "
+                                  "au domicile.",
+            "histoire_clinique": "Début il y a trois jours.\nAggravation à la montée des escaliers.\nPas de fièvre.",
+            "conclusion_clinique": "Sortie autorisée"}}),
+        ("prescription", "Ordonnance de sortie", {"prescriptionRequired": True, "medications": [
+            {"medicationName": "Paracétamol", "dose": "1 g", "frequency": "3 par jour", "duration": "5 jours"},
+            {"medicationName": "Amlodipine", "dose": "5 mg", "frequency": "1 par jour",
+             "instructions": "Le matin, à la même heure"}]}),
+        ("instructions", "Consignes de sortie validées", {
+            "warningSigns": ["Douleur qui revient au repos", "Essoufflement soudain"], "followUpRequired": True,
+            "followUpDate": "2026-12-24"}),
+        ("decision", "Décision médicale de sortie validée", {"observations": "Patient stable"}),
+    ]
+    entries = [
+        {"resource": {"resourceType": "Patient", "id": "pat-900", "identifier": [{"value": INS}]}},
+        {"resource": {"resourceType": "Encounter", "id": "cons-900", "status": "finished",
+                      "class": {"code": "AMB"}, "subject": {"reference": "Patient/pat-900"}}},
+    ] + [{"resource": {
+        "resourceType": "DocumentReference", "id": "g5-" + kind, "status": "current",
+        "type": {"text": title}, "context": {"encounter": [{"reference": "Encounter/cons-900"}]},
+        "content": [{"attachment": {"contentType": "application/json", "title": title, "data": base64.b64encode(
+            json.dumps(content, ensure_ascii=False).encode("utf-8")).decode()}}]}}
+        for kind, title, content in documents]
+    finalize({"eventId": "verify-selector-%d" % number, "eventType": "g5.discharge.final-bundle.finalized",
+              "schemaVersion": 1, "occurredAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "dischargeId": number, "bundle": {"resourceType": "Bundle", "type": "collection", "entry": entries}})
+    stored = lambda: mongo("const c = db.consultations.findOne({_id:'cons-900'});"
+                           "print(c.compte_rendu ? c.compte_rendu.sections.length : 0)")
+    check("the discharge report is stored on the patient's consultation", wait_for(lambda: stored() == "4", 90),
+          stored() + " sections")
+
+
+def selector_setup():
+    """login-setup's stack plus G1's space selector (compose.selector.yml), for selector-login.mjs."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    COMPOSE[2:2] = ["-p", "g4-login"]
+    for name in ("compose.login.yml", "compose.selector.yml"):
+        COMPOSE.extend(["-f", os.path.join(here, name)])
+    for url in (ID + "/actuator/health", MDP + "/health", GATEWAY + "/actuator/health/liveness",
+                GATEWAY + "/.well-known/openid-configuration", PORTAL + "/", SELECTOR + "/"):
+        wait(url)
+    backoffice = client_token("platform-backoffice", "backoffice-secret", "comptes.gestion")
+    seed_patient(backoffice)
+    # A second G1 identity (CIN AB123456) we hold no dossier for, and a doctor.
+    status, _, body = call("POST", ID + "/api/v1/ins/comptes/patients", token=backoffice,
+                           body={"ins": "INS-MA-2026-88492014", "email": "youssef.verify@example.ma",
+                                 "telephone": "+212622222222"})
+    check("G1 creates the patient account we hold no dossier for", status in (200, 201, 409), (status, body[:200]))
+    ours = mongo("print(db.patients.countDocuments({ins:'INS-MA-2026-88492014'}))")
+    check("we hold no dossier for that INS", ours == "0", ours)
+    status, _, body = call("POST", ID + "/api/v1/ins/comptes/medecins", token=backoffice, body={
+        "compte": {"nom": "Verify", "prenom": "Mehdi", "cin": "MD700001", "email": "mehdi.verify@example.ma"},
+        "specialite": "Médecine interne",
+        "affectations": [{"etablissement_id": "CHU-RAB-01", "service_affectation": "Médecine interne"}]})
+    check("G1 creates the doctor account", status in (201, 409), (status, body[:300]))
+    discharge_report()
     sys.exit(1 if failures else 0)
 
 
@@ -675,25 +744,28 @@ def offset(topic):
     return int(out.strip().splitlines()[-1].rsplit(":", 1)[1])
 
 
-def messages(topic):
-    """Every message of a one-partition topic, as (key, value)."""
-    count = offset(topic)
-    if not count:
-        return []
-    out = compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-consumer.sh", "--bootstrap-server",
-                  "localhost:9092", "--topic", topic, "--from-beginning", "--max-messages", str(count),
-                  "--timeout-ms", "20000", "--property", "print.key=true")
-    return [tuple(line.split("\t", 1)) for line in out.splitlines() if "\t" in line]
-
-
 def finalize(message):
     compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-producer.sh", "--bootstrap-server",
             "localhost:9092", "--topic", "g5.discharge.finalized", stdin=(json.dumps(message) + "\n").encode())
 
 
-def acks(event, expected=1):
-    wait_for(lambda: sum(k == event for k, _ in messages(TOPIC_ACK)) >= expected, 60)
-    return [json.loads(v) for k, v in messages(TOPIC_ACK) if k == event]
+def handled():
+    """True once ms-mdp-clinique has committed every Topic B message, whether applied or dead-lettered."""
+    out = compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-consumer-groups.sh", "--bootstrap-server",
+                  "localhost:9092", "--describe", "--group", "ms-mdp-clinique")
+    rows = [line.split() for line in out.splitlines() if line.strip()]
+    header = next((row for row in rows if "LAG" in row), None)
+    if header is None:
+        return False
+    topic, lag = header.index("TOPIC"), header.index("LAG")
+    lags = [row[lag] for row in rows if len(row) > lag and row[topic] == "g5.discharge.finalized"]
+    return bool(lags) and all(lag == "0" for lag in lags)
+
+
+def applied(event):
+    """Waits for Topic B to be handled, then says whether the event was applied."""
+    wait_for(handled, 60)
+    return mongo("print(db.topic_b_events.countDocuments({_id:'%s'}))" % event) == "1"
 
 
 def topic_b():
@@ -711,9 +783,7 @@ def topic_b():
     print("--- G5's sample, as sent: a new dossier ---")
     event = sample["eventId"]
     finalize(sample)
-    answer = acks(event)
-    check("ack SUCCESS on %s, keyed by eventId" % TOPIC_ACK,
-          answer == [{"eventId": event, "dischargeId": 900001, "status": "SUCCESS", "reason": None}], answer)
+    check("the event is applied", applied(event))
     patient, encounter = dossier("patients", "patient-demo-01"), dossier("consultations", "encounter-demo-01")
     print("      patient:     ", json.dumps(patient, ensure_ascii=False))
     print("      consultation:", json.dumps(encounter, ensure_ascii=False))
@@ -750,7 +820,7 @@ def topic_b():
         "content": [{"attachment": {"contentType": "application/pdf", "title": "Ordonnance de sortie",
                                     "data": base64.b64encode(PDF).decode()}}]}})
     finalize(update)
-    check("ack SUCCESS", [a["status"] for a in acks("verify-existing")] == ["SUCCESS"])
+    check("the event is applied", applied("verify-existing"))
     after_patient, after = dossier("patients", "pat-920"), dossier("consultations", "cons-920")
     check("matched by INS: no second patient", dossier("patients", "g5-patient-920") is None)
     check("patient unchanged: demographics, insurance, consent", after_patient == before_patient,
@@ -768,9 +838,10 @@ def topic_b():
 
     print("--- redelivery ---")
     count, published = audits(), topic_a()
+    dead = offset("g5.discharge.finalized.dlq")
     finalize(update)
-    answer = acks("verify-existing", 2)
-    check("acknowledged SUCCESS again", [a["status"] for a in answer] == ["SUCCESS", "SUCCESS"], answer)
+    check("the redelivery is handled, not dead-lettered",
+          wait_for(handled, 60) and offset("g5.discharge.finalized.dlq") == dead)
     check("nothing audited or published again", audits() == count and topic_a() == published,
           (count, audits(), published, topic_a()))
 
@@ -808,8 +879,7 @@ def topic_b():
     message = dict(sample, eventId="verify-g5-shape", dischargeId=900002, bundle=published_bundle)
     print("      message size: %d bytes" % len(json.dumps(message)))
     finalize(message)
-    answer = acks("verify-g5-shape")
-    check("ack SUCCESS", [a["status"] for a in answer] == ["SUCCESS"], answer)
+    check("the event is applied", applied("verify-g5-shape"))
     after_patient = dossier("patients", "pat-920")
     after, after_old = dossier("consultations", "cons-920"), dossier("consultations", "cons-921")
     sections = after["compte_rendu"]["sections"]
@@ -872,8 +942,7 @@ def topic_b():
         "content": [{"attachment": {"contentType": "text/plain", "title": "Compte rendu de sortie",
                                     "data": base64.b64encode(b"Sortie autorisee").decode()}}]}}])
     finalize(dict(sample, eventId="verify-stale", dischargeId=900003, bundle=stale))
-    answer = acks("verify-stale")
-    check("ack SUCCESS", [a["status"] for a in answer] == ["SUCCESS"], answer)
+    check("the event is applied", applied("verify-stale"))
     after_patient, after = dossier("patients", "pat-920"), dossier("consultations", "cons-922")
     check("the stay stays finished, with its end date",
           after["status"] == "finished" and after.get("endDate") == before["endDate"],
@@ -890,9 +959,7 @@ def topic_b():
     del broken["bundle"]["entry"][0]["resource"]["identifier"]
     dead = offset("g5.discharge.finalized.dlq")
     finalize(broken)
-    answer = acks("verify-broken")
-    check("ack FAILED / invalid_event",
-          [(a["status"], a["reason"]) for a in answer] == [("FAILED", "invalid_event")], answer)
+    check("the broken event is not applied", not applied("verify-broken"))
     check("dead-lettered", offset("g5.discharge.finalized.dlq") == dead + 1)
     check("refusal audited", mongo("print(db.audit_events.countDocuments({scope:'dossier.sync', outcome:'4'}))") == "1")
 
@@ -901,5 +968,189 @@ def topic_b():
     sys.exit(1 if failures else 0)
 
 
-{"m4": forensic, "hors": out_of_establishment, "integration": integration, "topicb": topic_b,
- "login-setup": login_setup}.get(" ".join(sys.argv[1:]), main)()
+def g5():
+    """The real chain: G5's service reads our dossier, publishes the discharge, and we apply it."""
+    COMPOSE[2:2] = ["-p", "g4-verify-g5"]
+    COMPOSE.extend(["-f", os.path.join(os.path.dirname(os.path.abspath(__file__)), "compose.g5.yml")])
+    for url in (ID + "/actuator/health", MDP + "/health", DISCHARGE + "/actuator/health"):
+        wait(url)
+
+    print("--- setup: real G1 accounts and a hospital stay ---")
+    backoffice = client_token("platform-backoffice", "backoffice-secret", "comptes.gestion")
+    staff_account(backoffice, "medecins", "MD700001", "Mehdi", {"specialite": "Médecine interne",
+                  "affectations": [{"etablissement_id": "CHU-RAB-01", "service_affectation": "Médecine interne"}]})
+    staff_account(backoffice, "receptionnistes", "RC700001", "Rim", {"etablissement_id": "CHU-RAB-01"})
+    status, _, body = call("POST", ID + "/api/v1/ins/comptes/pharmaciens", token=backoffice, body={
+        "nom": "Verify", "prenom": "Farah", "cin": "PH700001", "email": "farah.verify@example.ma"})
+    check("G1 creates the pharmaciens account", status == 201, (status, body[:300]))
+    doctor, desk, pharmacist = login("MD700001"), login("RC700001"), login("PH700001")
+    for name, token, role in (("doctor", doctor, "MEDECIN"), ("receptionist", desk, "RECEPTIONNISTE"),
+                              ("pharmacist", pharmacist, "PHARMACIEN")):
+        c = claims(token)
+        check("real login: %s" % name, c.get("roles") == [role],
+              {k: c.get(k) for k in ("uid", "roles", "inpe", "etablissement_actif")})
+    inpe = claims(doctor)["inpe"]
+    ins, stay = "INS-G5-0000001", "cons-g5-01"
+    mongo("""
+      const p = db.patients.findOne({_id:'pat-001'});
+      Object.assign(p, {_id:'pat-g5-01', ins:'%s', cin:'VERIFYG5',
+        research_consent:{granted:true, updated_at:new Date('2026-01-01'), updated_by:'patient'}});
+      db.patients.insertOne(p);
+      const c = db.consultations.findOne({_id:'cons-042'});
+      Object.assign(c, {_id:'%s', patient_id:'pat-g5-01', status:'in-progress', class:'IMP',
+        type:'Hospitalisation', motif:'Douleur thoracique', startDate:new Date(Date.now() - 3 * 86400000),
+        doctor:{inpe:'%s', nom:'Verify', prenom:'Mehdi', specialite:'Médecine interne'},
+        compte_rendu:{title:'Note du médecin', status:'final', sections:[{title:'Admission', text:'Texte du médecin'}]},
+        compte_rendu_history:[], attached_documents:[],
+        prescriptions:[Object.assign(c.prescriptions[0], {id:'pres-930', status:'active', dispensations:[]})]});
+      delete c.endDate;
+      db.consultations.insertOne(c);
+    """ % (ins, stay, inpe))
+    dossier = lambda collection, key: json.loads(mongo("print(JSON.stringify(db.%s.findOne({_id:'%s'})))"
+                                                       % (collection, key)))
+
+    def g5_call(label, method, path, token, body=None, expected=(200, 201)):
+        status, _, raw = call(method, DISCHARGE + path, token=token, body=body)
+        ok = status in expected
+        check("G5 " + label, ok, status if ok else (status, raw.decode("utf-8", "replace")[:1500]))
+        if not ok:
+            print(compose("logs", "--no-color", "--tail", "60", "discharge"))
+            print()
+            print("FAILED: %s" % failures)
+            sys.exit(1)
+        return json.loads(raw) if raw else {}
+
+    print("--- doctor, through G5's API ---")
+    created = g5_call("creates the discharge", "POST", "/api/v1/discharge", doctor,
+                      {"encounterId": stay, "patientIns": ins})
+    number = created["workflow"]["id"]
+    base = "/api/v1/discharge/%s" % number
+    g5_call("saves the report", "PUT", base + "/report", doctor, {
+        "admissionReason": "Douleur thoracique", "mainDiagnosis": "Hypertension artérielle",
+        "clinicalEvolution": "Évolution favorable", "dischargeCondition": "Stable",
+        "conclusion": "Sortie autorisée"})
+    g5_call("completes the report", "POST", base + "/report/complete", doctor)
+    medicine = lambda n, name, code: {"id": n, "medicationName": name, "medicationCode": code, "dosage": "500 mg",
+                                      "dose": "1 comprimé", "frequency": "3 fois par jour", "route": "orale",
+                                      "duration": "5 jours"}
+    g5_call("saves the prescription", "PUT", base + "/prescription", doctor, {
+        "prescriptionRequired": True,
+        "medications": [medicine("1", "Paracétamol", "N02BE01"), medicine("2", "Amoxicilline", "J01CA04")]})
+    g5_call("completes the prescription", "POST", base + "/prescription/complete", doctor)
+    g5_call("saves the instructions", "PUT", base + "/instructions", doctor, {
+        "generalRecommendations": "Repos", "warningSigns": "Fièvre", "complicationAction": "Consulter les urgences",
+        "followUpRequired": False, "noFollowUpJustification": "Pas de suivi spécifique"})
+    g5_call("completes the instructions", "POST", base + "/instructions/complete", doctor)
+    validated = g5_call("records the medical validation (reads our $everything)", "POST", base + "/validate", doctor,
+                        {"confirmed": True, "observations": "Patient stable"})
+    check("G5: waiting for departure", validated.get("status") == "WAITING_DEPARTURE", validated.get("status"))
+
+    print("--- after G5 took its copy, the doctor finishes the stay with us ---")
+    end = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    status, _, body = call("PATCH", BASE + "/Encounter/" + stay, token=doctor, body={
+        "resourceType": "Encounter", "status": "finished", "period": {"end": end}})
+    check("PATCH Encounter to finished = 200", status == 200, (status, body[:300]))
+    before_patient, before = dossier("patients", "pat-g5-01"), dossier("consultations", stay)
+    published = topic_a()
+
+    print("--- reception, through G5's API ---")
+    invoice = g5_call("generates the invoice", "POST", "/api/reception/discharges/%s/invoice" % number, desk)
+    print("      invoice %s: %s %s" % (invoice.get("invoiceNumber"), invoice.get("totalAmount"), invoice.get("currency")))
+    departed = g5_call("confirms the departure", "POST", "/api/reception/discharges/%s/confirm-departure" % number, desk)
+    print("      " + str(departed.get("status")))
+    print("      our read log for G5's calls so far (account role, reason, outcome: count):")
+    for row in json.loads(mongo(
+            "print(JSON.stringify(db.audit_events.aggregate([{$match:{action:'R', 'agent.identity':{$in:['%s','%s']}}},"
+            "{$group:{_id:['$agent.role','$reason','$outcome'], n:{$sum:1}}}, {$sort:{_id:1}}]).toArray()))"
+            % (claims(doctor)["uid"], claims(desk)["uid"]))):
+        print("        %s: %d" % (row["_id"], row["n"]))
+
+    print("--- the message G5 published ---")
+    wait_for(lambda: offset("g5.discharge.finalized") >= 1, 90)
+    out = compose("exec", "-T", "-e", "KAFKA_OPTS=-Dstdout.encoding=UTF-8", "kafka",
+                  "/opt/kafka/bin/kafka-console-consumer.sh", "--bootstrap-server", "localhost:9092", "--topic",
+                  "g5.discharge.finalized", "--from-beginning", "--max-messages", "1", "--timeout-ms", "20000",
+                  "--property", "print.headers=true", "--property", "print.key=true")
+    headers, key, value = next(line for line in out.splitlines() if "\t" in line).split("\t", 2)
+    message = json.loads(value)
+    event = message["eventId"]
+    resources = [e["resource"] for e in message["bundle"]["entry"]]
+    print("      key=%s  headers=%s" % (key, headers))
+    print("      size: %d bytes (broker limit about 1 MB)" % len(value.encode("utf-8")))
+    print("      resources: %s" % sorted(r["resourceType"] for r in resources))
+    check("keyed by its eventId, one publication", key == event and offset("g5.discharge.finalized") == 1, (key, event))
+    copy = next(r for r in resources if r["resourceType"] == "Encounter" and r["id"] == stay)
+    check("the copy G5 sent is stale: it still says in-progress, without an end",
+          copy["status"] == "in-progress" and not copy.get("period", {}).get("end"), (copy["status"], copy.get("period")))
+
+    print("--- what we did with it ---")
+    check("the event is applied", applied(event))
+    after_patient, after = dossier("patients", "pat-g5-01"), dossier("consultations", stay)
+    check("the stay stays finished, with its end date",
+          after["status"] == "finished" and after.get("endDate") == before["endDate"],
+          (after["status"], after.get("endDate")))
+    changed = lambda old, new: sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
+    check("patient unchanged", not changed(before_patient, after_patient), changed(before_patient, after_patient))
+    check("the stay: only the visit report, its history and the prescriptions changed",
+          set(changed(before, after)) <= {"compte_rendu", "compte_rendu_history", "prescriptions"},
+          changed(before, after))
+    check("the doctor's earlier report is kept in the history",
+          after["compte_rendu_history"] == [before["compte_rendu"]], after.get("compte_rendu_history"))
+
+    status, _, body = call("GET", BASE + "/Patient/%s/$everything" % ins, token=doctor)
+    reports = [e["resource"] for e in json.loads(body).get("entry", [])
+               if e["resource"]["resourceType"] == "Composition" and stay in json.dumps(e["resource"].get("encounter"))
+               ] if status == 200 else []
+    sections = reports[0].get("section", []) if reports else []
+    for section in sections:
+        print("      [%s]\n        %s" % (section.get("title"), section["text"]["div"].replace("\n", "\n        ")))
+    check("the doctor reads G5's four documents in the visit report", len(sections) == 4,
+          (status, [s.get("title") for s in sections]))
+
+    ids = ["pres-g5-%s-%02d" % (number, n) for n in (1, 2)]
+    status, _, body = call("GET", BASE + "/MedicationRequest?patient=%s&status=active" % ins, token=pharmacist)
+    listed = {e["resource"]["id"]: e["resource"] for e in json.loads(body).get("entry", [])} if status == 200 else {}
+    check("a pharmacist sees the two discharge medicines active, beside the earlier one",
+          set(ids + ["pres-930"]) <= set(listed), (status, sorted(listed)))
+    for key_ in ids:
+        print("      " + json.dumps(listed.get(key_), ensure_ascii=False))
+    check("with G5's medicine name and dosing",
+          listed.get(ids[0], {}).get("medicationCodeableConcept", {}).get("text") == "Paracétamol"
+          and "3 fois par jour" in listed.get(ids[0], {}).get("dosageInstruction", [{}])[0].get("text", ""))
+
+    entries = json.loads(mongo(
+        "print(JSON.stringify(db.audit_events.find({scope:'dossier.sync'}).toArray()"
+        ".map(e => [e.action, e.outcome, e.reason, e.agent.type, e.agent.identity, e.entity.patient_id])))"))
+    check("one audit entry for the discharge",
+          entries == [["U", "0", "dossier_ingested", "system", "groupe-e.unknown", "pat-g5-01"]], entries)
+    check("consented: one publication on Topic A", wait_for(lambda: topic_a() == published + 1, 30),
+          (published, topic_a()))
+
+    print("--- redelivery of the same message ---")
+    published = topic_a()
+    finalize(message)
+    check("the redelivery is handled, not dead-lettered",
+          wait_for(handled, 60) and offset("g5.discharge.finalized.dlq") == 0)
+    again = dossier("consultations", stay)
+    check("nothing written, audited or published again", again == after and topic_a() == published
+          and int(mongo("print(db.audit_events.countDocuments({scope:'dossier.sync'}))")) == 1,
+          (changed(after, again), published, topic_a()))
+
+    dispense("verify-g5-discharge", ids[0])
+    handed = [p for p in dossier("consultations", stay)["prescriptions"] if p["id"] == ids[0]]
+    check("a dispensation on Topic C is recorded against a discharge medicine",
+          [d["identifier"] for d in handed[0]["dispensations"]] == ["verify-g5-discharge"], handed)
+
+    print("--- G5's side ---")
+    final = g5_call("shows the discharge to reception", "GET", "/api/reception/discharges/%s" % number, desk)
+    check("G5: PUBLISHED", final["workflow"]["status"] == "PUBLISHED", final["workflow"]["status"])
+    refused = mongo("print(db.audit_events.countDocuments({outcome:'4'}))")
+    check("none of G5's calls was refused by us", refused == "0", refused)
+
+    print()
+    print("ALL PASSED" if not failures else "FAILED: %s" % failures)
+    sys.exit(1 if failures else 0)
+
+
+{"m4": forensic, "hors": out_of_establishment, "integration": integration, "topicb": topic_b, "g5": g5,
+ "login-setup": login_setup, "selector-setup": selector_setup}.get(" ".join(sys.argv[1:]), main)()

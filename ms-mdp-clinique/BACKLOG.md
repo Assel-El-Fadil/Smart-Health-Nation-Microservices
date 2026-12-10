@@ -6,24 +6,43 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Built:** Phases 1 to 4 of `implementation-plan.md`. **Not done:** Phase 5, the scenarios against the deployment.
 
-**Last checked locally (2026-12-10):** 326 Java tests and the Topic B end-to-end run (`verify/README.md`, mode F); 13 portal tests (not rerun, the portal has not changed). No run yet with G5's discharge service itself.
+**Last checked locally (2026-12-10), after the cleanup:** 326 Java tests, 13 portal tests with the type check and build, real tokens (`verify/README.md`, mode A), the Topic B end-to-end run (mode F) and **G5's real discharge service against ours** (mode G): all passed. Mode G first found a problem with their `eventId` (Topic B, below). **From G1's space selector to our portal** (mode H) and the login rehearsal (mode E) passed before the cleanup and were not rerun (the portal only lost unused CSS).
+
+**Git (2026-12-10):** our work up to `61f2473` is merged into `main` (pull request #11, `eeb325d`).
+
+**Next:** push, then the pull request. G1 has been sent our portal's address and role, and G5 what the run found (Topic B).
 
 **Waiting on others**
 
 | Group | What is left |
 |---|---|
-| G5 | Turn the publisher on (`DISCHARGE_KAFKA_ENABLED`) and run it against us; listen to our answer, if they want to know about a `FAILED` |
-| G2 | Fix the prescriptions URL, produce dispensations on Topic C, agree the topic name |
+| G5 | Make `eventId` unique; turn the publisher on (`DISCHARGE_KAFKA_ENABLED`) on the deployment; close the stay at discharge |
+| G2 | Push their rework, then: prescriptions URL, dispensations on Topic C, topic name, reading a discharge prescription |
 | G1 | SMTP on the server, so patients receive their login code |
 | S3 | Merge and run their fix for our `next` link |
 | Fraud service (`ms-ia-fraude`) | Fix the address it calls us at, and agree how it is allowed to read (below) |
 
-**To do on the deployment:** create the topics (Topic A; Topics B and C with their `.dlq`; `g4.discharge.sync-ack`), log into the portal with a real patient whose INS we hold, and run the alerts and S3's audit read through the live gateway.
-
-**To do before replying to G1:** test the portal login from their space selector (below, Portal sign-in).
+**To do on the deployment:** create the topics (Topic A; Topics B and C with their `.dlq`), open the portal from G1's selector as a real patient whose INS we hold, and run the alerts and S3's audit read through the live gateway.
 
 **Open points on our side** (details in the sections below)
-- Not viewed in a browser yet: the portal's multi-line report sections.
+- Known, left as is: a repeated `eventId` from G5 drops a discharge silently (Topic B).
+- Not decided: logging out on G1's selector leaves an open portal tab signed in (Portal sign-in).
+- Noted, not fixed: portal report layout and two messages seen in the selector test (Portal sign-in).
+- Not decided: `POST` and `PATCH Encounter` publish nothing on Topic A (Topic A).
+- Not decided: four leftovers whose removal would change behaviour or the build (Codebase cleanup).
+- Done 2026-12-10: our `Encounter` also names the doctor in `participant.individual.identifier`, which the fraud service reads; its address and its token are still to be fixed on its side (below).
+
+## Codebase cleanup
+
+**Done 2026-12-10:** removed our answer to G5 on `g4.discharge.sync-ack`, unused code, files and CSS, the committed `portal/tsconfig.tsbuildinfo`, and outdated statements in the docs.
+
+**Left, not decided** (each changes behaviour or the build):
+- The portal's `?token=` development shortcut is also in a build with OIDC on: in a tab already signed in, an address carrying another token replaces it until the next renewal. A visitor with no session is sent to G1 first.
+- `POST Observation` answers with a shape that differs from the read (`ObservationMapper.toFhirSummary` against `toFhir`: no LOINC `system`, another date format).
+- A visit diagnosis gets its `dx-` id from its position in the list: `Consultation.Diagnosis` stores none, although `conventions.md` §1 says embedded entries do (TODO in `ConditionMapper`).
+- `spring-boot-starter-validation` is in `pom.xml` and nothing uses it.
+
+**Left over, safe to remove** (seen 2026-12-10, checking the docs): `TopicBRejected.source()` is always null, because G5's message names no service, so the audit agent is always `groupe-e.unknown`.
 
 ## Read access for other services
 
@@ -47,15 +66,16 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **G1's space selector links to us (message and `main` `f5d87c1`, 2026-12-10):** a `PATIENT` gets a plain link to `http://172.16.1.224:5174/`, with no token passed. Nothing to change here: `main.tsx` already starts the login when the portal opens without a session, provided the image was built with `VITE_OIDC_AUTHORITY`. `MEDECIN` should keep going to G5: our portal only shows the signed-in patient's own dossier.
 
-**To do before answering G1 (decided 2026-12-10): test the login from their selector, then reply.** G1 asks us to confirm our frontend's address and roles. Test: build the portal with `VITE_OIDC_AUTHORITY`, sign in on the selector as a patient whose INS is in our database, click « Mon dossier médical », and check that the dossier opens in the new tab without asking for the CIN or the code again. Reply to send once it passes:
+**Tested from G1's selector 2026-12-10, locally** (`verify/README.md`, mode H; `space-selector-ui` built unchanged, `main` `eeb325d`). A `PATIENT` signs in once with CIN and code, sees only « Mon dossier médical », and gets their own dossier in a new tab without being asked again. It works because both log in on the same identity session; no token passes between them. Reload keeps the session. A patient with no dossier with us gets an empty page. A `MEDECIN` is offered G5's portal only, and our address typed by hand shows them no dossier. On the server this still needs the image built with `VITE_OIDC_AUTHORITY`, and G1's SMTP.
 
-> Bonjour,
-> Pour mdp-portal (G4, dossier médical) :
-> 1. Adresse : http://172.16.1.224:5174/ (retour de connexion : `/auth/callback`).
-> 2. PATIENT → mdp-portal : c'est correct. La connexion se lance automatiquement à l'ouverture.
->
-> MEDECIN : à laisser vers G5. Notre portail n'affiche que le dossier du patient connecté.
-> DECLARANT_HOPITAL et MEMBRE_COMITE_CERT concernent d'autres services G4, qui vous répondront.
+**Logging out does not carry over** (seen in that run):
+- Logout in the portal: the selector tab stays signed in and still renews its token; its link then asks for the CIN again.
+- Logout on the selector: an open portal tab stays signed in, renews its token and shows the dossier after a reload; a new portal tab asks for the CIN. On a shared computer the dossier stays readable until that tab is closed or logged out. Not decided whether to change anything, or to raise it with G1.
+
+**Seen in the same run, ours. Decided 2026-12-10: noted only, not fixed for now.**
+- Each visit report section's first line follows its title on the same line (« Ordonnance de sortie : Ordonnance nécessaire : oui »). Line breaks and indentation are otherwise kept, at desktop and phone width.
+- A patient with no dossier reads « Vous n'avez pas accès à cette ressource ou à ce patient. »
+- A doctor on our address reads « Patient introuvable : {their e-mail} »: without an `ins` claim the portal asks for the dossier under the token's `sub`.
 
 ## Deployment MinIO image
 
@@ -71,7 +91,7 @@ The local stack uses `cgr.dev/chainguard/minio`, pinned by digest. Signature ver
 
 ## Fraud service reads (`ms-ia-fraude`)
 
-Seen in `main` `eb0fe1f` (2026-12-10), not run. It simulates us by default (`USE_MOCK_EXTERNAL=true`). In real mode `external_clients.py` calls `/fhir/Encounter?patient=`, `/fhir/Patient/{ins}` and `/fhir/Patient/{ins}/$everything` under `FRAUDE_G4_BASE_URL`: our routes are `/fhir/v1/mdp/...`, which no base address turns those into. It sends a fixed token (`FRAUDE_G4_TOKEN`): if that is a service token, the matrix refuses it, and this is the no-user HTTP call that reopens "Read access for other services". It also reads the doctor from `participant.individual.identifier.value`; check that against what our `Encounter` returns.
+Seen in `main` `eb0fe1f` (2026-12-10), not run. It simulates us by default (`USE_MOCK_EXTERNAL=true`). In real mode `external_clients.py` calls `/fhir/Encounter?patient=`, `/fhir/Patient/{ins}` and `/fhir/Patient/{ins}/$everything` under `FRAUDE_G4_BASE_URL`: our routes are `/fhir/v1/mdp/...`, which no base address turns those into. It sends a fixed token (`FRAUDE_G4_TOKEN`): if that is a service token, the matrix refuses it, and this is the no-user HTTP call that reopens "Read access for other services". **Doctor's INPE — done 2026-12-10:** it reads the doctor from `participant.individual.identifier.value`, which our `Encounter` now carries (`urn:ma:inpe`, `conventions.md` §2). **Still missing, on its side:** the address (`/fhir/v1/mdp/...`) and a token the matrix accepts (above). Our `Encounter?patient=` search already takes the INS.
 
 ## Topic C: left to settle
 
@@ -99,11 +119,9 @@ Follow-ups left by it:
 
 ## Topic B: left to settle
 
-**Built 2026-12-10 to G5's contract** (`conventions.md` §6); the history is below. **G5's publisher is in `main` since `eb0fe1f` (2026-12-10)**, off by default (`DISCHARGE_KAFKA_ENABLED`). It sends our own `$everything` plus a `Composition` and four `application/json` documents (report, prescription, instructions, discharge decision), which we put in the stay's visit report. Checked with a message built the same way, not with their service running. The topics `g5.discharge.finalized`, its `.dlq` and `g4.discharge.sync-ack` must be created on the shared broker, which creates none by itself.
+**Built 2026-12-10 to G5's contract** (`conventions.md` §6). **G5's publisher is in `main` since `eb0fe1f` (2026-12-10)**, off by default (`DISCHARGE_KAFKA_ENABLED`). It sends our own `$everything` plus a `Composition` and four `application/json` documents (report, prescription, instructions, discharge decision), which we put in the stay's visit report. Run with their service on 2026-12-10 (below). The topics `g5.discharge.finalized` and its `.dlq` must be created on the shared broker, which creates none by itself.
 
-**Update 2026-12-09 — G5 sent their Topic B contract (message); it diverges from ours on every axis, and their code is behind the message.** G5's contract: topic `g5.discharge.finalized` (event type `g5.discharge.final-bundle.finalized`, `schemaVersion` 1), payload `{ eventId, eventType, schemaVersion, occurredAt, dischargeId, bundle }` where `bundle` is a **FHIR R4 Bundle** (the existing dossier plus the new discharge documents: Scribe report, ordonnance, consignes, décision de sortie); **at-least-once**, so dedup by `eventId`. G5 keeps the dossier in `WAITING_G4_SYNC` and wants a **return event** `{ eventId, SUCCESS|FAILED }` after we process it. The shared deployment plan (§4.3) ratified the name `g5.discharge.finalized` + its `.dlq`. On our side this needs: (1) the topic default/env flipped from `g5.dossier.updated` to `g5.discharge.finalized`; (2) the envelope read as `{ eventId, …, bundle }`, not `{ source, patient, consultations }`; (3) a **FHIR Bundle → internal reverse-mapper** — we only have partial write-side `fromFhir`, not the internal-doc parse `TopicBMessageReader` does today; (4) idempotency by `eventId` instead of `topic_b_offsets` (consultation version — the message has no per-consultation version); (5) a **return/ack producer** — we have none, only `TopicAProducer`. **Not yet actionable:** on class `main` at `4656d02` no G5 service has a `KafkaTemplate`, `ms-hospital-discharge`'s Kafka is `enabled: false` (preview-only `KafkaEventPreviewService`), and the message's topic/event names appear nowhere; the only event DTO present (`DischargeDossierUpdatedEvent`, topic `discharge.dossier.updated`) is an older status+invoice shape with no bundle. **Before reworking:** settle the ack contract (topic + payload); the change then stays confined to `TopicBMessage` + `TopicBMessageReader` (+ a bundle reader) + the idempotency swap + a new ack producer, leaving the `TopicBIngestionService` merge/audit/Topic-A core intact.
-
-**Update 2026-12-10 — G5 sent a sample payload; decided to build to it as sent.** We adopt G5's topic name (`g5.discharge.finalized`), the scope they stated, and their mapping exactly as given — not re-opening it with questions. Sample envelope (fictional data): `{ eventId, eventType: "g5.discharge.final-bundle.finalized", schemaVersion: 1, occurredAt, dischargeId, bundle }`. `bundle` is a FHIR R4 `collection` whose `entry[].resource` carries at least `Patient` (INS in `identifier[].value`), `Encounter` (`status`, `class.code` e.g. `IMP`, `subject` → `Patient/{id}`) and a `DocumentReference` for the validated Scribe report (`content[].attachment`, base64 inline `data`); the real bundle also carries the existing clinical resources plus the new validated discharge documents (ordonnance, consignes, décision de sortie), exact fields per G5's FHIR generator. **At-least-once delivery → dedup on `eventId`** (not a per-consultation version — the bundle has none). G5's older transport-only example with `"entry": []` is not representative: map against this bundle shape, not that one. The key/headers accompany G5's real generated example when it lands.
+**Decided 2026-12-10:** take G5's topic, envelope and sample as sent, without reopening them with questions (narrowed below: on what we already hold, our values win). The shared deployment plan (§4.3) has the same topic name and its `.dlq`.
 
 **G5's REST calls — closed 2026-12-10** (class `main` `eb0fe1f`): their live client, `FhirG4DpiReadClient`, calls our `/fhir/v1/mdp` routes with the doctor's or receptionist's token. The old `HttpG4DpiClient`, which missed the prefix, is deprecated and not used. Their client is read-only: it creates and closes no consultation.
 
@@ -116,7 +134,8 @@ Open against G5's publisher (read in their code, 2026-12-10):
   - On a patient or consultation we already hold, our values win: the Bundle only fills the empty ones. A discharge no longer changes a stay's status; that stays with `PATCH Encounter`. This narrows the 2026-12-10 choice to apply G5's mapping as sent.
   - The visit report and files are still written. The report a discharge replaces is kept in `compte_rendu_history`.
 - **Nothing closes a stay at discharge** (read in their code, 2026-12-10): G5's `FhirG4DpiReadClient.closeEncounter` returns `false` and their message repeats our own `Encounter`, so a stay stays `in-progress` until its doctor sends `PATCH Encounter`.
-- **Our answer is not read.** They mark a discharge `PUBLISHED` as soon as the broker accepts it and have no listener on `g4.discharge.sync-ack`, so a `FAILED` goes unnoticed.
+- **A consultation reaches us from nowhere in G5's code** (checked 2026-12-10). The other docs say consultation content arrives through our REST write routes (`DPI_Reference.md` §4.2), not Topic B: the routes are ready, but no G5 client in the repo sends a write, and the Scribe has no real client for our API yet.
+- **Closed 2026-12-10: G5 expects no answer from us** (kept simple on purpose; this supersedes their 2026-12-09 message, which asked for one). Their `README.md`, `API_REFERENCE.md` and `DISCHARGE_WORKFLOW.md` say so, their code has no consumer, and `PUBLISHED` means only that the broker accepted the message. We no longer send ours (`g4.discharge.sync-ack`, removed the same day): a discharge we refuse shows only in our `.dlq` and audit log.
 - **Size.** The whole dossier travels in each message, with its documents inline; the broker's default limit is about 1 MB. Our test message was 12 KB.
 - One title is mis-encoded in their source (`Compte rendu mÃ©dical validÃ©`, the report written without Scribe) and will show that way.
 
@@ -126,6 +145,16 @@ Follow-ups left by it:
 - **Closed 2026-12-07:** no new patient is entered through Topic B in the project, so a dossier created there without `insurance` does not arise in practice.
 - The discharge envelope names no producing service and Kafka carries no token: the audit agent is `groupe-e.unknown`.
 
+### Run with G5's real service (2026-12-10)
+
+`verify/README.md`, mode G: their code unchanged (`main` `eeb325d`), real `ms-identite-ins` tokens, H2, no Scribe, no gateway. **The chain works:** validation, invoice, departure, publication, applied by us, the stay kept `finished` although their copy said `in-progress`, the four documents in the visit report, both medicines `active` for a pharmacist, one audit entry, Topic A, no duplicate on redelivery, a Topic C dispensation. Message: 12 216 bytes for a small dossier. No call of theirs was refused. Not covered: the gateway, MySQL, Scribe, their portal.
+
+Found by the run:
+- **A repeated `eventId` loses a discharge, and nobody is told.** Their id is `g5-discharge-{database row number}-finalized-v1`. After restarting their service (empty H2) a second patient's discharge got number 1 again: we logged "already applied, ignored", wrote and audited nothing, and they showed `PUBLISHED`. With MySQL this happens only if their database is recreated. **Decided 2026-12-10: no change on our side, noted only.** If reopened: the key could be `eventId` + `occurredAt` (their stored message repeats both on a redelivery), but the prescription ids `pres-g5-{dischargeId}-{NN}` would then also repeat across patients, and a Topic C dispensation finds its stay by that id.
+- **One discharge makes the doctor's token read our `$everything` 30 times** (and search the patient 30 times) before departure; each is an entry in our read log. The abnormal-access alert counts distinct patients, so it is not raised by this.
+- The decision section reads « Validé par : 2 »: they send the G1 `uid`.
+- In `fhir` mode `POST /api/v1/discharge` also needs `patientIns` (read in their code); their `API_REFERENCE.md` names only `encounterId`.
+
 ## Topic A: left to settle
 
 The producer is built (`conventions.md` §6). **Settled with G3 (2026-12-09):** the topic is `g4.dossier.research-consented` (setting `KAFKA_TOPIC_A`), which G3's reader listens on by default (class repo `main` at `e8f5fee`), and the message key is the INS. The shared broker creates no topic by itself.
@@ -133,5 +162,5 @@ The producer is built (`conventions.md` §6). **Settled with G3 (2026-12-09):** 
 Follow-ups left by it:
 - **No outbox** — a publish that fails (broker away) is logged and dropped, then made up for by the patient's next durable change. Decided 2026-12-07: acceptable to G3; no transactional outbox needed.
 - The bundle is assembled on the thread of the write. Move it to an async executor if dossiers grow large enough to slow the API.
-- The Topic B consumer calls `DossierPublicationService.publishIfConsented` after each message it applies.
+- **Not decided (seen 2026-12-10):** `POST` and `PATCH Encounter` publish nothing, although the trigger is described as any durable change. A new stay, a doctor's assignment or a closed stay reaches G3 only with the patient's next change that does publish.
 

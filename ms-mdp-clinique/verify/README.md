@@ -12,6 +12,7 @@ Not part of the service. Dev-only, local-only, never deployed. Everything here u
   (+ `mongo`, `minio`, `kafka`), one network, built from source with relative paths. Both services
   share `IDENTITY_ISSUER=http://ms-identite-ins:8001` so the token `iss` validates.
 - `check.py` — the end-to-end checks (Python 3, standard library only; drives `docker compose exec`).
+- `login.mjs`, `selector-login.mjs` — the browser checks (modes E and H); `browser.mjs` is what they share.
 
 ## Prerequisites
 - Docker running; ports `8001` and `8012` free.
@@ -94,7 +95,7 @@ other than Chrome.
 
 ## Mode F — G5 discharge on Topic B (`topicb`)
 Publishes G5's sample (`src/test/resources/topic-b/discharge-finalized.json`) on `g5.discharge.finalized` and checks
-the stored dossier, the acknowledgement on `g4.discharge.sync-ack`, an update of an existing dossier with a PDF,
+the stored dossier, the recorded `eventId`, an update of an existing dossier with a PDF,
 a redelivery, a message built like G5's publisher (our own $everything plus four JSON documents), a pharmacist reading its
 prescription and a Topic C dispensation against it, a copy taken before the
 doctor finished the stay (which must not undo it), and a bundle that is refused. Its own project, so it never touches another stack.
@@ -104,6 +105,39 @@ python -I check.py topicb
 docker compose -p g4-verify-topicb down -v   # this project only: the check needs an empty database next time
 ```
 
+## Mode G — G5's real discharge service (`g5`)
+`compose.g5.yml` adds G5's `ms-hospital-discharge`, built unchanged from the repo, to the identity service and ours:
+in-memory H2, no Scribe (so no external AI), no MySQL, no G5 portal, no gateway. Real accounts and tokens only.
+Ports `8001`, `8012` and `8014` must be free. About 3 minutes once the images are built.
+```bash
+docker compose -p g4-verify-g5 -f compose.yml -f compose.g5.yml up -d --build
+python -X utf8 -I check.py g5
+docker compose -p g4-verify-g5 -f compose.yml -f compose.g5.yml down -v   # this project only
+```
+The doctor creates and validates the discharge through G5's API, then finishes the stay with `PATCH Encounter`;
+reception generates the invoice and confirms the departure; G5 publishes on `g5.discharge.finalized`. It checks that
+the event is applied, that the stay stays `finished` although G5's copy says `in-progress`, the visit report, the two
+discharge medicines seen by a pharmacist, the audit entry, Topic A, a redelivery and a Topic C dispensation, and
+prints the message size and the reads G5 made. The script needs an empty database: tear down before running it again.
+
+## Mode H — from G1's space selector to our portal
+`compose.selector.yml` adds G1's `space-selector-ui`, built unchanged, to mode E's stack. The selector's own dev and
+preview servers use `5174` like our portal, so here it is on `5173`, at `selector.lan`; its link is built to our
+portal and its login client (`g1-portal`) is given that address through environment settings. Ports `5173`, `5174`,
+`8001`, `8012` and `8080` must be free.
+```bash
+docker compose -p g4-login -f compose.yml -f compose.login.yml -f compose.selector.yml up -d --build
+node selector-login.mjs            # PASS/FAIL and SEEN lines for checks a to h, ends with ALL PASSED (about 2 minutes)
+node selector-login.mjs --browse   # the same by hand: a visible Chrome; the one-time codes are printed here
+docker compose -p g4-login -f compose.yml -f compose.login.yml -f compose.selector.yml down
+```
+It checks that a patient who signed in on the selector gets their own dossier in a new tab with no second CIN or code;
+the multi-line visit report (a G5-shaped discharge sent on Topic B) at desktop and phone width; reload; a patient with
+no dossier with us; and that a doctor is offered G5's portal, not ours. `SEEN` lines report what logging out on one side
+does to the other, and the messages shown: they pass or fail nothing. `SHOTS=folder` keeps screenshots.
+
+Not covered: the deployment addresses, Eureka, the real e-mail delivery of the code, and browsers other than Chrome.
+
 ## Java tests (no local JDK)
 From `ms-mdp-clinique/`, in Git Bash:
 ```bash
@@ -111,7 +145,8 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/src:ro -v mdp-m2:/root/.m2 -v
 ```
 
 ## Rules of thumb
-- Always use the project name **`g4-verify`** (set via `name:` in `compose.yml`). Never run `down -v`
+- Always use the project name each mode gives (**`g4-verify`**, set by `name:` in `compose.yml`, when it
+  gives none). Never run `down -v`
   on your default `ms-mdp-clinique` project — that would wipe its Mongo volume.
 - First run leaves anonymous build-cache images (`g4-verify-*`); `docker compose down` removes the
   containers and network, `tmpfs` data vanishes with them.

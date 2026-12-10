@@ -1,6 +1,5 @@
 package com.g4.msmdpclinique;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -64,7 +63,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * The Topic B consumer, from G5's sample on an embedded Kafka broker to the stored dossier, its audit event, the
- * acknowledgement, the dead-letter topic and the Topic A publication, against a real MongoDB. MinIO is mocked.
+ * dead-letter topic and the Topic A publication, against a real MongoDB. MinIO is mocked.
  *
  * <p>All messages are on one partition and so handled in order: "nothing was written" is shown by a later message
  * that is.
@@ -78,13 +77,12 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 })
 @EmbeddedKafka(partitions = 1, topics = {
         TopicBConsumerIntegrationTest.TOPIC, TopicBConsumerIntegrationTest.DEAD_LETTERS,
-        TopicBConsumerIntegrationTest.ACKS, TopicBConsumerIntegrationTest.TOPIC_A,
+        TopicBConsumerIntegrationTest.TOPIC_A,
         "g2.dispensation.completed", "g2.dispensation.completed.dlq"})
 class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
 
     static final String TOPIC = "g5.discharge.finalized";
     static final String DEAD_LETTERS = "g5.discharge.finalized.dlq";
-    static final String ACKS = "g4.discharge.sync-ack";
     static final String TOPIC_A = "g4.dossier.research-consented";
     private static final String EVENT = "g5-discharge-900001-finalized-v1";
     private static final String INS = "INS-FICTIF-001";
@@ -116,12 +114,11 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
     // --- a new dossier -------------------------------------------------------------------------------------
 
     @Test
-    void g5sSampleCreatesTheDossierAuditsItAndAcknowledgesIt() {
+    void g5sSampleCreatesTheDossierAndAuditsIt() {
         String key = key();
         send(key, discharge(m -> m.put("eventId", key)));
 
-        assertThat(ack(key)).isEqualTo(json(Map.of("eventId", key, "dischargeId", 900001,
-                "status", "SUCCESS"), null));
+        awaitApplied(key);
 
         Patient patient = patients.findById("patient-demo-01").orElseThrow();
         assertThat(patient.ins()).isEqualTo(INS);
@@ -269,7 +266,7 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
         // A finer time than MongoDB keeps, as G5's clock gives.
         send(key, discharge(m -> m.put("eventId", key).put("occurredAt", "2026-12-09T12:00:00.123456Z")));
 
-        assertThat(ack(key)).contains("SUCCESS");
+        awaitApplied(key);
         verify(processed, times(2)).mark(key);
         assertThat(consultations.findById(ENCOUNTER).orElseThrow().compteRendu().sections())
                 .extracting(Consultation.Section::text).containsExactly("Document fictif");
@@ -297,7 +294,7 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
             ordonnance(m);
         }));
 
-        assertThat(ack(key)).contains("SUCCESS");
+        awaitApplied(key);
         Consultation stored = consultations.findById(ENCOUNTER).orElseThrow();
         assertThat(stored.prescriptions()).extracting(Consultation.Prescription::id, Consultation.Prescription::status)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("pres-107", "active"),
@@ -375,7 +372,7 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
     // --- at-least-once -------------------------------------------------------------------------------------
 
     @Test
-    void anEventAlreadyAppliedIsOnlyAcknowledgedAgain() {
+    void anEventAlreadyAppliedIsIgnored() {
         patients.insert(patient("pat-001", INS, true));
         String key = key();
         send(key, discharge(m -> m.put("eventId", key)));
@@ -387,8 +384,7 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
         send(key(), discharge(m -> m.put("eventId", "marker-" + key)));
 
         awaitAudits(2);
-        await().atMost(PATIENCE).untilAsserted(() -> assertThat(records(ACKS, key)).hasSize(2)
-                .allSatisfy(record -> assertThat(record.value()).contains("SUCCESS")));
+        assertThat(records(DEAD_LETTERS, key)).isEmpty();
         assertThat(consultations.findById(ENCOUNTER).orElseThrow().status()).isEqualTo("finished");
         verify(topicA, after(500).times(2)).send(eq(INS), anyString());
     }
@@ -396,7 +392,7 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
     // --- rejection -----------------------------------------------------------------------------------------
 
     @Test
-    void anUnusableMessageIsDeadLetteredAuditedAndAnsweredFailed() {
+    void anUnusableMessageIsDeadLetteredAndAudited() {
         String key = key();
         String payload = discharge(m -> {
             m.put("eventId", key);
@@ -405,8 +401,6 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
         send(key, payload);
 
         assertThat(deadLetter(key).value()).isEqualTo(payload);
-        assertThat(ack(key)).isEqualTo(json(Map.of("eventId", key, "dischargeId", 900001,
-                "status", "FAILED"), "invalid_event"));
         assertThat(audits.findAll()).singleElement().satisfies(event -> {
             assertThat(event.action()).isEqualTo("U");
             assertThat(event.outcome()).isEqualTo("4");
@@ -435,7 +429,7 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
         String key = key();
         send(key, discharge(m -> m.put("eventId", key)));
 
-        assertThat(ack(key)).contains("FAILED");
+        deadLetter(key);
         assertThat(patients.findById("patient-demo-01")).isEmpty();
         assertThat(consultations.findById(ENCOUNTER).orElseThrow().patientId()).isEqualTo("pat-002");
         assertThat(audits.findAll()).singleElement().satisfies(event -> assertThat(event.entity())
@@ -448,22 +442,9 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
         String key = key();
         send(key, discharge(m -> m.put("eventId", key)));
 
-        assertThat(ack(key)).contains("FAILED");
+        deadLetter(key);
         assertThat(patients.findById("patient-demo-01").orElseThrow().ins()).isEqualTo("INS-002");
         assertThat(consultations.count()).isZero();
-    }
-
-    @Test
-    void aDeadLetterOfAnotherTopicIsNotAcknowledged() {
-        String key = key();
-        kafka.send("g2.dispensation.completed", key, "{\"eventId\":\"" + key + "\"}").join();
-        String marker = key();
-        send(marker, discharge(m -> m.put("eventId", marker)));
-
-        ack(marker);
-        await().atMost(PATIENCE).untilAsserted(
-                () -> assertThat(records("g2.dispensation.completed.dlq", key)).isNotEmpty());
-        assertThat(records(ACKS, key)).isEmpty();
     }
 
     // --- transient failure ---------------------------------------------------------------------------------
@@ -475,21 +456,20 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
 
         send(key, discharge(m -> m.put("eventId", key)));
 
-        assertThat(ack(key)).contains("SUCCESS");
+        awaitApplied(key);
         assertThat(patients.findById("patient-demo-01")).isPresent();
         assertThat(records(DEAD_LETTERS, key)).isEmpty();
     }
 
     @Test
-    void aFailureThatLastsIsAnsweredFailedOnce() {
+    void aFailureThatLastsIsDeadLetteredOnce() {
         doThrow(new IllegalStateException("MongoDB is away")).when(service).ingest(any());
         String key = key();
 
         send(key, discharge(m -> m.put("eventId", key)));
 
-        assertThat(ack(key)).contains("FAILED").contains("processing_error").doesNotContain("MongoDB");
         deadLetter(key);
-        assertThat(records(ACKS, key)).hasSize(1);
+        assertThat(records(DEAD_LETTERS, key)).hasSize(1);
     }
 
     // --- helpers -------------------------------------------------------------------------------------------
@@ -506,29 +486,14 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
         await().atMost(PATIENCE).untilAsserted(() -> assertThat(audits.count()).isEqualTo(expected));
     }
 
-    /** The acknowledgement keyed by {@code eventId}, waited for. */
-    private String ack(String eventId) {
-        await().atMost(PATIENCE).untilAsserted(() -> assertThat(records(ACKS, eventId)).isNotEmpty());
-        return records(ACKS, eventId).get(0).value();
+    /** Waits until the event is recorded as applied: after its writes and its audit. */
+    private void awaitApplied(String eventId) {
+        await().atMost(PATIENCE).until(() -> processed.seen(eventId));
     }
 
     private ConsumerRecord<String, String> deadLetter(String key) {
         await().atMost(PATIENCE).untilAsserted(() -> assertThat(records(DEAD_LETTERS, key)).isNotEmpty());
         return records(DEAD_LETTERS, key).get(0);
-    }
-
-    /** The expected acknowledgement, in the producer's field order. */
-    private String json(Map<String, Object> values, String reason) {
-        try {
-            ObjectNode ack = json.createObjectNode();
-            ack.put("eventId", (String) values.get("eventId"));
-            ack.put("dischargeId", (Integer) values.get("dischargeId"));
-            ack.put("status", (String) values.get("status"));
-            ack.put("reason", reason);
-            return json.writeValueAsString(ack);
-        } catch (JsonProcessingException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
     /** Reads a whole topic once, from the start, with a consumer of its own. */
