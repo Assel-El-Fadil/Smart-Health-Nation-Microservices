@@ -95,11 +95,12 @@ other than Chrome.
 ## Mode F — G5 discharge on Topic B (`topicb`)
 Publishes G5's sample (`src/test/resources/topic-b/discharge-finalized.json`) on `g5.discharge.finalized` and checks
 the stored dossier, the acknowledgement on `g4.discharge.sync-ack`, an update of an existing dossier with a PDF,
-a redelivery, a message built like G5's publisher (our own $everything plus four JSON documents), and a bundle that is refused. Its own project, so it never touches another stack.
+a redelivery, a message built like G5's publisher (our own $everything plus four JSON documents), a copy taken before the
+doctor finished the stay (which must not undo it), and a bundle that is refused. Its own project, so it never touches another stack.
 ```bash
 MDP_DEV_TOKEN_MINT_ENABLED=true docker compose -p g4-verify-topicb up -d --build mongo minio minio-init kafka kafka-init ms-mdp-clinique
 python -I check.py topicb
-docker compose -p g4-verify-topicb down
+docker compose -p g4-verify-topicb down -v   # this project only: the check needs an empty database next time
 ```
 
 ## Java tests (no local JDK)

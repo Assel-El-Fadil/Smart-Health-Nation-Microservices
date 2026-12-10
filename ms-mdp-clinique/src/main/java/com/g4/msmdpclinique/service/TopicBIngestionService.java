@@ -10,6 +10,7 @@ import com.g4.msmdpclinique.integration.kafka.TopicBRejected;
 import com.g4.msmdpclinique.integration.minio.MinioStorageService;
 import com.g4.msmdpclinique.repository.ConsultationRepository;
 import com.g4.msmdpclinique.repository.PatientRepository;
+import org.bson.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -21,11 +22,13 @@ import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -33,12 +36,15 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * Topic B: G5 sends a finalized discharge as a FHIR Bundle. The patient and the consultations are upserted, the
  * consume is audited, the dossier goes to Topic A when the patient consented, and G5 is told it succeeded.
  *
- * <p>The dossier is the one that holds the Bundle's INS; a new one takes the Bundle's patient id. What S4 owns is
- * never overwritten: the patient's {@code insurance} and {@code research_consent} (a new patient starts without
- * consent) and the {@code dispensations[]} of each prescription, written by Topic C. A Bundle is partial, so writes
- * are targeted {@code $set}s of the values it carries, never a save of the whole document: what it leaves out, and
- * what the entities do not map ({@code compte_rendu_history}), is kept. An {@code eventId} already applied is a
- * replay: nothing is written, audited or published, and the success is acknowledged again.
+ * <p>The dossier is the one that holds the Bundle's INS; a new one takes the Bundle's patient id. The Bundle's
+ * patient and encounters are a copy of our dossier that G5 took at medical validation and sends after the patient
+ * left, so what we hold wins: they create what we do not have and fill the values that are empty here, no more. What
+ * the discharge brings, the visit report and the files, is written; a report it replaces joins
+ * {@code compte_rendu_history}. The patient's {@code insurance} and {@code research_consent} are never written (a new
+ * patient starts without consent), nor are the {@code dispensations[]} of each prescription, which come from Topic C.
+ * Writes are targeted, never a save of the whole document, so what the entities do not map is kept. An
+ * {@code eventId} already applied is a replay: nothing is written, audited or published, and the success is
+ * acknowledged again.
  */
 @Service
 public class TopicBIngestionService {
@@ -96,12 +102,10 @@ public class TopicBIngestionService {
         Patient patient = discharge.patient();
 
         // Everything that can refuse the message is checked before the first write.
-        String patientId = patients.findByIns(patient.ins()).map(Patient::id).orElse(null);
-        if (patientId == null) {
-            patientId = patient.id();
-            if (patients.existsById(patientId)) {
-                throw rejected(patientId, "L'identifiant du patient appartient à un dossier d'un autre INS.");
-            }
+        Patient held = patients.findByIns(patient.ins()).orElse(null);
+        String patientId = held != null ? held.id() : patient.id();
+        if (held == null && patients.existsById(patientId)) {
+            throw rejected(patientId, "L'identifiant du patient appartient à un dossier d'un autre INS.");
         }
         Map<Consultation, Consultation> pending = new LinkedHashMap<>();
         for (Consultation incoming : discharge.consultations()) {
@@ -113,15 +117,16 @@ public class TopicBIngestionService {
         }
 
         // The files first: their keys depend only on the message, so a retry writes the same ones again.
-        List<Consultation> merged = new ArrayList<>();
+        Map<Consultation, Consultation> merged = new LinkedHashMap<>();
         for (Map.Entry<Consultation, Consultation> next : pending.entrySet()) {
             Consultation incoming = next.getKey();
             List<DischargeBundleMapper.Attachment> files = discharge.attachments().stream()
                     .filter(file -> file.consultationId().equals(incoming.id())).toList();
-            merged.add(merge(incoming, patientId, next.getValue(), attach(patientId, next.getValue(), files)));
+            merged.put(merge(incoming, patientId, next.getValue(), attach(patientId, next.getValue(), files)),
+                    next.getValue());
         }
 
-        boolean created = upsert(patientId, patient, discharge.active());
+        boolean created = upsert(patientId, patient, discharge.active(), held);
         merged.forEach(this::upsert);
         audit.record(created ? AuditEventService.ACTION_CREATE : AuditEventService.ACTION_UPDATE,
                 AuditEventService.OUTCOME_SUCCESS, caller(null), null,
@@ -200,43 +205,54 @@ public class TopicBIngestionService {
                 prescriptions, incoming.compteRendu(), documents);
     }
 
-    /** Sets what the Bundle carries. Insurance and consent are left alone; a new patient starts without consent. */
-    private boolean upsert(String patientId, Patient patient, Boolean active) {
+    /**
+     * Creates the patient, or fills what is empty on the one we hold ({@code held}). Insurance and consent are left
+     * alone; a new patient starts without consent.
+     */
+    private boolean upsert(String patientId, Patient patient, Boolean active, Patient held) {
         Update update = new Update()
                 .set("ins", patient.ins())
                 .setOnInsert("researchConsent", new Patient.ResearchConsent(false, Instant.now(), "system"))
                 .setOnInsert("allergies", List.of())
                 .setOnInsert("conditions", List.of());
-        if (active != null) {
+        if (held == null && active != null) {
             update.set("active", active);
         } else {
             update.setOnInsert("active", true);
         }
-        setIfPresent(update, "cin", patient.cin());
-        setIfPresent(update, "nom", patient.nom());
-        setIfPresent(update, "prenom", patient.prenom());
-        setIfPresent(update, "gender", patient.gender());
-        setIfPresent(update, "birthDate", patient.birthDate());
-        setIfPresent(update, "address", patient.address());
-        setIfPresent(update, "ville", patient.ville());
-        setIfPresent(update, "phoneNumber", patient.phoneNumber());
-        setIfPresent(update, "email", patient.email());
+        fill(update, "cin", patient.cin(), held, Patient::cin);
+        fill(update, "nom", patient.nom(), held, Patient::nom);
+        fill(update, "prenom", patient.prenom(), held, Patient::prenom);
+        fill(update, "gender", patient.gender(), held, Patient::gender);
+        fill(update, "birthDate", patient.birthDate(), held, Patient::birthDate);
+        fill(update, "address", patient.address(), held, Patient::address);
+        fill(update, "ville", patient.ville(), held, Patient::ville);
+        fill(update, "phoneNumber", patient.phoneNumber(), held, Patient::phoneNumber);
+        fill(update, "email", patient.email(), held, Patient::email);
         return mongo.upsert(Query.query(where("_id").is(patientId)), update, Patient.class)
                 .getUpsertedId() != null;
     }
 
-    /** Sets what the Bundle carries, so what it leaves out and what the entity does not map stays. */
-    private void upsert(Consultation consultation) {
-        Update update = new Update()
-                .set("patientId", consultation.patientId())
-                .set("status", consultation.status())
-                .set("encounterClass", consultation.encounterClass());
-        setIfPresent(update, "type", consultation.type());
-        setIfPresent(update, "motif", consultation.motif());
-        setIfPresent(update, "startDate", consultation.startDate());
-        setIfPresent(update, "endDate", consultation.endDate());
-        setIfPresent(update, "doctor", consultation.doctor());
-        setIfPresent(update, "organization", consultation.organization());
+    /**
+     * Creates the consultation, or, on the one we hold ({@code stored}), fills what is empty and writes what the
+     * discharge brings: the visit report and the files.
+     */
+    private void upsert(Consultation consultation, Consultation stored) {
+        if (consultation.compteRendu() != null) {
+            // Only a different report is archived: an event applied again must not archive its own.
+            Document report = CompositionWriteService.asStored(mongo, consultation.compteRendu());
+            CompositionWriteService.archiveAndReplace(mongo, new Document("_id", consultation.id())
+                    .append("compte_rendu", new Document("$nin", Arrays.asList(null, report))), report);
+        }
+        Update update = new Update().set("patientId", consultation.patientId());
+        fill(update, "status", consultation.status(), stored, Consultation::status);
+        fill(update, "encounterClass", consultation.encounterClass(), stored, Consultation::encounterClass);
+        fill(update, "type", consultation.type(), stored, Consultation::type);
+        fill(update, "motif", consultation.motif(), stored, Consultation::motif);
+        fill(update, "startDate", consultation.startDate(), stored, Consultation::startDate);
+        fill(update, "endDate", consultation.endDate(), stored, Consultation::endDate);
+        fill(update, "doctor", consultation.doctor(), stored, Consultation::doctor);
+        fill(update, "organization", consultation.organization(), stored, Consultation::organization);
         setIfPresent(update, "compteRendu", consultation.compteRendu());
         setList(update, "observations", consultation.observations());
         setList(update, "diagnoses", consultation.diagnoses());
@@ -249,6 +265,14 @@ public class TopicBIngestionService {
     private static void setIfPresent(Update update, String field, Object value) {
         if (value != null) {
             update.set(field, value);
+        }
+    }
+
+    /** Sets a value of the Bundle's copy only where we hold none. */
+    private static <T> void fill(Update update, String field, Object value, T held, Function<T, Object> current) {
+        Object ours = held == null ? null : current.apply(held);
+        if (ours == null || ours instanceof String text && text.isBlank()) {
+            setIfPresent(update, field, value);
         }
     }
 

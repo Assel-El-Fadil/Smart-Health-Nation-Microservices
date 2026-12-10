@@ -820,9 +820,47 @@ def topic_b():
                                               and old.get(k) != new.get(k))
     check("patient unchanged by its own export coming back", not changed(before_patient, after_patient),
           changed(before_patient, after_patient))
-    check("the stay: only the visit report changed", not changed(before, after, ("compte_rendu",)),
-          changed(before, after, ("compte_rendu",)))
+    report_fields = ("compte_rendu", "compte_rendu_history")
+    check("the stay: only the visit report and its history changed", not changed(before, after, report_fields),
+          changed(before, after, report_fields))
+    check("the report it replaced is kept in the history",
+          after["compte_rendu_history"] == before["compte_rendu_history"] + [before["compte_rendu"]])
     check("an older stay is unchanged", not changed(old_stay, after_old), changed(old_stay, after_old))
+
+    print("--- a copy taken at validation, sent after we changed the dossier ---")
+    mongo("""
+      const c = db.consultations.findOne({_id:'cons-920'});
+      Object.assign(c, {_id:'cons-922', status:'in-progress', prescriptions:[], attached_documents:[],
+        compte_rendu_history:[], doctor:{inpe:'INPE000000922', nom:'Verify', prenom:'Doc'},
+        compte_rendu:{title:'Compte rendu du médecin', status:'final',
+          sections:[{title:'Conclusion', text:'Texte du médecin'}]}});
+      delete c.endDate;
+      db.consultations.insertOne(c);
+    """)
+    copy = json.loads(call("GET", BASE + "/Patient/INS-FICTIF-002/$everything", token=token)[2])
+    doctor = mint(uid="922", roles=["MEDECIN"], inpe="INPE000000922", etablissement_actif="CHU-RAB-01")
+    status, _, body = call("PATCH", BASE + "/Encounter/cons-922", token=doctor, body={
+        "resourceType": "Encounter", "status": "finished", "period": {"end": "2026-12-10T09:00:00+01:00"}})
+    check("after validation the doctor finishes the stay (PATCH Encounter)", status == 200, (status, body[:300]))
+    mongo("db.patients.updateOne({_id:'pat-920'}, {$set:{phone_number:'+212699999999'}})")
+    before_patient, before = dossier("patients", "pat-920"), dossier("consultations", "cons-922")
+    stale = dict(copy, type="collection", entry=copy["entry"] + [{"resource": {
+        "resourceType": "DocumentReference", "id": "g5-report-922", "status": "current",
+        "context": {"encounter": [{"reference": "Encounter/cons-922"}]},
+        "content": [{"attachment": {"contentType": "text/plain", "title": "Compte rendu de sortie",
+                                    "data": base64.b64encode(b"Sortie autorisee").decode()}}]}}])
+    finalize(dict(sample, eventId="verify-stale", dischargeId=900003, bundle=stale))
+    answer = acks("verify-stale")
+    check("ack SUCCESS", [a["status"] for a in answer] == ["SUCCESS"], answer)
+    after_patient, after = dossier("patients", "pat-920"), dossier("consultations", "cons-922")
+    check("the stay stays finished, with its end date",
+          after["status"] == "finished" and after.get("endDate") == before["endDate"],
+          (after["status"], after.get("endDate")))
+    check("the patient's new phone number is kept", not changed(before_patient, after_patient),
+          changed(before_patient, after_patient))
+    check("the discharge report replaces the doctor's, which is kept in the history",
+          after["compte_rendu"]["sections"][0]["text"] == "Sortie autorisee"
+          and after["compte_rendu_history"] == [before["compte_rendu"]], after.get("compte_rendu_history"))
 
     print("--- a bundle we cannot store ---")
     broken = json.loads(json.dumps(sample))

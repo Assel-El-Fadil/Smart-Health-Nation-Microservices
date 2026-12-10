@@ -6,7 +6,7 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Built:** Phases 1 to 4 of `implementation-plan.md`. **Not done:** Phase 5, the scenarios against the deployment.
 
-**Last checked locally (2026-12-10):** 318 Java tests, 13 portal tests, and the Topic B end-to-end run (`verify/README.md`, mode F). No run yet with G5's discharge service itself.
+**Last checked locally (2026-12-10):** 321 Java tests and the Topic B end-to-end run (`verify/README.md`, mode F); 13 portal tests (not rerun, the portal has not changed). No run yet with G5's discharge service itself.
 
 **Waiting on others**
 
@@ -24,7 +24,6 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Open points on our side** (details in the sections below)
 - **To fix, decided (2026-12-10):** create a real active prescription for each medicine of G5's discharge prescription. Today it is only text in the visit report, so a pharmacy does not see it.
-- **To fix, deferred (2026-12-10):** a discharge can undo a change made between the doctor's validation and the patient's departure.
 - Not viewed in a browser yet: the portal's multi-line report sections.
 
 ## Read access for other services
@@ -116,17 +115,16 @@ Open against G5's publisher (read in their code, 2026-12-10):
   - Do not guess missing values. G5 sends no validity dates or number of refills, and does not say that `medicationCode` is ATC. The `status=active` filter looks only at `status`, so a prescription without dates is listed, and stays listed. To settle when building: whether the validity starts on the departure date.
   - Careful: when the incoming consultation carries prescriptions, `TopicBIngestionService.merge` drops the stored ones that have no dispensation. These must be added to the stay's prescriptions, not replace them.
   - Ids must be the same if the event is applied again (build them from G5's document id and the medicine's position), so that nothing is added twice and Topic C dispensations still match.
-- **A stale copy can undo a change — not fixed yet; to fix on our side, later (decided 2026-12-10).**
-  - Cause: G5 reads our `$everything` once, at medical validation (`MedicalDischargeValidationService`), saves it, and builds the message from that copy after departure, up to 24 h later, without reading us again (`DischargeFinalBundleService`).
-  - Effect: `TopicBIngestionService` writes what the Bundle carries, so a consultation's status, class, type, reason and dates, and the patient's demographics, changed here in between are put back. Example: a stay marked `finished` after validation returns to `in-progress`. Insurance, consent, prescriptions and dispensations are not affected.
-  - Proposed fix: for a patient and a consultation we already hold, leave their values alone and only add the discharge documents (visit report and files), perhaps filling values we do not have; create unknown ones from the Bundle as today. A discharge would then no longer change a stay's status: that stays with `PATCH Encounter`. This narrows the 2026-12-10 choice to apply G5's mapping as sent. Start with a test that reproduces it.
-  - Found by reading both sides' code, not reproduced.
+- **A stale copy could undo a change — fixed 2026-12-10** (`conventions.md` §6). G5 reads our `$everything` once, at medical validation, and sends that copy after departure, up to 24 h later (their limit on the copy's age). We wrote what it carried, so a stay finished in between went back to `in-progress`, and a consultation's class, type, reason and dates and the patient's demographics were put back. Reproduced before the fix (tests and mode F). Decided with it:
+  - On a patient or consultation we already hold, our values win: the Bundle only fills the empty ones. A discharge no longer changes a stay's status; that stays with `PATCH Encounter`. This narrows the 2026-12-10 choice to apply G5's mapping as sent.
+  - The visit report and files are still written. The report a discharge replaces is kept in `compte_rendu_history`.
+- **Nothing closes a stay at discharge** (read in their code, 2026-12-10): G5's `FhirG4DpiReadClient.closeEncounter` returns `false` and their message repeats our own `Encounter`, so a stay stays `in-progress` until its doctor sends `PATCH Encounter`.
 - **Our answer is not read.** They mark a discharge `PUBLISHED` as soon as the broker accepts it and have no listener on `g4.discharge.sync-ack`, so a `FAILED` goes unnoticed.
 - **Size.** The whole dossier travels in each message, with its documents inline; the broker's default limit is about 1 MB. Our test message was 12 KB.
 - One title is mis-encoded in their source (`Compte rendu mÃ©dical validÃ©`, the report written without Scribe) and will show that way.
 
 Follow-ups left by it:
-- **Closed 2026-12-07:** G5's copy may overwrite what S4 wrote on the same dossier (allergies, conditions, observations, attached documents, the visit report — a replaced report is not appended to `compte_rendu_history`); only insurance, consent and dispensations stay protected. We let G5 own those fields — no field-ownership logic to add.
+- **Closed 2026-12-07, superseded 2026-12-10:** we had decided to let G5's copy overwrite what S4 wrote. The consumer built to G5's Bundle reads only `Patient`, `Encounter` and `DocumentReference`, so allergies, conditions and observations are not touched, and the item above settles the rest.
 - A narrow race: a Topic C dispensation stored between the consumer's read of a consultation and its write of `prescriptions` is lost. An optimistic check on the stored prescriptions would close it, if it matters.
 - **Closed 2026-12-07:** no new patient is entered through Topic B in the project, so a dossier created there without `insurance` does not arise in practice.
 - The discharge envelope names no producing service and Kafka carries no token: the audit agent is `groupe-e.unknown`.

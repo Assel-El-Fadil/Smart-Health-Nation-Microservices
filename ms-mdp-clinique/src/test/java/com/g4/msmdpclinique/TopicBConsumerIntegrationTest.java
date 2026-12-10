@@ -13,6 +13,7 @@ import com.g4.msmdpclinique.integration.minio.MinioStorageService;
 import com.g4.msmdpclinique.repository.AuditEventRepository;
 import com.g4.msmdpclinique.repository.ConsultationRepository;
 import com.g4.msmdpclinique.repository.PatientRepository;
+import com.g4.msmdpclinique.service.ProcessedEventStore;
 import com.g4.msmdpclinique.service.TopicBIngestionService;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -101,6 +102,7 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
     @MockitoBean MinioStorageService storage;
     @MockitoSpyBean TopicBIngestionService service;
     @MockitoSpyBean TopicAProducer topicA;
+    @MockitoSpyBean ProcessedEventStore processed;
 
     @BeforeEach
     void reset() {
@@ -175,7 +177,8 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
 
         Consultation stored = consultations.findById(ENCOUNTER).orElseThrow();
         assertThat(stored.patientId()).isEqualTo("pat-001");
-        assertThat(stored.status()).isEqualTo("finished");
+        // The Bundle says finished: a stay we hold keeps the status our doctor gave it.
+        assertThat(stored.status()).isEqualTo("in-progress");
         assertThat(stored.encounterClass()).isEqualTo("IMP");
         assertThat(stored.startDate()).isEqualTo(START);
         assertThat(stored.motif()).isEqualTo("Contrôle");
@@ -191,6 +194,89 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
         assertThat(audits.findAll()).singleElement()
                 .satisfies(event -> assertThat(event.action()).isEqualTo("U"));
         verify(topicA, timeout(PATIENCE.toMillis())).send(eq(INS), anyString());
+    }
+
+    // --- a copy taken earlier ------------------------------------------------------------------------------
+
+    /** G5 copies our dossier at medical validation and sends it after the patient left: ours may be newer. */
+    @Test
+    void aStaleCopyDoesNotUndoWhatChangedSinceValidation() {
+        Instant end = START.plus(Duration.ofDays(2));
+        Patient ours = new Patient("pat-001", INS, "AB123456", true, "Alaoui", "Salma", "F",
+                LocalDate.of(1990, 1, 1), "12 rue Neuve", "Rabat", "+212600000002", "new@example.ma",
+                null, List.of(), List.of(), new Patient.ResearchConsent(false, START, "patient"));
+        patients.insert(ours);
+        consultations.insert(new Consultation(ENCOUNTER, "pat-001", "finished", "IMP", "Hospitalisation",
+                "Douleur thoracique", START, end, null, null, List.of(), List.of(), List.of(), List.of(), null,
+                List.of()));
+
+        send(key(), discharge(m -> {
+            resource(m, 0).put("gender", "male").put("birthDate", "1980-05-05").put("active", false);
+            demographics(resource(m, 0), "Ancien", "Nom", "1 rue Vieille", "Fès", "+212600000001",
+                    "old@example.ma", "ZZ000000");
+            visit(resource(m, 1), "in-progress", "AMB", "Consultation", "Ancien motif",
+                    "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z");
+        }));
+
+        awaitAudits(1);
+        assertThat(patients.findById("pat-001").orElseThrow()).isEqualTo(ours);
+        Consultation stored = consultations.findById(ENCOUNTER).orElseThrow();
+        assertThat(stored.status()).isEqualTo("finished");
+        assertThat(stored.encounterClass()).isEqualTo("IMP");
+        assertThat(stored.type()).isEqualTo("Hospitalisation");
+        assertThat(stored.motif()).isEqualTo("Douleur thoracique");
+        assertThat(stored.startDate()).isEqualTo(START);
+        assertThat(stored.endDate()).isEqualTo(end);
+        assertThat(stored.compteRendu().sections()).extracting(Consultation.Section::text)
+                .containsExactly("Document fictif");
+    }
+
+    @Test
+    void onlyTheValuesWeDoNotHoldAreTakenFromTheBundle() {
+        patients.insert(patient("pat-001", INS, false));
+        consultations.insert(consultation(ENCOUNTER, "pat-001"));
+
+        send(key(), discharge(m -> {
+            demographics(resource(m, 0), "Ancien", "Nom", "1 rue Vieille", "Fès", "+212600000001",
+                    "old@example.ma", "ZZ000000");
+            visit(resource(m, 1), "finished", "AMB", "Consultation", "Ancien motif",
+                    "2026-12-01T09:00:00Z", "2026-12-07T10:00:00Z");
+        }));
+
+        awaitAudits(1);
+        Patient patient = patients.findById("pat-001").orElseThrow();
+        assertThat(patient).extracting(Patient::nom, Patient::prenom).containsExactly("Alaoui", "Salma");
+        assertThat(patient).extracting(Patient::cin, Patient::address, Patient::ville, Patient::phoneNumber,
+                        Patient::email)
+                .containsExactly("ZZ000000", "1 rue Vieille", "Fès", "+212600000001", "old@example.ma");
+        Consultation stored = consultations.findById(ENCOUNTER).orElseThrow();
+        assertThat(stored).extracting(Consultation::status, Consultation::encounterClass, Consultation::motif,
+                Consultation::startDate).containsExactly("in-progress", "IMP", "Contrôle", START);
+        assertThat(stored.type()).isEqualTo("Consultation");
+        assertThat(stored.endDate()).isEqualTo(Instant.parse("2026-12-07T10:00:00Z"));
+    }
+
+    /** The event is applied a second time when it fails before its id is recorded: one history entry all the same. */
+    @Test
+    void theReportADischargeReplacesIsKeptInTheHistoryOnce() {
+        var ours = new Consultation.CompteRendu("Compte rendu du médecin", "amended", null,
+                List.of(new Consultation.Section("Conclusion", null, "Texte du médecin")), null, START, null);
+        patients.insert(patient("pat-001", INS, false));
+        consultations.insert(consultation(ENCOUNTER, "pat-001").withCompteRendu(ours));
+        String key = key();
+        doThrow(new IllegalStateException("MongoDB is away")).doCallRealMethod().when(processed).mark(key);
+
+        // A finer time than MongoDB keeps, as G5's clock gives.
+        send(key, discharge(m -> m.put("eventId", key).put("occurredAt", "2026-12-09T12:00:00.123456Z")));
+
+        assertThat(ack(key)).contains("SUCCESS");
+        verify(processed, times(2)).mark(key);
+        assertThat(consultations.findById(ENCOUNTER).orElseThrow().compteRendu().sections())
+                .extracting(Consultation.Section::text).containsExactly("Document fictif");
+        Document raw = mongo.findById(ENCOUNTER, Document.class, "consultations");
+        assertThat(raw.get("compte_rendu", Document.class)).doesNotContainKey("_class");
+        assertThat(raw.getList("compte_rendu_history", Document.class)).singleElement()
+                .satisfies(report -> assertThat(report.getString("title")).isEqualTo("Compte rendu du médecin"));
     }
 
     // --- documents -----------------------------------------------------------------------------------------
@@ -435,6 +521,27 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
     private static ObjectNode resource(ObjectNode message, int entry) {
         JsonNode resource = message.get("bundle").get("entry").get(entry).get("resource");
         return (ObjectNode) resource;
+    }
+
+    private static void demographics(ObjectNode patient, String family, String given, String line, String city,
+                                     String phone, String email, String cin) {
+        ObjectNode name = patient.putArray("name").addObject().put("family", family);
+        name.putArray("given").add(given);
+        ObjectNode address = patient.putArray("address").addObject().put("city", city);
+        address.putArray("line").add(line);
+        ArrayNode telecom = patient.putArray("telecom");
+        telecom.addObject().put("system", "phone").put("value", phone);
+        telecom.addObject().put("system", "email").put("value", email);
+        ((ArrayNode) patient.get("identifier")).addObject().put("system", "urn:ma:cin").put("value", cin);
+    }
+
+    private static void visit(ObjectNode encounter, String status, String encounterClass, String type, String reason,
+                              String start, String end) {
+        encounter.put("status", status);
+        encounter.putObject("class").put("code", encounterClass);
+        encounter.putArray("type").addObject().put("text", type);
+        encounter.putArray("reasonCode").addObject().put("text", reason);
+        encounter.putObject("period").put("start", start).put("end", end);
     }
 
     private static void file(ObjectNode message, String id, String contentType) {
