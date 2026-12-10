@@ -103,6 +103,7 @@ export default function OfficeRegistryPage({ token, children }) {
         onChange={event => applyFilters(event.currentTarget.form, { active: event.currentTarget.value })} />
       <Button type="submit" aria-label="Appliquer la recherche et les filtres" title="Appliquer les filtres"><Icon name="filter" /></Button>
       <Button href={directory}>Réinitialiser</Button>
+      <Button href={directory + '/importer' + window.location.search}><Icon name="upload" /> Importer CSV</Button>
       <Button disabled={!table.sorted.length} onClick={() => exportCsv(selected.size ? table.sorted.filter(row => selected.has(row.code)) : table.sorted)}><Icon name="download" /> Exporter CSV</Button>
       <Button variant="primary" href={directory + '/nouvelle' + window.location.search}>Nouvelle officine</Button>
     </div>

@@ -2,15 +2,16 @@ package ma.healthnation.pharmacy.controller;
 
 import java.util.List;
 
-import jakarta.validation.Valid;
 import ma.healthnation.pharmacy.dto.PharmacyDto;
 import ma.healthnation.pharmacy.entity.PharmacyEntity;
 import ma.healthnation.pharmacy.service.PharmacyService;
+import ma.healthnation.pharmacy.service.OfficeImportService;
 import ma.healthnation.pharmacy.service.RegistryHistory;
 import ma.healthnation.pharmacy.repository.PharmacyRepository.Territory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,10 +28,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class PharmacyController {
     private final PharmacyService service;
     private final RegistryHistory history;
+    private final OfficeImportService imports;
 
-    public PharmacyController(PharmacyService service, RegistryHistory history) {
+    public PharmacyController(PharmacyService service, RegistryHistory history, OfficeImportService imports) {
         this.history = history;
         this.service = service;
+        this.imports = imports;
     }
 
     @GetMapping
@@ -51,7 +54,7 @@ public class PharmacyController {
 
     @PutMapping("/{code}")
     public PharmacyEntity update(@AuthenticationPrincipal Jwt jwt, @PathVariable String code,
-                                 @Valid @RequestBody PharmacyDto request) {
+                                 @Validated(PharmacyDto.ManualEntry.class) @RequestBody PharmacyDto request) {
         requireAdmin(jwt);
         return history.writeAs(jwt, () -> service.update(code, request));
     }
@@ -64,9 +67,30 @@ public class PharmacyController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public PharmacyEntity create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PharmacyDto request) {
+    public PharmacyEntity create(@AuthenticationPrincipal Jwt jwt, @Validated(PharmacyDto.ManualEntry.class) @RequestBody PharmacyDto request) {
         requireAdmin(jwt);
         return history.writeAs(jwt, () -> service.create(request));
+    }
+
+    @PostMapping("/imports/preview")
+    public List<OfficeImportService.Line> previewImport(@AuthenticationPrincipal Jwt jwt,
+            @RequestBody List<OfficeImportService.Row> rows) {
+        requireAdmin(jwt);
+        return imports.preview(rows);
+    }
+
+    @PostMapping("/imports")
+    public OfficeImportService.Result importOffices(@AuthenticationPrincipal Jwt jwt,
+            @RequestBody List<OfficeImportService.Row> rows) {
+        requireAdmin(jwt);
+        return imports.save(jwt, rows);
+    }
+
+    @GetMapping("/{code}/authorization")
+    public java.util.Optional<OfficeImportService.Authorization> authorization(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
+        requireAdmin(jwt);
+        return imports.authorization(service.find(code).code());
     }
 
     @GetMapping("/territories")

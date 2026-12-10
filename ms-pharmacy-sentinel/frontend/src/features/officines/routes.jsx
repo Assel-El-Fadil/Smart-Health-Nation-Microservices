@@ -4,6 +4,7 @@ import SessionRequired from '../../shared/auth/SessionRequired';
 import OfficinesLayout from './components/OfficinesLayout';
 import ListPage from './pages/ListPage';
 import OfficeRegistryPage from './pages/OfficeRegistryPage';
+import OfficeImportPage from './pages/OfficeImportPage';
 import DetailPage from './pages/DetailPage';
 import FormPage, { EditPage } from './pages/FormPage';
 import { directory, publicDirectory } from './paths';
@@ -14,10 +15,11 @@ export default function renderOfficinesRoute(path) {
   if (path === publicDirectory) return <ListPage publicPage />;
   const office = path.match(/^\/admin\/officines\/fiche\/([A-Za-z0-9_-]+)(\/modifier)?$/);
 
-  if (!['', '/admin', directory, directory + '/nouvelle'].includes(path) && !office) {
+  if (!['', '/admin', directory, directory + '/nouvelle', directory + '/importer'].includes(path) && !office) {
     return null;
   }
   if (!token) return <OfficinesLayout title="Gestion des officines" subtitle="Espace Administration pharmacie"><SessionRequired roleLabel="Administrateur pharmacie" /></OfficinesLayout>;
+  if (path === directory + '/importer') return <OfficeRegistryPage token={token}><OfficeImportPage token={token} /></OfficeRegistryPage>;
   if (path === directory + '/nouvelle') return <OfficeRegistryPage token={token}><FormPage token={token} /></OfficeRegistryPage>;
   if (office) return office[2] ? <OfficeRegistryPage token={token}><EditPage token={token} code={office[1]} /></OfficeRegistryPage> : <OfficeRegistryPage token={token}><DetailPage token={token} code={office[1]} /></OfficeRegistryPage>;
   return <OfficeRegistryPage token={token} />;
