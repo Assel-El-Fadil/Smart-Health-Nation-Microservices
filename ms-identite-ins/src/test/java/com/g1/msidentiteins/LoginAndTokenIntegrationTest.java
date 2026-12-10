@@ -544,11 +544,42 @@ class LoginAndTokenIntegrationTest {
         HttpResponse<String> refreshed = publicForm("/oauth2/token",
                 "grant_type=refresh_token&client_id=g1-admin&refresh_token=" + enc(body.path("refresh_token").asText()));
         assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        String adminRefresh = objectMapper.readTree(refreshed.body()).path("refresh_token").asText();
+
+        // the same user is also logged in on another frontend (other browser tab / client)
+        String dashboard = "http://localhost:5175/auth/callback";
+        var other = openLoginPage("supervision-dashboard", dashboard, null);
+        PkceCode otherCode = passwordLogin(other, "superadmin@smart-health.local", "superadmin-dev-secret");
+        HttpResponse<String> otherToken = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=supervision-dashboard&code="
+                + otherCode.code() + "&redirect_uri=" + enc(dashboard) + "&code_verifier=" + otherCode.verifier());
+        assertThat(otherToken.statusCode()).as(otherToken.body()).isEqualTo(200);
+        String otherRefresh = objectMapper.readTree(otherToken.body()).path("refresh_token").asText();
+
         HttpResponse<String> logout = start.getKey().client().send(htmlGet(url("/connect/logout?id_token_hint="
                 + enc(objectMapper.readTree(refreshed.body()).path("id_token").asText())
                 + "&client_id=g1-admin&post_logout_redirect_uri=" + enc("http://localhost:5178/"))), HttpResponse.BodyHandlers.ofString());
         assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
         assertThat(location(logout)).isEqualTo("http://localhost:5178/");
+
+        // single logout: the user's sessions end on every client, not only the one that logged out
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=g1-admin&refresh_token=" + enc(adminRefresh))
+                .statusCode()).as("own refresh token after logout").isEqualTo(400);
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=supervision-dashboard&refresh_token="
+                + enc(otherRefresh)).statusCode()).as("other frontend's refresh token after logout").isEqualTo(400);
+        // the other tab's "Se déconnecter" now holds a stale id_token: still a clean logout to its registered page
+        String staleIdToken = objectMapper.readTree(otherToken.body()).path("id_token").asText();
+        HttpResponse<String> staleLogout = other.getKey().client().send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(staleIdToken) + "&client_id=supervision-dashboard&post_logout_redirect_uri=" + enc("http://localhost:5175/")
+                + "&state=st")), HttpResponse.BodyHandlers.ofString());
+        assertThat(staleLogout.statusCode()).as(staleLogout.body()).isEqualTo(302);
+        assertThat(location(staleLogout)).isEqualTo("http://localhost:5175/?state=st");
+        // ... but never to a page that client did not register
+        HttpResponse<String> staleElsewhere = other.getKey().client().send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(staleIdToken) + "&client_id=supervision-dashboard&post_logout_redirect_uri=" + enc("http://evil.example/"))),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(staleElsewhere.statusCode()).isEqualTo(400);
+        // machine clients are not affected
+        assertThat(api("GET", "/api/v1/ins/comptes/medecins?size=1", null).statusCode()).isEqualTo(200);
     }
 
     /** The G1 frontends' public client: space-selector-ui logs in on its own return URL (dev: port 5174). */
@@ -584,20 +615,6 @@ class LoginAndTokenIntegrationTest {
         assertThat(sso.statusCode()).isEqualTo(302);
         assertThat(location(sso)).as("no CIN / code asked again").startsWith(portal).contains("code=");
 
-        // OIDC logout ends the identity session and returns to the registered page; the next login asks again
-        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint=" + enc(idToken)
-                + "&client_id=g1-portal&post_logout_redirect_uri=" + enc("http://localhost:5174/"))),
-                HttpResponse.BodyHandlers.ofString());
-        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
-        assertThat(location(logout)).isEqualTo("http://localhost:5174/");
-        HttpResponse<String> afterLogout = sameBrowser.send(htmlGet(portalAuthorize), HttpResponse.BodyHandlers.ofString());
-        assertThat(afterLogout.statusCode()).isEqualTo(302);
-        assertThat(location(afterLogout)).endsWith("/login");
-        // an unregistered post-logout page is refused
-        HttpResponse<String> badLogout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint=" + enc(idToken)
-                + "&post_logout_redirect_uri=" + enc("http://evil.example/"))), HttpResponse.BodyHandlers.ofString());
-        assertThat(badLogout.statusCode()).isEqualTo(400);
-
         // the refresh token belongs to g1-portal: another public client cannot use it
         assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=pharmacy-sentinel&refresh_token="
                 + enc(refreshToken)).statusCode()).isEqualTo(400);
@@ -605,6 +622,25 @@ class LoginAndTokenIntegrationTest {
                 "grant_type=refresh_token&client_id=g1-portal&refresh_token=" + enc(refreshToken));
         assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
         assertThat(objectMapper.readTree(refreshed.body()).path("refresh_token").asText()).isNotBlank().isNotEqualTo(refreshToken);
+
+        // OIDC logout ends the identity session and returns to the registered page; the next login asks again
+        String latestIdToken = objectMapper.readTree(refreshed.body()).path("id_token").asText(); // a refresh replaces it
+        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint=" + enc(latestIdToken)
+                + "&client_id=g1-portal&post_logout_redirect_uri=" + enc("http://localhost:5174/"))),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(location(logout)).isEqualTo("http://localhost:5174/");
+        HttpResponse<String> afterLogout = sameBrowser.send(htmlGet(portalAuthorize), HttpResponse.BodyHandlers.ofString());
+        assertThat(afterLogout.statusCode()).isEqualTo(302);
+        assertThat(location(afterLogout)).endsWith("/login");
+        // single logout: the session's refresh token is revoked too (a tab left open must log in again)
+        String rotated = objectMapper.readTree(refreshed.body()).path("refresh_token").asText();
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=g1-portal&refresh_token=" + enc(rotated))
+                .statusCode()).isEqualTo(400);
+        // an unregistered post-logout page is refused
+        HttpResponse<String> badLogout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint=" + enc(idToken)
+                + "&post_logout_redirect_uri=" + enc("http://evil.example/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(badLogout.statusCode()).isEqualTo(400);
 
         // Sentinel's return URL is not one of g1-portal's
         HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
@@ -737,19 +773,19 @@ class LoginAndTokenIntegrationTest {
         assertThat(objectMapper.readTree(refreshed.body()).path("refresh_token").asText()).isNotBlank().isNotEqualTo(refreshToken);
 
         // logout returns to the dashboard's home page and ends the session: the next login asks again.
-        // A refresh issues a new id_token and only the latest one is accepted as id_token_hint.
+        // A refresh issues a new id_token; the one from before is no longer valid, but a logout carrying it
+        // (client and registered page given) still ends the session and returns home, as with the latest.
         HttpClient sameBrowser = start.getKey().client();
         String latestIdToken = objectMapper.readTree(refreshed.body()).path("id_token").asText();
         assertThat(latestIdToken).isNotBlank().isNotEqualTo(body.path("id_token").asText());
-        HttpResponse<String> stale = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
+        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
                 + enc(body.path("id_token").asText()) + "&client_id=supervision-dashboard&post_logout_redirect_uri="
                 + enc("http://localhost:5175/"))), HttpResponse.BodyHandlers.ofString());
-        assertThat(stale.statusCode()).as("the id_token from before the refresh").isEqualTo(400);
-        HttpResponse<String> logout = sameBrowser.send(htmlGet(url("/connect/logout?id_token_hint="
-                + enc(latestIdToken) + "&client_id=supervision-dashboard&post_logout_redirect_uri="
-                + enc("http://localhost:5175/"))), HttpResponse.BodyHandlers.ofString());
-        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(logout.statusCode()).as("the id_token from before the refresh: " + logout.body()).isEqualTo(302);
         assertThat(location(logout)).isEqualTo("http://localhost:5175/");
+        assertThat(publicForm("/oauth2/token", "grant_type=refresh_token&client_id=supervision-dashboard&refresh_token="
+                + enc(objectMapper.readTree(refreshed.body()).path("refresh_token").asText())).statusCode())
+                .as("session's refresh token revoked").isEqualTo(400);
         HttpResponse<String> again = sameBrowser.send(htmlGet(url("/oauth2/authorize?response_type=code"
                 + "&client_id=supervision-dashboard&scope=openid&redirect_uri=" + enc(dashboard) + "&state=s&code_challenge="
                 + challenge(randomVerifier()) + "&code_challenge_method=S256")), HttpResponse.BodyHandlers.ofString());
