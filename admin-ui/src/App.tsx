@@ -30,12 +30,33 @@ function claimsOf(token: string): Record<string, unknown> {
  */
 let sessionPromise: Promise<Session | null> | null = null;
 
+/**
+ * Set on "Se déconnecter". After the identity logout the browser comes back here: instead of opening
+ * the login page (whoever logged in next would land back here), it goes on to the selector's logout,
+ * so the selector in this tab drops the previous user's session too and shows its login screen.
+ */
+const LOGGED_OUT_KEY = "g1-admin:logged-out";
+
+function handleLogout() {
+  sessionStorage.setItem(LOGGED_OUT_KEY, "1");
+  void logout();
+}
+
+
 async function resolveSession(): Promise<Session | null> {
   if (location.pathname === CALLBACK_PATH) {
     await completeLogin(location.search);
     history.replaceState(null, "", "/");
+    sessionStorage.removeItem(LOGGED_OUT_KEY);
   }
   const token = await getValidAccessToken();
+  if (sessionStorage.getItem(LOGGED_OUT_KEY)) {
+    sessionStorage.removeItem(LOGGED_OUT_KEY);
+    const selector = new URL(SELECTOR_URL);
+    selector.search = "logout=1";
+    location.replace(selector.href);
+    return null; // leaving the page
+  }
   if (!token) {
     await startLogin();
     return null; // leaving the page
@@ -85,7 +106,7 @@ export default function App() {
           {(session.status === "ready" || session.status === "forbidden") && (
             <>
               {session.email && <span className="user-email">{session.email}</span>}
-              <button type="button" className="button button-secondary logout-action" onClick={() => void logout()}>
+              <button type="button" className="button button-secondary logout-action" onClick={handleLogout}>
                 Se déconnecter
               </button>
             </>
@@ -109,8 +130,11 @@ export default function App() {
         <div className="notice notice-error" role="alert">
           <h2>Accès réservé</h2>
           <p>La gestion des comptes est réservée aux super administrateurs.</p>
+          <p>Vos espaces sont accessibles depuis le choix de l’espace.</p>
+          <a className="button" href={SELECTOR_URL}>Aller au choix de l’espace</a>
         </div>
       )}
+
 
       {session.status === "ready" && (
         <div className="layout">

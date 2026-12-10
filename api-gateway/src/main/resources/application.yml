@@ -279,7 +279,7 @@ spring:
               predicates:
                 - Path=/api/v1/ai-grc/**
             - id: ms-certification-dm-ia
-              uri: lb://ms-certification-dm-ia
+              uri: ${CERTIFICATION_SERVICE_URI:lb://ms-certification-dm-ia}
               predicates:
                 - Path=/api/v1/certification/**
             - id: ms-macert-soc

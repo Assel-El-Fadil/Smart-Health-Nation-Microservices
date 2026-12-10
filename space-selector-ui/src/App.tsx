@@ -75,6 +75,15 @@ function stateFromToken(token: string): PageState {
 
 /** Back from the login page (/auth/callback): exchange the code; otherwise reuse (or refresh) the session. */
 async function resolveSession(): Promise<PageState> {
+  // "/?logout=1": another G1 app (admin-ui) was logged out in this tab; end this app's session too,
+  // so the selector does not keep showing the previous user. Plain "/" is unchanged.
+  if (location.pathname === "/" && new URLSearchParams(location.search).get("logout") === "1") {
+    history.replaceState(null, "", "/");
+    if (getToken()) {
+      await logout(); // leaves the page, back here logged out
+      return { status: "loading" };
+    }
+  }
   if (location.pathname === CALLBACK_PATH) {
     try {
       await completeLogin(location.search);
@@ -221,6 +230,14 @@ function ouvrirInspecteur(destination: URL) {
     window.removeEventListener("message", recevoir);
   };
   window.addEventListener("message", recevoir);
+  // "Se déconnecter" in that portal tab: log out here (this tab holds the id_token), which ends the
+  // user's sessions on every frontend. Only from the window opened above, on its origin.
+  const deconnexion = (event: MessageEvent) => {
+    if (event.source !== portail || event.origin !== destination.origin || event.data !== "amo:deconnexion") return;
+    window.removeEventListener("message", deconnexion);
+    void logout();
+  };
+  window.addEventListener("message", deconnexion);
   window.setTimeout(() => window.removeEventListener("message", recevoir), 15000);
 }
 
