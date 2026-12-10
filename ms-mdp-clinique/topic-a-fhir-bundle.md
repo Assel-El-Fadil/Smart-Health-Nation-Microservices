@@ -32,7 +32,7 @@ Each `entry[].resource` is one FHIR resource below. A dossier has one `Patient` 
 | **Organization** | A hospital/lab/pharmacy | `id`, `identifier` (`system = urn:ma:etablissement`), `name`, `type` |
 | **Condition** | A chronic condition/history item **and** each visit diagnosis | `id`, `subject`, `clinicalStatus`, `code` (coding `system` = ICD-10 or SNOMED + `text`), `onsetDateTime`. Chronic: from `patient.conditions[]`, `category = problem-list-item`. Visit diagnosis: from `consultation.diagnoses[]`, `category = encounter-diagnosis`, with `encounter` ref, id `dx-{cons}-NN` |
 | **AllergyIntolerance** | An allergy | `id`, `patient`, `clinicalStatus`, `type`, `criticality`, `code` (`text`/coding) |
-| **Encounter** | A consultation/visit | `id`, `status`, `class`, `subject`, `period` (start/end), `reasonCode`, `serviceProvider` (→ Organization), `participant.individual` (the doctor) |
+| **Encounter** | A consultation/visit | `id`, `status`, `class`, `subject`, `period` (start/end), `reasonCode`, `serviceProvider` (→ Organization), `participant.individual` (the doctor: `reference`, `identifier` with `system = urn:ma:inpe` and `value` = INPE, plus our additions `nom`, `prenom`, `specialite`) |
 | **Observation** | A measurement (vital/lab/exam) | `id`, `status`, `category`, `code` (coding `system` = LOINC), `subject`, `encounter`, `effectiveDateTime`, `valueQuantity` **or** `valueString` |
 | **Procedure** | An act performed | `id`, `status`, `code` (coding `system` = SNOMED + `text`), `subject`, `encounter`, `performedDateTime` |
 | **MedicationRequest** | A prescription | `id`, `status`, `intent`, `medicationCodeableConcept` (`text` = DCI + dose, ATC coding if available), `subject`, `encounter`, `authoredOn`, `requester`, `dispenseRequest.expectedSupplyDuration` (days, from `dureeTraitement`) |
@@ -124,7 +124,7 @@ A single Topic A message for the DPI_Reference §5 patient. Trimmed to one of ea
         "reasonCode": [{ "text": "Contrôle de la tension artérielle" }],
         "serviceProvider": { "reference": "Organization/CHU-RAB-01" },
         "participant": [
-          { "individual": { "reference": "Practitioner/INPE000000001", "nom": "Bennani", "prenom": "Youssef", "specialite": "Médecine générale" } }
+          { "individual": { "reference": "Practitioner/INPE000000001", "identifier": { "system": "urn:ma:inpe", "value": "INPE000000001" }, "nom": "Bennani", "prenom": "Youssef", "specialite": "Médecine générale" } }
         ]
       }
     },

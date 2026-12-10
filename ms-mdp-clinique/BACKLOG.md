@@ -28,7 +28,7 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 - Known, left as is: a repeated `eventId` from G5 drops a discharge silently (Topic B).
 - Not decided: logging out on G1's selector leaves an open portal tab signed in (Portal sign-in).
 - Noted, not fixed: portal report layout and two messages seen in the selector test (Portal sign-in).
-- Not decided: also send the doctor's INPE as `participant.individual.identifier` in our `Encounter`, which the fraud service reads (below).
+- Done 2026-12-10: our `Encounter` also names the doctor in `participant.individual.identifier`, which the fraud service reads; its address and its token are still to be fixed on its side (below).
 
 ## Codebase cleanup (later task)
 
@@ -86,7 +86,7 @@ The local stack uses `cgr.dev/chainguard/minio`, pinned by digest. Signature ver
 
 ## Fraud service reads (`ms-ia-fraude`)
 
-Seen in `main` `eb0fe1f` (2026-12-10), not run. It simulates us by default (`USE_MOCK_EXTERNAL=true`). In real mode `external_clients.py` calls `/fhir/Encounter?patient=`, `/fhir/Patient/{ins}` and `/fhir/Patient/{ins}/$everything` under `FRAUDE_G4_BASE_URL`: our routes are `/fhir/v1/mdp/...`, which no base address turns those into. It sends a fixed token (`FRAUDE_G4_TOKEN`): if that is a service token, the matrix refuses it, and this is the no-user HTTP call that reopens "Read access for other services". **Checked 2026-12-10:** it reads the doctor from `participant.individual.identifier.value` (`external_clients.py`), but our `Encounter` names the doctor only as `individual.reference` = `Practitioner/{inpe}` (with names and speciality), so it would find no INPE. Adding the identifier would be a change on our side (not decided).
+Seen in `main` `eb0fe1f` (2026-12-10), not run. It simulates us by default (`USE_MOCK_EXTERNAL=true`). In real mode `external_clients.py` calls `/fhir/Encounter?patient=`, `/fhir/Patient/{ins}` and `/fhir/Patient/{ins}/$everything` under `FRAUDE_G4_BASE_URL`: our routes are `/fhir/v1/mdp/...`, which no base address turns those into. It sends a fixed token (`FRAUDE_G4_TOKEN`): if that is a service token, the matrix refuses it, and this is the no-user HTTP call that reopens "Read access for other services". **Doctor's INPE — done 2026-12-10:** it reads the doctor from `participant.individual.identifier.value`, which our `Encounter` now carries (`urn:ma:inpe`, `conventions.md` §2). **Still missing, on its side:** the address (`/fhir/v1/mdp/...`) and a token the matrix accepts (above). Our `Encounter?patient=` search already takes the INS.
 
 ## Topic C: left to settle
 

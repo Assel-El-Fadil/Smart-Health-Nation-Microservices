@@ -71,7 +71,7 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 
 **Dates**: ISO-8601 with timezone offset. Mongo stores as `Date`; mappers emit ISO strings.
 
-**Encounter read/write share one mapper**: `EncounterMapper.toFhir` is the read projection and also the `PATCH Encounter` response. Its `participant.individual` carries the stored doctor's `nom`/`prenom`/`specialite` (our additions to the FHIR Reference, §5) when present, so the read and the PATCH response are the same shape. `ObservationMapper.toFhirSummary` is still a write-only projection, pending the read side.
+**Encounter read/write share one mapper**: `EncounterMapper.toFhir` is the read projection and also the `PATCH Encounter` response. Its `participant.individual` carries the stored doctor: `reference` = `Practitioner/{inpe}`, `identifier` = `{ "system": "urn:ma:inpe", "value": "{inpe}" }` (added 2026-12-10 for `ms-ia-fraude`, which reads only that), and `nom`/`prenom`/`specialite` (our additions to the FHIR Reference, §5) when present, so the read and the PATCH response are the same shape. `ObservationMapper.toFhirSummary` is still a write-only projection, pending the read side.
 
 ---
 
@@ -207,7 +207,7 @@ Messages in French.
 **Research consent** (`GET` and `PUT /fhir/v1/mdp/patient/{ins}/research-consent`): non-FHIR, `PUT` body `{"granted": true|false}` (a JSON boolean, anything else is `400`). `PATIENT` only, and only when the token's `ins` equals `{ins}` (an S4 id is not accepted there). Returns `{ "ins", "granted", "updated_at", "updated_by": "patient" }`. It stores the value and publishes nothing: consent only decides whether later dossier changes go on Topic A (§6). `GET`: same caller rule (an INS with no dossier here is `403`, where the `PUT` answers `404`), same body; a dossier with no stored value answers `granted: false` with `updated_at` and `updated_by` `null`. It is logged like any patient self-read (§4), `scope=consent.read`.
 
 **PATCH Encounter** (`PATCH /fhir/v1/mdp/Encounter/{id}`): a partial FHIR Encounter with `resourceType`, carrying one intention only.
-- Doctor association (`RECEPTIONNISTE`): `participant` with exactly one `individual` holding `reference` = `Practitioner/INPE#########`, `nom`, `prenom`, optional `specialite`. `nom`, `prenom`, `specialite` are our additions to the FHIR `Reference`. Stored as received, nothing is looked up. Reception may reassign while the consultation is open.
+- Doctor association (`RECEPTIONNISTE`): `participant` with exactly one `individual` holding `reference` = `Practitioner/INPE#########`, `nom`, `prenom`, optional `specialite`. `nom`, `prenom`, `specialite` are our additions to the FHIR `Reference`. Stored as received, nothing is looked up. An `identifier` sent there is ignored, even one naming another INPE: the doctor is the `reference`. Reception may reassign while the consultation is open.
 - `status` and/or `period.end` (`MEDECIN`): only when the token's `inpe` equals `doctor.inpe`. `finished` requires an end date.
 - A `cancelled` consultation is closed to both (`409`).
 - A `finished` consultation only accepts a correction of `period.end` by its doctor (`status` may be repeated as `finished`). It is never reopened or reassigned (`409`).
