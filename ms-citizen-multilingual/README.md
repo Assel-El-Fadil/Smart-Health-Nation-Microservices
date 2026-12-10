@@ -27,9 +27,18 @@ py -3.13 -m venv .venv
 
 Sans `DATABASE_URL`, le service utilise des stores mémoire : tests et démo
 fonctionnent hors ligne. Documentation OpenAPI : `http://localhost:8005/docs`.
-Portail frontend : `http://localhost:5173`. Au démarrage, le log indique le
+Portail frontend Docker : `http://localhost`. En développement Vite, le port
+est configurable avec `CITIZEN_FRONTEND_PORT` (80 par défaut). Au démarrage, le log indique le
 stockage retenu (`storage: in-memory` ou `storage: PostgreSQL ...`, sans mot de
 passe).
+
+## Connexion déléguée à G1
+
+Le bouton « Se connecter » redirige vers le frontend d'authentification G1
+(`VITE_G1_PORTAL_URL`). G1 possède le callback OAuth2/PKCE, les tokens, le
+refresh, la déconnexion et la redirection vers l'espace correspondant aux rôles.
+Le Citizen Layer ne reçoit donc aucun callback et ne stocke aucun token de
+connexion.
 
 ### Démo sans Groq (mode local)
 
@@ -88,6 +97,8 @@ L'instance apparaît `UP` au registre en moins de 30 s, puis la gateway résout
 | GET | `/health`, `/ready`, `/info` | Supervision |
 | GET | `/api/v1/citizen/pharmacies` | Contrat Pharmacy Sentinel (liste vide tant que l'adaptateur n'est pas branché) |
 | GET | `/api/v1/citizen/medications?query=...` | Catalogue public (idem) |
+| GET | `/api/v1/citizen/pharmacy-integration-requests/referentials` | Régions, provinces et communes proposées par le formulaire |
+| POST | `/api/v1/citizen/pharmacy-integration-requests` | Demande publique d'intégration d'une pharmacie privée (`202`, validation finale par Sentinel) |
 | GET | `/api/v1/citizen/alerts` | Alertes validées et publiées uniquement |
 | POST | `/api/v1/citizen/subscriptions` | Abonnement consenti : `ACTIVE` immédiat sur SMS et e-mail (canaux web et push hérités encore acceptés côté serveur) |
 | DELETE | `/api/v1/citizen/subscriptions/{id}` | Retrait du consentement (`204` / `404`) |
@@ -100,6 +111,18 @@ Les canaux sont volontairement simulés (`status = SIMULATED`) : aucun SMS ou
 e-mail réel n'est envoyé. Les endpoints pharmacies, médicaments et alertes lisent
 l'adaptateur `app/sentinel.py` ; tant que le contrat Pharmacy Sentinel n'est pas
 accordé, l'adaptateur nul renvoie une liste vide plutôt que des données inventées.
+
+### Demande d'intégration d'une pharmacie privée
+
+Le formulaire public transmet uniquement au Citizen Layer. Celui-ci valide et
+conserve la demande, puis appelle Sentinel côté serveur si
+`PHARMACY_SENTINEL_BASE_URL` est configuré. Il ne crée ni officine ni compte
+G1 : l'administration de Sentinel doit d'abord examiner et accepter la demande.
+Le contrat complet (payload, idempotence, réponse attendue et statuts) se trouve
+dans [`docs/pharmacy-integration-contract.md`](docs/pharmacy-integration-contract.md).
+Pour activer la transmission, définir `PHARMACY_SENTINEL_BASE_URL` (par exemple
+`http://ms-pharmacy-sentinel:8004`) et, si nécessaire,
+`PHARMACY_SENTINEL_API_TOKEN` dans `.env`.
 
 ## IA et RAG
 
