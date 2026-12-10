@@ -15,7 +15,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 
 | Disponible | Pas encore disponible |
 | :--- | :--- |
-| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Connexion réelle au portail avec G1 : le code est prêt, le client `mdp-portal` reste à enregistrer chez G1 |
+| `POST /fhir/v1/mdp/Encounter` (rôle `RECEPTIONNISTE`) | Connexion au portail avec G1 sur le déploiement : le client `mdp-portal` est enregistré, l'envoi du code par e-mail et l'essai restent à faire |
 | `PATCH /fhir/v1/mdp/Encounter/{id}` (association du médecin, statut et fin), `POST /fhir/v1/mdp/Observation` (médecin associé) | |
 | `POST /fhir/v1/mdp/Composition`, `MedicationRequest`, `AllergyIntolerance` (médecin) | |
 | Lectures FHIR (`GET`) et `$everything`, filtrées par rôle et par patient | |
@@ -27,7 +27,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | `/health`, `/metrics`, `/docs` | |
 | `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
 | Dispensations : consommation du Topic C (événement Kafka de G2), rejets sur `<topic>.dlq` | |
-| Topic B : consommation des dossiers de G5 | |
+| Topic B : dossiers de sortie de G5 (`g5.discharge.finalized`), documents de sortie ajoutés au compte rendu, ordonnance de sortie enregistrée comme prescriptions actives, réponse sur `g4.discharge.sync-ack` | Essai avec le service de sortie de G5 lui-même |
 | Alertes vers S3 (`ms-macert-soc`) : accès anormal, accès hors établissement | |
 | Portail patient (dossier, fichiers, consentement) avec connexion OIDC via G1 | |
 | Topic A : publication du dossier complet (Bundle FHIR, clé = INS) à chaque écriture sur un patient ayant consenti à la recherche | |
@@ -59,7 +59,7 @@ Arrêt, en conservant les données :
 docker compose down
 ```
 
-La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic A (`g4.dossier.research-consented`), le Topic C (`g2.dispensation.completed`) et son topic de rebut (`g2.dispensation.completed.dlq`), car le broker ne crée pas de topic tout seul.
+La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic A (`g4.dossier.research-consented`), le Topic B (`g5.discharge.finalized`), le Topic C (`g2.dispensation.completed`), leurs topics de rebut (`.dlq`) et la réponse à G5 (`g4.discharge.sync-ack`), car le broker ne crée pas de topic tout seul.
 
 L'image `minio/minio` n'est plus téléchargeable : la pile utilise la version de Chainguard (`cgr.dev/chainguard/minio`), figée par son empreinte. La signature de l'éditeur n'a pas été vérifiée : à réserver au développement local.
 
@@ -100,7 +100,15 @@ Le portail ([`portal/`](portal/)) a deux modes, choisis à la construction (vari
 | `VITE_OIDC_CLIENT_ID` | `mdp-portal` |
 | `VITE_OIDC_SCOPE` | `openid profile` |
 
-G1 doit enregistrer `mdp-portal` comme client public (PKCE), avec l'adresse du portail suivie de `/auth/callback` (retour) et de `/` (après déconnexion), et autoriser cette adresse en CORS sur la gateway. Le conteneur `mdp-portal` du `docker-compose.yml` est construit sans ces variables : il est en mode développement. Pour essayer OIDC, depuis `portal/` :
+G1 doit enregistrer `mdp-portal` comme client public (PKCE), avec l'adresse du portail suivie de `/auth/callback` (retour) et de `/` (après déconnexion), et autoriser cette adresse en CORS sur la gateway.
+
+Le conteneur `mdp-portal` du `docker-compose.yml` reçoit ces trois variables **à la construction de l'image** (depuis l'environnement ou `.env`). Vides par défaut : il reste en mode développement. Pour l'activer, puis reconstruire à chaque changement :
+
+```bash
+VITE_OIDC_AUTHORITY=http://localhost:8080 docker compose up -d --build mdp-portal
+```
+
+Sans Docker, depuis `portal/` :
 
 ```bash
 npm install
@@ -398,3 +406,5 @@ La liste des variables d'environnement, avec leurs valeurs par défaut, est dans
 | [`implementation-plan.md`](implementation-plan.md) | Phases et répartition du travail |
 | [`scenarios.md`](scenarios.md) | Scénarios de bout en bout |
 | [`USI_Project_Truth.md`](USI_Project_Truth.md) | Décisions inter-groupes |
+| [`BACKLOG.md`](BACKLOG.md) | État actuel, points ouverts avec les autres groupes |
+| [`verify/README.md`](verify/README.md) | Vérifications de bout en bout en local |

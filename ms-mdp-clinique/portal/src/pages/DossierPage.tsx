@@ -401,7 +401,7 @@ export const DossierPage: React.FC = () => {
                       <div className="sub-block-title">{comp.title ?? 'Compte rendu'}</div>
                       {comp.section?.map((sec, idx) => (
                         <div key={idx} style={{ fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                          <strong>{sec.title} :</strong> {sec.text?.div ?? ''}
+                          <strong>{sec.title} :</strong> <span style={{ whiteSpace: 'pre-wrap' }}>{sec.text?.div ?? ''}</span>
                         </div>
                       ))}
                     </div>
