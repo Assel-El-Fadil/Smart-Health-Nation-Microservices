@@ -162,7 +162,22 @@ function SpaceIcon({ path }: { path: string }) {
   );
 }
 
+/**
+ * Where the Chercheur / Comité spaces live: G3's recherche-ui. Reached by a plain link (no token
+ * passed): recherche-ui logs in with its own client, and the open identity session spares the code.
+ */
+function rechercheUiUrl(): string {
+  const fallback = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5177` : "http://172.16.1.223:5177";
+  try {
+    const url = new URL(import.meta.env.VITE_RECHERCHE_UI_URL?.trim() || fallback);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function destinationEspace(path: string) {
+  if (path === "/chercheur" || path === "/comite") return new URL(path, rechercheUiUrl());
   return path === "/inspecteur-amo"
     ? new URL(path, import.meta.env.VITE_G1_PORTAL_URL ||
         (import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5173` : location.origin))
@@ -336,7 +351,7 @@ export default function App() {
         event.preventDefault();
         rememberSpace(destination.path);
         if (destination.path === "/inspecteur-amo") ouvrirInspecteur(destinationEspace(destination.path));
-        else window.location.assign(destination.path);
+        else window.location.assign(destinationEspace(destination.path).href);
       }
     }
 
@@ -712,7 +727,7 @@ export default function App() {
                     <li key={`${activity.path}-${activity.title}`}>
                       <a
                         className={`recent-item recent-item-${activitySpace.accent}`}
-                        href={activity.path}
+                        href={destinationEspace(activity.path).href}
                         onClick={() => rememberSpace(activity.path)}
                       >
                         <span className="recent-item-icon" aria-hidden="true">
