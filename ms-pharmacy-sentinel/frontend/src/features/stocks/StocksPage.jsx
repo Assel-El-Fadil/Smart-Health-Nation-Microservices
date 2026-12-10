@@ -50,7 +50,7 @@ export default function StocksPage({ path }) {
       toggleNavigation={() => setExpanded(!expanded)} />
     <div className="admin-shell-body">
       <SidebarNav expanded={expanded} subtitle="Espace pharmacien" activePath={pagePath} groups={[
-        ["Pilotage", [home]], ["Stock", [home + "/stocks", home + "/mouvements"]],
+        ["Pilotage", [home]], ["Stock", [home + "/stocks", home + "/mouvements", home + "/dispensation"]],
         ["Sécurité sanitaire", [pharmacistShortages, home + "/securite-sanitaire/pharmacovigilance"]],
         ["Collecte", [pharmacistSales]],
       ].map(([label, links]) => [label, links.map(href => ({href, label: pages[href][4] || pages[href][0], icon: pages[href][3]}))])} />
