@@ -42,6 +42,8 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 - A visit diagnosis gets its `dx-` id from its position in the list: `Consultation.Diagnosis` stores none, although `conventions.md` §1 says embedded entries do (TODO in `ConditionMapper`).
 - `spring-boot-starter-validation` is in `pom.xml` and nothing uses it.
 
+**Left over, safe to remove** (seen 2026-12-10, checking the docs): `TopicBRejected.source()` is always null, because G5's message names no service, so the audit agent is always `groupe-e.unknown`.
+
 ## Read access for other services
 
 **Closed 2026-12-07.** Settled by G1's token contract (shared in the GC) and confirmed against the code. When a user is behind the call, G5/G2 forward that user's token and the matrix already governs it: G5 Exchange does this today (`setBearerAuth(user.accessToken())`), and `MEDECIN` / `RECEPTIONNISTE` / `PHARMACIEN` are enforced for reads and writes; dossier updates (Topic B) and dispensations (Topic C) reach us over Kafka, which carries no token. A service client is only for a call with **no user behind it** over HTTP — `client_credentials`, `sub=client_id`, no `roles`/`uid`, scopes only (the shape of the existing `ms-macert-soc` and `stats.read` branches). G1 has minted none for G5/G2 against S4 and none is requested. Messages sent to G5 and G2: forward the user token (`MEDECIN`/`RECEPTIONNISTE` for G5, `PHARMACIEN` for G2), else ask G1 for a service client + scope. **Reopen only if a group comes back needing a no-user HTTP call** — then G1 defines the scope and we add a `SCOPE_*` branch here and in `PermissionMatrix` (the comment there marks the spot).

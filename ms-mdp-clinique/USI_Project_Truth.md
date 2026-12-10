@@ -20,8 +20,8 @@
 | 2. Démarche d'urbanisation | ✅ Done (covered by course) |
 | 3. **Vision Stratégique** | ✅ **Complete** — 2 Ishikawas + descriptions + KPI SMART table delivered |
 | 4. **Vision Métier** | ✅ **Complete** — Nov 29: all 4 service BPMNs revised + 2 companion BPMNs (Pharmacie, Sortie hospitalière) created; scenarios finalized |
-| 5. **Vision Fonctionnelle** | 🚧 **In progress** — cartographie consolidée done, `DPI_Reference.md` at v2.2 |
-| 6. **Vision Applicative** | 🚧 **In progress** — stack / DB / Kafka / consent locked (Dec 3); dev kickoff next |
+| 5. **Vision Fonctionnelle** | 🚧 **In progress** — cartographie consolidée done, `DPI_Reference.md` at v2.5 |
+| 6. **Vision Applicative** | 🚧 **In progress** — stack / DB / Kafka / consent locked (Dec 3); S4 built and checked locally (Dec 10) |
 
 ### 1.2 Upcoming deadlines
 | Date | Event |
@@ -365,15 +365,21 @@ Items not yet decided. Each question has enough context to be understood on its 
 **6 décembre**:
 - **✅ Dispensation par Kafka (Topic C)** — Resolved with Groupe B (G2) and Groupe D (G1): the pharmacist's sale is published as an event; S4 fills `dispensations[]` from it and `ms-facturation-amo` consumes the same event. Replaces `POST MedicationDispense`. The minimal fields S4 needs are in `DPI_Reference.md` §4.6.
 
+**7 décembre**:
+- **✅ CIN lookup for the pharmacy flow** — Not needed: G2 resolves the CIN to an INS with G1 first, then calls S4 with the INS. S4 has no CIN search.
+
+**8 décembre**:
+- **✅ Role names** — S4's permission matrix (`DPI_Reference.md` §4.3) uses the `roles` strings G1 emits, as they are; checked with real tokens.
+
 **9 décembre**:
 - **✅ Référentiel `etablissements.csv`** — Resolved for hospitals: Groupe A's `ms-entrepot-omop/data/etablissements.csv` is the reference (9 hospitals in Fès, Rabat and Tanger, format `{TYPE}-{VILLE}-{NUM}`). G1 emits these codes in `etablissement_actif`, G5 sends them as `Organization/{code}`, and S4 accepts exactly these in `organizations.json`. Pharmacies are not in the file.
 - **✅ Topic A** — Settled with Groupe A: `g4.dossier.research-consented`, keyed by the patient's INS.
-- **✅ Topic B** — Built to Groupe E's contract (10 Dec 2026): `g5.discharge.finalized`, their envelope with a FHIR R4 Bundle, published at hospital discharge. Not yet run with their service.
+- **✅ Topic B** — Built to Groupe E's contract (10 Dec 2026): `g5.discharge.finalized`, their envelope with a FHIR R4 Bundle, published at hospital discharge. Run with their service locally the same day.
 
 ### 9.2 Partiellement résolues (information collectée, suite requise)
 
 **Q3 — Format JWT (Groupe D)**
-Centralization is locked (Q11). Exact JWT format and claim details now largely known via the recon (RS256, JWKS at `ms-identite-ins`, claims `uid`, `email`, `roles` (multi-valued), `etablissements`, `etablissement_actif`, soon `inpe`). Lifetime + rotation policy still to confirm with G1.
+Centralization is locked (Q11). Exact JWT format and claim details now largely known via the recon (RS256, JWKS at `ms-identite-ins`, claims `uid`, `email`, `roles` (multi-valued), `etablissements`, `etablissement_actif`, `inpe`, `ins`). Lifetimes are known (access token 15 min; refresh token 8 h, rotated at each use). Signing-key rotation still to confirm with G1.
 *Interlocuteur : Groupe D (G1)*
 
 ### 9.3 Toujours ouvertes — à résoudre avant ou pendant implémentation
@@ -382,17 +388,9 @@ Centralization is locked (Q11). Exact JWT format and claim details now largely k
 The researcher dashboard shows both data requests (Group A territory) and AI models in certification (our territory). Provisionally agreed: Group A hosts the dashboard and pulls our S1/S2 status via API. To confirm at implementation time.
 *Interlocuteur : Groupe A + équipe interne*
 
-**CIN lookup for the pharmacy flow (proposed 6 Dec 2026)**
-Idea: G2 sends the patient's CIN straight to S4 instead of asking G1's `/ins/match` for the INS first. Not implemented. Our `cin` is optional and not unique, and G2 needs G1 for AMO rights anyway. Dropped if G1 says it needs the lookup or has already built it.
-*Interlocuteur : Groupe D (G1), puis Groupe B (G2)*
-
-**Role name alignment with G1's JWT**
-G1 emits a `roles` claim with specific uppercase strings (`MEDECIN`, `RECEPTIONNISTE`, `PHARMACIEN`, `AGENT_AMO`, …). Our permission matrix in `DPI_Reference.md` §4.3 uses those strings as emitted, without normalization. The exact string list from G1 must still be confirmed.
-*Interlocuteur : Groupe D (G1)*
-
 ### 9.4 Nouveaux items de scope (pas des questions)
 - **Patient read-only interface** : built by us (not Groupe E). Added scope on our side.
-- **Journal d'accès S4, modèle de données, contrat API FHIR, matrice de permissions** : specifiés dans `DPI_Reference.md` v2.2.
+- **Journal d'accès S4, modèle de données, contrat API FHIR, matrice de permissions** : specifiés dans `DPI_Reference.md`.
 - **Consent model** : opt-in explicite par le patient, UI = checkbox sur le portail patient. Gate le Topic A vers Groupe A.
 
 ---

@@ -21,7 +21,7 @@ Plus three technical collections, not part of the data model:
 
 **Sub-resource ID prefixes** (from `DPI_Reference.md` §5, pinned here so both mappers agree): `pres-` (prescriptions), `cond-` (conditions), `all-` (allergies), `obs-` (observations), `proc-` (procedures), `disp-` (dispensations), `doc-` (attached documents), `dx-` (visit diagnoses → `encounter-diagnosis` Condition). FHIR references build on these verbatim, e.g. `MedicationRequest/pres-108`, `MedicationDispense/disp-pres108-01`, `DocumentReference/doc-cons042-01`.
 
-**Stored sub-resource IDs** — every embedded entry above carries an `id` field (also those where `DPI_Reference.md` §2 lists none):
+**Stored sub-resource IDs** — every embedded entry above carries an `id` field (also those where `DPI_Reference.md` §2 lists none), **except visit diagnoses**, whose `dx-` id the mapper computes from the position in the list (`BACKLOG.md`, Codebase cleanup):
 - Format: `{prefix}-{parent id without its hyphen}-{NN}`, e.g. `all-pat001-01`, `cond-pat001-01`, `obs-cons042-01`, `proc-cons042-01`, `disp-pres108-01`, `doc-cons042-01`. Prescriptions keep the reference form `pres-108`; those made from G5's discharge prescription are `pres-g5-{dischargeId}-{NN}` (§6), which the counter ignores.
 - Assigned when the entry is created, never changed afterwards. Next `NN` = highest existing number + 1 (not list size + 1).
 - Never use `storage_key` as an ID: FHIR IDs allow no `/` and at most 64 characters.
@@ -85,7 +85,7 @@ Field names follow DPI_Reference §2 exactly. No renaming.
 
 **Role shape**: the permission matrix is keyed on G1's `roles` claim values as emitted — `RECEPTIONNISTE`, `MEDECIN`, `PHARMACIEN`, `PATIENT`, `ANALYSTE_CERT`. No translation or case change. `AuthenticatedUser.matrixRoles()` returns them de-duplicated, without null or blank entries.
 
-Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and are authorized by scope (see `implementation-plan.md` §10). The supervision endpoint `GET /fhir/v1/mdp/stats` is one such case: it is gated on the service scope `stats.read` (G3's Hub client), not on a user role. The S3 forensic read (`GET AuditEvent`, M4) is another: gated on the service identity `sub = ms-macert-soc` (no scope), `AuditEvent` only.
+Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here — they have no `roles` claim and would be authorized by scope; none is defined for G5 (`BACKLOG.md`, read access for other services). The supervision endpoint `GET /fhir/v1/mdp/stats` is one such case: it is gated on the service scope `stats.read` (G3's Hub client), not on a user role. The S3 forensic read (`GET AuditEvent`, M4) is another: gated on the service identity `sub = ms-macert-soc` (no scope), `AuditEvent` only.
 
 **Outbound service token** (when *we* call another service — currently S3's alert gate, Phase 4c): S4 authenticates as the `client_credentials` client **`ms-mdp-clinique`** (G1-minted Dec 5; `aud=platform-api`, no scope, `sub=ms-mdp-clinique`). Fetch a token from `IDENTITY_TOKEN_URI` with HTTP Basic `ms-mdp-clinique:<secret>` + `grant_type=client_credentials`. Id and secret are form-encoded before Base64 (RFC 6749 §2.3.1), otherwise G1 rejects a secret containing `+` or `%`. Tokens live **15 min** — request a fresh one on expiry, don't cache longer. Secret via env, never in Git.
 
@@ -93,7 +93,7 @@ Machine callers (G5 Scribe/Discharge/Exchange, G3 Entrepôt) do not appear here 
 
 **Out-of-establishment alerts (built, Phase 4c).** `OutOfEstablishmentAccessDetector` runs every 60 s over the same read log and reports a **`RECEPTIONNISTE`** who successfully read the dossier of a patient with at least one non-cancelled consultation naming an establishment, and **none at the account's `etablissement_actif`** (`agent.etablissement` against `organization.id`). The read is never blocked. No alert for other roles, for a patient with no consultation, or for an account without an establishment; a consultation without an establishment is ignored. **Timing:** a read is judged only once it is **10 min** old, against the consultations as they are when the scan runs, so one registered just after the lookup clears it (and one cancelled by then does not). The first such read is held **10 min more**, so the alert, queued about 20 min after it, also counts those that follow. At most one `ACCES_HORS_ETABLISSEMENT` per account per hour, independent of `ACCES_ANORMAL`; each alert starts where the previous one stopped, so a read is reported once, and those made in the meantime go in the next. Reads older than about 2 h at scan time (service stopped, secret unset) are not judged. **Body:** `gravite_estimee` `MOYEN`, `GRAVE` from **5 distinct patients** in the alert; `cible=COMPTE`; `etablissement_id` = the account's establishment (omitted if the reads came from several); the description gives that establishment, the count and the times; up to 20 audit-event ids — **no patient data, and nothing about where a patient is followed**. Same outbox, sender, retries and on/off switch as above; `Idempotency-Key` = `mdp-ACCES_HORS_ETABLISSEMENT-<uid>-<epoch second>`. `GET /Encounter/{id}` by reception is not in the read log (§4), so it raises nothing.
 
-**Who calls vs. who is authorized**: G5 forwards the requests. When it forwards a user's token (`RECEPTIONNISTE`, `MEDECIN`), the matrix applies to that user's claims. G5 acting as a system needs service scopes, which are not defined yet.
+**Who calls vs. who is authorized**: G5 forwards the requests. When it forwards a user's token (`RECEPTIONNISTE`, `MEDECIN`), the matrix applies to that user's claims. G5 acting as a system would need service scopes: none is defined, because none was requested (`BACKLOG.md`, read access for other services).
 
 **Permission filter**: `PermissionMatrixFilter` in `com.g4.msmdpclinique.security`. Reads multi-valued `roles` claim, applies §4.3 matrix as union of permissions, refuses with `outcome=4` AuditEvent on deny. It only checks the routes it lists: **every new write route must be added there**, or any authenticated caller can reach it.
 
@@ -167,9 +167,9 @@ With several roles the widest view that admits the request applies, in this orde
 
 - Topic C dispensation (consumer, not a REST call): `action=C`, agent `type=system`, `identity=groupe-b.pharmacy-sentinel`, `inpe` = the pharmacist's, from the message (declared, not verified), `role=PHARMACIEN`, `scope=dispensation.write`, `entity.resource=MedicationDispense`, `entity.id=disp-…`, `entity.patient_id` from the prescription. Success: `dispensation_recorded`. Rejected (`outcome=4`, `entity.id=null`): `invalid_event`, `prescription_not_found`. A replayed message writes nothing.
 
-- Topic B dossier (consumer, not a REST call): `action=C` (a patient S4 did not have) or `U`, agent `type=system`, `identity=groupe-e.<source>` (the `source` named in the message: declared, not verified; `groupe-e.unknown` when it names none), no `role` and no `inpe`, `scope=dossier.sync`, `entity.resource=Patient`, `entity.id` and `entity.patient_id` = the patient. Success: `dossier_ingested`. Rejected (`outcome=4`, `action=U`, `entity.id=null`, `patient_id` when the message got far enough to name it): `invalid_event`. A replayed message writes nothing and is not audited.
+- Topic B dossier (consumer, not a REST call): `action=C` (a patient S4 did not have) or `U`, agent `type=system`, `identity=groupe-e.unknown` (the message names no service), no `role` and no `inpe`, `scope=dossier.sync`, `entity.resource=Patient`, `entity.id` and `entity.patient_id` = the patient. Success: `dossier_ingested`. Rejected (`outcome=4`, `action=U`, `entity.id=null`, `patient_id` when the message got far enough to name it): `invalid_event`. A replayed message writes nothing and is not audited.
 
-**Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the permission filter (refusals) and from write-path controllers (successes). AuditEvent **is its own collection** — never embedded.
+**Writer**: `AuditEventService.record(...)` in `com.g4.msmdpclinique.service`. Called from the two permission filters (refusals, and the logged reads), the write services, the two Kafka ingestion services and `FileReadController`. AuditEvent **is its own collection** — never embedded.
 
 ---
 
@@ -190,13 +190,13 @@ With several roles the widest view that admits the request applies, in this orde
   "details": []
 }
 ```
-Stable `code` enum: `UNAUTHENTICATED`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `DATA_CONFLICT` (409, G1's code), `MALFORMED_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE`.
+Stable `code` enum: `UNAUTHENTICATED`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `DATA_CONFLICT` (409, G1's code), `MALFORMED_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR` (unexpected 500).
 
 > Note: these codes are reused from G1's canonical set in `api-gateway` `GatewayErrors` — `MALFORMED_REQUEST` replaces our earlier `VALIDATION_ERROR` (G1 already has one). `UNSUPPORTED_MEDIA_TYPE` and `PAYLOAD_TOO_LARGE` are added for the MinIO upload path.
 
 Messages in French.
 
-**Correlation header**: `X-Correlation-ID`. Generate a UUID if the incoming request doesn't carry one. Propagate to Kafka messages and MinIO calls. Echo back in responses.
+**Correlation header**: `X-Correlation-ID`. Generate a UUID if the incoming request doesn't carry one. Echo back in responses. Propagating it to Kafka messages and MinIO calls was planned and is not built.
 
 **AuditEvent search** (`GET /fhir/v1/mdp/AuditEvent`): `agent` and a date window (`date=ge…` and `date=le…`) are mandatory (`400` otherwise); the journal is never read in bulk. The `next` link is an absolute URL, built from the request and the gateway's `X-Forwarded-*` headers, for this link only: do not set `server.forward-headers-strategy`, which would put a caller's `X-Forwarded-For` into `agent.network` (§4). In the link the colons of a time are left as they are and everything else is percent-encoded (a `+` offset is `%2B`): S3 expands the link as a URI template, which encodes each `%` again, so an encoded colon came back as `%253A` and the page was refused (found 2026-12-09 with the real S3; an offset in S3's own dates would still break, and S3 sends UTC `Z`). Pages (`_page`) start at 0.
 
@@ -244,7 +244,7 @@ Messages in French.
 - Producer: S4 only
 - Consumer: `ms-entrepot-omop` (G3)
 - Key: patient `ins`
-- Payload: the patient's full dossier as a **FHIR R4 Bundle** (JSON) — the same serialization as `GET …/$everything`, extended with `Organization` + `DiagnosticReport`, **except the Patient, which is the minimal one** (`id`, INS, `active`, name, gender, birth date; no CIN, phone, email or address — G3 does not get them); `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`. Built by reusing the read-side `EverythingService`/mappers, **not** re-serialized in the producer — so the producer depends on Person 1's read side. (FHIR chosen at G3's request + teacher ask; reverses the earlier internal-JSON decision.)
+- Payload: the patient's full dossier as a **FHIR R4 Bundle** (JSON) — the same serialization as `GET …/$everything` (`Organization` and `DiagnosticReport` included), **except the Patient, which is the minimal one** (`id`, INS, `active`, name, gender, birth date; no CIN, phone, email or address — G3 does not get them); `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`. Built by reusing the read-side `EverythingService`/mappers, **not** re-serialized in the producer — so the producer depends on Person 1's read side. (FHIR chosen at G3's request + teacher ask; reverses the earlier internal-JSON decision.)
 - **Excluded**: attached-file binaries (`DocumentReference` only, no bytes), `AuditEvent`, `research_consent` (implicit by presence)
 - Trigger: any durable change on a patient with `research_consent.granted == true`
 - Built (`DossierPublicationService.publishIfConsented(patientId)` → `TopicAProducer`): the topic is `mdp.kafka.topics.outbound-a` (`KAFKA_TOPIC_A`). Called once the write is stored and audited: `POST MedicationRequest`, `AllergyIntolerance`, `Composition`, `Observation`, `DocumentReference`, a Topic C dispensation, and each Topic B message applied. `POST` and `PATCH Encounter` do not call it, so their change goes out with the next one (`BACKLOG.md`, Topic A). It reads the patient, stops unless consent is granted, assembles the bundle with `EverythingService.assembleForResearch` (`assemble` with the minimal Patient via `PatientMapper.toFhirMinimal`; `$everything` keeps calling `assemble`, full Patient), serializes it with the application's `ObjectMapper` and sends it keyed by the INS (the S4 id, with a warning, for a patient who has none). Refused writes and failed writes publish nothing.
@@ -371,7 +371,7 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `MDP_DEV_TOKEN_MINT_ENABLED` | `false` | `dev` profile only: local `/dev/mint-token` for curl testing. While on, `ms-identite-ins` tokens are rejected |
 | `IDENTITY_TOKEN_URI` | `http://api-gateway:8080/oauth2/token` | OAuth2 token endpoint (via gateway) for our outbound service token; dev `http://localhost:8080/oauth2/token` |
 | `S4_SERVICE_CLIENT_ID` | `ms-mdp-clinique` | our `client_credentials` id for outbound calls |
-| `S4_SERVICE_CLIENT_SECRET` | *(required)* | client secret; dev `mdp-clinique-secret`, prod sent privately by G1, never in Git |
+| `S4_SERVICE_CLIENT_SECRET` | *(empty: no alert is sent)* | client secret; dev `mdp-clinique-secret`, prod sent privately by G1, never in Git |
 | `MACERT_EVENTS_URL` | `http://api-gateway:8080/api/v1/macert/evenements` | S3 common gate for the alerts (Phase 4c) |
 | `MDP_MACERT_ENABLED` | `true` | Alert detection and delivery run only when this is `true` **and** `S4_SERVICE_CLIENT_SECRET` is set. Thresholds, windows, cooldown and timeouts are the `mdp.macert.*` settings (`MacertProperties`); for `ACCES_HORS_ETABLISSEMENT`: `out-of-establishment-settle` (`PT10M`), `out-of-establishment-collect` (`PT10M`), `out-of-establishment-grave-threshold` (`5`) |
 

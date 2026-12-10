@@ -181,13 +181,13 @@ Open on `POST Observation`:
   - ✅ Schema add on `prescriptions[]` (Topic A bundle follows the read mapper): `dureeTraitement` (treatment duration in days, doctor-entered) → FHIR `MedicationRequest.dispenseRequest.expectedSupplyDuration`; carry it through `POST MedicationRequest`, the read mapper, and the Topic A bundle (schema change → ping Person 1)
 - ✅ `GET` / `PUT /fhir/v1/mdp/patient/{ins}/research-consent` (patient-only, JWT `ins` claim = `{ins}`)
 - ✅ `POST /fhir/v1/mdp/files` multipart upload → MinIO → returns `storage_key` (assigned doctor)
-- Full matrix wired for every role in DPI_Ref §4.3 (Médecin, Réception, Patient, Pharmacien, Scribe, Discharge, Exchange, Analyste CERT)
-- Scoped reads enforced:
+- ✅ Matrix wired for the user roles of DPI_Ref §4.3 (Médecin, Réception, Patient, Pharmacien, Analyste CERT). The Scribe / Discharge / Exchange system clients are not built: none was requested (`BACKLOG.md`, read access for other services)
+- ✅ Scoped reads enforced:
   - Pharmacien → only active MedicationRequest + minimal Patient + Allergies
   - Patient self → only their own `$everything`
   - Analyste CERT → only AuditEvent search
   - Machine caller `sub=ms-macert-soc` (S3 M4) → `GET AuditEvent` only — service-token branch, not a user role
-- AuditEvent writing on all writes + all scoped reads + all MinIO accesses; **plus minimal read-logging** (one `R` per dossier access) for M4 + anomaly detection; every event carries `uid` (agent key) and `etablissement_actif` (→ `source.site`)
+- ✅ AuditEvent writing on all writes + all scoped reads + all MinIO accesses; **plus minimal read-logging** (one `R` per dossier access) for M4 + anomaly detection; every event carries `uid` (agent key) and `etablissement_actif` (→ `source.site`)
 - ~~`POST MedicationDispense`~~ → replaced by the Topic C consumer (Phase 4a). `pharmacien.nom` / `pharmacie.nom` stay optional (G2 sends references only)
 - ✅ `GET /fhir/v1/mdp/stats` — supervision endpoint for G3's Hub (`ms-entrepot-omop`), hourly pull. Non-FHIR, snake_case, G3's fixed envelope (`source` = `dpi`, `genere_le`, `elements[]`). **Operational counts only, no PII** (G3 derives clinical stats from the Topic A dossiers themselves). Elements: `consultations_total`, `documents_crees_total` (attached documents), `ecritures_refusees` (`AuditEvent outcome=4`). Gated on service scope `stats.read` (machine caller = the Hub's client), not a user role. In `/docs` OpenAPI, sample in `doc/payloads/stats.json`.
   - ✅ `ecritures_refusees` counts refused writes only (action `C` or `U`), now that refused reads are audited.
@@ -211,6 +211,8 @@ Open on `POST Observation`:
 
 **Goal**: dossier updates flow in from G5 and G2 and out to G3, all idempotent, all audited.
 
+**Status** (2026-12-10): built ✅ and checked locally (Java tests; `verify/README.md`, modes A, F and G). Not yet run on the deployment's broker.
+
 - ✅ Add Kafka broker to our local `docker-compose.yml` (single broker, KRaft, `apache/kafka:4.4.0` as in the root compose; `kafka-init` creates the topics we use)
 - ✅ **Topic B consumer**: `g5.discharge.finalized`, built to G5's discharge contract (`conventions.md` §6); S4's insurance, consent and dispensations are never overwritten. Open points against G5's publisher: `BACKLOG.md`
   - Read the envelope and its FHIR Bundle (`Patient`, `Encounter`, `DocumentReference`)
@@ -227,7 +229,7 @@ Open on `POST Observation`:
   - Add the indexes `prescriptions.id` and `prescriptions.dispensations.identifier`; trigger Topic A if consent granted
   - ✅ The `MedicationDispense` read mapper exposes the new `identifier` and reports the dispensed drug
 - ✅ **Topic A producer**: `g4.dossier.research-consented`. Built for the write paths we own (MedicationRequest, AllergyIntolerance, Composition, Observation, DocumentReference, Topic C dispensation; not Encounter create / PATCH) as `DossierPublicationService` → `TopicAProducer`, and the Topic B consumer calls it too
-  - Payload: the patient's full dossier as a **FHIR R4 Bundle** — reuse Person 1's `EverythingService`/mappers (the `$everything` serialization, extended with `Organization` + `DiagnosticReport`); do not re-serialize in the producer
+  - Payload: the patient's full dossier as a **FHIR R4 Bundle** — reuse Person 1's `EverythingService`/mappers (the `$everything` serialization, `Organization` and `DiagnosticReport` included, with the minimal Patient); do not re-serialize in the producer
   - `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`
   - Exclude: attached-file binaries (`DocumentReference` only), AuditEvent, consent field
   - Key: patient INS
@@ -330,7 +332,7 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `ms-macert-soc` `client_credentials` client, for S3's `AuditEvent` read | G1 | ✅ Merged into this branch 2026-12-09 (class `main` `e8f5fee`) | We check only `sub=ms-macert-soc`; shared test secret in `SHARED-TEST-CREDENTIALS.md`; run by the real S3 on 2026-12-09 (local, dev secret, no gateway); not yet against the live gateway |
 | Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | ✅ Decided 2026-12-07 — not pursued | Final rule = the fallback in `conventions.md` §4 (role used to pass the matrix); it labels the audit line only |
 | G3 adds Kafka consumer for Topic A | G3 | ✅ Done — G3 confirmed 2026-12-07 their Topic A reader is built | Topic name settled: `g4.dossier.research-consented` (env var `KAFKA_TOPIC_A`) |
-| `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; our producer behavior is unchanged |
+| `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; nothing changes on our side |
 | `stats.read` service scope for G3's Hub client | G1 | ✅ Done — G1's `entrepot-omop` client carries it | `/stats` exercised with that real token 2026-12-08 |
 | G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | ✅ Sent; G3 confirmed Dec 5 they will add our source, `stats.json` and URL | Our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting). Settled with G3 (2026-12-09) |
 | Pharmacy Sentinel's REST URL | G2 | 🔸 To fix on their side | They call `/fhir/v1/mdp/fhir/...`; our routes are `/fhir/v1/mdp/...` (`BACKLOG.md`, Topic C) |

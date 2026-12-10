@@ -145,7 +145,8 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/src:ro -v mdp-m2:/root/.m2 -v
 ```
 
 ## Rules of thumb
-- Always use the project name **`g4-verify`** (set via `name:` in `compose.yml`). Never run `down -v`
+- Always use the project name each mode gives (**`g4-verify`**, set by `name:` in `compose.yml`, when it
+  gives none). Never run `down -v`
   on your default `ms-mdp-clinique` project — that would wipe its Mongo volume.
 - First run leaves anonymous build-cache images (`g4-verify-*`); `docker compose down` removes the
   containers and network, `tmpfs` data vanishes with them.

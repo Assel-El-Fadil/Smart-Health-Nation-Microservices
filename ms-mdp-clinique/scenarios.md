@@ -26,6 +26,6 @@ A researcher creates one account and lands on a dashboard showing their past dat
 
 ## Scénario 7 — Achat de médicament en pharmacie
 
-A patient presents at a pharmacy with their INS. The pharmacist searches S4 by INS and sees only the patient's active prescriptions and allergies — nothing else. After dispensing the medicine, the pharmacist pushes a `MedicationDispense` event back to S4 linked to the original prescription. The pharmacy also sends the dispense event directly to Groupe D for reimbursement, so our group doesn't relay it.
+A patient presents at a pharmacy with their INS. The pharmacist searches S4 by INS and sees only the patient's active prescriptions and allergies — nothing else. After dispensing the medicine, the pharmacy publishes a `MedicationDispense` event on **Kafka Topic C**, linked to the original prescription: S4 records it, and Groupe D consumes the same event for reimbursement, so our group doesn't relay it.
 
 This scenario is also the downstream path for the discharge prescription issued in the Sortie hospitalière BPMN (§6.2 of `USI_Vision_Metier_Summary.md`): when a discharged patient goes to a city pharmacy, the `MedicationRequest` produced by Groupe E Discharge arrives in S4 via Kafka Topic B and is picked up here through the same pharmacy flow. Per the Q14 resolution, there is no in-house hospital pharmacy path — every discharge prescription flows through this scenario.
