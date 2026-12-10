@@ -2,7 +2,7 @@
 
 > The blueprint of the work. 2 people, 5 phases, dependency-driven (no timeline).
 > Companion to `conventions.md` (internal rules) and the 3 reference docs.
-> Last updated: 2026-12-09.
+> Last updated: 2026-12-10.
 
 ---
 
@@ -211,12 +211,12 @@ Open on `POST Observation`:
 
 **Goal**: dossier updates flow in from G5 and G2 and out to G3, all idempotent, all audited.
 
-- ✅ Add Kafka broker to our local `docker-compose.yml` (single broker, KRaft, `apache/kafka:4.4.0` as in the root compose; `kafka-init` creates the Topic C topics)
-- ✅ **Topic B consumer**: `g5.discharge.finalized`, built to G5's discharge contract (`conventions.md` §6); S4's insurance, consent and dispensations are never overwritten. Acknowledgement shape to confirm with G5
-  - Deserialize whole-dossier JSON
-  - Upsert Patient doc + upsert each Consultation doc
-  - Log AuditEvent (`system`, `groupe-e.<service>`)
-  - Idempotence: skip if `encounter_id + version` already seen
+- ✅ Add Kafka broker to our local `docker-compose.yml` (single broker, KRaft, `apache/kafka:4.4.0` as in the root compose; `kafka-init` creates the topics we use)
+- ✅ **Topic B consumer**: `g5.discharge.finalized`, built to G5's discharge contract (`conventions.md` §6); S4's insurance, consent and dispensations are never overwritten. Open points against G5's publisher: `BACKLOG.md`
+  - Read the envelope and its FHIR Bundle (`Patient`, `Encounter`, `DocumentReference`)
+  - Upsert Patient doc + upsert each Consultation doc; text and JSON documents make the visit report, files go to MinIO
+  - Log AuditEvent (`system`, `groupe-e.unknown`)
+  - Idempotence: skip an `eventId` already applied; answer `SUCCESS` / `FAILED` on `g4.discharge.sync-ack`
   - If `patient.research_consent.granted == true`, trigger Topic A publish
 - ✅ **Topic C consumer** (dispensation from G2; name TBD, candidate `g2.dispensation.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6). Built, and it publishes on Topic A through `DossierPublicationService`
   - Read the nine required values from the FHIR `MedicationDispense`; ignore the rest
@@ -243,7 +243,7 @@ Open on `POST Observation`:
 
 **Goal**: patient can see their dossier and toggle research consent.
 
-**Status** (2026-12-09): Portal built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle that shows the stored value, and `mdp-portal` container in `docker-compose.yml`. The consent endpoint (Person 2, §2) was checked with a real patient token. Sign-in through G1 (OIDC, authorization code + PKCE) is in the portal, built by Person 2 with Person 1's agreement; a login against the real G1 waits for them to register the `mdp-portal` client.
+**Status** (2026-12-09): Portal built ✅ — dossier view (`$everything`), file download (`GET /files/{storage_key}`), consent toggle that shows the stored value, and `mdp-portal` container in `docker-compose.yml`. The consent endpoint (Person 2, §2) was checked with a real patient token. Sign-in through G1 (OIDC, authorization code + PKCE) is in the portal, built by Person 2 with Person 1's agreement; G1 registered the `mdp-portal` client (2026-12-10); the login on the deployment is still to be tested (`BACKLOG.md`, portal sign-in).
 
 - Sign-in: OIDC through the gateway when `VITE_OIDC_AUTHORITY` is set (callback `/auth/callback`); otherwise the `?token=` development fallback. The token is decoded for `ins` — no `/login` route
 - Dossier view page: calls `GET /fhir/v1/mdp/Patient/{patientId}/$everything` scoped to own INS
@@ -280,7 +280,7 @@ Open on `POST Observation`:
 
 **Goal**: real end-to-end runs of the project scenarios against our stack, deployed.
 
-- **Scenario 2 (consultation)**: G5 Reception creates Encounter → Scribe POSTs Composition + Observations → G5 publishes updated dossier on Topic B → S4 consumes → if consent, Topic A publishes
+- **Scenario 2 (consultation)**: G5 Reception creates Encounter → Scribe POSTs Composition + Observations → G5 publishes the discharge on Topic B → S4 consumes → if consent, Topic A publishes
 - **Scenario 5 (patient portal + consent)**: patient logs in, sees dossier, toggles consent, we verify Topic A behavior changes accordingly
 - **Scenario 7 (pharmacy)**: G2 Pharmacy Sentinel reads active prescriptions by INS (scoped), then publishes the dispensation on Kafka Topic C (`g2.dispensation.completed`); our consumer records it on the prescription (idempotent by `identifier`) and `AuditEvent` logs it
 - Fix gaps other groups find when they plug in
@@ -318,14 +318,14 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `inpe` claim in G1 JWT | G1 | ✅ Confirmed Dec 3 | — |
 | `ms-mdp-clinique` `client_credentials` client (`sub=ms-mdp-clinique`) for outbound S3 alerts | G1 | ✅ Done Dec 5 — `aud=platform-api`, no scope; token at `/oauth2/token` (15-min), dev secret `mdp-clinique-secret` | Prod secret sent privately; gateway IP is Proxmox-dependent |
 | S3 maCERT M4 auth | S3 (G4) | ✅ Confirmed Dec 5: accept `sub=ms-macert-soc` on `AuditEvent` only; `agent` search = G1 uid | — |
-| Topic B payload shape | G5 | ✅ Agreed: whole medical file | — |
-| Topic B name | G5 | ✅ `g5.discharge.finalized` (2026-12-10) | Acknowledgement topic and shape to confirm |
+| Topic B payload shape | G5 | ✅ FHIR R4 Bundle in G5's envelope; publisher in class `main` `eb0fe1f` | Not yet run with their service |
+| Topic B name | G5 | ✅ `g5.discharge.finalized` (2026-12-10) | They do not listen to our answer yet |
 | Topic A consumer lives | G3 (`ms-entrepot-omop`) | ✅ Confirmed 2026-12-07 (reader built) | Listens on `g4.dossier.research-consented` |
 | Topic A payload format | G3 (`ms-entrepot-omop`) | ✅ Decided: **FHIR R4 Bundle** (G3 required it + teacher ask) | Reuse read-side `EverythingService` (+ `Organization`/`DiagnosticReport` + `system` fields); topic name and INS key settled with G3 (2026-12-09) |
 | `etablissements.csv` referential (one establishment code across the platform) | G3 (owns CSV) + G1 (emits it in `etablissement_actif`) + G5 (sends it as `serviceProvider`) | ✅ Resolved 2026-12-09 — G1 verified (class `main` `e8f5fee`), G5 confirmed | `organizations.json` holds G3's 9 codes; demo re-based on `CHU-RAB-01`. `ACCES_HORS_ETABLISSEMENT`, which needed them, is built. Pharmacies are not in the CSV |
 | G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
 | PATIENT accounts in G1 | G1 | ✅ Done — accounts are created from an INS (`/api/v1/ins/comptes/patients`) and tokens carry `ins` | Tried with a real token 2026-12-08 (reads and consent) |
-| Portal OIDC client `mdp-portal` | G1 | 🔸 Code done on our side; G1 to register the client and allow the portal origin (CORS) | Without OIDC configured the portal takes `?token=` |
+| Portal OIDC client `mdp-portal` | G1 | ✅ Registered 2026-12-10 | Left: SMTP on the server, then the login test on the deployment |
 | `ms-macert-soc` `client_credentials` client, for S3's `AuditEvent` read | G1 | ✅ Merged into this branch 2026-12-09 (class `main` `e8f5fee`) | We check only `sub=ms-macert-soc`; shared test secret in `SHARED-TEST-CREDENTIALS.md`; run by the real S3 on 2026-12-09 (local, dev secret, no gateway); not yet against the live gateway |
 | Resolved `role_actif` claim in JWT (currently `etablissement_actif` is just the establishment ID) | G1 | ✅ Decided 2026-12-07 — not pursued | Final rule = the fallback in `conventions.md` §4 (role used to pass the matrix); it labels the audit line only |
 | G3 adds Kafka consumer for Topic A | G3 | ✅ Done — G3 confirmed 2026-12-07 their Topic A reader is built | Topic name settled: `g4.dossier.research-consented` (env var `KAFKA_TOPIC_A`) |
@@ -334,7 +334,7 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | ✅ Sent; G3 confirmed Dec 5 they will add our source, `stats.json` and URL | Our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting). Settled with G3 (2026-12-09) |
 | Pharmacy Sentinel's REST URL | G2 | 🔸 To fix on their side | They call `/fhir/v1/mdp/fhir/...`; our routes are `/fhir/v1/mdp/...` (`BACKLOG.md`, Topic C) |
 
-Nothing here blocks Phases 1–3. Phase 4a has one soft ask (Topic B name); the Phase 4c G1 client is minted (prod secret delivered privately). Everything else is already enough to build against.
+Nothing here blocks Phases 1–3. The Phase 4c G1 client is minted (prod secret delivered privately). Everything else is already enough to build against.
 
 ---
 

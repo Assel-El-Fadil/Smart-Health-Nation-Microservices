@@ -774,6 +774,56 @@ def topic_b():
     check("nothing audited or published again", audits() == count and topic_a() == published,
           (count, audits(), published, topic_a()))
 
+    print("--- as G5's publisher builds it: our whole dossier plus its four JSON documents ---")
+    mongo("""
+      const c = db.consultations.findOne({_id:'cons-920'});
+      c._id = 'cons-921'; c.prescriptions = []; c.compte_rendu_history = [];
+      c.attached_documents = [{id:'doc-921', type:'lab_report', format:'pdf', storage_key:'verify/doc-921.pdf'}];
+      db.consultations.insertOne(c);
+    """)
+    token = mint(uid="920", roles=["PATIENT"], ins="INS-FICTIF-002")
+    everything = json.loads(call("GET", BASE + "/Patient/INS-FICTIF-002/$everything", token=token)[2])
+    check("every resource we export has an id (G5 refuses the dossier otherwise)",
+          all(e["resource"].get("id") for e in everything["entry"]))
+    before_patient = dossier("patients", "pat-920")
+    before, old_stay = dossier("consultations", "cons-920"), dossier("consultations", "cons-921")
+    documents = [
+        ("report", "Compte rendu médical validé", {"validatedBy": "INPE000000001", "draft": {
+            "motif_consultation": "Douleur thoracique", "conclusion_clinique": "Sortie autorisée"}}),
+        ("prescription", "Ordonnance de sortie", {"prescriptionRequired": True, "medications": [
+            {"id": "1", "medicationName": "Paracétamol", "dose": "1 g", "frequency": "3 par jour"}]}),
+        ("instructions", "Consignes de sortie validées", {"warningSigns": "Fièvre", "followUpRequired": False}),
+        ("decision", "Décision médicale de sortie validée", {"dischargeId": 900002, "observations": "Patient stable"}),
+    ]
+    published_bundle = dict(everything, type="collection", entry=everything["entry"] + [{"resource": {
+        "resourceType": "DocumentReference", "id": "g5-" + kind, "status": "current", "docStatus": "final",
+        "identifier": {"system": "urn:g5:discharge-document", "value": "900002:" + kind},
+        "type": {"text": title}, "date": "2026-12-10T10:00:00Z",
+        "subject": {"reference": "Patient/pat-920"}, "context": {"encounter": [{"reference": "Encounter/cons-920"}]},
+        "content": [{"attachment": {"contentType": "application/json", "title": title, "data": base64.b64encode(
+            json.dumps(content, ensure_ascii=False).encode("utf-8")).decode()}}]}}
+        for kind, title, content in documents])
+    message = dict(sample, eventId="verify-g5-shape", dischargeId=900002, bundle=published_bundle)
+    print("      message size: %d bytes" % len(json.dumps(message)))
+    finalize(message)
+    answer = acks("verify-g5-shape")
+    check("ack SUCCESS", [a["status"] for a in answer] == ["SUCCESS"], answer)
+    after_patient = dossier("patients", "pat-920")
+    after, after_old = dossier("consultations", "cons-920"), dossier("consultations", "cons-921")
+    sections = after["compte_rendu"]["sections"]
+    for section in sections:
+        print("      [%s]\n        %s" % (section["title"], section["text"].replace("\n", "\n        ")))
+    check("four sections in the stay's visit report, with their content",
+          [s["title"] for s in sections] == [d[1] for d in documents]
+          and "Médicament : Paracétamol" in sections[1]["text"], [s["title"] for s in sections])
+    changed = lambda old, new, skip=(): sorted(k for k in set(old) | set(new) if k not in skip
+                                              and old.get(k) != new.get(k))
+    check("patient unchanged by its own export coming back", not changed(before_patient, after_patient),
+          changed(before_patient, after_patient))
+    check("the stay: only the visit report changed", not changed(before, after, ("compte_rendu",)),
+          changed(before, after, ("compte_rendu",)))
+    check("an older stay is unchanged", not changed(old_stay, after_old), changed(old_stay, after_old))
+
     print("--- a bundle we cannot store ---")
     broken = json.loads(json.dumps(sample))
     broken["eventId"] = "verify-broken"

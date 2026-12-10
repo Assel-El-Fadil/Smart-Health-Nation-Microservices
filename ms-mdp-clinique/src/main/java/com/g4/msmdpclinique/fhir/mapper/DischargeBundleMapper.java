@@ -40,7 +40,8 @@ import static com.g4.msmdpclinique.fhir.mapper.FhirValues.localDate;
  * looked up or stored here.
  *
  * <p>A value the Bundle does not carry is left null, so that ingesting it leaves the stored one alone. The
- * {@code text/plain} documents of an encounter make its visit report; the others are returned as attachments.
+ * {@code text/plain} and JSON documents of an encounter make its visit report, one section each (JSON is turned
+ * into labelled lines); the others are returned as attachments.
  */
 @Component
 public class DischargeBundleMapper {
@@ -61,7 +62,7 @@ public class DischargeBundleMapper {
     /**
      * @param patient       carries the Bundle's own patient id: which dossier it is, is the caller's to resolve
      * @param active        null when the Bundle does not say
-     * @param consultations one per Encounter, with the report its text documents make
+     * @param consultations one per Encounter, with the report its text and JSON documents make
      * @param attachments   the other documents, each on one of those consultations
      */
     public record Discharge(Patient patient, Boolean active, List<Consultation> consultations,
@@ -200,7 +201,7 @@ public class DischargeBundleMapper {
      * Files one document under its encounter: the one its {@code context} names, else the Bundle's only one. A
      * document with content that cannot be placed refuses the message; one without content is ignored.
      */
-    private static void document(FhirDocumentReference document, String patientId, Set<String> encounters,
+    private void document(FhirDocumentReference document, String patientId, Set<String> encounters,
                                  String fallbackId, Map<String, List<Consultation.Section>> reports,
                                  List<Attachment> attachments, Set<String> ids) {
         if (document.status() != null && !"current".equals(document.status())) {
@@ -242,10 +243,12 @@ public class DischargeBundleMapper {
                     : attachment.contentType().split(";")[0].trim().toLowerCase();
             String title = text(attachment.title()) != null ? attachment.title().trim()
                     : text(document.description());
-            if (bytes != null && "text/plain".equals(contentType)) {
+            boolean isJson = "application/json".equals(contentType) || "application/fhir+json".equals(contentType);
+            if (bytes != null && (isJson || "text/plain".equals(contentType))) {
+                String text = new String(bytes, charset(attachment.contentType()));
                 reports.computeIfAbsent(encounter, key -> new ArrayList<>()).add(new Consultation.Section(
-                        title == null ? REPORT_TITLE : title, code,
-                        new String(bytes, charset(attachment.contentType()))));
+                        title == null ? REPORT_TITLE : title, loinc(document.type()),
+                        isJson ? DischargeDocumentText.of(text, json) : text));
                 continue;
             }
             String format = DocumentReferenceMapper.formatOf(contentType);
@@ -254,6 +257,12 @@ public class DischargeBundleMapper {
                     format, contentType, text(document.description()) != null ? document.description().trim() : title,
                     date, format == null ? null : bytes));
         }
+    }
+
+    /** A section's code is read back as a LOINC code: a document type written in words is not one. */
+    private static String loinc(FhirTypes.CodeableConcept type) {
+        FhirTypes.Coding coding = type == null ? null : first(type.coding());
+        return coding == null ? null : coding.code();
     }
 
     private static Consultation.CompteRendu report(List<Consultation.Section> sections, Instant validatedAt) {

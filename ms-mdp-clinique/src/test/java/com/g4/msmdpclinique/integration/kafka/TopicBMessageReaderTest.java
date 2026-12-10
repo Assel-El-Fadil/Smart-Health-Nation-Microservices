@@ -122,6 +122,59 @@ class TopicBMessageReaderTest {
         assertThat(discharge.attachments().get(1).content()).isNull();
     }
 
+    /** The four documents as G5's publisher builds them: JSON, typed in words, each naming its encounter. */
+    @Test
+    void g5sJsonDocumentsBecomeReadableSections() {
+        DischargeBundleMapper.Discharge discharge = reader.read(mutated(m -> {
+            entries(m).remove(2);
+            g5Document(m, "report", "Compte rendu médical validé", """
+                    {"jobId":"j-1","patientIns":"INS-FICTIF-001","encounterId":"encounter-demo-01",
+                     "validatedBy":"INPE000000001","validatedAt":"2026-12-09T11:00:00Z",
+                     "draft":{"motif_consultation":"Douleur thoracique","conclusion_clinique":"Sortie autorisée"}}""");
+            g5Document(m, "prescription", "Ordonnance de sortie", """
+                    {"prescriptionRequired":true,"medications":[
+                       {"id":"1","medicationName":"Paracétamol","dose":"1 g","frequency":"3/j","route":null},
+                       {"id":"2","medicationName":"Aspirine"}],"generalInstructions":"","justification":null}""");
+            g5Document(m, "instructions", "Consignes de sortie validées", """
+                    {"warningSigns":"Fièvre","followUpRequired":false,"aNewField":"gardé"}""");
+            g5Document(m, "decision", "Décision médicale de sortie validée", """
+                    {"dischargeId":900001,"status":"WAITING_DEPARTURE","progressPercentage":80,
+                     "observations":"Patient stable","publishedToG4":false}""");
+        })).discharge();
+
+        assertThat(discharge.attachments()).isEmpty();
+        assertThat(discharge.consultations().get(0).compteRendu().sections()).containsExactly(
+                new Consultation.Section("Compte rendu médical validé", null, """
+                        Validé par : INPE000000001
+                        Validé le : 2026-12-09T11:00:00Z
+                        Motif de consultation : Douleur thoracique
+                        Conclusion clinique : Sortie autorisée"""),
+                new Consultation.Section("Ordonnance de sortie", null, """
+                        Ordonnance nécessaire : oui
+                        Médicaments :
+                          - Médicament : Paracétamol
+                            Dose : 1 g
+                            Fréquence : 3/j
+                          - Médicament : Aspirine"""),
+                new Consultation.Section("Consignes de sortie validées", null, """
+                        Signes d'alerte : Fièvre
+                        Suivi nécessaire : non
+                        aNewField : gardé"""),
+                new Consultation.Section("Décision médicale de sortie validée", null, "Observations : Patient stable"));
+    }
+
+    @Test
+    void jsonThatCannotBeLaidOutIsKeptAsSent() {
+        DischargeBundleMapper.Discharge discharge = reader.read(mutated(m -> {
+            entries(m).remove(2);
+            g5Document(m, "broken", "A", "{not json");
+            g5Document(m, "list", "B", "[1,2]");
+        })).discharge();
+
+        assertThat(discharge.consultations().get(0).compteRendu().sections())
+                .extracting(Consultation.Section::text).containsExactly("{not json", "[1,2]");
+    }
+
     @Test
     void aDocumentGoesToTheEncounterItNames() {
         DischargeBundleMapper.Discharge discharge = reader.read(mutated(m -> {
@@ -211,6 +264,14 @@ class TopicBMessageReaderTest {
         ObjectNode second = entries(message).get(1).deepCopy();
         ((ObjectNode) second.get("resource")).put("id", "encounter-old");
         entries(message).add(second);
+    }
+
+    /** Adds a DocumentReference shaped like the ones G5's publisher writes. */
+    private static void g5Document(ObjectNode message, String id, String title, String content) {
+        document(message, id, "application/json", content).put("title", title);
+        ObjectNode added = resource(message, entries(message).size() - 1);
+        added.putObject("type").put("text", title);
+        added.putObject("context").putArray("encounter").addObject().put("reference", "Encounter/encounter-demo-01");
     }
 
     /** Adds a DocumentReference and returns its attachment. */
