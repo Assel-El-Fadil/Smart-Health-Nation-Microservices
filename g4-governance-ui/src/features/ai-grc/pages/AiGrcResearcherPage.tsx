@@ -221,7 +221,6 @@ export function AiGrcResearcherPage() {
             </div>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button type="submit" className="btn btn-primary" disabled={saving}><Save size={15} />{saving ? 'Enregistrement…' : editingId ? 'Enregistrer les compléments' : 'Créer la déclaration'}</button>
-              {writeResult?.status === 'PRE_CLASSIFIED' && <span className="badge badge-success">Transmise à l’Agence</span>}
             </div>
           </form>}
         </section>
