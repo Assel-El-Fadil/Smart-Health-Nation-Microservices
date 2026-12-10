@@ -926,6 +926,27 @@ button {
   color: var(--color-danger);
 }
 
+.login-action {
+  margin-top: var(--space-4);
+  padding: var(--space-2) var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-blue);
+  color: #fff;
+  cursor: pointer;
+  font-size: var(--font-sm);
+  font-weight: 700;
+}
+
+.login-action:hover {
+  background: var(--color-blue-strong);
+}
+
+.login-action:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -1112,4 +1133,23 @@ button {
   .space-card:hover .space-action > span {
     transform: none;
   }
+}
+
+/* Other groups' frontends: plain links, same card look as the G1 spaces. */
+.partner-section {
+  margin-top: var(--space-8);
+}
+
+.partner-heading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-xl);
+}
+
+.partner-intro {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.partner-card {
+  min-height: 0;
 }

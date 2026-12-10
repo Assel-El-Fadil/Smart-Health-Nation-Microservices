@@ -1,0 +1,32 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:discharge_db;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  level:
+    ma.smarthealth.g5.discharge: INFO
+
+eureka:
+  client:
+    enabled: false
+
+# Fictional G4 data require explicit local mode; override with DISCHARGE_G4_MODE=fhir.
+discharge:
+  scribe:
+    enabled: ${DISCHARGE_SCRIBE_ENABLED:false}
+  g4:
+    mode: ${DISCHARGE_G4_MODE:mock}

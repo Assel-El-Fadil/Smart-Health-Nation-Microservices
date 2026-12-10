@@ -34,28 +34,28 @@ Single entry point of the Smart Health Nation platform. It's a **reactive** Spri
 | Route id | Order | Paths (forwarded unchanged) | Auth at gateway |
 |---|---|---|---|
 | `identity-token` | 1 | `/oauth2/token` | public |
-| `identity-oauth2` | 2 | `/oauth2/**`, `/.well-known/**`, `/login`, `/login/**`, `/logout` | public |
+| `identity-oauth2` | 2 | `/oauth2/**`, `/.well-known/**`, `/login`, `/login/**`, `/logout`, `/connect/logout` | public |
 | `identity-api` | 3 | `/api/v1/ins/**` | JWT required |
 
 **Business API routes (JWT required).** These follow the platform routing convention: one prefix per service. All of them are configured in [`application.yml`](src/main/resources/application.yml). The route id is the service name. Resilience filters aren't applied to these yet; see [11.8](#118-production-todos).
 
 | Route | Service (`lb://`) | Group | Proxmox IP | Port |
 |---|---|---|---|---|
-| `/api/v1/ins/**` | `ms-identite-ins` (route `identity-api`) | G1 | `192.168.1.11` | `8001` |
-| `/api/v1/fse/**` | `ms-facturation-amo` | G1 | `192.168.1.11` | `8002` |
-| `/api/v1/fraude/**` | `ms-ia-fraude` | G1 | `192.168.1.11` | `8003` |
-| `/api/v1/sentinel/**` | `ms-pharmacy-sentinel` | G2 | `192.168.1.12` | `8004` |
-| `/api/v1/citizen/**` | `ms-citizen-multilingual` | G2 | `192.168.1.12` | `8005` |
-| `/api/v1/entrepot/**` | `ms-entrepot-omop` | G3 | `192.168.1.13` | `8006` |
-| `/api/v1/recherche/**` | `ms-recherche` | G3 | `192.168.1.13` | `8007` |
-| `/api/v1/complications/**` | `ms-ia-complications` | G3 | `192.168.1.13` | `8008` |
-| `/api/v1/ai-grc/**` | `ms-ai-grc` | G4 | `192.168.1.14` | `8009` |
-| `/api/v1/certification/**` | `ms-certification-dm-ia` | G4 | `192.168.1.14` | `8010` |
-| `/api/v1/macert/**` | `ms-macert-soc` | G4 | `192.168.1.14` | `8011` |
-| `/fhir/v1/mdp/**` | `ms-mdp-clinique` | G4 | `192.168.1.14` | `8012` |
-| `/fhir/v1/exchange/**` | `ms-health-data-exchange` | G5 | `192.168.1.15` | `8013` |
-| `/api/v1/discharge/**` | `ms-hospital-discharge` | G5 | `192.168.1.15` | `8014` |
-| `/api/v1/scribe/**` | `ms-medical-scribe` | G5 | `192.168.1.15` | `8015` |
+| `/api/v1/ins/**` | `ms-identite-ins` (route `identity-api`) | G1 | `172.16.1.243` | `8001` |
+| `/api/v1/fse/**` | `ms-facturation-amo` | G1 | `172.16.1.221` | `8002` |
+| `/api/v1/fraude/**` | `ms-ia-fraude` | G1 | `172.16.1.221` | `8003` |
+| `/api/v1/sentinel/**` | `ms-pharmacy-sentinel` | G2 | `172.16.1.222` | `8004` |
+| `/api/v1/citizen/**` | `ms-citizen-multilingual` | G2 | `172.16.1.222` | `8005` |
+| `/api/v1/entrepot/**` | `ms-entrepot-omop` | G3 | `172.16.1.223` | `8006` |
+| `/api/v1/recherche/**` | `ms-recherche` | G3 | `172.16.1.223` | `8007` |
+| `/api/v1/complications/**` | `ms-ia-complications` | G3 | `172.16.1.223` | `8008` |
+| `/api/v1/ai-grc/**` | `ms-ai-grc` | G4 | `172.16.1.224` | `8009` |
+| `/api/v1/certification/**` | `ms-certification-dm-ia` | G4 | `172.16.1.224` | `8010` |
+| `/api/v1/macert/**` | `ms-macert-soc` | G4 | `172.16.1.224` | `8011` |
+| `/fhir/v1/mdp/**` | `ms-mdp-clinique` | G4 | `172.16.1.224` | `8012` |
+| `/fhir/v1/exchange/**` | `ms-health-data-exchange` | G5 | `172.16.1.225` | `8013` |
+| `/api/v1/discharge/**` | `ms-hospital-discharge` | G5 | `172.16.1.225` | `8014` |
+| `/api/v1/scribe/**` | `ms-medical-scribe` | G5 | `172.16.1.225` | `8015` |
 
 The gateway finds targets through Eureka, so the IPs and ports above are where each service runs, not gateway settings. To be reachable, a service must:
 - register in Eureka under exactly the service name above (any framework; see the service-registry README)
@@ -105,7 +105,7 @@ Routes and all tuning values are in [`application.yml`](src/main/resources/appli
 | `IDENTITY_JWK_SET_URI` | `http://localhost:8001/oauth2/jwks` | JWKS of the identity service (direct URL, not `lb://`). |
 | `IDENTITY_ISSUER` | `http://localhost:8001` | Expected `iss`. Must equal the identity service's `IDENTITY_ISSUER`. |
 | `JWT_AUDIENCE` | `platform-api` | Required value in `aud`. |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated exact origins. A frontend that exchanges its login code in the browser (public client, e.g. Pharmacy Sentinel) calls `/oauth2/token` from its origin, so that origin must be listed. |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176` | Comma-separated exact origins. A frontend that exchanges its login code in the browser (public client, e.g. Pharmacy Sentinel) calls `/oauth2/token` from its origin, so that origin must be listed. |
 | `CORS_ALLOW_CREDENTIALS` | `false` | Allow credentials. Startup fails if combined with a `*` origin. |
 | `GATEWAY_CONNECT_TIMEOUT_MS` | `5000` | Global upstream connect timeout (ms). Applies to routes without their own. |
 | `GATEWAY_RESPONSE_TIMEOUT` | `30s` | Global upstream response timeout. Applies to routes without their own. |
@@ -168,6 +168,7 @@ The gateway still works without Redis, but rate limiting is then **off** (fail-o
 | `GET http://localhost:8080/.well-known/openid-configuration` | OIDC discovery (forwarded) |
 | `GET http://localhost:8080/oauth2/authorize?...` | Authorization endpoint (forwarded; browsers are sent to `/login`) |
 | `GET http://localhost:8080/login`, `/login/otp`, `/logout` | Login pages of the identity service: CIN, then one-time code (`/login/otp`); administrators e-mail + password (forwarded) |
+| `GET http://localhost:8080/connect/logout?id_token_hint=…&post_logout_redirect_uri=…` | OIDC logout of the frontends: ends the identity session, then back to the frontend (forwarded) |
 | `GET http://localhost:8080/api/v1/ins/ping` | Smoke-test endpoint (JWT required) |
 | `GET http://localhost:8080/actuator/health`, `/actuator/info` | Public probes (status only; details incl. breaker/Redis state for authenticated callers) |
 | `/fallback/{service}` | Internal circuit-breaker fallback (a direct call needs a JWT and only gets the same 503) |
@@ -282,7 +283,7 @@ request ─► RequestRateLimiter ─► CircuitBreaker ─► Retry ─► Load
 | Route | Circuit breaker | Retry | Rate limit (replenish/s, burst, tokens per request) | Key |
 |---|---|---|---|---|
 | `identity-token` (`/oauth2/token`) | `ms-identite-ins` | **never** | 1, 10, 1 (strict) | client IP (`ipKeyResolver`) |
-| `identity-oauth2` (`/oauth2/**`, `/.well-known/**`, `/login`, `/login/**`, `/logout`) | `ms-identite-ins` | GET/HEAD, 2 retries | 10, 20, 1 | client IP (`ipKeyResolver`) |
+| `identity-oauth2` (`/oauth2/**`, `/.well-known/**`, `/login`, `/login/**`, `/logout`, `/connect/logout`) | `ms-identite-ins` | GET/HEAD, 2 retries | 10, 20, 1 | client IP (`ipKeyResolver`) |
 | `identity-api` (`/api/v1/ins/**`) | `ms-identite-ins` | GET/HEAD, 2 retries | 20, 40, 1 | JWT `sub` (`userKeyResolver`) |
 
 There is one breaker instance per downstream service, shared by its routes, so all three identity routes feed `ms-identite-ins`. A future service gets its own instance; the `default` config applies to it automatically.

@@ -26,7 +26,7 @@ export default function DetailPage({ code, token }) {
         ['Numéro', authorization.data.number], ['Date', authorization.data.date], ['Autorité', authorization.data.authority],
       ]} />}
       <DetailSection title="Adresse et contact" fields={[
-        ['Adresse', office.address], ['Téléphone', office.phone || null],
+        ['Secteur', office.sector === 'PUBLIC' ? 'Public' : 'Privé'], ['Adresse', office.address], ['Téléphone', office.phone || null],
       ]} />
       <DetailSection title="Territoire et géolocalisation" fields={[
         ['Région', office.regionCode], ['Province', office.provinceCode],

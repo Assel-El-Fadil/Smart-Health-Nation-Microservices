@@ -14,6 +14,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 import ma.healthnation.pharmacy.dto.PharmacyDto;
+import ma.healthnation.pharmacy.entity.PharmacySector;
 import ma.healthnation.pharmacy.repository.PharmacyRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,6 +62,9 @@ public class OfficeImportService {
             } else {
                 PharmacyDto office = row.office();
                 errors.addAll(violations(office, ""));
+                if (office.sector() == PharmacySector.PUBLIC) {
+                    errors.add("Utilisez le formulaire de création des pharmacies publiques avec pharmacien associé.");
+                }
                 if ((office.latitude() == null) != (office.longitude() == null)) {
                     errors.add("Renseignez les deux coordonnées GPS ou laissez les deux vides.");
                 }

@@ -28,6 +28,16 @@ public class MedicalScribeService {
  public record PageResponse(List<JobResponse> content,int page,int size,long totalElements,int totalPages,Map<String,Long> counts){}
  public PageResponse list(int page,int size,ScribeJobStatus status,String q){
   String doctor=identity.requireDoctor();if(page<0||size<1||size>50||q.length()>100)throw new ScribeException(HttpStatus.BAD_REQUEST,"Pagination ou recherche invalide");
+  String patient=consultations.scopedPatient();
+  if(patient!=null){
+   var encounters=consultations.authorized().stream().map(ConsultationContext::encounterId).toList();
+   var counts=new LinkedHashMap<String,Long>();
+   for(var s:ScribeJobStatus.values())counts.put(s.name(),0L);
+   if(encounters.isEmpty())return new PageResponse(List.of(),page,size,0,0,counts);
+   var scoped=jobs.searchScoped(doctor,patient,encounters,status,q.replace("%","").replace("_",""),PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt")));
+   for(var s:ScribeJobStatus.values())counts.put(s.name(),jobs.countByDoctorInpeAndPatientInsAndEncounterIdInAndStatus(doctor,patient,encounters,s));
+   return new PageResponse(scoped.stream().map(this::response).toList(),page,size,scoped.getTotalElements(),scoped.getTotalPages(),counts);
+  }
   var result=jobs.search(doctor,status,q.replace("%","").replace("_",""),PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt")));
   var counts=new LinkedHashMap<String,Long>();for(var s:ScribeJobStatus.values())counts.put(s.name(),jobs.countByDoctorInpeAndStatus(doctor,s));
   return new PageResponse(result.stream().map(this::response).toList(),page,size,result.getTotalElements(),result.getTotalPages(),counts);
@@ -95,9 +105,19 @@ public class MedicalScribeService {
   var req=new StartScribeJobRequest(original.patientIns,original.encounterId,original.sourceWorkflow);var result=create(req);var j=owned(result.id());
   j.revisionOf=original.id;j.reportTemplate=original.reportTemplate;j.fictitiousDataConfirmedAt=original.fictitiousDataConfirmedAt;j.transcription=original.transcription;j.aiMode=original.aiMode;reports.save(j.id,reports.decode(d));j.status=DRAFT_READY;event(j,"REVISION_CREATED");return response(j);
  }
+ public Map<String,Object> handoffForEncounter(String patientIns,String encounterId){
+  consultations.require(patientIns,encounterId);
+  var job=jobs.findFirstByPatientInsAndEncounterIdAndDoctorInpeAndValidatedAtIsNotNullAndStatusInOrderByValidatedAtDescIdDesc(
+   patientIns,encounterId,identity.requireDoctor(),List.of(VALIDATED,PUBLICATION_FAILED,PUBLICATION_SIMULATED))
+   .orElseThrow(()->new ScribeException(HttpStatus.NOT_FOUND,"Aucun rapport valide pour ce patient et ce sejour"));
+  return handoff(job.id);
+ }
  public Map<String,Object> handoff(String id){
-  var j=owned(id);allow(j,VALIDATED,PUBLICATION_FAILED);if(!j.sourceWorkflow.equals("HOSPITAL_DISCHARGE"))throw new ScribeException(HttpStatus.CONFLICT,"Cette session ne depend pas de Hospital Discharge");
-  return Map.of("jobId",j.id,"idempotencyKey",j.id,"encounterId",j.encounterId,"validatedBy",j.validatedBy,"validatedAt",j.validatedAt,"draft",reports.decode(activeDraft(j)),"published",false);
+  var j=owned(id);allow(j,VALIDATED,PUBLICATION_FAILED,PUBLICATION_SIMULATED);
+  if(j.validatedAt==null||j.validatedBy==null||!j.validatedBy.equals(j.doctorInpe))
+   throw new ScribeException(HttpStatus.CONFLICT,"Validation medicale requise");
+  return Map.of("jobId",j.id,"idempotencyKey",j.id,"patientIns",j.patientIns,"encounterId",j.encounterId,
+   "validatedBy",j.validatedBy,"validatedAt",j.validatedAt,"draft",reports.decode(activeDraft(j)),"published",false);
  }
  private ScribeJob owned(String id){
   String doctor=identity.requireDoctor();var j=jobs.findLocked(id).orElseThrow(()->new ScribeException(HttpStatus.NOT_FOUND,"Session introuvable"));
@@ -105,10 +125,10 @@ public class MedicalScribeService {
   consultations.require(j.patientIns,j.encounterId);return j;
  }
  private void allow(ScribeJob j,ScribeJobStatus... states){for(var s:states)if(j.status==s)return;throw new ScribeException(HttpStatus.CONFLICT,"Transition interdite depuis "+j.status);}
- private void ensureNotExpired(ScribeJob j){if(!j.createdAt.plus(Duration.ofHours(ttl)).isAfter(Instant.now()))throw new ScribeException(HttpStatus.GONE,"Session expiree. Creez une nouvelle dictee.");}
+ private void ensureNotExpired(ScribeJob j){if(j.validatedAt!=null)return;if(!j.createdAt.plus(Duration.ofHours(ttl)).isAfter(Instant.now()))throw new ScribeException(HttpStatus.GONE,"Session expiree. Creez une nouvelle dictee.");}
  private ScribeDraft activeDraft(ScribeJob j){
   ensureNotExpired(j);var d=drafts.findByJobId(j.id).orElseThrow(()->new ScribeException(HttpStatus.CONFLICT,"Brouillon absent"));
-  if(!d.expiresAt.isAfter(Instant.now()))throw new ScribeException(HttpStatus.GONE,"Brouillon expire");return d;
+  if(j.validatedAt==null&&!d.expiresAt.isAfter(Instant.now()))throw new ScribeException(HttpStatus.GONE,"Brouillon expire");return d;
  }
  private void expected(ScribeJob job,Long version){if(version!=null&&job.version!=version)throw new ScribeException(HttpStatus.CONFLICT,"Une autre version a été enregistrée. Rechargez le document avant de poursuivre.");}
  private void clearError(ScribeJob j){j.lastError=null;j.errorCode=null;j.errorHttpStatus=null;}
@@ -122,7 +142,7 @@ public class MedicalScribeService {
  }
  private JobResponse response(ScribeJob j){
   jobs.flush();
-  var d=drafts.findByJobId(j.id).orElse(null);boolean expired=!j.createdAt.plus(Duration.ofHours(ttl)).isAfter(Instant.now())||d!=null&&!d.expiresAt.isAfter(Instant.now());
+  var d=drafts.findByJobId(j.id).orElse(null);boolean expired=j.validatedAt==null&&(!j.createdAt.plus(Duration.ofHours(ttl)).isAfter(Instant.now())||d!=null&&!d.expiresAt.isAfter(Instant.now()));
   return new JobResponse(j.id,j.patientIns,j.encounterId,j.doctorInpe,j.status,expired?null:j.transcription,d==null||expired?null:reports.decode(d),j.createdAt,j.validatedBy,j.validatedAt,d==null?j.createdAt.plus(Duration.ofHours(ttl)):d.expiresAt,expired,true,j.aiMode,j.lastError,j.errorCode,j.errorHttpStatus,j.updatedAt,j.recordingAuthorizedAt,j.sourceWorkflow,j.revisionOf,history(j),consultations.context(j.patientIns,j.encounterId),j.version,j.reportTemplate,j.fictitiousDataConfirmedAt);
  }
 }
