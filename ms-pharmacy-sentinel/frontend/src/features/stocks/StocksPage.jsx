@@ -9,8 +9,12 @@ import { getAccessToken, setDevToken } from '../../shared/auth/session';
 import LoginButton from '../../shared/auth/LoginButton';
 import StockRegister from './StockRegister';
 import StockJournal from './StockJournal';
+import DispensationPage from './DispensationPage';
 import PharmacistShortagesPage from '../safety/pages/PharmacistShortagesPage';
 import PharmacovigilancePage from '../safety/pages/PharmacovigilancePage';
+import SalesImportPage from '../collecte/pages/SalesImportPage';
+import { pharmacistSales } from '../collecte/paths';
+import '../safety/safety.css';
 import '../../shared/styles/admin.css';
 import './stocks.css';
 
@@ -18,11 +22,13 @@ const home = '/pharmacien';
 const legacyShortages = home + '/ruptures';
 const pharmacistShortages = home + '/securite-sanitaire/ruptures';
 const pages = {
+  [home + '/dispensation']: ['Dispensation', 'Délivrer une prescription', 'Retrouvez une prescription active et confirmez la remise.', 'pill'],
   [home]: ['Tableau de bord', 'Espace pharmacien', 'Accédez aux opérations de votre officine.', 'grid'],
   [home + '/stocks']: ['Stocks', 'Gestion du stock', 'Suivi des quantités disponibles et des mouvements de votre officine.', 'box'],
   [home + '/mouvements']: ['Mouvements', 'Historique des mouvements', 'Journal chronologique des entrées, sorties et corrections.', 'menu'],
   [pharmacistShortages]: ['Sécurité sanitaire', 'Mes ruptures', 'Déclarer et suivre les ruptures de médicaments de votre officine.', 'warning', 'Mes ruptures'],
   [home + '/securite-sanitaire/pharmacovigilance']: ['Sécurité sanitaire', 'Pharmacovigilance', 'Déclarer un effet indésirable et suivre son traitement.', 'shield', 'Pharmacovigilance'],
+  [pharmacistSales]: ['Collecte', 'Import des ventes', 'Transmettre les ventes quotidiennes agrégées au réseau sentinelle.', 'upload', 'Import des ventes'],
 };
 
 export default function StocksPage({ path }) {
@@ -46,6 +52,7 @@ export default function StocksPage({ path }) {
       <SidebarNav expanded={expanded} subtitle="Espace pharmacien" activePath={pagePath} groups={[
         ["Pilotage", [home]], ["Stock", [home + "/stocks", home + "/mouvements"]],
         ["Sécurité sanitaire", [pharmacistShortages, home + "/securite-sanitaire/pharmacovigilance"]],
+        ["Collecte", [pharmacistSales]],
       ].map(([label, links]) => [label, links.map(href => ({href, label: pages[href][4] || pages[href][0], icon: pages[href][3]}))])} />
       <div className="admin-workspace">
         <PageBanner title={title} subtitle={subtitle} section={section} home={home}
@@ -70,11 +77,13 @@ export default function StocksPage({ path }) {
           {offices.data?.length === 0 && <div className="registry-card pharmacist-empty"><h2>Aucune officine ne vous est affectée.</h2><p>Contactez l’administration.</p></div>}
           {office && <>
             {path === home ? <div className="pharmacist-links">
-              {Object.entries(pages).slice(1).map(([link, [, title, description, icon, navLabel]]) =>
+              {Object.entries(pages).filter(([link]) => link !== home).map(([link, [, title, description, icon, navLabel]]) =>
                 <a className="registry-card" key={link} href={link}><Icon name={icon} /><strong>{navLabel || title}</strong><small>{description}</small></a>)}
             </div> : pagePath.endsWith('/mouvements') ? <StockJournal key={office.code} office={office} token={token} />
+              : pagePath === home + '/dispensation' ? <DispensationPage key={office.code} office={office} token={token} />
               : pagePath === pharmacistShortages ? <PharmacistShortagesPage key={office.code} office={office} token={token} />
               : pagePath === home + '/securite-sanitaire/pharmacovigilance' ? <PharmacovigilancePage key={office.code} office={office} token={token} />
+              : pagePath === pharmacistSales ? <SalesImportPage key={office.code} office={office} token={token} />
               : <StockRegister key={office.code} office={office} token={token} />}
           </>}
         </main>

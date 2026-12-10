@@ -22,7 +22,9 @@ export async function request(path, { token, method = 'GET', data, signal, heade
     };
     const problem = (response.headers.get('content-type') || '').includes('application/problem+json')
       ? await response.json().catch(() => null) : null;
-    throw new Error(problem?.detail || messages[response.status] || `La requête a échoué (HTTP ${response.status}).`);
+    const error = new Error(problem?.detail || messages[response.status] || `La requête a échoué (HTTP ${response.status}).`);
+    error.status = response.status;
+    throw error;
   }
   return response.json();
 }

@@ -22,7 +22,7 @@ export default function DetailPage({ code, token }) {
     deactivateDescription="L’officine restera consultable dans le registre et disparaîtra de l’annuaire public.">
     {office && <>
       <DetailSection title="Adresse et contact" fields={[
-        ['Adresse', office.address], ['Téléphone', office.phone || null],
+        ['Secteur', office.sector === 'PUBLIC' ? 'Public' : 'Privé'], ['Adresse', office.address], ['Téléphone', office.phone || null],
       ]} />
       <DetailSection title="Territoire et géolocalisation" fields={[
         ['Région', office.regionCode], ['Province', office.provinceCode],
