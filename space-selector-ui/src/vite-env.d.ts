@@ -7,6 +7,12 @@ interface ImportMetaEnv {
   readonly VITE_OIDC_CLIENT_ID?: string;
   /** URL of g1-portal-ui (Inspecteur AMO space). */
   readonly VITE_G1_PORTAL_URL?: string;
+  /** Other groups' frontends (plain links on the selector). Defaults: the shared deployment plan. */
+  readonly VITE_PHARMACY_SENTINEL_URL?: string;
+  readonly VITE_SUPERVISION_URL?: string;
+  readonly VITE_MACERT_SOC_URL?: string;
+  readonly VITE_MDP_PORTAL_URL?: string;
+  readonly VITE_G5_PORTAL_URL?: string;
   /** "true": use a fake token instead of logging in (dev server only, design work). */
   readonly VITE_USE_MOCK_TOKEN?: string;
 }
