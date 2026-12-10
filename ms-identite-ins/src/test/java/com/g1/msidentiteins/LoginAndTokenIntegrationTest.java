@@ -525,6 +525,32 @@ class LoginAndTokenIntegrationTest {
         assertThat(location(logout)).isEqualTo("http://localhost:5177/");
     }
 
+    /** G1 admin-ui (account management): public client g1-admin, super admin e-mail + password, dev port 5178. */
+    @Test
+    void g1AdminLetsTheSuperAdminManageAccounts() throws Exception {
+        String front = "http://localhost:5178/auth/callback";
+        var start = openLoginPage("g1-admin", front, null);
+        PkceCode code = passwordLogin(start, "superadmin@smart-health.local", "superadmin-dev-secret");
+        assertThat(code).isNotNull();
+        HttpResponse<String> token = publicForm("/oauth2/token", "grant_type=authorization_code&client_id=g1-admin&code="
+                + code.code() + "&redirect_uri=" + enc(front) + "&code_verifier=" + code.verifier());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(token.body());
+        String access = body.path("access_token").asText();
+        assertThat(claims(access).path("roles").toString()).isEqualTo("[\"SUPER_ADMIN\"]");
+        assertThat(body.path("expires_in").asLong()).as("short access token").isLessThanOrEqualTo(600);
+        assertThat(bearer("GET", "/api/v1/ins/comptes/super-admins", access).statusCode()).as("account API").isEqualTo(200);
+        assertThat(bearer("GET", "/api/v1/ins/comptes/medecins?size=1", access).statusCode()).isEqualTo(200);
+        HttpResponse<String> refreshed = publicForm("/oauth2/token",
+                "grant_type=refresh_token&client_id=g1-admin&refresh_token=" + enc(body.path("refresh_token").asText()));
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        HttpResponse<String> logout = start.getKey().client().send(htmlGet(url("/connect/logout?id_token_hint="
+                + enc(objectMapper.readTree(refreshed.body()).path("id_token").asText())
+                + "&client_id=g1-admin&post_logout_redirect_uri=" + enc("http://localhost:5178/"))), HttpResponse.BodyHandlers.ofString());
+        assertThat(logout.statusCode()).as(logout.body()).isEqualTo(302);
+        assertThat(location(logout)).isEqualTo("http://localhost:5178/");
+    }
+
     /** The G1 frontends' public client: space-selector-ui logs in on its own return URL (dev: port 5174). */
     @Test
     void g1PortalPublicClientLogsInAndRefreshesOnItsOwnClientOnly() throws Exception {
