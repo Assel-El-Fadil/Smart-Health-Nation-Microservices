@@ -106,6 +106,10 @@ Each client is created only if its redirect URIs are set. Rules for every URI:
 | `RECHERCHE_UI_CLIENT_ID` | Optional | client id | `recherche-ui` | | G3 ms-recherche frontend (Chercheur / Comité spaces). Keep the default. |
 | `RECHERCHE_UI_REDIRECT_URIS` | **Check** | list of URLs | empty = not created | `http://172.16.1.223:5177/auth/callback` | Port 5177 on G3's LXC (to confirm with them). Add its origin to the gateway's `CORS_ALLOWED_ORIGINS`. The selector's Chercheur / Comité tiles link to this frontend. |
 | `RECHERCHE_UI_POST_LOGOUT_REDIRECT_URIS` | Optional | list of URLs | empty | `http://172.16.1.223:5177/` | Page the browser returns to after `/connect/logout`. |
+| `G1_ADMIN_CLIENT_ID` | Optional | client id | `g1-admin` | | G1 admin-ui (account management, `SUPER_ADMIN` only). Keep the default. |
+| `G1_ADMIN_REDIRECT_URIS` | **Check** | list of URLs | empty = not created | `http://172.16.1.221:5178/auth/callback` | admin-ui on the G1 LXC, port 5178. Add its origin to the gateway's `CORS_ALLOWED_ORIGINS`. The selector's "Gestion des comptes" tile links to it. |
+| `G1_ADMIN_POST_LOGOUT_REDIRECT_URIS` | Optional | list of URLs | empty | `http://172.16.1.221:5178/` | Page the browser returns to after `/connect/logout`. |
+| `G1_ADMIN_ACCESS_TOKEN_TTL`, `G1_ADMIN_REFRESH_TOKEN_TTL` | Optional | duration | `10m`, `2h` | | Shorter than the other frontends on purpose: this client can create and deactivate accounts. |
 
 ### Token lifetimes (Advanced, not in `.env.example`)
 
