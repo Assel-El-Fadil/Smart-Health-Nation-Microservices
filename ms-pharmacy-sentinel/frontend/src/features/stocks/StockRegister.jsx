@@ -14,7 +14,10 @@ const emptyFilters = { query: '', productClass: '', status: '' };
 
 export default function StockRegister({ office, token }) {
   const [revision, setRevision] = useState(0);
-  const [filters, setFilters] = useState(emptyFilters);
+  const [filters, setFilters] = useState(() => {
+    const status = new URLSearchParams(window.location.search).get('disponibilite');
+    return { ...emptyFilters, status: Object.hasOwn(statusLabels, status) ? status : '' };
+  });
   const [drawer, setDrawer] = useState(null);
   const [notice, setNotice] = useState('');
   const path = stockPath(office);
@@ -62,20 +65,22 @@ export default function StockRegister({ office, token }) {
       ...["AVAILABLE", "LOW_STOCK", "OUT_OF_STOCK", "UNKNOWN"].map(status => [statusLabels[status], items.filter(item => item.status === status).length, status]),
     ]} />}
     {notice && <p className="stock-save-notice" role="status">{notice}</p>}
-    <DataTableCard title="État du stock" toolbar={toolbar} loading={data.loading} error={data.error}
+    <DataTableCard title="État du stock" note={data.data && `${rows.length} référence(s)`} toolbar={toolbar} loading={data.loading} error={data.error}
       empty={!rows.length && 'Aucun médicament trouvé.'} pagination={table.pagination}>
       <table className="registry-table registry-table-compact stock-table stock-grid">
         <thead><tr><th scope="col">Système / Code</th><SortHeader field="name" label="Nom" table={table} />
-          <th scope="col">Principe actif</th><th scope="col">Dosage et forme</th>
-          <SortHeader field="quantity" label="Quantité" table={table} /><th scope="col">Seuil d’alerte</th><th scope="col">Unité</th>
+          <th scope="col">Présentation</th>
+          <SortHeader field="quantity" label="Quantité" table={table} /><th scope="col">Seuil d’alerte</th>
           <th scope="col">Disponibilité</th><SortHeader field="updatedAt" label="Dernière mise à jour" table={table} />
           <th scope="col">Actions</th>
         </tr></thead>
         <tbody>{table.rows.map(item => <tr key={item.medicationId} className={'stock-row-' + item.status.toLowerCase()}>
           <td><span className="registry-reference-system" title={item.system}>{systemLabel(item.system)}</span><br /><code className="stock-code">{item.code}</code></td>
-          <td><strong>{item.name}</strong>{!item.active && <small>Référence désactivée</small>}</td>
-          <td>{item.ingredient}</td><td>{item.strength} · {item.form}</td>
-          <td className="stock-number">{item.quantity ?? '—'}</td><td className="stock-number">{item.reorderThreshold ?? '—'}</td><td>{unitLabel(item.unit, item.quantity)}</td>
+          <td><strong>{item.name}</strong>{item.ingredient && <small>{item.ingredient}</small>}
+            {!item.active && <small>Référence désactivée</small>}</td>
+          <td>{[item.strength, item.form].filter(Boolean).join(' · ') || '—'}</td>
+          <td className="stock-number">{item.quantity ?? '—'}{item.unit && <small>{unitLabel(item.unit, item.quantity)}</small>}</td>
+          <td className="stock-number">{item.reorderThreshold ?? '—'}</td>
           <td><StatusBadge tone={"stock-badge-" + item.status.toLowerCase()} label={statusLabels[item.status]} /></td>
           <td title={dateDetail(item.updatedAt)}>{dateLabel(item.updatedAt)}</td>
           <td><div className="stock-inline-actions">
@@ -89,7 +94,7 @@ export default function StockRegister({ office, token }) {
       </table>
     </DataTableCard>
     <a className="registry-card stock-shortage-link" href="/pharmacien/securite-sanitaire/ruptures">
-      <strong>Signaler une rupture</strong><span>Consulter et déclarer les indisponibilités de l’officine.</span><Icon name="next" />
+      <strong>Voir les ruptures</strong><span>Retrouvez les stocks faibles et les ruptures détectées.</span><Icon name="next" />
     </a>
     {drawer && <StockDrawer {...drawer} items={items} path={path} token={token} close={() => setDrawer(null)}
       onSaved={message => { setDrawer(null); setNotice(message); setRevision(value => value + 1); }} />}

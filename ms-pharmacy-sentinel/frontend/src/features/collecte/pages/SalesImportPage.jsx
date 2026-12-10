@@ -3,6 +3,8 @@ import useData from '../../../shared/hooks/useData';
 import Button from '../../../shared/ui/Button';
 import DataFeedback from '../../../shared/ui/DataFeedback';
 import Icon from '../../../shared/ui/Icon';
+import ImportFileField, { ImportSummary } from '../../../shared/ui/ImportFileField';
+import StatusBadge from '../../../shared/ui/StatusBadge';
 import { callApi, errorMessage } from '../api';
 import { parseSalesCsv } from '../salesCsv';
 import '../collecte.css';
@@ -85,23 +87,23 @@ export default function SalesImportPage({ token, office }) {
   const total = lines?.reduce((sum, line) => sum + (line.quantity || 0), 0) || 0;
 
   return <>
-    <section className="safety-panel">
-      <div className="safety-panel-heading"><div>
+    <section className="safety-panel" aria-busy={pending}>
+      <div className="safety-panel-heading import-section-heading"><div>
         <h2>Importer les ventes du jour</h2>
         <p>Ventes agrégées par médicament, sans aucune donnée patient. L’officine est celle sélectionnée ci-dessus.</p>
       </div>
         <Button href={`data:text/csv;charset=utf-8,${encodeURIComponent(example)}`} download="modele-ventes.csv">
-          <Icon name="download" />Modèle CSV</Button>
+          <Icon name="download" /> Télécharger le modèle</Button>
       </div>
-      <div className="collecte-form">
+      <div className="import-sales-fields">
         <label>Date des ventes<input type="date" value={salesDate} max={yesterday()} required
           onChange={event => { setSalesDate(event.target.value); reset(); }} /></label>
-        <label>Fichier CSV (system;code;quantite)<input type="file" accept=".csv,text/csv" onChange={readFile} /></label>
-        <div className="collecte-actions">
-          <Button onClick={check} disabled={!lines || pending}><Icon name="eye" />Vérifier</Button>
-          <Button variant="primary" onClick={commit} disabled={!lines || pending || (preview && !preview.valid)}>
-            <Icon name="upload" />{pending ? 'Envoi…' : 'Importer'}</Button>
-        </div>
+        <ImportFileField hint="Système de référence, code médicament et quantité" onChange={readFile} disabled={pending} />
+      </div>
+      <div className="import-sales-actions">
+        <Button onClick={check} disabled={!lines || pending}><Icon name="eye" /> Vérifier le fichier</Button>
+        <Button variant="primary" onClick={commit} disabled={!lines || pending || (preview && !preview.valid)}>
+          <Icon name="upload" />{pending ? 'Traitement…' : 'Importer les ventes'}</Button>
       </div>
     </section>
 
@@ -111,17 +113,19 @@ export default function SalesImportPage({ token, office }) {
     {preview?.valid && <p className="safety-feedback success">Toutes les lignes sont valides. Vous pouvez importer.</p>}
 
     {lines && <section className="registry-section">
-      <div className="registry-section-title"><h2>Aperçu · {fileName}</h2>
-        <span>{number.format(lines.length)} lignes · {number.format(total)} boîtes</span></div>
-      <div className="registry-card"><div className="registry-table-scroll">
-        <table className="registry-table registry-table-compact safety-table">
+      <div className="registry-section-title"><h2>Prévisualisation</h2><span className="import-filename">{fileName}</span></div>
+      <ImportSummary items={[[ 'Lignes', number.format(lines.length) ], ['Boîtes', number.format(total)]]} />
+      <div className="registry-card"><div className="registry-table-scroll import-preview" role="region" aria-label="Lignes de vente" tabIndex={0}>
+        <table className="registry-table registry-table-compact">
           <thead><tr><th>Ligne</th><th>Système</th><th>Code</th><th>Quantité</th><th>Contrôle</th></tr></thead>
           <tbody>{lines.map((line, index) => {
             const errors = errorsByRow[index + 1];
             return <tr key={index} className={errors?.length ? 'collecte-row-error' : undefined}>
               <td>{index + 1}</td><td><small>{line.system}</small></td><td><code>{line.code}</code></td>
               <td>{line.quantity ?? line.rawQuantity}</td>
-              <td>{!preview ? '—' : errors?.length ? errors.join(' ') : 'OK'}</td>
+              <td>{!preview ? 'À vérifier' : <><StatusBadge enabled={!errors?.length} positive="Valide" negative="À corriger" />
+                {errors?.length > 0 && <ul className="import-preview-errors">{errors.map(issue => <li key={issue}>{issue}</li>)}</ul>}
+              </>}</td>
             </tr>;
           })}</tbody>
         </table>
@@ -129,12 +133,15 @@ export default function SalesImportPage({ token, office }) {
     </section>}
 
     <section className="registry-section">
-      <div className="registry-section-title"><h2>Historique des imports</h2></div>
+      <div className="registry-section-title"><h2>Historique des imports</h2>
+        {history.data && <span>{history.data.length === 30 ? '30 derniers imports' : `${number.format(history.data.length)} import(s)`}</span>}
+      </div>
       <div className="registry-card">
         <DataFeedback state={history} />
-        {history.data && (history.data.length ? <div className="registry-table-scroll">
-          <table className="registry-table registry-table-compact safety-table">
-            <thead><tr><th>Date des ventes</th><th>Statut</th><th>Lignes</th><th>Boîtes</th><th>Reçu le</th><th></th></tr></thead>
+        {history.data && (history.data.length ? <div className="registry-table-scroll" role="region" aria-label="Historique des imports" tabIndex={0}>
+          <table className="registry-table registry-table-compact pharmacist-safety-table">
+            <thead><tr><th scope="col">Date des ventes</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Boîtes</th>
+              <th scope="col">Reçu le</th><th scope="col">Actions</th></tr></thead>
             <tbody>{history.data.map(batch => <React.Fragment key={batch.id}>
               <tr>
                 <td>{batch.salesDate}</td>
