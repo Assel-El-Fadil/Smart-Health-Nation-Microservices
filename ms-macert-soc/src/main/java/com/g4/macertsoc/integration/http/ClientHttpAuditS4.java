@@ -21,6 +21,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -85,12 +86,18 @@ public class ClientHttpAuditS4 implements ClientAuditS4 {
     }
 
     private BundleFhir chargerPageAvecReessais(String url) {
+        URI uri;
+        try {
+            uri = URI.create(url);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(CodeErreur.AUDIT_ERREUR, "Lien de pagination S4 invalide.");
+        }
         RestClientException derniereErreur = null;
         for (int essai = 0; essai <= NOUVELLES_TENTATIVES; essai++) {
             try {
                 String jeton = obtenirJeton();
                 BundleFhir bundle = restClient.get()
-                        .uri(url)
+                        .uri(uri)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + jeton)
                         .accept(MediaType.APPLICATION_JSON)
                         .retrieve()

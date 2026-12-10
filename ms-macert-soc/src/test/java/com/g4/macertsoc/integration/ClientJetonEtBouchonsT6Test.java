@@ -205,7 +205,7 @@ class ClientJetonEtBouchonsT6Test {
                         {
                           "resourceType": "Bundle",
                           "type": "searchset",
-                          "link": [{"relation": "next", "url": "http://s4.local:8012/fhir/v1/mdp/AuditEvent?page=2"}],
+                          "link": [{"relation": "next", "url": "http://s4.local:8012/fhir/v1/mdp/AuditEvent?page=2&date=ge2026-12-03T00%3A00%3A00%2B01%3A00"}],
                           "entry": [{
                             "resource": {
                               "recorded": "2026-12-03T03:12:44Z",
@@ -217,7 +217,7 @@ class ClientJetonEtBouchonsT6Test {
                           }]
                         }
                         """, MediaType.APPLICATION_JSON));
-        serveurS4.expect(requestTo("http://s4.local:8012/fhir/v1/mdp/AuditEvent?page=2"))
+        serveurS4.expect(requestTo("http://s4.local:8012/fhir/v1/mdp/AuditEvent?page=2&date=ge2026-12-03T00%3A00%3A00%2B01%3A00"))
                 .andRespond(withSuccess("""
                         {
                           "resourceType": "Bundle",
