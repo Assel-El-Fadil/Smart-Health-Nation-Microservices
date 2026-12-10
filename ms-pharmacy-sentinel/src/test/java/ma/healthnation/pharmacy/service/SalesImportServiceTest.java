@@ -53,6 +53,7 @@ class SalesImportServiceTest {
         when(medications.findByReference(ATC, "J01CA04")).thenReturn(Optional.of(amoxicillin));
         when(medications.findByReference(ATC, "OLD")).thenReturn(Optional.of(medication("OLD", false)));
         when(sales.findAccepted(any(), any())).thenReturn(Optional.empty());
+        when(sales.insertBatch(any(), anyString())).thenReturn(true);
     }
 
     @Test

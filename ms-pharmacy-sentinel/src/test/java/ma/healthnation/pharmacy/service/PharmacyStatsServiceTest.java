@@ -25,6 +25,7 @@ class PharmacyStatsServiceTest {
             new PharmacyStatsService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
 
     PharmacyStatsServiceTest() {
+        when(repository.participation(any())).thenReturn(new StatsRepository.Participation(0, 0));
         when(repository.inventoryAvailability(any())).thenReturn(new long[] {0, 0});
     }
 
@@ -59,7 +60,7 @@ class PharmacyStatsServiceTest {
     @Test
     void participationIsRoundedPercentage() {
         when(repository.countSentinels()).thenReturn(380L);
-        when(repository.countSentinelsReporting(LocalDate.parse("2026-12-04"))).thenReturn(323L);
+        when(repository.participation(LocalDate.parse("2026-12-04"))).thenReturn(new StatsRepository.Participation(380, 323));
 
         assertEquals(85L, donnees("taux_participation").get("valeur"));
     }

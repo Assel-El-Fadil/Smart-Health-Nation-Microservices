@@ -22,7 +22,6 @@ import ma.healthnation.pharmacy.entity.SalesBatchStatus;
 import ma.healthnation.pharmacy.repository.MedicationRepository;
 import ma.healthnation.pharmacy.repository.SalesRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,11 +69,7 @@ public class SalesImportService {
         String checksum = checksum(request);
         var accepted = sales.findAccepted(actor.officeCode(), request.salesDate());
         if (accepted.isPresent()) {
-            if (accepted.get().checksum().equals(checksum)) {
-                return new Result(Outcome.ALREADY_IMPORTED, accepted.get().batch(), preview.rows());
-            }
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Des ventes ont déjà été acceptées pour cette officine à cette date.");
+            return replay(accepted.get(), checksum, preview);
         }
 
         Instant now = clock.instant();
@@ -89,14 +84,20 @@ public class SalesImportService {
         long total = preview.lines().stream().mapToLong(SalesRepository.Line::quantity).sum();
         var batch = new SalesBatchResponse(UUID.randomUUID(), actor.officeCode(), request.salesDate(), source,
                 preview.lines().size(), total, SalesBatchStatus.ACCEPTED, null, actor.uid(), now);
-        try {
-            sales.insertBatch(batch, checksum);
-        } catch (DuplicateKeyException concurrentImport) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Des ventes ont déjà été acceptées pour cette officine à cette date.");
+        if (!sales.insertBatch(batch, checksum)) {
+            var winner = sales.findAccepted(actor.officeCode(), request.salesDate()).orElseThrow();
+            return replay(winner, checksum, preview);
         }
         sales.insertLines(batch.id(), preview.lines());
         return new Result(Outcome.ACCEPTED, batch, preview.rows());
+    }
+
+    private Result replay(SalesRepository.StoredBatch existing, String checksum, Preview preview) {
+        if (!existing.checksum().equals(checksum)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Des ventes ont déjà été acceptées pour cette officine à cette date.");
+        }
+        return new Result(Outcome.ALREADY_IMPORTED, existing.batch(), preview.rows());
     }
 
     @Transactional(readOnly = true)

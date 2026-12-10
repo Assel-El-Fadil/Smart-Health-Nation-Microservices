@@ -67,10 +67,11 @@ public class PharmacyStatsService {
         elements.add(kpi("pharmaciens_actifs", "Pharmaciens actifs", stats.countActivePharmacists(), "nombre"));
         elements.add(bars("pharmacies_par_region", "Pharmacies par région", byRegion(stats.officesByRegion()), null));
 
-        long reporting = stats.countSentinelsReporting(referenceDay);
+        var participation = stats.participation(referenceDay);
+        long reporting = participation.reporting();
         elements.add(element("taux_participation", "Taux de participation quotidienne", "kpi", ordered(
-                "valeur", percent(reporting, sentinels), "unite", "%", "date", referenceDay.toString(),
-                "numerateur", reporting, "denominateur", sentinels)));
+                "valeur", percent(reporting, participation.expected()), "unite", "%", "date", referenceDay.toString(),
+                "numerateur", reporting, "denominateur", participation.expected())));
 
         elements.add(kpi("medicaments_references", "Médicaments référencés", stats.countActiveMedications(), "nombre"));
         long[] availability = stats.inventoryAvailability(now.minus(INVENTORY_FRESHNESS));

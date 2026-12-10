@@ -18,8 +18,11 @@ public class StatsRepository {
 
     private final JdbcTemplate jdbc;
 
-    public StatsRepository(JdbcTemplate jdbc) {
+    private final SanitarySignalRepository signals;
+
+    public StatsRepository(JdbcTemplate jdbc, SanitarySignalRepository signals) {
         this.jdbc = jdbc;
+        this.signals = signals;
     }
 
     public long countOffices() {
@@ -34,14 +37,17 @@ public class StatsRepository {
                 """);
     }
 
-    public long countSentinelsReporting(LocalDate day) {
-        return count("""
-                select count(distinct e.pharmacy_code) from sentinel_enrollment e
-                join pharmacy_office o on o.code = e.pharmacy_code
-                join sales_ingestion_batch b on b.pharmacy_code = e.pharmacy_code
-                where e.ended_at is null and o.active and b.sales_date = ? and b.status = 'ACCEPTED'
-                """, day);
+    public Participation participation(LocalDate day) {
+        long expected = 0;
+        long reporting = 0;
+        for (var region : signals.participationByRegion(day)) {
+            expected += region.expected();
+            reporting += region.reporting();
+        }
+        return new Participation(expected, reporting);
     }
+
+    public record Participation(long expected, long reporting) {}
 
     public long countActivePharmacists() {
         return count("select count(distinct pharmacist_uid) from pharmacist_assignment where ended_at is null");

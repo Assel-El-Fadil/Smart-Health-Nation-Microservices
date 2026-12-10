@@ -36,15 +36,16 @@ public class SalesRepository {
                 pharmacyCode, salesDate).stream().findFirst();
     }
 
-    public void insertBatch(SalesBatchResponse batch, String checksum) {
-        jdbc.update("""
+    public boolean insertBatch(SalesBatchResponse batch, String checksum) {
+        return jdbc.update("""
                 insert into sales_ingestion_batch
                     (id, pharmacy_code, sales_date, source, payload_checksum, record_count, total_quantity,
                      status, submitted_by_uid, received_at, rejection_reason)
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                on conflict (pharmacy_code, sales_date) where status = 'ACCEPTED' do nothing
                 """, batch.id(), batch.pharmacyCode(), batch.salesDate(), batch.source(), checksum,
                 batch.recordCount(), batch.totalQuantity(), batch.status().name(), batch.submittedByUid(),
-                OffsetDateTime.ofInstant(batch.receivedAt(), ZoneOffset.UTC), batch.rejectionReason());
+                OffsetDateTime.ofInstant(batch.receivedAt(), ZoneOffset.UTC), batch.rejectionReason()) == 1;
     }
 
     public void insertLines(UUID batchId, List<Line> lines) {

@@ -105,7 +105,8 @@ public class SanitarySurveillanceService {
 
     List<Signal> shortageClusters(LocalDate referenceDay, LocalDate weekStart, Instant now) {
         Instant since = weekStart.atStartOfDay(ZONE).toInstant();
-        return signals.shortageClusters(since, settings.shortageClusterMinOffices()).stream()
+        Instant until = referenceDay.plusDays(1).atStartOfDay(ZONE).toInstant();
+        return signals.shortageClusters(since, until, settings.shortageClusterMinOffices()).stream()
                 .map(cluster -> signal("SHORTAGE_CLUSTER", cluster.regionCode(),
                         cluster.medicationSystem() + "|" + cluster.medicationCode(), weekStart, referenceDay,
                         cluster.offices(), settings.shortageClusterMinOffices(),

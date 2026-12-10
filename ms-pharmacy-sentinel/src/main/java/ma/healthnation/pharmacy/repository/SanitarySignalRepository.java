@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Repository;
 /** Sanitary signals (table sanitary_signal) and the aggregates the detection rules read. */
 @Repository
 public class SanitarySignalRepository {
+    private static final ZoneId ZONE = ZoneId.of("Africa/Casablanca");
     private static final String COLUMNS = """
             id, signal_type, region_code, subject, period_start, period_end, observed_value, expected_value,
             score, status, detected_at, reviewed_by_uid, reviewed_at, review_note
@@ -43,31 +45,34 @@ public class SanitarySignalRepository {
     }
 
     /** Medications with active shortage reports from at least {@code minOffices} offices of one region. */
-    public List<ShortageCluster> shortageClusters(Instant since, int minOffices) {
+    public List<ShortageCluster> shortageClusters(Instant since, Instant until, int minOffices) {
         return jdbc.query("""
                 select o.region_code, s.medication_system, s.medication_code, count(distinct s.pharmacy_code)
                 from shortage_report s
                 join pharmacy_office o on o.code = s.pharmacy_code
-                where s.status = 'REPORTED' and s.reported_at >= ?
+                where s.status = 'REPORTED' and s.reported_at >= ? and s.reported_at < ?
                 group by o.region_code, s.medication_system, s.medication_code
                 having count(distinct s.pharmacy_code) >= ?
                 """, (rs, row) -> new ShortageCluster(rs.getString(1), rs.getString(2), rs.getString(3),
-                rs.getLong(4)), utc(since), minOffices);
+                rs.getLong(4)), utc(since), utc(until), minOffices);
     }
 
-    /** Active sentinel offices per region and how many of them sent an accepted batch for {@code day}. */
+    /** Currently active offices enrolled at any point during the given Moroccan civil day. */
     public List<RegionParticipation> participationByRegion(LocalDate day) {
         return jdbc.query("""
                 select o.region_code, count(*) as expected,
                        count(*) filter (where exists (
                            select 1 from sales_ingestion_batch b
-                           where b.pharmacy_code = e.pharmacy_code and b.sales_date = ? and b.status = 'ACCEPTED'))
+                           where b.pharmacy_code = o.code and b.sales_date = ? and b.status = 'ACCEPTED'))
                        as reporting
-                from sentinel_enrollment e
-                join pharmacy_office o on o.code = e.pharmacy_code
-                where e.ended_at is null and o.active
+                from pharmacy_office o
+                where o.active and exists (
+                    select 1 from sentinel_enrollment e
+                    where e.pharmacy_code = o.code and e.enrolled_at < ?
+                      and (e.ended_at is null or e.ended_at > ?))
                 group by o.region_code
-                """, (rs, row) -> new RegionParticipation(rs.getString(1), rs.getLong(2), rs.getLong(3)), day);
+                """, (rs, row) -> new RegionParticipation(rs.getString(1), rs.getLong(2), rs.getLong(3)), day,
+                day.plusDays(1).atStartOfDay(ZONE).toOffsetDateTime(), day.atStartOfDay(ZONE).toOffsetDateTime());
     }
 
     /**
