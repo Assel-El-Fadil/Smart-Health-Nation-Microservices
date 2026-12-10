@@ -41,7 +41,9 @@ import static com.g4.msmdpclinique.fhir.mapper.FhirValues.localDate;
  *
  * <p>A value the Bundle does not carry is left null, so that ingesting it leaves the stored one alone. The
  * {@code text/plain} and JSON documents of an encounter make its visit report, one section each (JSON is turned
- * into labelled lines); the others are returned as attachments.
+ * into labelled lines); the others are returned as attachments. G5's discharge prescription is in the report like
+ * the other documents, and also gives its encounter one active prescription per medicine
+ * ({@link DischargePrescription}).
  */
 @Component
 public class DischargeBundleMapper {
@@ -62,7 +64,8 @@ public class DischargeBundleMapper {
     /**
      * @param patient       carries the Bundle's own patient id: which dossier it is, is the caller's to resolve
      * @param active        null when the Bundle does not say
-     * @param consultations one per Encounter, with the report its text and JSON documents make
+     * @param consultations one per Encounter, with the report its text and JSON documents make and the prescriptions
+     *                      of G5's discharge prescription, null when there are none
      * @param attachments   the other documents, each on one of those consultations
      */
     public record Discharge(Patient patient, Boolean active, List<Consultation> consultations,
@@ -85,7 +88,7 @@ public class DischargeBundleMapper {
         require(bundle != null && "Bundle".equals(bundle.resourceType()), "bundle (FHIR Bundle) est obligatoire.");
         List<Map<?, ?>> patients = new ArrayList<>();
         List<FhirEncounter> encounters = new ArrayList<>();
-        List<FhirDocumentReference> documents = new ArrayList<>();
+        List<Map<?, ?>> documents = new ArrayList<>();
         for (FhirBundle.Entry entry : bundle.entry() == null ? List.<FhirBundle.Entry>of() : bundle.entry()) {
             if (entry == null || !(entry.resource() instanceof Map<?, ?> resource)) {
                 continue;
@@ -95,7 +98,7 @@ public class DischargeBundleMapper {
             } else if ("Encounter".equals(resource.get("resourceType"))) {
                 encounters.add(json.convertValue(resource, FhirEncounter.class));
             } else if ("DocumentReference".equals(resource.get("resourceType"))) {
-                documents.add(json.convertValue(resource, FhirDocumentReference.class));
+                documents.add(resource);
             }
         }
         require(patients.size() == 1, "Le bundle doit contenir exactement un Patient.");
@@ -111,13 +114,23 @@ public class DischargeBundleMapper {
 
         Map<String, List<Consultation.Section>> reports = new LinkedHashMap<>();
         List<Attachment> attachments = new ArrayList<>();
+        Map<String, List<Consultation.Prescription>> prescriptions = new LinkedHashMap<>();
         Set<String> ids = new LinkedHashSet<>();
         for (int index = 0; index < documents.size(); index++) {
-            document(documents.get(index), patient.id(), consultations.keySet(), fallbackId + "-" + (index + 1),
+            FhirDocumentReference document = json.convertValue(documents.get(index), FhirDocumentReference.class);
+            String encounter = document(document, patient.id(), consultations.keySet(), fallbackId + "-" + (index + 1),
                     reports, attachments, ids);
+            String dischargeId = DischargePrescription.dischargeId(documents.get(index));
+            if (encounter != null && dischargeId != null) {
+                prescriptions.computeIfAbsent(encounter, key -> new ArrayList<>())
+                        .addAll(prescriptions(document, dischargeId, occurredAt));
+            }
         }
         reports.forEach((consultationId, sections) -> consultations.computeIfPresent(consultationId,
                 (id, consultation) -> consultation.withCompteRendu(report(sections, occurredAt))));
+        prescriptions.forEach((consultationId, entries) -> consultations.computeIfPresent(consultationId,
+                (id, consultation) -> entries.isEmpty() ? consultation
+                        : consultation.withPrescriptions(List.copyOf(entries))));
 
         return new Discharge(patient, source.active(), List.copyOf(consultations.values()), attachments);
     }
@@ -200,12 +213,14 @@ public class DischargeBundleMapper {
     /**
      * Files one document under its encounter: the one its {@code context} names, else the Bundle's only one. A
      * document with content that cannot be placed refuses the message; one without content is ignored.
+     *
+     * @return the encounter it was filed under, null when it was not filed
      */
-    private void document(FhirDocumentReference document, String patientId, Set<String> encounters,
+    private String document(FhirDocumentReference document, String patientId, Set<String> encounters,
                                  String fallbackId, Map<String, List<Consultation.Section>> reports,
                                  List<Attachment> attachments, Set<String> ids) {
         if (document.status() != null && !"current".equals(document.status())) {
-            return;
+            return null;
         }
         String baseId = document.id() == null ? fallbackId : document.id();
         require(ID.matcher(baseId).matches(), "DocumentReference.id doit être un identifiant FHIR.");
@@ -257,6 +272,26 @@ public class DischargeBundleMapper {
                     format, contentType, text(document.description()) != null ? document.description().trim() : title,
                     date, format == null ? null : bytes));
         }
+        return encounter;
+    }
+
+    /** The prescriptions of the JSON G5's prescription document carries. */
+    private List<Consultation.Prescription> prescriptions(FhirDocumentReference document, String dischargeId,
+                                                         Instant departure) {
+        for (FhirDocumentReference.Content content : document.content() == null
+                ? List.<FhirDocumentReference.Content>of() : document.content()) {
+            FhirTypes.Attachment attachment = content == null ? null : content.attachment();
+            if (attachment == null || attachment.contentType() == null
+                    || !attachment.contentType().trim().toLowerCase().startsWith("application/json")) {
+                continue;
+            }
+            byte[] bytes = decode(attachment.data(), dischargeId);
+            if (bytes != null) {
+                return DischargePrescription.of(new String(bytes, charset(attachment.contentType())), dischargeId,
+                        departure, json);
+            }
+        }
+        return List.of();
     }
 
     /** A section's code is read back as a LOINC code: a document type written in words is not one. */

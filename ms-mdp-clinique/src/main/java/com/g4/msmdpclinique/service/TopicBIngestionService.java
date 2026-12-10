@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,9 +38,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <p>The dossier is the one that holds the Bundle's INS; a new one takes the Bundle's patient id. The Bundle's
  * patient and encounters are a copy of our dossier that G5 took at medical validation and sends after the patient
  * left, so what we hold wins: they create what we do not have and fill the values that are empty here, no more. What
- * the discharge brings, the visit report and the files, is written; a report it replaces joins
- * {@code compte_rendu_history}. The patient's {@code insurance} and {@code research_consent} are never written (a new
- * patient starts without consent), nor are the {@code dispensations[]} of each prescription, which come from Topic C.
+ * the discharge brings is written: the visit report, the files and the discharge prescription. A report it replaces
+ * joins {@code compte_rendu_history}; its prescriptions are added, and those already held are never rewritten, so the
+ * {@code dispensations[]} Topic C stored stay. The patient's {@code insurance} and {@code research_consent} are never
+ * written (a new patient starts without consent).
  * Writes are targeted, never a save of the whole document, so what the entities do not map is kept. An
  * {@code eventId} already applied is a replay: nothing is written, audited or published, and the success is
  * acknowledged again.
@@ -122,8 +122,7 @@ public class TopicBIngestionService {
             Consultation incoming = next.getKey();
             List<DischargeBundleMapper.Attachment> files = discharge.attachments().stream()
                     .filter(file -> file.consultationId().equals(incoming.id())).toList();
-            merged.put(merge(incoming, patientId, next.getValue(), attach(patientId, next.getValue(), files)),
-                    next.getValue());
+            merged.put(filed(incoming, patientId, attach(patientId, next.getValue(), files)), next.getValue());
         }
 
         boolean created = upsert(patientId, patient, discharge.active(), held);
@@ -134,6 +133,15 @@ public class TopicBIngestionService {
         events.mark(message.eventId());
         dossierPublication.publishIfConsented(patientId);
         acks.success(message.eventId(), message.dischargeId());
+    }
+
+    /** G5's consultation under our patient id, with its list of files. */
+    private static Consultation filed(Consultation incoming, String patientId,
+                                      List<Consultation.AttachedDocument> documents) {
+        return new Consultation(incoming.id(), patientId, incoming.status(), incoming.encounterClass(),
+                incoming.type(), incoming.motif(), incoming.startDate(), incoming.endDate(), incoming.doctor(),
+                incoming.organization(), incoming.observations(), incoming.diagnoses(), incoming.procedures(),
+                incoming.prescriptions(), incoming.compteRendu(), documents);
     }
 
     /**
@@ -171,41 +179,6 @@ public class TopicBIngestionService {
     }
 
     /**
-     * G5's consultation, with the dispensations Topic C stored: G5 does not write them. A null list is one the
-     * message does not carry, and stays untouched.
-     */
-    private static Consultation merge(Consultation incoming, String patientId, Consultation stored,
-                                      List<Consultation.AttachedDocument> documents) {
-        List<Consultation.Prescription> prescriptions = null;
-        if (incoming.prescriptions() != null) {
-            Map<String, List<Consultation.Dispensation>> dispensed = new HashMap<>();
-            Map<String, Consultation.Prescription> storedPrescriptions = new HashMap<>();
-            if (stored != null && stored.prescriptions() != null) {
-                for (Consultation.Prescription prescription : stored.prescriptions()) {
-                    if (prescription != null && prescription.dispensations() != null
-                            && !prescription.dispensations().isEmpty()) {
-                        dispensed.put(prescription.id(), prescription.dispensations());
-                        storedPrescriptions.put(prescription.id(), prescription);
-                    }
-                }
-            }
-            prescriptions = new ArrayList<>();
-            for (Consultation.Prescription prescription : incoming.prescriptions()) {
-                if (prescription != null) {
-                    prescriptions.add(prescription.withDispensations(dispensed.remove(prescription.id())));
-                    storedPrescriptions.remove(prescription.id());
-                }
-            }
-            // A prescription G5 left out is gone, unless it holds a dispensation: that history is kept.
-            prescriptions.addAll(storedPrescriptions.values());
-        }
-        return new Consultation(incoming.id(), patientId, incoming.status(), incoming.encounterClass(),
-                incoming.type(), incoming.motif(), incoming.startDate(), incoming.endDate(), incoming.doctor(),
-                incoming.organization(), incoming.observations(), incoming.diagnoses(), incoming.procedures(),
-                prescriptions, incoming.compteRendu(), documents);
-    }
-
-    /**
      * Creates the patient, or fills what is empty on the one we hold ({@code held}). Insurance and consent are left
      * alone; a new patient starts without consent.
      */
@@ -235,7 +208,7 @@ public class TopicBIngestionService {
 
     /**
      * Creates the consultation, or, on the one we hold ({@code stored}), fills what is empty and writes what the
-     * discharge brings: the visit report and the files.
+     * discharge brings: the visit report, the files and the prescriptions.
      */
     private void upsert(Consultation consultation, Consultation stored) {
         if (consultation.compteRendu() != null) {
@@ -257,9 +230,20 @@ public class TopicBIngestionService {
         setList(update, "observations", consultation.observations());
         setList(update, "diagnoses", consultation.diagnoses());
         setList(update, "procedures", consultation.procedures());
-        setList(update, "prescriptions", consultation.prescriptions());
+        update.setOnInsert("prescriptions", List.of());
         setList(update, "attachedDocuments", consultation.attachedDocuments());
         mongo.upsert(Query.query(where("_id").is(consultation.id())), update, Consultation.class);
+        orEmpty(consultation.prescriptions()).forEach(prescription -> add(consultation.id(), prescription));
+    }
+
+    /**
+     * One atomic push, so that what the stay holds is not touched. Nothing is added twice, nor to a cancelled
+     * consultation, which takes no clinical content.
+     */
+    private void add(String consultationId, Consultation.Prescription prescription) {
+        mongo.updateFirst(Query.query(where("_id").is(consultationId).and("status").ne("cancelled")
+                        .and("prescriptions.id").ne(prescription.id())),
+                new Update().push("prescriptions", prescription), Consultation.class);
     }
 
     private static void setIfPresent(Update update, String field, Object value) {

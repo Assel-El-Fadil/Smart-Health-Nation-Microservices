@@ -42,6 +42,11 @@ public record Consultation(
                 organization, observations, diagnoses, procedures, prescriptions, report, attachedDocuments);
     }
 
+    public Consultation withPrescriptions(List<Prescription> entries) {
+        return new Consultation(id, patientId, status, encounterClass, type, motif, startDate, endDate, doctor,
+                organization, observations, diagnoses, procedures, entries, compteRendu, attachedDocuments);
+    }
+
     public record Doctor(String inpe, String nom, String prenom, String specialite) {
     }
 

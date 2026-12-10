@@ -18,6 +18,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -176,6 +177,50 @@ class TopicBMessageReaderTest {
     }
 
     @Test
+    void g5sDischargePrescriptionBecomesActivePrescriptionsAndStaysInTheReport() {
+        Consultation stay = reader.read(mutated(m -> {
+            // 00:30 the next day in Morocco.
+            m.put("occurredAt", "2026-12-09T23:30:00Z");
+            ordonnance(m, """
+                    {"prescriptionRequired": true, "medications": [
+                      {"id": "a", "medicationName": "Paracétamol", "medicationCode": "N02BE01", "dosage": "500 mg",
+                       "pharmaceuticalForm": "comprimé", "dose": "1 g", "frequency": "3 par jour", "route": "orale",
+                       "duration": "5 jours", "quantity": "15", "instructions": "Après le repas"},
+                      {"id": "b", "medicationName": " ", "dose": "1"},
+                      {"id": "c", "medicationName": "Sérum physiologique"}]}""");
+        })).discharge().consultations().get(0);
+
+        assertThat(stay.prescriptions()).containsExactly(
+                new Consultation.Prescription("pres-g5-900001-01", "Paracétamol", null,
+                        "Dosage : 500 mg ; Forme : comprimé ; Dose : 1 g ; Fréquence : 3 par jour ; Voie : orale ; "
+                                + "Durée : 5 jours ; Quantité : 15 ; Instructions : Après le repas ; Code : N02BE01",
+                        null, null, null, null, LocalDate.of(2026, 12, 10), null, "active", List.of()),
+                // The id keeps the medicine's place in G5's list, past the one without a name.
+                new Consultation.Prescription("pres-g5-900001-03", "Sérum physiologique", null, null, null, null,
+                        null, null, LocalDate.of(2026, 12, 10), null, "active", List.of()));
+        assertThat(stay.compteRendu().sections()).extracting(Consultation.Section::text)
+                .anySatisfy(text -> assertThat(text).contains("Médicament : Paracétamol"));
+    }
+
+    @Test
+    void onlyG5sPrescriptionDocumentGivesPrescriptions() {
+        String medicines = "{\"prescriptionRequired\": %s, \"medications\": [{\"medicationName\": \"Paracétamol\"}]}";
+        for (Consumer<ObjectNode> change : List.<Consumer<ObjectNode>>of(
+                m -> ordonnance(m, medicines.formatted(false)),
+                m -> ordonnance(m, "{not json"),
+                m -> {
+                    ordonnance(m, medicines.formatted(true));
+                    identifier(m, "urn:g5:discharge-document", "900001:INSTRUCTIONS");
+                },
+                m -> {
+                    ordonnance(m, medicines.formatted(true));
+                    identifier(m, "urn:someone-else", "900001:PRESCRIPTION");
+                })) {
+            assertThat(reader.read(mutated(change)).discharge().consultations().get(0).prescriptions()).isNull();
+        }
+    }
+
+    @Test
     void aDocumentGoesToTheEncounterItNames() {
         DischargeBundleMapper.Discharge discharge = reader.read(mutated(m -> {
             secondEncounter(m);
@@ -272,6 +317,17 @@ class TopicBMessageReaderTest {
         ObjectNode added = resource(message, entries(message).size() - 1);
         added.putObject("type").put("text", title);
         added.putObject("context").putArray("encounter").addObject().put("reference", "Encounter/encounter-demo-01");
+    }
+
+    private static void ordonnance(ObjectNode message, String content) {
+        g5Document(message, "g5-ordonnance", "Ordonnance de sortie", content);
+        identifier(message, "urn:g5:discharge-document", "900001:PRESCRIPTION");
+    }
+
+    /** G5 sends one object, not FHIR's list. */
+    private static void identifier(ObjectNode message, String system, String value) {
+        resource(message, entries(message).size() - 1).putObject("identifier").put("system", system)
+                .put("value", value);
     }
 
     /** Adds a DocumentReference and returns its attachment. */

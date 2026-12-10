@@ -86,6 +86,11 @@ final class DischargeDocumentText {
     private DischargeDocumentText() {
     }
 
+    /** @return the French label of a field of G5's documents, else its own name */
+    static String label(String field) {
+        return LABELS.getOrDefault(field, field);
+    }
+
     /** @return the labelled lines, or the document as sent when it is not a JSON object with something in it */
     static String of(String document, ObjectMapper json) {
         try {

@@ -6,7 +6,7 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Built:** Phases 1 to 4 of `implementation-plan.md`. **Not done:** Phase 5, the scenarios against the deployment.
 
-**Last checked locally (2026-12-10):** 321 Java tests and the Topic B end-to-end run (`verify/README.md`, mode F); 13 portal tests (not rerun, the portal has not changed). No run yet with G5's discharge service itself.
+**Last checked locally (2026-12-10):** 326 Java tests and the Topic B end-to-end run (`verify/README.md`, mode F); 13 portal tests (not rerun, the portal has not changed). No run yet with G5's discharge service itself.
 
 **Waiting on others**
 
@@ -23,7 +23,6 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 **To do before replying to G1:** test the portal login from their space selector (below, Portal sign-in).
 
 **Open points on our side** (details in the sections below)
-- **To fix, decided (2026-12-10):** create a real active prescription for each medicine of G5's discharge prescription. Today it is only text in the visit report, so a pharmacy does not see it.
 - Not viewed in a browser yet: the portal's multi-line report sections.
 
 ## Read access for other services
@@ -80,7 +79,7 @@ The consumer is built (`conventions.md` §6). Still to agree with G2 and G1: the
 
 Seen in the class repo `main` at `e8f5fee` (2026-12-09), in `ms-pharmacy-sentinel`: it reads the active prescriptions over REST, as agreed, but at `/fhir/v1/mdp/fhir/MedicationRequest` — our route has no second `fhir`, so the URL is the thing to fix on their side. It also still sends the dispensation as `POST /fhir/v1/mdp/fhir/MedicationDispense`, which we do not serve (Topic C replaced it); it has no Kafka producer yet.
 
-**G2's side waits (decided 2026-12-10):** their code is still changing, so there is no stable baseline to compare with. Check it again once it settles; our work above does not depend on it.
+**G2's side waits (decided 2026-12-10):** their code is still changing, so there is no stable baseline to compare with. Check it again once it settles; our work above does not depend on it. G2 has since told us that they are reworking their code and way of working, including how the pharmacist reads a prescription, and have not pushed it: our `MedicationRequest?status=active` is unchanged. When they push, also check that they cope with a prescription from G5's discharge (id `pres-g5-…`, no ATC code, no quantity, dosing as one line of text).
 
 Two follow-ups left by it:
 - Closed 2026-12-07: the `MedicationDispense` reads (`$everything`, the search, Topic A) report the dispensed drug and expose the stored `identifier`. A dispensation that records no drug falls back to the prescription's.
@@ -109,12 +108,10 @@ Follow-ups left by it:
 **G5's REST calls — closed 2026-12-10** (class `main` `eb0fe1f`): their live client, `FhirG4DpiReadClient`, calls our `/fhir/v1/mdp` routes with the doctor's or receptionist's token. The old `HttpG4DpiClient`, which missed the prefix, is deprecated and not used. Their client is read-only: it creates and closes no consultation.
 
 Open against G5's publisher (read in their code, 2026-12-10):
-- **The discharge prescription is not a `MedicationRequest` — to fix on our side, later (decided 2026-12-10).** It arrives as one of the JSON documents and is stored only as text in the visit report: `MedicationRequest?status=active`, which a pharmacist reads, does not return it. `scenarios.md` expects it to.
-  - Decided: create a real `active` prescription on the stay for each medicine G5 sends; keep the text in the report too.
-  - Source: the document whose `identifier.value` ends in `:PRESCRIPTION` (an object, not a list; our `FhirDocumentReference` does not read it). Content: `prescriptionRequired`, `generalInstructions`, `justification`, `medications[]` of `medicationName`, `medicationCode`, `dosage`, `pharmaceuticalForm`, `dose`, `frequency`, `route`, `duration`, `quantity`, `instructions`, the values being free text.
-  - Do not guess missing values. G5 sends no validity dates or number of refills, and does not say that `medicationCode` is ATC. The `status=active` filter looks only at `status`, so a prescription without dates is listed, and stays listed. To settle when building: whether the validity starts on the departure date.
-  - Careful: when the incoming consultation carries prescriptions, `TopicBIngestionService.merge` drops the stored ones that have no dispensation. These must be added to the stay's prescriptions, not replace them.
-  - Ids must be the same if the event is applied again (build them from G5's document id and the medicine's position), so that nothing is added twice and Topic C dispensations still match.
+- **The discharge prescription was only text — fixed 2026-12-10** (`conventions.md` §6). A pharmacist's `MedicationRequest?status=active` did not return it, though `scenarios.md` expects it to. Each medicine now also becomes an `active` prescription of the stay, and Topic C dispensations can be recorded against it. Decided with it:
+  - The validity starts on the departure date (in Morocco) and has no end: G5 sends no dates or number of refills, so the prescription stays listed as active.
+  - `medicationCode` goes in the dosing text, not in `atc_code`: G5 does not say it is ATC. So these prescriptions have no coded medicine.
+  - A medicine without a name, and a prescription document we cannot read, stay text only (logged).
 - **A stale copy could undo a change — fixed 2026-12-10** (`conventions.md` §6). G5 reads our `$everything` once, at medical validation, and sends that copy after departure, up to 24 h later (their limit on the copy's age). We wrote what it carried, so a stay finished in between went back to `in-progress`, and a consultation's class, type, reason and dates and the patient's demographics were put back. Reproduced before the fix (tests and mode F). Decided with it:
   - On a patient or consultation we already hold, our values win: the Bundle only fills the empty ones. A discharge no longer changes a stay's status; that stays with `PATCH Encounter`. This narrows the 2026-12-10 choice to apply G5's mapping as sent.
   - The visit report and files are still written. The report a discharge replaces is kept in `compte_rendu_history`.
@@ -125,7 +122,7 @@ Open against G5's publisher (read in their code, 2026-12-10):
 
 Follow-ups left by it:
 - **Closed 2026-12-07, superseded 2026-12-10:** we had decided to let G5's copy overwrite what S4 wrote. The consumer built to G5's Bundle reads only `Patient`, `Encounter` and `DocumentReference`, so allergies, conditions and observations are not touched, and the item above settles the rest.
-- A narrow race: a Topic C dispensation stored between the consumer's read of a consultation and its write of `prescriptions` is lost. An optimistic check on the stored prescriptions would close it, if it matters.
+- **Closed 2026-12-10:** the consumer no longer rewrites a stay's `prescriptions[]`; it pushes the discharge's one by one, so a dispensation or prescription stored meanwhile is kept.
 - **Closed 2026-12-07:** no new patient is entered through Topic B in the project, so a dossier created there without `insurance` does not arise in practice.
 - The discharge envelope names no producing service and Kafka carries no token: the audit agent is `groupe-e.unknown`.
 

@@ -166,10 +166,10 @@ def topic_a():
     return int(out.strip().splitlines()[-1].rsplit(":", 1)[1])
 
 
-def dispense(identifier):
+def dispense(identifier, prescription="pres-900"):
     """A G2 sale on Topic C: a durable change of the patient's dossier, as G2 would send it."""
     message = {"resourceType": "MedicationDispense", "identifier": [{"value": identifier}],
-               "authorizingPrescription": [{"reference": "MedicationRequest/pres-900"}],
+               "authorizingPrescription": [{"reference": "MedicationRequest/" + prescription}],
                "performer": [{"actor": {"reference": "Practitioner/INPE000000087"},
                               "onBehalfOf": {"reference": "Organization/PHARM-RAB-012"}}],
                "whenHandedOver": "2026-12-08T10:00:00+01:00", "quantity": {"value": 10},
@@ -780,6 +780,8 @@ def topic_b():
       c._id = 'cons-921'; c.prescriptions = []; c.compte_rendu_history = [];
       c.attached_documents = [{id:'doc-921', type:'lab_report', format:'pdf', storage_key:'verify/doc-921.pdf'}];
       db.consultations.insertOne(c);
+      db.consultations.updateOne({_id:'cons-920'}, {$push:{prescriptions:
+        {id:'pres-919', medicament:'Amlodipine 5 mg', status:'active', dispensations:[]}}});
     """)
     token = mint(uid="920", roles=["PATIENT"], ins="INS-FICTIF-002")
     everything = json.loads(call("GET", BASE + "/Patient/INS-FICTIF-002/$everything", token=token)[2])
@@ -797,7 +799,7 @@ def topic_b():
     ]
     published_bundle = dict(everything, type="collection", entry=everything["entry"] + [{"resource": {
         "resourceType": "DocumentReference", "id": "g5-" + kind, "status": "current", "docStatus": "final",
-        "identifier": {"system": "urn:g5:discharge-document", "value": "900002:" + kind},
+        "identifier": {"system": "urn:g5:discharge-document", "value": "900002:" + kind.upper()},
         "type": {"text": title}, "date": "2026-12-10T10:00:00Z",
         "subject": {"reference": "Patient/pat-920"}, "context": {"encounter": [{"reference": "Encounter/cons-920"}]},
         "content": [{"attachment": {"contentType": "application/json", "title": title, "data": base64.b64encode(
@@ -820,12 +822,32 @@ def topic_b():
                                               and old.get(k) != new.get(k))
     check("patient unchanged by its own export coming back", not changed(before_patient, after_patient),
           changed(before_patient, after_patient))
-    report_fields = ("compte_rendu", "compte_rendu_history")
-    check("the stay: only the visit report and its history changed", not changed(before, after, report_fields),
-          changed(before, after, report_fields))
+    discharge_fields = ("compte_rendu", "compte_rendu_history", "prescriptions")
+    check("the stay: only the visit report, its history and the prescriptions changed",
+          not changed(before, after, discharge_fields), changed(before, after, discharge_fields))
+    check("the discharge medicine is added, the two prescriptions held are as they were",
+          after["prescriptions"][:-1] == before["prescriptions"]
+          and after["prescriptions"][-1]["id"] == "pres-g5-900002-01", after["prescriptions"])
     check("the report it replaced is kept in the history",
           after["compte_rendu_history"] == before["compte_rendu_history"] + [before["compte_rendu"]])
     check("an older stay is unchanged", not changed(old_stay, after_old), changed(old_stay, after_old))
+
+    print("--- the pharmacy and the discharge medicine ---")
+    pharmacist = mint(uid="930", roles=["PHARMACIEN"])
+    status, _, body = call("GET", BASE + "/MedicationRequest?patient=INS-FICTIF-002&status=active", token=pharmacist)
+    listed = {e["resource"]["id"]: e["resource"] for e in json.loads(body).get("entry", [])} if status == 200 else {}
+    check("a pharmacist sees it active, beside the others",
+          {"pres-919", "pres-920", "pres-g5-900002-01"} <= set(listed), (status, sorted(listed)))
+    medicine = listed.get("pres-g5-900002-01", {})
+    print("      " + json.dumps(medicine))
+    check("with its name, dosing and the departure date as validity start",
+          medicine.get("medicationCodeableConcept", {}).get("text") == "Paracétamol"
+          and "3 par jour" in medicine.get("dosageInstruction", [{}])[0].get("text", "")
+          and medicine.get("dispenseRequest", {}).get("validityPeriod") == {"start": "2026-12-09"}, medicine)
+    dispense("verify-discharge", "pres-g5-900002-01")
+    handed = [p for p in dossier("consultations", "cons-920")["prescriptions"] if p["id"] == "pres-g5-900002-01"]
+    check("a dispensation on Topic C is recorded against it",
+          [d["identifier"] for d in handed[0]["dispensations"]] == ["verify-discharge"], handed)
 
     print("--- a copy taken at validation, sent after we changed the dossier ---")
     mongo("""

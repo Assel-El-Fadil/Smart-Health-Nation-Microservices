@@ -279,6 +279,56 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
                 .satisfies(report -> assertThat(report.getString("title")).isEqualTo("Compte rendu du médecin"));
     }
 
+    // --- the discharge prescription ------------------------------------------------------------------------
+
+    /** A pharmacist can then dispense it, and what the stay already held stays as it was. */
+    @Test
+    void theDischargePrescriptionIsAddedToTheStayOnce() {
+        Consultation.Dispensation dispensed = dispensation();
+        patients.insert(patient("pat-001", INS, false));
+        consultations.insert(consultation(ENCOUNTER, "pat-001",
+                prescription("pres-107", List.of()), prescription("pres-108", List.of(dispensed))));
+        String key = key();
+        // Applied twice: the first time fails before the event is recorded.
+        doThrow(new IllegalStateException("MongoDB is away")).doCallRealMethod().when(processed).mark(key);
+
+        send(key, discharge(m -> {
+            m.put("eventId", key);
+            ordonnance(m);
+        }));
+
+        assertThat(ack(key)).contains("SUCCESS");
+        Consultation stored = consultations.findById(ENCOUNTER).orElseThrow();
+        assertThat(stored.prescriptions()).extracting(Consultation.Prescription::id, Consultation.Prescription::status)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("pres-107", "active"),
+                        org.assertj.core.groups.Tuple.tuple("pres-108", "active"),
+                        org.assertj.core.groups.Tuple.tuple("pres-g5-900001-01", "active"));
+        assertThat(stored.prescriptions().get(1).dispensations()).containsExactly(dispensed);
+        assertThat(stored.prescriptions().get(2).medicament()).isEqualTo("Paracétamol");
+    }
+
+    @Test
+    void aStayTheDischargeCreatesGetsItsPrescriptions() {
+        send(key(), discharge(TopicBConsumerIntegrationTest::ordonnance));
+
+        awaitAudits(1);
+        assertThat(consultations.findById(ENCOUNTER).orElseThrow().prescriptions())
+                .extracting(Consultation.Prescription::id).containsExactly("pres-g5-900001-01");
+    }
+
+    /** No clinical content goes on a cancelled consultation (conventions.md §3). */
+    @Test
+    void aCancelledStayGetsNoPrescription() {
+        patients.insert(patient("pat-001", INS, false));
+        consultations.insert(new Consultation(ENCOUNTER, "pat-001", "cancelled", "IMP", null, null, START, null,
+                null, null, List.of(), List.of(), List.of(), List.of(), null, List.of()));
+
+        send(key(), discharge(TopicBConsumerIntegrationTest::ordonnance));
+
+        awaitAudits(1);
+        assertThat(consultations.findById(ENCOUNTER).orElseThrow().prescriptions()).isEmpty();
+    }
+
     // --- documents -----------------------------------------------------------------------------------------
 
     @Test
@@ -542,6 +592,17 @@ class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
         encounter.putArray("type").addObject().put("text", type);
         encounter.putArray("reasonCode").addObject().put("text", reason);
         encounter.putObject("period").put("start", start).put("end", end);
+    }
+
+    /** G5's discharge prescription, with one medicine. */
+    private static void ordonnance(ObjectNode message) {
+        ObjectNode document = ((ArrayNode) message.get("bundle").get("entry")).addObject().putObject("resource")
+                .put("resourceType", "DocumentReference").put("id", "g5-ordonnance").put("status", "current");
+        document.putObject("identifier").put("system", "urn:g5:discharge-document")
+                .put("value", "900001:PRESCRIPTION");
+        String content = "{\"prescriptionRequired\":true,\"medications\":[{\"medicationName\":\"Paracétamol\"}]}";
+        document.putArray("content").addObject().putObject("attachment").put("contentType", "application/json")
+                .put("data", Base64.getEncoder().encodeToString(content.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static void file(ObjectNode message, String id, String contentType) {
