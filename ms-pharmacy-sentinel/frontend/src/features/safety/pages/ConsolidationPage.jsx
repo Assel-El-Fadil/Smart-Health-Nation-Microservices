@@ -6,10 +6,12 @@ import KpiStrip from '../../../shared/ui/KpiStrip';
 import Icon from '../../../shared/ui/Icon';
 
 const levels = ['REGION', 'PROVINCE', 'COMMUNE'];
+const sectors = [['PUBLIC', 'Pharmacies publiques'], ['PRIVATE', 'Pharmacies privées']];
 const number = new Intl.NumberFormat('fr-MA');
 
 export default function ConsolidationPage({ token }) {
   const [level, setLevel] = useState('REGION');
+  const [sector, setSector] = useState('PUBLIC');
   const [medicationSystem, setMedicationSystem] = useState('');
   const [medicationCode, setMedicationCode] = useState('');
   const [result, setResult] = useState(null);
@@ -23,7 +25,7 @@ export default function ConsolidationPage({ token }) {
       return;
     }
     setLoading(true); setError('');
-    const params = new URLSearchParams({ level });
+    const params = new URLSearchParams({ level, sector });
     if (medicationSystem.trim()) params.set('medicationSystem', medicationSystem.trim());
     if (medicationCode.trim()) params.set('medicationCode', medicationCode.trim());
     try { setResult(await request(`/shortages/consolidations?${params}`, { token })); }
@@ -38,6 +40,9 @@ export default function ConsolidationPage({ token }) {
     subtitle="Vue agrégée des signalements actifs, selon les territoires rattachés aux officines.">
     <div className="safety-disclaimer"><Icon name="pin" /> Résultat indicatif fondé sur les signalements reçus; il ne constitue pas une confirmation officielle de rupture.</div>
     <form className="safety-filter-card" onSubmit={load}>
+      <label>Secteur<select value={sector} onChange={event => setSector(event.target.value)}>
+        {sectors.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
       <label>Niveau territorial<select value={level} onChange={event => setLevel(event.target.value)}>
         {levels.map(value => <option key={value} value={value}>{value === 'REGION' ? 'Région' : value === 'PROVINCE' ? 'Province' : 'Commune'}</option>)}
       </select></label>
