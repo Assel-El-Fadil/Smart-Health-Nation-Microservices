@@ -11,6 +11,8 @@ python -I check.py topicb
 python -I check.py g5   G5's real discharge service (compose.g5.yml): doctor, reception, Topic B, real tokens
 python -I check.py login-setup
                         Setup only, for the browser login rehearsal (login.mjs runs it itself)
+python -I check.py selector-setup
+                        Setup only, for the check from G1's space selector (selector-login.mjs runs it itself)
 """
 import base64
 import datetime
@@ -33,6 +35,7 @@ S3 = "http://localhost:8011"
 DISCHARGE = "http://localhost:8014"   # G5's service, g4-verify-g5 only
 GATEWAY = "http://localhost:8080"   # g4-login only
 PORTAL = "http://localhost:5174"    # g4-login only
+SELECTOR = "http://localhost:5173"  # g4-login with compose.selector.yml
 BASE = MDP + "/fhir/v1/mdp"
 COMPOSE = ["docker", "compose", "-f", os.path.join(os.path.dirname(os.path.abspath(__file__)), "compose.yml")]
 INS = "INS-MA-2026-77120345"   # a G1 seeded identity
@@ -346,6 +349,71 @@ def login_setup():
     seed_patient(client_token("platform-backoffice", "backoffice-secret", "comptes.gestion"))
     issuer = json.loads(call("GET", GATEWAY + "/.well-known/openid-configuration")[2])["issuer"]
     check("issuer served through the gateway is its public URL", issuer == "http://gateway.lan:8080", issuer)
+    sys.exit(1 if failures else 0)
+
+
+def discharge_report():
+    """A G5 discharge of pat-900's stay on Topic B, so its visit report has the multi-line sections G5's documents give."""
+    number = int(time.time())   # a new eventId each run: a repeated one is ignored
+    documents = [
+        ("report", "Compte rendu médical validé", {"validatedBy": "INPE000000001", "draft": {
+            "motif_consultation": "Douleur thoracique à l'effort depuis trois jours, sans irradiation, avec un "
+                                  "essoufflement qui cède au repos et une tension élevée mesurée à plusieurs reprises "
+                                  "au domicile.",
+            "histoire_clinique": "Début il y a trois jours.\nAggravation à la montée des escaliers.\nPas de fièvre.",
+            "conclusion_clinique": "Sortie autorisée"}}),
+        ("prescription", "Ordonnance de sortie", {"prescriptionRequired": True, "medications": [
+            {"medicationName": "Paracétamol", "dose": "1 g", "frequency": "3 par jour", "duration": "5 jours"},
+            {"medicationName": "Amlodipine", "dose": "5 mg", "frequency": "1 par jour",
+             "instructions": "Le matin, à la même heure"}]}),
+        ("instructions", "Consignes de sortie validées", {
+            "warningSigns": ["Douleur qui revient au repos", "Essoufflement soudain"], "followUpRequired": True,
+            "followUpDate": "2026-12-24"}),
+        ("decision", "Décision médicale de sortie validée", {"observations": "Patient stable"}),
+    ]
+    entries = [
+        {"resource": {"resourceType": "Patient", "id": "pat-900", "identifier": [{"value": INS}]}},
+        {"resource": {"resourceType": "Encounter", "id": "cons-900", "status": "finished",
+                      "class": {"code": "AMB"}, "subject": {"reference": "Patient/pat-900"}}},
+    ] + [{"resource": {
+        "resourceType": "DocumentReference", "id": "g5-" + kind, "status": "current",
+        "type": {"text": title}, "context": {"encounter": [{"reference": "Encounter/cons-900"}]},
+        "content": [{"attachment": {"contentType": "application/json", "title": title, "data": base64.b64encode(
+            json.dumps(content, ensure_ascii=False).encode("utf-8")).decode()}}]}}
+        for kind, title, content in documents]
+    finalize({"eventId": "verify-selector-%d" % number, "eventType": "g5.discharge.final-bundle.finalized",
+              "schemaVersion": 1, "occurredAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "dischargeId": number, "bundle": {"resourceType": "Bundle", "type": "collection", "entry": entries}})
+    stored = lambda: mongo("const c = db.consultations.findOne({_id:'cons-900'});"
+                           "print(c.compte_rendu ? c.compte_rendu.sections.length : 0)")
+    check("the discharge report is stored on the patient's consultation", wait_for(lambda: stored() == "4", 90),
+          stored() + " sections")
+
+
+def selector_setup():
+    """login-setup's stack plus G1's space selector (compose.selector.yml), for selector-login.mjs."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    COMPOSE[2:2] = ["-p", "g4-login"]
+    for name in ("compose.login.yml", "compose.selector.yml"):
+        COMPOSE.extend(["-f", os.path.join(here, name)])
+    for url in (ID + "/actuator/health", MDP + "/health", GATEWAY + "/actuator/health/liveness",
+                GATEWAY + "/.well-known/openid-configuration", PORTAL + "/", SELECTOR + "/"):
+        wait(url)
+    backoffice = client_token("platform-backoffice", "backoffice-secret", "comptes.gestion")
+    seed_patient(backoffice)
+    # A second G1 identity (CIN AB123456) we hold no dossier for, and a doctor.
+    status, _, body = call("POST", ID + "/api/v1/ins/comptes/patients", token=backoffice,
+                           body={"ins": "INS-MA-2026-88492014", "email": "youssef.verify@example.ma",
+                                 "telephone": "+212622222222"})
+    check("G1 creates the patient account we hold no dossier for", status in (200, 201, 409), (status, body[:200]))
+    ours = mongo("print(db.patients.countDocuments({ins:'INS-MA-2026-88492014'}))")
+    check("we hold no dossier for that INS", ours == "0", ours)
+    status, _, body = call("POST", ID + "/api/v1/ins/comptes/medecins", token=backoffice, body={
+        "compte": {"nom": "Verify", "prenom": "Mehdi", "cin": "MD700001", "email": "mehdi.verify@example.ma"},
+        "specialite": "Médecine interne",
+        "affectations": [{"etablissement_id": "CHU-RAB-01", "service_affectation": "Médecine interne"}]})
+    check("G1 creates the doctor account", status in (201, 409), (status, body[:300]))
+    discharge_report()
     sys.exit(1 if failures else 0)
 
 
@@ -1090,4 +1158,4 @@ def g5():
 
 
 {"m4": forensic, "hors": out_of_establishment, "integration": integration, "topicb": topic_b, "g5": g5,
- "login-setup": login_setup}.get(" ".join(sys.argv[1:]), main)()
+ "login-setup": login_setup, "selector-setup": selector_setup}.get(" ".join(sys.argv[1:]), main)()

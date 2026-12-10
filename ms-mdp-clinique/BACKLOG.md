@@ -6,11 +6,11 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Built:** Phases 1 to 4 of `implementation-plan.md`. **Not done:** Phase 5, the scenarios against the deployment.
 
-**Last checked locally (2026-12-10):** 326 Java tests and the Topic B end-to-end run (`verify/README.md`, mode F); 13 portal tests (not rerun, the portal has not changed). **G5's real discharge service run against ours** (mode G): all checks passed, one problem found with their `eventId` (Topic B, below).
+**Last checked locally (2026-12-10):** 326 Java tests and the Topic B end-to-end run (`verify/README.md`, mode F); 13 portal tests (not rerun, the portal has not changed). **From G1's space selector to our portal** (mode H) and the login rehearsal (mode E): all checks passed. **G5's real discharge service run against ours** (mode G): all checks passed, one problem found with their `eventId` (Topic B, below).
 
 **Git (2026-12-10):** our work up to `61f2473` is merged into `main` (pull request #11, `eeb325d`).
 
-**Next:** tell G5 what the run found (Topic B, below). Later, in its own session: the codebase cleanup (below).
+**Next:** send G1 our portal's address and role (they asked; the login from their selector passed locally, Portal sign-in). G5 has been sent what the run found (Topic B). Later, in its own session: the codebase cleanup (below).
 
 **Waiting on others**
 
@@ -22,13 +22,12 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 | S3 | Merge and run their fix for our `next` link |
 | Fraud service (`ms-ia-fraude`) | Fix the address it calls us at, and agree how it is allowed to read (below) |
 
-**To do on the deployment:** create the topics (Topic A; Topics B and C with their `.dlq`; `g4.discharge.sync-ack`), log into the portal with a real patient whose INS we hold, and run the alerts and S3's audit read through the live gateway.
-
-**To do before replying to G1:** test the portal login from their space selector (below, Portal sign-in).
+**To do on the deployment:** create the topics (Topic A; Topics B and C with their `.dlq`; `g4.discharge.sync-ack`), open the portal from G1's selector as a real patient whose INS we hold, and run the alerts and S3's audit read through the live gateway.
 
 **Open points on our side** (details in the sections below)
 - Known, left as is: a repeated `eventId` from G5 drops a discharge silently (Topic B).
-- Not viewed in a browser yet: the portal's multi-line report sections.
+- Not decided: logging out on G1's selector leaves an open portal tab signed in (Portal sign-in).
+- Noted, not fixed: portal report layout and two messages seen in the selector test (Portal sign-in).
 - Not decided: also send the doctor's INPE as `participant.individual.identifier` in our `Encounter`, which the fraud service reads (below).
 
 ## Codebase cleanup (later task)
@@ -62,15 +61,16 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **G1's space selector links to us (message and `main` `f5d87c1`, 2026-12-10):** a `PATIENT` gets a plain link to `http://172.16.1.224:5174/`, with no token passed. Nothing to change here: `main.tsx` already starts the login when the portal opens without a session, provided the image was built with `VITE_OIDC_AUTHORITY`. `MEDECIN` should keep going to G5: our portal only shows the signed-in patient's own dossier.
 
-**To do before answering G1 (decided 2026-12-10): test the login from their selector, then reply.** G1 asks us to confirm our frontend's address and roles. Test: build the portal with `VITE_OIDC_AUTHORITY`, sign in on the selector as a patient whose INS is in our database, click « Mon dossier médical », and check that the dossier opens in the new tab without asking for the CIN or the code again. Locally, G1's `space-selector-ui` also takes port 5174 (`strictPort`) and links to `http://172.16.1.224:5174/` unless built with `VITE_MDP_PORTAL_URL`: on one machine the two need different ports, and our redirect URI must still be one G1 registered or one set in the local `ms-identite-ins`. Reply to send once it passes:
+**Tested from G1's selector 2026-12-10, locally** (`verify/README.md`, mode H; `space-selector-ui` built unchanged, `main` `eeb325d`). A `PATIENT` signs in once with CIN and code, sees only « Mon dossier médical », and gets their own dossier in a new tab without being asked again. It works because both log in on the same identity session; no token passes between them. Reload keeps the session. A patient with no dossier with us gets an empty page. A `MEDECIN` is offered G5's portal only, and our address typed by hand shows them no dossier. On the server this still needs the image built with `VITE_OIDC_AUTHORITY`, and G1's SMTP.
 
-> Bonjour,
-> Pour mdp-portal (G4, dossier médical) :
-> 1. Adresse : http://172.16.1.224:5174/ (retour de connexion : `/auth/callback`).
-> 2. PATIENT → mdp-portal : c'est correct. La connexion se lance automatiquement à l'ouverture.
->
-> MEDECIN : à laisser vers G5. Notre portail n'affiche que le dossier du patient connecté.
-> DECLARANT_HOPITAL et MEMBRE_COMITE_CERT concernent d'autres services G4, qui vous répondront.
+**Logging out does not carry over** (seen in that run):
+- Logout in the portal: the selector tab stays signed in and still renews its token; its link then asks for the CIN again.
+- Logout on the selector: an open portal tab stays signed in, renews its token and shows the dossier after a reload; a new portal tab asks for the CIN. On a shared computer the dossier stays readable until that tab is closed or logged out. Not decided whether to change anything, or to raise it with G1.
+
+**Seen in the same run, ours. Decided 2026-12-10: noted only, not fixed for now.**
+- Each visit report section's first line follows its title on the same line (« Ordonnance de sortie : Ordonnance nécessaire : oui »). Line breaks and indentation are otherwise kept, at desktop and phone width.
+- A patient with no dossier reads « Vous n'avez pas accès à cette ressource ou à ce patient. »
+- A doctor on our address reads « Patient introuvable : {their e-mail} »: without an `ins` claim the portal asks for the dossier under the token's `sub`.
 
 ## Deployment MinIO image
 

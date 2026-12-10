@@ -12,6 +12,7 @@ Not part of the service. Dev-only, local-only, never deployed. Everything here u
   (+ `mongo`, `minio`, `kafka`), one network, built from source with relative paths. Both services
   share `IDENTITY_ISSUER=http://ms-identite-ins:8001` so the token `iss` validates.
 - `check.py` — the end-to-end checks (Python 3, standard library only; drives `docker compose exec`).
+- `login.mjs`, `selector-login.mjs` — the browser checks (modes E and H); `browser.mjs` is what they share.
 
 ## Prerequisites
 - Docker running; ports `8001` and `8012` free.
@@ -118,6 +119,24 @@ reception generates the invoice and confirms the departure; G5 publishes on `g5.
 acknowledgement, that the stay stays `finished` although G5's copy says `in-progress`, the visit report, the two
 discharge medicines seen by a pharmacist, the audit entry, Topic A, a redelivery and a Topic C dispensation, and
 prints the message size and the reads G5 made. The script needs an empty database: tear down before running it again.
+
+## Mode H — from G1's space selector to our portal
+`compose.selector.yml` adds G1's `space-selector-ui`, built unchanged, to mode E's stack. The selector's own dev and
+preview servers use `5174` like our portal, so here it is on `5173`, at `selector.lan`; its link is built to our
+portal and its login client (`g1-portal`) is given that address through environment settings. Ports `5173`, `5174`,
+`8001`, `8012` and `8080` must be free.
+```bash
+docker compose -p g4-login -f compose.yml -f compose.login.yml -f compose.selector.yml up -d --build
+node selector-login.mjs            # PASS/FAIL and SEEN lines for checks a to h, ends with ALL PASSED (about 2 minutes)
+node selector-login.mjs --browse   # the same by hand: a visible Chrome; the one-time codes are printed here
+docker compose -p g4-login -f compose.yml -f compose.login.yml -f compose.selector.yml down
+```
+It checks that a patient who signed in on the selector gets their own dossier in a new tab with no second CIN or code;
+the multi-line visit report (a G5-shaped discharge sent on Topic B) at desktop and phone width; reload; a patient with
+no dossier with us; and that a doctor is offered G5's portal, not ours. `SEEN` lines report what logging out on one side
+does to the other, and the messages shown: they pass or fail nothing. `SHOTS=folder` keeps screenshots.
+
+Not covered: the deployment addresses, Eureka, the real e-mail delivery of the code, and browsers other than Chrome.
 
 ## Java tests (no local JDK)
 From `ms-mdp-clinique/`, in Git Bash:

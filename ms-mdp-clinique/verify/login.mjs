@@ -5,16 +5,15 @@
 //   CHROME=/path/to/chrome node login.mjs
 //
 // Failures leave a screenshot and the network log in the folder printed at the end.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  HERE, check, claims, failures, openTab, send, sleep, stack, startChrome, waitFor,
+} from './browser.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const COMPOSE = ['compose', '-p', 'g4-login', '-f', path.join(HERE, 'compose.yml'),
-  '-f', path.join(HERE, 'compose.login.yml')];
+const { mongo, oneTimeCodes } = stack('compose.yml', 'compose.login.yml');
 const PORTAL = 'http://portal.lan:5174';
 const GATEWAY = 'http://gateway.lan:8080';
 const GATEWAY_FROM_HERE = 'http://127.0.0.1:8080';
@@ -24,150 +23,11 @@ const PDF = '%PDF-1.4 g4-verify test file\n';
 
 const OUT = mkdtempSync(path.join(tmpdir(), 'g4-login-'));
 const DOWNLOADS = path.join(OUT, 'downloads');
-const failures = [];
-const network = []; // every request the page made: {id, method, url, headers, body, status, location}
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function check(label, ok, detail = '') {
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${detail ? `  -> ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`);
-  if (!ok) failures.push(label);
-}
-
-async function waitFor(what, probe, seconds = 30) {
-  const deadline = Date.now() + seconds * 1000;
-  let last;
-  while (Date.now() < deadline) {
-    try {
-      const value = await probe();
-      if (value) return value;
-    } catch (error) {
-      last = error; // the page may be between two documents
-    }
-    await sleep(250);
-  }
-  throw new Error(`timed out waiting for ${what}${last ? ` (${last.message})` : ''}`);
-}
-
-// ------------------------------------------------------------------ docker
-
-function docker(args, input) {
-  const result = spawnSync('docker', [...COMPOSE, ...args], { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (result.status !== 0) throw new Error(`docker ${args.join(' ')}\n${result.stdout}${result.stderr}`);
-  return result.stdout;
-}
-
-const mongo = (script) => docker(['exec', '-T', 'mongo', 'mongosh', 'mdp', '--quiet', '--eval', script]).trim();
 
 const storedConsent = () =>
   mongo("print(db.patients.findOne({_id:'pat-900'}).research_consent.granted)") === 'true';
 
-const oneTimeCodes = () =>
-  [...docker(['logs', '--no-color', 'ms-identite-ins']).matchAll(/One-time password for \S+ \(account \d+\): (\d+)/g)]
-    .map((match) => match[1]);
-
-// ------------------------------------------------------------------ Chrome over the DevTools protocol
-
-let socket;
-let nextId = 0;
-const waiting = new Map();
-const listeners = [];
-
-function send(method, params = {}, sessionId) {
-  const id = ++nextId;
-  socket.send(JSON.stringify({ id, method, params, sessionId }));
-  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject, method }));
-}
-
-async function startChrome() {
-  if (!existsSync(CHROME)) throw new Error(`Chrome not found at ${CHROME} (set CHROME)`);
-  const profile = path.join(OUT, 'profile');
-  const child = spawn(CHROME, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server',
-    '--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable',
-    `--user-data-dir=${profile}`, '--remote-debugging-port=0',
-    '--host-resolver-rules=MAP portal.lan 127.0.0.1, MAP gateway.lan 127.0.0.1',
-    'about:blank',
-  ], { stdio: 'ignore' });
-  const portFile = path.join(profile, 'DevToolsActivePort');
-  const [port, wsPath] = await waitFor('Chrome to start', () =>
-    existsSync(portFile) && readFileSync(portFile, 'utf8').trim().split('\n').length === 2
-      && readFileSync(portFile, 'utf8').trim().split('\n'));
-  socket = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = () => reject(new Error('cannot connect to Chrome'));
-  });
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    if (message.id) {
-      const call = waiting.get(message.id);
-      waiting.delete(message.id);
-      if (message.error) call.reject(new Error(`${call.method}: ${message.error.message}`));
-      else call.resolve(message.result);
-    } else {
-      listeners.forEach((listener) => listener(message));
-    }
-  };
-  return child;
-}
-
-async function openTab() {
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const log = [];
-  listeners.push(({ method, params, sessionId: from }) => {
-    if (from !== sessionId) return;
-    if (method === 'Network.requestWillBeSent') {
-      const previous = log.findLast((entry) => entry.id === params.requestId);
-      if (previous && params.redirectResponse) {
-        previous.status = params.redirectResponse.status;
-        previous.location = params.redirectResponse.headers.Location ?? params.redirectResponse.headers.location;
-      }
-      const { method: verb, url, headers, postData } = params.request;
-      log.push({ id: params.requestId, method: verb, url, headers, body: postData });
-    } else if (method === 'Network.responseReceived') {
-      const entry = log.findLast((e) => e.id === params.requestId);
-      if (entry) entry.status = params.response.status;
-    } else if (method === 'Network.loadingFailed') {
-      const entry = log.findLast((e) => e.id === params.requestId);
-      if (entry) entry.failed = params.blockedReason || params.corsErrorStatus?.corsError || params.errorText;
-    }
-  });
-  await send('Page.enable', {}, sessionId);
-  await send('Network.enable', {}, sessionId);
-
-  const evaluate = async (expression) => {
-    const { result, exceptionDetails } = await send('Runtime.evaluate',
-      { expression, returnByValue: true, awaitPromise: true }, sessionId);
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  };
-  return {
-    targetId,
-    log,
-    evaluate,
-    navigate: (url) => send('Page.navigate', { url }, sessionId),
-    reload: () => send('Page.reload', {}, sessionId),
-    url: () => evaluate('location.href'),
-    text: () => evaluate('document.body ? document.body.innerText : ""'),
-    exists: (selector) => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`),
-    click: (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`),
-    clickButton: (label) => evaluate(
-      `[...document.querySelectorAll('button, a')].find((e) => e.textContent.trim() === ${JSON.stringify(label)}).click()`),
-    fill: (selector, value) => evaluate(
-      `document.querySelector(${JSON.stringify(selector)}).value = ${JSON.stringify(value)}`),
-    session: () => evaluate("JSON.parse(sessionStorage.getItem('mdp_oidc_session'))"),
-    screenshot: async (name) => {
-      const { data } = await send('Page.captureScreenshot', {}, sessionId);
-      writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(data, 'base64'));
-    },
-  };
-}
-
 // ------------------------------------------------------------------ what the checks look at
-
-const claims = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
 
 const tokenCalls = (tab, grant) => tab.log.filter((entry) => entry.method === 'POST'
   && entry.url === `${GATEWAY}/oauth2/token` && new URLSearchParams(entry.body).get('grant_type') === grant);
@@ -198,7 +58,7 @@ async function run(label, tab, body) {
     check(label, false, error.message);
   }
   if (failures.some((failure) => failure.startsWith(label.slice(0, 2)))) {
-    await tab.screenshot(`fail-${label[0]}`).catch(() => undefined);
+    await tab.screenshot(path.join(OUT, `fail-${label[0]}.png`)).catch(() => undefined);
     console.log(`     at ${await tab.url().catch(() => '?')}`);
     console.log(`     page: ${JSON.stringify((await tab.text().catch(() => '')).slice(0, 300))}`);
     for (const entry of tab.log.slice(-8)) {
@@ -343,7 +203,7 @@ if (setup.status !== 0) {
   process.exit(1);
 }
 
-const chrome = await startChrome();
+const chrome = await startChrome({ out: OUT, hosts: ['portal.lan', 'gateway.lan'] });
 try {
   const tab = await openTab();
   tabs.push(tab);
