@@ -9,6 +9,7 @@ import { getAccessToken, setDevToken } from '../../shared/auth/session';
 import LoginButton from '../../shared/auth/LoginButton';
 import StockRegister from './StockRegister';
 import StockJournal from './StockJournal';
+import DispensationPage from './DispensationPage';
 import PharmacistShortagesPage from '../safety/pages/PharmacistShortagesPage';
 import PharmacovigilancePage from '../safety/pages/PharmacovigilancePage';
 import SalesImportPage from '../collecte/pages/SalesImportPage';
@@ -21,6 +22,7 @@ const home = '/pharmacien';
 const legacyShortages = home + '/ruptures';
 const pharmacistShortages = home + '/securite-sanitaire/ruptures';
 const pages = {
+  [home + '/dispensation']: ['Dispensation', 'Délivrer une prescription', 'Retrouvez une prescription active et confirmez la remise.', 'pill'],
   [home]: ['Tableau de bord', 'Espace pharmacien', 'Accédez aux opérations de votre officine.', 'grid'],
   [home + '/stocks']: ['Stocks', 'Gestion du stock', 'Suivi des quantités disponibles et des mouvements de votre officine.', 'box'],
   [home + '/mouvements']: ['Mouvements', 'Historique des mouvements', 'Journal chronologique des entrées, sorties et corrections.', 'menu'],
@@ -75,9 +77,10 @@ export default function StocksPage({ path }) {
           {offices.data?.length === 0 && <div className="registry-card pharmacist-empty"><h2>Aucune officine ne vous est affectée.</h2><p>Contactez l’administration.</p></div>}
           {office && <>
             {path === home ? <div className="pharmacist-links">
-              {Object.entries(pages).slice(1).map(([link, [, title, description, icon, navLabel]]) =>
+              {Object.entries(pages).filter(([link]) => link !== home).map(([link, [, title, description, icon, navLabel]]) =>
                 <a className="registry-card" key={link} href={link}><Icon name={icon} /><strong>{navLabel || title}</strong><small>{description}</small></a>)}
             </div> : pagePath.endsWith('/mouvements') ? <StockJournal key={office.code} office={office} token={token} />
+              : pagePath === home + '/dispensation' ? <DispensationPage key={office.code} office={office} token={token} />
               : pagePath === pharmacistShortages ? <PharmacistShortagesPage key={office.code} office={office} token={token} />
               : pagePath === home + '/securite-sanitaire/pharmacovigilance' ? <PharmacovigilancePage key={office.code} office={office} token={token} />
               : pagePath === pharmacistSales ? <SalesImportPage key={office.code} office={office} token={token} />
