@@ -219,7 +219,7 @@ Le service FastAPI expose les routes ci-dessous (voir `app/main.py`). Toutes exi
 
 > **Chemin via la gateway :** la route gateway `ms-entrepot-omop` (`Path=/api/v1/entrepot/**`, `lb://ms-entrepot-omop`, `api-gateway/src/main/resources/application.yml`) transmet le chemin **sans le modifier**. Le service servant ses routes sans préfixe (`/ingest/fhir`, …), la correspondance exacte préfixe/route reste **à confirmer** avec G1.
 
-**Réponses de `POST /ingest/fhir`**
+**Réponses de `POST /api/v1/entrepot/ingest/fhir`**
 
 > ⚠️ **Changement de contrat HTTP ** — à communiquer 
 > consommateur de l'API : le succès renvoie désormais **`200`** (et non `201`) avec le
@@ -307,7 +307,7 @@ Si `vocab` ou un schéma protégé comme `analytics` est créé ultérieurement,
 | Routage          | Établissement connu → bon schéma ; établissement inconnu → statut `sans_region` (HTTP `200`, aucune écriture) |
 | Conversion       | Un Bundle d'exemple produit les bonnes lignes dans les bonnes tables, avec les bons concepts OMOP       |
 | Sécurité         | Jeton absent, expiré, mauvais `iss` ou mauvais `aud` → `401` ; client non autorisé → `403`              |
-| Qualité          | Un défaut volontairement introduit apparaît dans `GET /quality/reports`                                 |
+| Qualité          | Un défaut volontairement introduit apparaît dans `GET /api/v1/entrepot/quality/reports`                 |
 
 ## 11. Points ouverts
 

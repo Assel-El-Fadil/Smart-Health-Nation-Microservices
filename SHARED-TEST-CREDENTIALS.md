@@ -12,14 +12,15 @@ c5ec1788456952235dd4beb39a5d56e60508452f00300ef60fabdb31bf29f7c1
 
 ## Platform addresses
 
-Replace `<gateway>` with the gateway host (e.g. `192.168.1.10`).
+Shared deployment plan: the gateway is `172.16.1.242`, the identity service `172.16.1.243`, the registry `172.16.1.241`. Locally, use `localhost` instead.
 
 | What | Value |
 |---|---|
-| Token endpoint | `POST http://<gateway>:8080/oauth2/token` |
-| Issuer (`iss`) | `http://<gateway>:8080` |
-| Audience (`aud`) | `platform-api` |
-| Public keys (JWKS), to validate tokens | `http://<gateway>:8080/oauth2/jwks` (or the OIDC discovery `http://<gateway>:8080/.well-known/openid-configuration`) |
+| Token endpoint (`IDENTITY_TOKEN_URI`) | `POST http://172.16.1.242:8080/oauth2/token` |
+| Issuer (`iss`, `IDENTITY_ISSUER`) | `http://172.16.1.242:8080` (the gateway, **not** `172.16.1.243:8001`) |
+| Audience (`aud`, `IDENTITY_AUDIENCE`) | `platform-api` |
+| Public keys (JWKS, `IDENTITY_JWK_SET_URI`) | `http://172.16.1.243:8001/oauth2/jwks` (or through the gateway: `http://172.16.1.242:8080/oauth2/jwks`) |
+| Eureka | `http://172.16.1.241:8761/eureka/` |
 
 You do not need any key from G1 to validate tokens: your JWT library downloads the public keys from the JWKS URL.
 
@@ -33,7 +34,8 @@ You do not need any key from G1 to validate tokens: your JWT library downloads t
 | `ms-macert-soc` | `comptes.lecture` | G4 S3 | **Read** professional accounts (`GET /api/v1/ins/comptes/**`, no patients, no super admins); call S1, S2, S4 |
 | `ms-certification-dm-ia` | *(none)* | G4 S2 | Send committee decisions to S3 (S3 checks `sub`) |
 | `ms-identite-ins`, `ms-ia-fraude` | *(none)* | G1 | Send security alerts to S3 |
-| `ms-citizen-multilingual`, `ms-pharmacy-sentinel` | *(none)* | G2 | Send security alerts to S3 |
+| `ms-pharmacy-sentinel` | `comptes.lecture comptes.pharmaciens.creation comptes.pharmaciens.association` (ask for all three) | G2 | **Read** accounts; **create** a pharmacist account (`POST /api/v1/ins/comptes/pharmaciens`); with `comptes.pharmaciens.association` the same POST adds the PHARMACIEN role to an existing account (same e-mail; refused for SUPER_ADMIN, inactive accounts, other e-mail, role already held), otherwise an existing CIN gets 409 `CIN_DEJA_UTILISE`; check a CIN first with `GET /api/v1/ins/comptes/pharmaciens/verification-cin?cin=…`; without `scope`: send security alerts to S3 |
+| `ms-citizen-multilingual` | *(none)* | G2 | Send security alerts to S3 |
 | `ms-health-data-exchange` | *(none)* | G5 | Send security alerts to S3 |
 
 Use **your own** `client_id`: the token's `sub` is the `client_id`, and the receiving services check it. A client gets only its own scope; asking for another one is refused (`400 invalid_scope`).
@@ -43,6 +45,9 @@ SECRET=c5ec1788456952235dd4beb39a5d56e60508452f00300ef60fabdb31bf29f7c1
 # with a scope
 curl -s -u ms-macert-soc:$SECRET -d grant_type=client_credentials -d scope=comptes.lecture \
      http://<gateway>:8080/oauth2/token
+# several scopes: space-separated (here %20)
+curl -s -u ms-pharmacy-sentinel:$SECRET -d grant_type=client_credentials \
+     -d scope=comptes.lecture%20comptes.pharmaciens.creation%20comptes.pharmaciens.association http://<gateway>:8080/oauth2/token
 # without a scope
 curl -s -u ms-certification-dm-ia:$SECRET -d grant_type=client_credentials \
      http://<gateway>:8080/oauth2/token

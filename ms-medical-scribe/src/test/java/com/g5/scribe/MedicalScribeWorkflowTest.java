@@ -26,7 +26,7 @@ class MedicalScribeWorkflowTest {
  @org.springframework.test.context.bean.override.mockito.MockitoSpyBean com.g5.scribe.client.ClinicalStructuringClient structurer;
  static final String BASE="/api/v1/scribe/jobs";
  static final String REPORT="{\"motif\":\"Suivi fictif\",\"observations\":\"Fatigue fictive\",\"evaluation\":\"A evaluer\",\"plan\":\"Suivi\"}";
- private MockHttpServletRequestBuilder doctor(MockHttpServletRequestBuilder r){return r.with(user("INPE-TEST").roles("DOCTOR"));}
+ private MockHttpServletRequestBuilder doctor(MockHttpServletRequestBuilder r){return r.with(user("INPE-TEST").roles("MEDECIN"));}
  private String createJob() throws Exception {
   var r=mvc.perform(doctor(post(BASE)).contentType("application/json").content("{\"patientIns\":\"INS-FICTIF-001\",\"encounterId\":\"CONSULT-FICTIVE-001\"}"))
    .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("CREATED")).andReturn();
@@ -36,7 +36,7 @@ class MedicalScribeWorkflowTest {
  }
  private String transcribed() throws Exception {
   String id=createJob();
-  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2,3})).with(user("INPE-TEST").roles("DOCTOR")))
+  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2,3})).with(user("INPE-TEST").roles("MEDECIN")))
    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("TRANSCRIBED")).andExpect(jsonPath("$.transcription").isNotEmpty());return id;
  }
  private String ready() throws Exception {
@@ -53,7 +53,7 @@ class MedicalScribeWorkflowTest {
  @Test void noRecordingWithoutAuthorization() throws Exception {
   var r=mvc.perform(doctor(post(BASE)).contentType("application/json").content("{\"patientIns\":\"INS-FICTIF-001\",\"encounterId\":\"CONSULT-FICTIVE-001\"}")).andExpect(status().isCreated()).andReturn();
   String id=mapper.readTree(r.getResponse().getContentAsString()).path("id").asText();
-  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2,3})).with(user("INPE-TEST").roles("DOCTOR"))).andExpect(status().isConflict());
+  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2,3})).with(user("INPE-TEST").roles("MEDECIN"))).andExpect(status().isConflict());
  }
  @Test void unknownConsultationForbidden() throws Exception {
   mvc.perform(doctor(post(BASE)).contentType("application/json").content("{\"patientIns\":\"INS-UNKNOWN\",\"encounterId\":\"OTHER\"}")).andExpect(status().isForbidden());
@@ -64,12 +64,20 @@ class MedicalScribeWorkflowTest {
  @Test void dischargeHandoffCannotPublishFromScribe() throws Exception {
   var r=mvc.perform(doctor(post(BASE)).contentType("application/json").content("{\"patientIns\":\"INS-FICTIF-001\",\"encounterId\":\"CONSULT-FICTIVE-001\",\"sourceWorkflow\":\"HOSPITAL_DISCHARGE\"}")).andExpect(status().isCreated()).andReturn();
   String id=mapper.readTree(r.getResponse().getContentAsString()).path("id").asText();
+  mvc.perform(doctor(get(BASE+"/"+id+"/handoff"))).andExpect(status().isConflict());
   mvc.perform(doctor(post(BASE+"/"+id+"/recording-authorization")).contentType("application/json").content("{\"confirmed\":true}"));
-  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1})).with(user("INPE-TEST").roles("DOCTOR"))).andExpect(status().isOk());
+  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1})).with(user("INPE-TEST").roles("MEDECIN"))).andExpect(status().isOk());
   mvc.perform(doctor(post(BASE+"/"+id+"/structure"))).andExpect(status().isOk());
+  mvc.perform(doctor(put(BASE+"/"+id+"/draft")).contentType("application/json").content(REPORT)).andExpect(status().isOk());
   mvc.perform(doctor(post(BASE+"/"+id+"/validate")).contentType("application/json").content("{\"confirmed\":true}")).andExpect(status().isOk());
   mvc.perform(doctor(post(BASE+"/"+id+"/publish"))).andExpect(status().isConflict());
-  mvc.perform(doctor(get(BASE+"/"+id+"/handoff"))).andExpect(status().isOk()).andExpect(jsonPath("$.published").value(false)).andExpect(jsonPath("$.idempotencyKey").value(id));
+  mvc.perform(doctor(get(BASE+"/"+id+"/handoff"))).andExpect(status().isOk())
+   .andExpect(jsonPath("$.published").value(false)).andExpect(jsonPath("$.idempotencyKey").value(id))
+   .andExpect(jsonPath("$.patientIns").value("INS-FICTIF-001"))
+   .andExpect(jsonPath("$.encounterId").value("CONSULT-FICTIVE-001"))
+   .andExpect(jsonPath("$.validatedBy").value("INPE-TEST"))
+   .andExpect(jsonPath("$.validatedAt").isNotEmpty())
+   .andExpect(jsonPath("$.draft.motif_consultation").value("Suivi fictif"));
  }
   @Test void generationFailureIsPersistedAndRetriable() throws Exception {
   String id=transcribed();doThrow(new com.g5.scribe.exception.AiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,"AI_RATE_LIMIT","Quota Groq atteint")).doCallRealMethod().when(structurer).structure(anyString());
@@ -86,8 +94,8 @@ class MedicalScribeWorkflowTest {
  }
   @Test void recordingCanBeAuthorizedAgainAfterDraft() throws Exception {
   String id=ready();mvc.perform(doctor(post(BASE+"/"+id+"/recording-authorization")).contentType("application/json").content("{\"confirmed\":true}")).andExpect(status().isOk());
-  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2})).with(user("INPE-TEST").roles("DOCTOR"))).andExpect(status().isConflict());
-  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2})).param("replaceExisting","true").with(user("INPE-TEST").roles("DOCTOR"))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("TRANSCRIBED")).andExpect(jsonPath("$.draft").doesNotExist());
+  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2})).with(user("INPE-TEST").roles("MEDECIN"))).andExpect(status().isConflict());
+  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2})).param("replaceExisting","true").with(user("INPE-TEST").roles("MEDECIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("TRANSCRIBED")).andExpect(jsonPath("$.draft").doesNotExist());
  }
  @Test void reformulationOnlyProposesAndValidatedVersionIsProtected() throws Exception {
   String id=ready();var current=mvc.perform(doctor(get(BASE+"/"+id+"/draft"))).andReturn().getResponse().getContentAsString();
@@ -130,7 +138,7 @@ class MedicalScribeWorkflowTest {
   @Test void failedReplacementKeepsSavedDraftAndTranscription() throws Exception {
   String id=ready();var original=mvc.perform(doctor(get(BASE+"/"+id+"/draft"))).andReturn().getResponse().getContentAsString();
   doThrow(new com.g5.scribe.exception.AiException(org.springframework.http.HttpStatus.BAD_GATEWAY,"AI_UNAVAILABLE","Fournisseur indisponible")).when(speechClient).transcribe(any(byte[].class),anyString());
-  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2})).param("replaceExisting","true").with(user("INPE-TEST").roles("DOCTOR"))).andExpect(status().isBadGateway()).andExpect(jsonPath("$.status").value("DRAFT_READY")).andExpect(jsonPath("$.transcription").isNotEmpty());
+  mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","demo.webm","audio/webm",new byte[]{1,2})).param("replaceExisting","true").with(user("INPE-TEST").roles("MEDECIN"))).andExpect(status().isBadGateway()).andExpect(jsonPath("$.status").value("DRAFT_READY")).andExpect(jsonPath("$.transcription").isNotEmpty());
   mvc.perform(doctor(get(BASE+"/"+id+"/draft"))).andExpect(content().json(original));
  }
  @Test void presentationIsSavedAndFrozenAfterValidation() throws Exception {
@@ -195,14 +203,14 @@ class MedicalScribeWorkflowTest {
   String id=ready();mvc.perform(doctor(post(BASE+"/"+id+"/validate")).contentType("application/json").content("{\"confirmed\":false}")).andExpect(status().isBadRequest());
  }
  @Test void anotherDoctorCannotAccessJob() throws Exception {
-  String id=ready();mvc.perform(get(BASE+"/"+id).with(user("OTHER").roles("DOCTOR"))).andExpect(status().isForbidden());
+  String id=ready();mvc.perform(get(BASE+"/"+id).with(user("OTHER").roles("MEDECIN"))).andExpect(status().isForbidden());
  }
  @Test void defaultSecurityRejectsAnonymousAndSpoofedIdentity() throws Exception {
   mvc.perform(get(BASE+"/unknown").header("X-Doctor-Inpe","INPE-TEST")).andExpect(status().isUnauthorized());
  }
  @Test void invalidRequestsAndAudioAreRejected() throws Exception {
   mvc.perform(doctor(post(BASE)).contentType("application/json").content("{}")).andExpect(status().isBadRequest());
-  String id=createJob();mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","x.txt","text/plain",new byte[]{1})).with(user("INPE-TEST").roles("DOCTOR"))).andExpect(status().isUnsupportedMediaType());
+  String id=createJob();mvc.perform(multipart(BASE+"/"+id+"/audio").file(new MockMultipartFile("audio","x.txt","text/plain",new byte[]{1})).with(user("INPE-TEST").roles("MEDECIN"))).andExpect(status().isUnsupportedMediaType());
  }
  @Test void validatedReportIsImmutable() throws Exception {
   String id=validated();mvc.perform(doctor(put(BASE+"/"+id+"/draft")).contentType("application/json").content(REPORT)).andExpect(status().isConflict());

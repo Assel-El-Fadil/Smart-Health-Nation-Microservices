@@ -25,17 +25,35 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/docs", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                        .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> {}));
+                        .requestMatchers("/api/v1/discharge/stats").hasAuthority("SCOPE_stats.read")
+                        .requestMatchers("/api/v1/discharge/**").hasRole("MEDECIN")
+                        .requestMatchers("/api/reception/**").hasRole("RECEPTIONNISTE")
+                        .anyRequest().denyAll())
+                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> {
+                    var converter = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter();
+                    converter.setJwtGrantedAuthoritiesConverter(token -> {
+                        var authorities = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>();
+                        authorities.addAll(new org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter().convert(token));
+                        Object roles = token.getClaim("roles");
+                        if (roles instanceof java.util.List<?> list) {
+                            authorities.addAll(list.stream().filter(r -> "MEDECIN".equals(r) || "RECEPTIONNISTE".equals(r))
+                                    .map(r -> (org.springframework.security.core.GrantedAuthority) new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + r)).toList());
+                        }
+                        return authorities;
+                    });
+                    jwt.jwtAuthenticationConverter(converter);
+                }));
         LocalIdentityFilter local = localFilter.getIfAvailable();
         if (local != null) http.addFilterBefore(local, BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 
     @Bean @Profile("local & !mysql & !prod & !production")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "discharge.auth.mode", havingValue = "mock")
     LocalIdentityFilter localIdentityFilter() { return new LocalIdentityFilter(); }
 
     @Bean @Profile("local & !mysql & !prod & !production")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "discharge.auth.mode", havingValue = "mock")
     FilterRegistrationBean<LocalIdentityFilter> disableServletRegistration(LocalIdentityFilter filter) {
         FilterRegistrationBean<LocalIdentityFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
