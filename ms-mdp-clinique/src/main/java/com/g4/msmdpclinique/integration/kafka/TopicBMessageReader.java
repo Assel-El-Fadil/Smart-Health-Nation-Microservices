@@ -30,8 +30,8 @@ public class TopicBMessageReader {
         this.mapper = mapper;
     }
 
-    /** A readable message. {@code dischargeId} may be null; it is only echoed in the acknowledgement. */
-    public record Finalized(String eventId, Long dischargeId, DischargeBundleMapper.Discharge discharge) {
+    /** A readable message. */
+    public record Finalized(String eventId, DischargeBundleMapper.Discharge discharge) {
     }
 
     /** @throws TopicBRejected when the message is unreadable or cannot be stored */
@@ -54,7 +54,7 @@ public class TopicBMessageReader {
         }
         try {
             String fallbackId = "g5-" + (message.dischargeId() == null ? "discharge" : message.dischargeId());
-            return new Finalized(eventId, message.dischargeId(),
+            return new Finalized(eventId,
                     mapper.map(message.bundle(), occurredAt(message.occurredAt()), fallbackId));
         } catch (BadRequestException | IllegalArgumentException invalid) {
             throw rejected(invalid.getMessage());

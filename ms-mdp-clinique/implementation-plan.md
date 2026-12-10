@@ -166,7 +166,7 @@ Open on `POST Observation`:
 - A `valueString` result has no unit (the seed's `"140/90"` has `mmHg`).
 - Fields we do not store (`note`, `interpretation`, `component`…) are ignored without an error.
 - No idempotency key: a request sent twice creates two observations.
-- To align with the read side: the `201` shape (`ObservationMapper.toFhirSummary`).
+- The `201` shape (`ObservationMapper.toFhirSummary`) differs from the read one (no LOINC `system`, another date format). Merging them would change the response: not decided.
 
 **Person 1 — reads out to full catalog** ✅
 - Remaining GETs: `Observation`, `Condition`, `AllergyIntolerance`, `MedicationRequest` (+ `status=active`), `MedicationDispense`, `DiagnosticReport`, `DocumentReference`, `Composition`
@@ -217,7 +217,7 @@ Open on `POST Observation`:
   - Upsert Patient doc + upsert each Consultation doc; text and JSON documents make the visit report, files go to MinIO
   - On a patient or consultation we already hold, our values win; the discharge prescription also becomes `active` prescriptions
   - Log AuditEvent (`system`, `groupe-e.unknown`)
-  - Idempotence: skip an `eventId` already applied; answer `SUCCESS` / `FAILED` on `g4.discharge.sync-ack`
+  - Idempotence: skip an `eventId` already applied. No answer goes back to G5
   - If `patient.research_consent.granted == true`, trigger Topic A publish
 - ✅ **Topic C consumer** (dispensation from G2; name TBD, candidate `g2.dispensation.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6). Built, and it publishes on Topic A through `DossierPublicationService`
   - Read the nine required values from the FHIR `MedicationDispense`; ignore the rest
@@ -226,14 +226,14 @@ Open on `POST Observation`:
   - AuditEvent `dispensation_recorded` (agent: system `groupe-b.pharmacy-sentinel`); reject only unreadable messages, a missing required value or an unknown prescription, to `<topic>.dlq` with an `outcome=4` event
   - Add the indexes `prescriptions.id` and `prescriptions.dispensations.identifier`; trigger Topic A if consent granted
   - ✅ The `MedicationDispense` read mapper exposes the new `identifier` and reports the dispensed drug
-- ✅ **Topic A producer**: `g4.dossier.research-consented`. Built for the write paths we own (MedicationRequest, AllergyIntolerance, Composition, Observation, Topic C dispensation) as `DossierPublicationService` → `TopicAProducer`, and the Topic B consumer calls it too
+- ✅ **Topic A producer**: `g4.dossier.research-consented`. Built for the write paths we own (MedicationRequest, AllergyIntolerance, Composition, Observation, DocumentReference, Topic C dispensation; not Encounter create / PATCH) as `DossierPublicationService` → `TopicAProducer`, and the Topic B consumer calls it too
   - Payload: the patient's full dossier as a **FHIR R4 Bundle** — reuse Person 1's `EverythingService`/mappers (the `$everything` serialization, extended with `Organization` + `DiagnosticReport`); do not re-serialize in the producer
   - `Patient.identifier.system = urn:ma:ins`, `Organization.identifier.system = urn:ma:etablissement`
   - Exclude: attached-file binaries (`DocumentReference` only), AuditEvent, consent field
   - Key: patient INS
-  - Trigger: every durable write on a consented patient (from write endpoints + from Topic B consume)
+  - Trigger: a durable write on a consented patient (from the clinical write endpoints + from Topic B consume)
   - ✅ Person 1's FHIR read side (`EverythingService`, incl. `Organization`/`DiagnosticReport`) is in, and the producer reuses it
-- ✅ Trigger hooked into every write path we own, and into the Topic B consumer
+- ✅ Trigger hooked into the clinical write paths and the Topic B consumer
 
 **Done when**
 - A mock Topic B message merges into Mongo cleanly, including a replay
@@ -319,12 +319,12 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `inpe` claim in G1 JWT | G1 | ✅ Confirmed Dec 3 | — |
 | `ms-mdp-clinique` `client_credentials` client (`sub=ms-mdp-clinique`) for outbound S3 alerts | G1 | ✅ Done Dec 5 — `aud=platform-api`, no scope; token at `/oauth2/token` (15-min), dev secret `mdp-clinique-secret` | Prod secret sent privately; gateway IP is Proxmox-dependent |
 | S3 maCERT M4 auth | S3 (G4) | ✅ Confirmed Dec 5: accept `sub=ms-macert-soc` on `AuditEvent` only; `agent` search = G1 uid | — |
-| Topic B payload shape | G5 | ✅ FHIR R4 Bundle in G5's envelope; publisher in class `main` `eb0fe1f` | Not yet run with their service |
-| Topic B name | G5 | ✅ `g5.discharge.finalized` (2026-12-10) | They do not listen to our answer yet |
+| Topic B payload shape | G5 | ✅ FHIR R4 Bundle in G5's envelope; publisher in class `main` `eb0fe1f` | Run with their service locally 2026-12-10 (`verify/README.md`, mode G) |
+| Topic B name | G5 | ✅ `g5.discharge.finalized` (2026-12-10) | G5 expects no answer from us |
 | Topic A consumer lives | G3 (`ms-entrepot-omop`) | ✅ Confirmed 2026-12-07 (reader built) | Listens on `g4.dossier.research-consented` |
 | Topic A payload format | G3 (`ms-entrepot-omop`) | ✅ Decided: **FHIR R4 Bundle** (G3 required it + teacher ask) | Reuse read-side `EverythingService` (+ `Organization`/`DiagnosticReport` + `system` fields); topic name and INS key settled with G3 (2026-12-09) |
 | `etablissements.csv` referential (one establishment code across the platform) | G3 (owns CSV) + G1 (emits it in `etablissement_actif`) + G5 (sends it as `serviceProvider`) | ✅ Resolved 2026-12-09 — G1 verified (class `main` `e8f5fee`), G5 confirmed | `organizations.json` holds G3's 9 codes; demo re-based on `CHU-RAB-01`. `ACCES_HORS_ETABLISSEMENT`, which needed them, is built. Pharmacies are not in the CSV |
-| G1 exact role string list | G1 | 🔸 Open | Grep V6 migration + ask on GC; `PermissionMatrix` is one edit if strings change |
+| G1 exact role string list | G1 | ✅ Used as emitted, checked with real tokens (`verify/README.md`) | `PermissionMatrix` is one edit if strings change |
 | PATIENT accounts in G1 | G1 | ✅ Done — accounts are created from an INS (`/api/v1/ins/comptes/patients`) and tokens carry `ins` | Tried with a real token 2026-12-08 (reads and consent) |
 | Portal OIDC client `mdp-portal` | G1 | ✅ Registered 2026-12-10 | Left: SMTP on the server, then the login test on the deployment |
 | `ms-macert-soc` `client_credentials` client, for S3's `AuditEvent` read | G1 | ✅ Merged into this branch 2026-12-09 (class `main` `e8f5fee`) | We check only `sub=ms-macert-soc`; shared test secret in `SHARED-TEST-CREDENTIALS.md`; run by the real S3 on 2026-12-09 (local, dev secret, no gateway); not yet against the live gateway |

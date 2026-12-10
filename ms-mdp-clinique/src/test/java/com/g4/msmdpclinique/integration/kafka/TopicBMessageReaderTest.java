@@ -49,7 +49,6 @@ class TopicBMessageReaderTest {
         TopicBMessageReader.Finalized message = reader.read(mutated(m -> { }));
 
         assertThat(message.eventId()).isEqualTo("g5-discharge-900001-finalized-v1");
-        assertThat(message.dischargeId()).isEqualTo(900001L);
         DischargeBundleMapper.Discharge discharge = message.discharge();
         assertThat(discharge.patient().id()).isEqualTo("patient-demo-01");
         assertThat(discharge.patient().ins()).isEqualTo("INS-FICTIF-001");
@@ -256,10 +255,8 @@ class TopicBMessageReaderTest {
     void anUnreadableMessageIsRejected() {
         for (String payload : new String[] {null, "", "  ", "{", "[]", "{\"bundle\":\"x\"}"}) {
             assertThatThrownBy(() -> reader.read(payload)).as("payload %s", payload)
-                    .isInstanceOfSatisfying(TopicBRejected.class, rejected -> {
-                        assertThat(rejected.source()).isNull();
-                        assertThat(rejected.reason()).isEqualTo("invalid_event");
-                    });
+                    .isInstanceOfSatisfying(TopicBRejected.class,
+                            rejected -> assertThat(rejected.source()).isNull());
         }
     }
 

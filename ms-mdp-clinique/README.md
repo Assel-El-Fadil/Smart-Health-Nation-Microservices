@@ -27,7 +27,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | `/health`, `/metrics`, `/docs` | |
 | `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
 | Dispensations : consommation du Topic C (événement Kafka de G2), rejets sur `<topic>.dlq` | |
-| Topic B : dossiers de sortie de G5 (`g5.discharge.finalized`), documents de sortie ajoutés au compte rendu, ordonnance de sortie enregistrée comme prescriptions actives, réponse sur `g4.discharge.sync-ack` | |
+| Topic B : dossiers de sortie de G5 (`g5.discharge.finalized`), documents de sortie ajoutés au compte rendu, ordonnance de sortie enregistrée comme prescriptions actives | |
 | Alertes vers S3 (`ms-macert-soc`) : accès anormal, accès hors établissement | |
 | Portail patient (dossier, fichiers, consentement) avec connexion OIDC via G1 | |
 | Topic A : publication du dossier complet (Bundle FHIR, clé = INS) à chaque écriture sur un patient ayant consenti à la recherche | |
@@ -59,7 +59,7 @@ Arrêt, en conservant les données :
 docker compose down
 ```
 
-La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic A (`g4.dossier.research-consented`), le Topic B (`g5.discharge.finalized`), le Topic C (`g2.dispensation.completed`), leurs topics de rebut (`.dlq`) et la réponse à G5 (`g4.discharge.sync-ack`), car le broker ne crée pas de topic tout seul.
+La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic A (`g4.dossier.research-consented`), le Topic B (`g5.discharge.finalized`), le Topic C (`g2.dispensation.completed`) et les topics de rebut (`.dlq`) de B et C, car le broker ne crée pas de topic tout seul.
 
 L'image `minio/minio` n'est plus téléchargeable : la pile utilise la version de Chainguard (`cgr.dev/chainguard/minio`), figée par son empreinte. La signature de l'éditeur n'a pas été vérifiée : à réserver au développement local.
 
@@ -358,7 +358,7 @@ Réponse `200` avec le scope, `403` sans le scope, `401` sans jeton. Le corps ne
 
 ## 5. Données
 
-Collections : `patients`, `consultations`, `audit_events`, plus `counters` pour la numérotation.
+Collections : `patients`, `consultations`, `audit_events`, plus trois collections techniques : `counters` (numérotation), `topic_b_events` (sorties de G5 déjà appliquées) et `macert_alerts` (alertes à envoyer à S3).
 
 Au démarrage en profil `dev`, la patiente de démonstration Salma Alaoui (`pat-001`) et sa consultation `cons-042` sont insérées. Les documents existants ne sont pas écrasés.
 

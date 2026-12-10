@@ -432,7 +432,8 @@ Toute opération d'écriture passant la matrice est enregistrée avec `AuditEven
 3. Ordonnance de sortie : chaque médicament devient en plus une prescription `active` du séjour (`pres-g5-{dischargeId}-{NN}`, sans code ATC ni quantité), lisible par le pharmacien et délivrable (§4.6).
 4. Journaliser dans AuditEvent (`agent.type='system'`, `agent.identity='groupe-e.unknown'` : le message ne nomme pas de service).
 5. Si le patient a `research_consent.granted == true`, publier le dossier à jour sur le Topic A (§4.4).
-6. Répondre sur `g4.discharge.sync-ack` : `{ eventId, dischargeId, status: "SUCCESS" | "FAILED", reason }`. G5 n'attend pas cette réponse et ne la lit pas.
+
+S4 ne renvoie aucune réponse à G5, qui n'en attend pas.
 
 **Idempotence** : par `eventId` (livraison au moins une fois) ; un `eventId` déjà appliqué n'écrit rien.
 

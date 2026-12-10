@@ -88,11 +88,6 @@ public record Consultation(
             String status,
             List<Dispensation> dispensations) {
 
-        public Prescription withDispensations(List<Dispensation> kept) {
-            return new Prescription(id, medicament, atcCode, posologie, quantite, unite, dureeTraitement,
-                    repeats, validityStart, validityEnd, status, kept);
-        }
-
         public Prescription withId(String newId) {
             return new Prescription(newId, medicament, atcCode, posologie, quantite, unite, dureeTraitement,
                     repeats, validityStart, validityEnd, status, dispensations);

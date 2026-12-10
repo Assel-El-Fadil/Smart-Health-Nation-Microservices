@@ -7,7 +7,7 @@ python -I check.py integration
                         Real G1 and real S3 (compose.integration.yml): staff login, both alerts delivered,
                         S3's investigation reading our audit log
 python -I check.py topicb
-                        G5's discharge sample on Topic B and our acknowledgement, dev-minted tokens
+                        G5's discharge sample on Topic B, dev-minted tokens
 python -I check.py g5   G5's real discharge service (compose.g5.yml): doctor, reception, Topic B, real tokens
 python -I check.py login-setup
                         Setup only, for the browser login rehearsal (login.mjs runs it itself)
@@ -45,7 +45,6 @@ KEY = "patient-900/consult-900/bilan-sanguin.pdf"
 PDF = b"%PDF-1.4 g4-verify test file\n"
 REDIRECT = "http://localhost:3000/callback"
 TOPIC_A = "g4.dossier.research-consented"
-TOPIC_ACK = "g4.discharge.sync-ack"
 failures = []
 
 
@@ -745,25 +744,28 @@ def offset(topic):
     return int(out.strip().splitlines()[-1].rsplit(":", 1)[1])
 
 
-def messages(topic):
-    """Every message of a one-partition topic, as (key, value)."""
-    count = offset(topic)
-    if not count:
-        return []
-    out = compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-consumer.sh", "--bootstrap-server",
-                  "localhost:9092", "--topic", topic, "--from-beginning", "--max-messages", str(count),
-                  "--timeout-ms", "20000", "--property", "print.key=true")
-    return [tuple(line.split("\t", 1)) for line in out.splitlines() if "\t" in line]
-
-
 def finalize(message):
     compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-producer.sh", "--bootstrap-server",
             "localhost:9092", "--topic", "g5.discharge.finalized", stdin=(json.dumps(message) + "\n").encode())
 
 
-def acks(event, expected=1):
-    wait_for(lambda: sum(k == event for k, _ in messages(TOPIC_ACK)) >= expected, 60)
-    return [json.loads(v) for k, v in messages(TOPIC_ACK) if k == event]
+def handled():
+    """True once ms-mdp-clinique has committed every Topic B message, whether applied or dead-lettered."""
+    out = compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-consumer-groups.sh", "--bootstrap-server",
+                  "localhost:9092", "--describe", "--group", "ms-mdp-clinique")
+    rows = [line.split() for line in out.splitlines() if line.strip()]
+    header = next((row for row in rows if "LAG" in row), None)
+    if header is None:
+        return False
+    topic, lag = header.index("TOPIC"), header.index("LAG")
+    lags = [row[lag] for row in rows if len(row) > lag and row[topic] == "g5.discharge.finalized"]
+    return bool(lags) and all(lag == "0" for lag in lags)
+
+
+def applied(event):
+    """Waits for Topic B to be handled, then says whether the event was applied."""
+    wait_for(handled, 60)
+    return mongo("print(db.topic_b_events.countDocuments({_id:'%s'}))" % event) == "1"
 
 
 def topic_b():
@@ -781,9 +783,7 @@ def topic_b():
     print("--- G5's sample, as sent: a new dossier ---")
     event = sample["eventId"]
     finalize(sample)
-    answer = acks(event)
-    check("ack SUCCESS on %s, keyed by eventId" % TOPIC_ACK,
-          answer == [{"eventId": event, "dischargeId": 900001, "status": "SUCCESS", "reason": None}], answer)
+    check("the event is applied", applied(event))
     patient, encounter = dossier("patients", "patient-demo-01"), dossier("consultations", "encounter-demo-01")
     print("      patient:     ", json.dumps(patient, ensure_ascii=False))
     print("      consultation:", json.dumps(encounter, ensure_ascii=False))
@@ -820,7 +820,7 @@ def topic_b():
         "content": [{"attachment": {"contentType": "application/pdf", "title": "Ordonnance de sortie",
                                     "data": base64.b64encode(PDF).decode()}}]}})
     finalize(update)
-    check("ack SUCCESS", [a["status"] for a in acks("verify-existing")] == ["SUCCESS"])
+    check("the event is applied", applied("verify-existing"))
     after_patient, after = dossier("patients", "pat-920"), dossier("consultations", "cons-920")
     check("matched by INS: no second patient", dossier("patients", "g5-patient-920") is None)
     check("patient unchanged: demographics, insurance, consent", after_patient == before_patient,
@@ -838,9 +838,10 @@ def topic_b():
 
     print("--- redelivery ---")
     count, published = audits(), topic_a()
+    dead = offset("g5.discharge.finalized.dlq")
     finalize(update)
-    answer = acks("verify-existing", 2)
-    check("acknowledged SUCCESS again", [a["status"] for a in answer] == ["SUCCESS", "SUCCESS"], answer)
+    check("the redelivery is handled, not dead-lettered",
+          wait_for(handled, 60) and offset("g5.discharge.finalized.dlq") == dead)
     check("nothing audited or published again", audits() == count and topic_a() == published,
           (count, audits(), published, topic_a()))
 
@@ -878,8 +879,7 @@ def topic_b():
     message = dict(sample, eventId="verify-g5-shape", dischargeId=900002, bundle=published_bundle)
     print("      message size: %d bytes" % len(json.dumps(message)))
     finalize(message)
-    answer = acks("verify-g5-shape")
-    check("ack SUCCESS", [a["status"] for a in answer] == ["SUCCESS"], answer)
+    check("the event is applied", applied("verify-g5-shape"))
     after_patient = dossier("patients", "pat-920")
     after, after_old = dossier("consultations", "cons-920"), dossier("consultations", "cons-921")
     sections = after["compte_rendu"]["sections"]
@@ -942,8 +942,7 @@ def topic_b():
         "content": [{"attachment": {"contentType": "text/plain", "title": "Compte rendu de sortie",
                                     "data": base64.b64encode(b"Sortie autorisee").decode()}}]}}])
     finalize(dict(sample, eventId="verify-stale", dischargeId=900003, bundle=stale))
-    answer = acks("verify-stale")
-    check("ack SUCCESS", [a["status"] for a in answer] == ["SUCCESS"], answer)
+    check("the event is applied", applied("verify-stale"))
     after_patient, after = dossier("patients", "pat-920"), dossier("consultations", "cons-922")
     check("the stay stays finished, with its end date",
           after["status"] == "finished" and after.get("endDate") == before["endDate"],
@@ -960,9 +959,7 @@ def topic_b():
     del broken["bundle"]["entry"][0]["resource"]["identifier"]
     dead = offset("g5.discharge.finalized.dlq")
     finalize(broken)
-    answer = acks("verify-broken")
-    check("ack FAILED / invalid_event",
-          [(a["status"], a["reason"]) for a in answer] == [("FAILED", "invalid_event")], answer)
+    check("the broken event is not applied", not applied("verify-broken"))
     check("dead-lettered", offset("g5.discharge.finalized.dlq") == dead + 1)
     check("refusal audited", mongo("print(db.audit_events.countDocuments({scope:'dossier.sync', outcome:'4'}))") == "1")
 
@@ -1087,9 +1084,7 @@ def g5():
           copy["status"] == "in-progress" and not copy.get("period", {}).get("end"), (copy["status"], copy.get("period")))
 
     print("--- what we did with it ---")
-    answer = acks(event)
-    check("ack SUCCESS on %s" % TOPIC_ACK,
-          answer == [{"eventId": event, "dischargeId": number, "status": "SUCCESS", "reason": None}], answer)
+    check("the event is applied", applied(event))
     after_patient, after = dossier("patients", "pat-g5-01"), dossier("consultations", stay)
     check("the stay stays finished, with its end date",
           after["status"] == "finished" and after.get("endDate") == before["endDate"],
@@ -1134,8 +1129,8 @@ def g5():
     print("--- redelivery of the same message ---")
     published = topic_a()
     finalize(message)
-    answer = acks(event, 2)
-    check("acknowledged SUCCESS again", [a["status"] for a in answer] == ["SUCCESS", "SUCCESS"], answer)
+    check("the redelivery is handled, not dead-lettered",
+          wait_for(handled, 60) and offset("g5.discharge.finalized.dlq") == 0)
     again = dossier("consultations", stay)
     check("nothing written, audited or published again", again == after and topic_a() == published
           and int(mongo("print(db.audit_events.countDocuments({scope:'dossier.sync'}))")) == 1,

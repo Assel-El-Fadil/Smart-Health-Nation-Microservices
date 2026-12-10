@@ -95,7 +95,7 @@ other than Chrome.
 
 ## Mode F — G5 discharge on Topic B (`topicb`)
 Publishes G5's sample (`src/test/resources/topic-b/discharge-finalized.json`) on `g5.discharge.finalized` and checks
-the stored dossier, the acknowledgement on `g4.discharge.sync-ack`, an update of an existing dossier with a PDF,
+the stored dossier, the recorded `eventId`, an update of an existing dossier with a PDF,
 a redelivery, a message built like G5's publisher (our own $everything plus four JSON documents), a pharmacist reading its
 prescription and a Topic C dispensation against it, a copy taken before the
 doctor finished the stay (which must not undo it), and a bundle that is refused. Its own project, so it never touches another stack.
@@ -115,8 +115,8 @@ python -X utf8 -I check.py g5
 docker compose -p g4-verify-g5 -f compose.yml -f compose.g5.yml down -v   # this project only
 ```
 The doctor creates and validates the discharge through G5's API, then finishes the stay with `PATCH Encounter`;
-reception generates the invoice and confirms the departure; G5 publishes on `g5.discharge.finalized`. It checks the
-acknowledgement, that the stay stays `finished` although G5's copy says `in-progress`, the visit report, the two
+reception generates the invoice and confirms the departure; G5 publishes on `g5.discharge.finalized`. It checks that
+the event is applied, that the stay stays `finished` although G5's copy says `in-progress`, the visit report, the two
 discharge medicines seen by a pharmacist, the audit entry, Topic A, a redelivery and a Topic C dispensation, and
 prints the message size and the reads G5 made. The script needs an empty database: tear down before running it again.
 

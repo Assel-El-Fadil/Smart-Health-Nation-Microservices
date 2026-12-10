@@ -4,7 +4,6 @@ import com.g4.msmdpclinique.entity.AuditEvent;
 import com.g4.msmdpclinique.entity.Consultation;
 import com.g4.msmdpclinique.entity.Patient;
 import com.g4.msmdpclinique.fhir.mapper.DischargeBundleMapper;
-import com.g4.msmdpclinique.integration.kafka.DischargeAckProducer;
 import com.g4.msmdpclinique.integration.kafka.TopicBMessageReader;
 import com.g4.msmdpclinique.integration.kafka.TopicBRejected;
 import com.g4.msmdpclinique.integration.minio.MinioStorageService;
@@ -33,7 +32,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * Topic B: G5 sends a finalized discharge as a FHIR Bundle. The patient and the consultations are upserted, the
- * consume is audited, the dossier goes to Topic A when the patient consented, and G5 is told it succeeded.
+ * consume is audited and the dossier goes to Topic A when the patient consented. G5 expects no answer.
  *
  * <p>The dossier is the one that holds the Bundle's INS; a new one takes the Bundle's patient id. The Bundle's
  * patient and encounters are a copy of our dossier that G5 took at medical validation and sends after the patient
@@ -43,8 +42,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * {@code dispensations[]} Topic C stored stay. The patient's {@code insurance} and {@code research_consent} are never
  * written (a new patient starts without consent).
  * Writes are targeted, never a save of the whole document, so what the entities do not map is kept. An
- * {@code eventId} already applied is a replay: nothing is written, audited or published, and the success is
- * acknowledged again.
+ * {@code eventId} already applied is a replay: nothing is written, audited or published.
  */
 @Service
 public class TopicBIngestionService {
@@ -65,12 +63,11 @@ public class TopicBIngestionService {
     private final MinioStorageService storage;
     private final AuditEventService audit;
     private final DossierPublicationService dossierPublication;
-    private final DischargeAckProducer acks;
 
     public TopicBIngestionService(TopicBMessageReader reader, ProcessedEventStore events, PatientRepository patients,
                                   ConsultationRepository consultations, MongoOperations mongo,
                                   MinioStorageService storage, AuditEventService audit,
-                                  DossierPublicationService dossierPublication, DischargeAckProducer acks) {
+                                  DossierPublicationService dossierPublication) {
         this.reader = reader;
         this.events = events;
         this.patients = patients;
@@ -79,7 +76,6 @@ public class TopicBIngestionService {
         this.storage = storage;
         this.audit = audit;
         this.dossierPublication = dossierPublication;
-        this.acks = acks;
     }
 
     /**
@@ -95,7 +91,6 @@ public class TopicBIngestionService {
         }
         if (events.seen(message.eventId())) {
             log.info("Topic B event {} already applied, ignored", message.eventId());
-            acks.success(message.eventId(), message.dischargeId());
             return;
         }
         DischargeBundleMapper.Discharge discharge = message.discharge();
@@ -132,7 +127,6 @@ public class TopicBIngestionService {
                 new AuditEvent.EntityRef("Patient", patientId, patientId), SCOPE, REASON);
         events.mark(message.eventId());
         dossierPublication.publishIfConsented(patientId);
-        acks.success(message.eventId(), message.dischargeId());
     }
 
     /** G5's consultation under our patient id, with its list of files. */
