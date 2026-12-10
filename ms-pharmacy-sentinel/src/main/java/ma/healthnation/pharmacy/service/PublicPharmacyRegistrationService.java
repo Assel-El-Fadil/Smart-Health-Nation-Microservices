@@ -26,7 +26,7 @@ public class PublicPharmacyRegistrationService {
 
     @Transactional
     public PharmacyEntity create(PublicPharmacyCreateRequest request) {
-        var pharmacist = directory.findActive(request.pharmacistUid());
+        var pharmacist = directory.findOrCreateForRegistration(request.pharmacist());
         PharmacyEntity office = pharmacies.createPublic(request.pharmacy());
         if (assignments.create(office.code(), pharmacist.uid(), pharmacist.inpe()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,

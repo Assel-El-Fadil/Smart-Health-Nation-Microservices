@@ -11,10 +11,6 @@ import { endpoint, officeLink, officeApi } from '../paths';
 export default function OfficeForm({ token, office, cancel }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [pharmacistPage, setPharmacistPage] = useState(null);
-  const [pharmacistUid, setPharmacistUid] = useState('');
-  const [directoryLoading, setDirectoryLoading] = useState(false);
-  const [directoryError, setDirectoryError] = useState('');
   const [coordinates, setCoordinates] = useState(() => ({
     latitude: office?.latitude?.toString() ?? '',
     longitude: office?.longitude?.toString() ?? '',
@@ -44,19 +40,6 @@ export default function OfficeForm({ token, office, cancel }) {
     if (shouldLocate) geocode.schedule(form);
   }
 
-  async function loadPharmacists(page = 0) {
-    setDirectoryLoading(true);
-    setDirectoryError('');
-    setPharmacistUid('');
-    try {
-      setPharmacistPage(await request(`/pharmacists?page=${page}`, { token }));
-    } catch (failure) {
-      setDirectoryError(failure.message);
-    } finally {
-      setDirectoryLoading(false);
-    }
-  }
-
   async function submit(event) {
     event.preventDefault();
     if (geocode.loading) return;
@@ -67,24 +50,31 @@ export default function OfficeForm({ token, office, cancel }) {
       return;
     }
     const fields = Object.fromEntries(new FormData(event.currentTarget));
+    const {
+      pharmacistNom, pharmacistPrenom, pharmacistCin, pharmacistEmail, pharmacistTelephone,
+      ...officeFields
+    } = fields;
     geocode.cancel();
     const data = {
-      ...fields,
+      ...officeFields,
       code: office?.code || fields.code,
       communeCode: fields.communeCode.trim() || null,
       phone: fields.phone.trim() || null,
       ...position,
     };
-    if (!office && !pharmacistUid) {
-      setError('Sélectionnez le pharmacien responsable de cette pharmacie publique.');
-      return;
-    }
+    const pharmacist = office ? null : {
+      nom: pharmacistNom.trim(),
+      prenom: pharmacistPrenom.trim(),
+      cin: pharmacistCin.trim().toUpperCase(),
+      email: pharmacistEmail.trim(),
+      telephone: pharmacistTelephone.trim() || null,
+    };
     setPending(true);
     setError('');
     try {
       const saved = await request(office ? officeApi(office.code) : endpoint + '/public',
         { token, method: office ? 'PUT' : 'POST', data: office ? data : {
-          pharmacy: { ...data, sector: 'PUBLIC' }, pharmacistUid: Number(pharmacistUid),
+          pharmacy: { ...data, sector: 'PUBLIC' }, pharmacist,
         } });
       window.location.assign(officeLink(saved.code));
     } catch (failure) {
@@ -103,26 +93,16 @@ export default function OfficeForm({ token, office, cancel }) {
           <label>Téléphone <small>(facultatif)</small><input name="phone" defaultValue={office?.phone} type="tel" maxLength={32} /></label>
         </div>
       </fieldset>
-      {!office && <fieldset className="drawer-section" disabled={pending || directoryLoading}>
+      {!office && <fieldset className="drawer-section" disabled={pending}>
         <h3>Pharmacien responsable</h3>
-        {!pharmacistPage && <Button onClick={() => loadPharmacists()} disabled={directoryLoading}>
-          {directoryLoading ? 'Chargement…' : 'Charger les pharmaciens G1'}
-        </Button>}
-        {directoryError && <p className="error" role="alert">{directoryError}</p>}
-        {pharmacistPage && <label>Pharmacien G1 <span className="drawer-required">*</span>
-          <select value={pharmacistUid} onChange={event => setPharmacistUid(event.target.value)} required>
-            <option value="">Sélectionner un pharmacien</option>
-            {pharmacistPage.content.map(({ uid, prenom, nom, inpe }) =>
-              <option key={uid} value={uid}>{prenom} {nom} · {inpe}</option>)}
-          </select>
-        </label>}
-        {pharmacistPage && pharmacistPage.content.length === 0 && <p>Aucun pharmacien actif sur cette page.</p>}
-        {pharmacistPage?.totalPages > 1 && <div className="actions">
-          <Button onClick={() => loadPharmacists(pharmacistPage.page - 1)} disabled={directoryLoading || pharmacistPage.page === 0}>Précédent</Button>
-          <span>Page {pharmacistPage.page + 1} sur {pharmacistPage.totalPages}</span>
-          <Button onClick={() => loadPharmacists(pharmacistPage.page + 1)}
-            disabled={directoryLoading || pharmacistPage.page + 1 >= pharmacistPage.totalPages}>Suivant</Button>
-        </div>}
+        <p>Sentinel vérifie le CIN auprès de G1. Si aucun compte n’existe, un compte PHARMACIEN est créé; un compte d’un autre rôle n’est jamais modifié.</p>
+        <div className="drawer-grid">
+          <label>Nom <span className="drawer-required">*</span><input name="pharmacistNom" required maxLength={80} autoComplete="family-name" /></label>
+          <label>Prénom <span className="drawer-required">*</span><input name="pharmacistPrenom" required maxLength={80} autoComplete="given-name" /></label>
+          <label>CIN <span className="drawer-required">*</span><input name="pharmacistCin" required maxLength={10} pattern="[A-Za-z]{1,2}[0-9]{3,8}" placeholder="AB123456" autoComplete="off" /></label>
+          <label>E-mail <span className="drawer-required">*</span><input name="pharmacistEmail" type="email" required maxLength={254} autoComplete="email" /></label>
+          <label>Téléphone (facultatif)<input name="pharmacistTelephone" type="tel" pattern="\+?[0-9]{8,15}" placeholder="+212612345678" autoComplete="tel" /></label>
+        </div>
       </fieldset>}
       <fieldset className="drawer-section" disabled={pending} aria-labelledby="office-address">
         <h3 id="office-address"><label htmlFor="office-street">Adresse de l’officine <span className="drawer-required">*</span></label></h3>
