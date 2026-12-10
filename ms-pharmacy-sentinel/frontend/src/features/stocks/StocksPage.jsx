@@ -73,7 +73,7 @@ export default function StocksPage({ path }) {
           {offices.loading && <p role="status">Chargement des officines…</p>}
           {offices.error && <div className="registry-card error" role="alert">
             <p>{offices.error}</p>
-            {offices.error.includes('session a expiré') && <LoginButton returnTo={path}>Se reconnecter à G1</LoginButton>}
+            {offices.error.includes('session a expiré') && <LoginButton returnTo={path}>Se reconnecter</LoginButton>}
           </div>}
           {offices.data?.length === 0 && <div className="registry-card pharmacist-empty"><h2>Aucune officine ne vous est affectée.</h2><p>Contactez l’administration.</p></div>}
           {office && <>

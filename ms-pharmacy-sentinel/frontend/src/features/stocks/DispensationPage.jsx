@@ -208,8 +208,8 @@ export default function DispensationPage({ office, token }) {
           </div>
         </form>}
         {status && <div className="dispensation-result" role="status">
-          <div><strong>{published ? 'Délivrance publiée sur Kafka' : 'Remise enregistrée'}</strong>
-            <p>{published ? 'Kafka a reçu l’événement pour le DPI et la facturation.' : 'La publication sur Kafka est en attente.'}</p>
+          <div><strong>Remise enregistrée</strong>
+            <p>{published ? 'Délivrance transmise pour traitement.' : 'Transmission de la délivrance en attente.'}</p>
           </div>
           {!published && <Button type="button" disabled={busy}
             onClick={() => run(async () => setStatus(await request('/dispensation/' + status.dispensationId, options)))}>

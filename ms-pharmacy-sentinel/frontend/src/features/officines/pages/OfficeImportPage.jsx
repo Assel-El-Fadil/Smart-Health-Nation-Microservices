@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import Button from '../../../shared/ui/Button';
-import FormDrawer from '../../../shared/ui/FormDrawer';
+import Icon from '../../../shared/ui/Icon';
+import StatusBadge from '../../../shared/ui/StatusBadge';
+import ImportFileField, { ImportSummary } from '../../../shared/ui/ImportFileField';
+import OfficinesLayout from '../components/OfficinesLayout';
+import { adminHome } from '../../admin/navigation';
 import { request } from '../../../shared/api/request';
-import { endpoint, directory } from '../paths';
+import { endpoint, privateOfficeImport } from '../paths';
 import { officeColumns, parseOfficeCsv } from '../csvImport';
 
 const template = 'data:text/csv;charset=utf-8,' + encodeURIComponent(officeColumns.join(';') + '\r\n');
@@ -13,7 +17,6 @@ export default function OfficeImportPage({ token }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(null);
-  const closeHref = directory + window.location.search;
   const invalid = preview?.filter(row => row.errors.length).length ?? 0;
 
   async function read(event) {
@@ -56,40 +59,62 @@ export default function OfficeImportPage({ token }) {
     }
   }
 
-  return <FormDrawer title="Importer des officines" closeHref={success ? directory : closeHref}>
-    <form className="drawer-form" onSubmit={read}>
-      <div className="drawer-body">
-        {success ? <section className="drawer-section">
-          <p role="status">{success.imported} officine(s) importée(s), {success.skipped.length} ignorée(s).</p>
-          <ol className="record-history">{success.skipped.map(({ row, errors }) =>
+  return <OfficinesLayout compact title="Importer des officines privées"
+    subtitle="Ajoutez au référentiel des officines existantes à partir d’un fichier CSV.">
+    <div className="admin-import-layout">
+      <form className="admin-import-form" onSubmit={read} aria-busy={pending}>
+        {success ? <section className="admin-import-panel" aria-labelledby="import-result">
+          <h2 id="import-result">Bilan de l’import</h2>
+          <ImportSummary items={[[ 'Importées', success.imported, 'good' ], ['Ignorées', success.skipped.length]]} />
+          {success.skipped.length > 0 && <ol className="record-history">{success.skipped.map(({ row, errors }) =>
             <li key={row}><strong>Enregistrement {row}</strong> · {errors.join(' • ')}</li>
-          )}</ol>
+          )}</ol>}
+          <Button href={privateOfficeImport}><Icon name="upload" /> Nouvel import</Button>
         </section> : <>
-          <section className="drawer-section">
-            <h3>Fichier CSV</h3>
-            <p>Utilisez les codes du référentiel territorial et une date d’autorisation au format AAAA-MM-JJ. Les deux coordonnées GPS peuvent rester vides.</p>
-            <Button href={template} download="modele-officines.csv">Télécharger le modèle</Button>
-            <label>Fichier à importer<input type="file" name="csv" accept=".csv,text/csv" required disabled={pending}
-              onChange={() => { setPreview(null); setRows(null); setError(''); }} /></label>
-            <Button type="submit" disabled={pending}>Prévisualiser</Button>
+          <section className="admin-import-panel" aria-labelledby="import-file">
+            <h2 id="import-file">Choisir un fichier CSV</h2>
+            <ImportFileField hint="Jusqu’à 500 officines · 1 Mo maximum" name="csv" required disabled={pending}
+              onChange={() => { setPreview(null); setRows(null); setError(''); }} />
+            <Button type="submit" variant={preview ? 'secondary' : 'primary'} disabled={pending}>
+              <Icon name="eye" /> Prévisualiser
+            </Button>
           </section>
-          {preview && <section className="drawer-section">
-            <h3>Prévisualisation</h3>
-            <p role="status">{preview.length - invalid} ligne(s) valide(s), {invalid} à corriger. Seules les lignes valides seront importées.</p>
-            <ol className="record-history">{preview.map(({ row, errors }) => {
+          {preview && <section className="admin-import-panel">
+            <h2>Prévisualisation</h2>
+            <ImportSummary items={[[ 'Valides', preview.length - invalid, 'good' ], ['À corriger', invalid, invalid ? 'attention' : undefined]]} />
+            <p>Seules les lignes valides seront importées.</p>
+            <div className="registry-table-scroll import-preview" role="region" aria-label="Lignes du fichier" tabIndex={0}>
+              <table className="registry-table registry-table-compact">
+                <thead><tr><th scope="col">Ligne</th><th scope="col">Officine</th><th scope="col">Résultat</th></tr></thead>
+                <tbody>{preview.map(({ row, errors }) => {
               const item = rows[row - 1];
-              return <li key={row}><strong>Enregistrement {row}</strong> · {item.office.code || 'Code manquant'} · {item.office.name || 'Nom manquant'}
-                {errors.length ? <ul className="error">{errors.map(issue => <li key={issue}>{issue}</li>)}</ul> : <span> · Valide</span>}
-              </li>;
-            })}</ol>
+              return <tr key={row}><td className="admin-number">{row}</td><td>
+                <strong>{item.office.name || 'Nom manquant'}</strong><small>{item.office.code || 'Code manquant'}</small>
+              </td><td><StatusBadge enabled={!errors.length} positive="Valide" negative="À corriger" />
+                {errors.length > 0 && <ul className="import-preview-errors">{errors.map(issue => <li key={issue}>{issue}</li>)}</ul>}
+              </td></tr>;
+            })}</tbody>
+              </table>
+            </div>
           </section>}
         </>}
-      </div>
-      <footer className="drawer-footer">
         {error && <p className="error" role="alert">{error}</p>}
-        <Button href={success ? directory : closeHref}>{success ? 'Retour au registre' : 'Annuler'}</Button>
-        {!success && <Button variant="primary" disabled={pending || !preview || invalid === preview.length} onClick={save}>Importer les lignes valides</Button>}
-      </footer>
-    </form>
-  </FormDrawer>;
+        <div className="admin-import-actions">
+          <Button href={adminHome}>Retour à la vue d’ensemble</Button>
+          {preview && !success && <Button variant="primary" disabled={pending || invalid === preview.length} onClick={save}>
+            <Icon name="upload" /> Importer les lignes valides
+          </Button>}
+        </div>
+      </form>
+      <aside className="admin-import-panel admin-import-help" aria-labelledby="import-guide">
+        <h2 id="import-guide">Préparer le fichier</h2>
+        <ul>
+          <li>Utilisez les codes de région et de province du référentiel territorial.</li>
+          <li>Indiquez la date d’autorisation au format AAAA-MM-JJ.</li>
+          <li>Laissez les deux coordonnées GPS vides si elles sont inconnues.</li>
+        </ul>
+        <Button href={template} download="modele-officines.csv"><Icon name="download" /> Télécharger le modèle</Button>
+      </aside>
+    </div>
+  </OfficinesLayout>;
 }

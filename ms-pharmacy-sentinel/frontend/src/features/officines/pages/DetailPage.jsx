@@ -14,7 +14,7 @@ export default function DetailPage({ code, token }) {
   const coordinates = office?.latitude != null && office?.longitude != null
     ? `${office.latitude}, ${office.longitude}` : null;
 
-  return <RecordDetailDrawer title="Fiche officine" state={state} record={updated} setRecord={setUpdated}
+  return <RecordDetailDrawer title="Fiche pharmacie publique" state={state} record={updated} setRecord={setUpdated}
     icon="shop" name={office?.name} reference={office?.code} statusLabel={['Active', 'Désactivée']}
     token={token} closeHref={directory + search} editHref={officeLink(code) + '/modifier' + search}
     resourcePath={officeApi(code)}

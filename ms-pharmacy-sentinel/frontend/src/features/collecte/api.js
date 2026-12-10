@@ -13,10 +13,10 @@ export async function callApi(path, { token, method = 'GET', data } = {}) {
 
 export function errorMessage({ status, body }) {
   if (body?.detail) return body.detail;
-  if (status === 401) return 'La session a expiré ou le jeton est invalide.';
+  if (status === 401) return 'La session a expiré. Reconnectez-vous.';
   if (status === 403) return 'Votre compte n’a pas accès à cette opération.';
   if (status === 502 || status === 503) return 'Le service Pharmacy Sentinel est indisponible.';
-  return `La requête a échoué (HTTP ${status}).`;
+  return 'Impossible de terminer cette opération. Réessayez dans un instant.';
 }
 
 export const regionLabels = {

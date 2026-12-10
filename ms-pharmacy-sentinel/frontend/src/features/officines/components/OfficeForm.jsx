@@ -95,7 +95,6 @@ export default function OfficeForm({ token, office, cancel }) {
       </fieldset>
       {!office && <fieldset className="drawer-section" disabled={pending}>
         <h3>Pharmacien responsable</h3>
-        <p>Sentinel vérifie le CIN auprès de G1. Si aucun compte n’existe, un compte PHARMACIEN est créé; un compte d’un autre rôle n’est jamais modifié.</p>
         <div className="drawer-grid">
           <label>Nom <span className="drawer-required">*</span><input name="pharmacistNom" required maxLength={80} autoComplete="family-name" /></label>
           <label>Prénom <span className="drawer-required">*</span><input name="pharmacistPrenom" required maxLength={80} autoComplete="given-name" /></label>
@@ -148,7 +147,7 @@ export default function OfficeForm({ token, office, cancel }) {
     <div className="drawer-footer">
       {error && <p className="error" role="alert">{error}</p>}
       <Button href={cancel}>Annuler</Button>
-      <Button type="submit" variant="primary" disabled={pending || geocode.loading}>{pending ? 'Enregistrement…' : office ? 'Enregistrer les modifications' : 'Créer l’officine'}</Button>
+      <Button type="submit" variant="primary" disabled={pending || geocode.loading}>{pending ? 'Enregistrement…' : office ? 'Enregistrer les modifications' : 'Ajouter la pharmacie'}</Button>
     </div>
   </form>;
 }
