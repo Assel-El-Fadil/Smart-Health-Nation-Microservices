@@ -14,7 +14,7 @@
 
 Plus three technical collections, not part of the data model:
 - `counters` (`_id` = counter name, `seq`): atomic source of the next `cons-NNN` / `aud-NNN` / `pres-NNN`, initialised from the highest id already stored. `pres-NNN` is global across consultations (counter `prescriptions`).
-- `topic_b_offsets` (`_id` = consultation id, `version`): the last Topic B version applied to each consultation (§6), kept outside the consultation so its schema does not change.
+- `topic_b_events` (`_id` = G5's `eventId`, `processedAt`): the Topic B events already applied (§6).
 - `macert_alerts` (`_id` = the `Idempotency-Key`): the outbox of alerts for S3 (§3): `compte_uid`, `type`, `rule` (`DAY`/`NIGHT` for `ACCES_ANORMAL`, `HORS_ETAB` for `ACCES_HORS_ETABLISSEMENT`), `created_at`, `payload` (the exact JSON sent, kept so a resend is byte-identical), `status` (`PENDING`/`SENT`/`FAILED`), `attempts`, `next_attempt_at`, `last_error`. Operational, **not** an AuditEvent: the alert is about the read log, not an access to a dossier.
 
 **IDs** — string, following the reference convention (`pat-001`, `cons-042`, `aud-001`). Mongo `_id` **is** this string directly — no ObjectId, no separate field. Matches FHIR references 1-to-1 (`Patient/pat-001`).
@@ -252,18 +252,22 @@ Messages in French.
 - Local broker: `kafka-init` creates the topic. The shared broker creates none, so someone must create it there.
 
 ### Topic B — inbound from G5
-- Name: TBD with G5 (candidate `g5.dossier.updated`)
-- Producer: G5 services (`ms-medical-scribe`, `ms-hospital-discharge`, `ms-health-data-exchange`)
+- Name: `g5.discharge.finalized` (G5's contract, built 2026-12-10)
+- Producer: G5 (`ms-hospital-discharge`)
 - Consumers: S4 + `ms-facturation-amo` (G1), independent
-- Payload: whole medical file (confirmed Dec 3 — full dossier, not a delta)
-- Idempotence key: `encounter_id + version` (or `last_modified`) — S4 stores the last seen value per encounter and skips replays
-- On consume: upsert Patient + Consultation docs → log AuditEvent (`system`, `groupe-e.<service>`) → if consent granted, publish Topic A
-- Built (`TopicBConsumer` → `TopicBIngestionService`, reader `TopicBMessageReader`): the topic is `mdp.kafka.topics.inbound-b` (`KAFKA_TOPIC_B`, default `g5.dossier.updated`), with the group, the error handler and the `<topic>.dlq` of Topic C; a message refused for good is a `TopicBRejected`, dead-lettered at once.
-- **The payload shape is ours and provisional**, until G5 answers (`DPI_Reference.md` §6, point 3): `{ "source": "ms-medical-scribe", "patient": <Patient document>, "consultations": [ { "version": 2, "consultation": <Consultation document> } ] }`, in the field names of §2 and `consultations` optional. Unknown values are ignored. Only `TopicBMessageReader` and `TopicBMessage` change when G5 fixes it.
-- Rejected, as `invalid_event` and before the first write: an unreadable message; a patient without `id`, `ins`, `nom`, `prenom`, `gender` or `birthDate`; a consultation without `id`, `version`, `status`, `class` or `startDate`, one that is not the patient's, or one listed twice; an `ins` already held by another dossier; a consultation already stored under another patient.
-- The upsert is a targeted `$set` of G5's fields, never a save of the whole document, so what the entity does not map (`compte_rendu_history`) is kept. What S4 owns is never overwritten by G5's copy: `insurance`, `research_consent` (a patient created here starts with `granted=false`, `updated_by=system`, whatever G5 sent) and the `dispensations[]` of each prescription (Topic C's: those G5 sends are dropped, and a prescription G5 left out is kept if it holds one). Everything else is replaced by G5's copy.
-- Idempotence: `topic_b_offsets` (§1). A consultation whose `version` is not above the stored one is skipped; a message made only of such consultations is a replay: nothing is written, audited or published. The version is stored after the consultation, so a crash in between replays a version that applies the same way. Messages of one patient must be keyed alike, so they are handled in order.
+- Payload: `{ eventId, eventType: "g5.discharge.final-bundle.finalized", schemaVersion: 1, occurredAt, dischargeId, bundle }`, `bundle` a FHIR R4 `collection`. Sample: `src/test/resources/topic-b/discharge-finalized.json`
+- Delivery at least once; idempotence key: `eventId`
+- On consume: upsert Patient + Consultation docs → log AuditEvent (`system`, `groupe-e.unknown`: the envelope names no service) → if consent granted, publish Topic A → acknowledge to G5
+- Built (`TopicBConsumer` → `TopicBIngestionService`, reader `TopicBMessageReader`, mapper `DischargeBundleMapper`): the topic is `mdp.kafka.topics.inbound-b` (`KAFKA_TOPIC_B`), with the group, the error handler and the `<topic>.dlq` of Topic C; a message refused for good is a `TopicBRejected`, dead-lettered at once.
+- Mapping. Only `Patient`, `Encounter` and `DocumentReference` are read; every other resource and field is ignored. A value the Bundle leaves out is not written.
+  - `Patient`: INS = `identifier` of system `urn:ma:ins`, else the first non-CIN one; the dossier is the one holding that INS, else a new one whose `_id` is the Bundle's `Patient.id`. `name`, `gender` (`F`/`M`), `birthDate`, `telecom`, `address`, `active` when present.
+  - `Encounter` → consultation of the same id: `status`, `class.code`, and `period`, `type[].text`, `reasonCode[].text` when present. `participant` and `serviceProvider` are not read.
+  - `DocumentReference` (status `current` or absent): filed under the `context.encounter` it names, else the Bundle's only Encounter. `text/plain` documents together make the consultation's `compte_rendu` (one section each, status `final`, `validated_at` = `occurredAt`). PDF, DICOM, JPEG and PNG go to MinIO under `patient-{id}/consult-{id}/g5-{documentId}.{format}`; any other type, or one without inline `data`, is only listed (no URL). A file S4 stored itself under the same id is not replaced.
+- Rejected, as `invalid_event` and before the first write: an unreadable message or one without `eventId`; a Bundle without exactly one `Patient` with an id and an INS; an Encounter without `id`, `status` or `class.code`, listed twice, or of another subject; a document with content that cannot be filed under one Encounter, or whose `data` is not base64; a new patient id already held under another INS; a consultation already stored under another patient.
+- The upsert is a targeted `$set` of what the Bundle carries, never a save of the whole document, so what it leaves out and what the entity does not map (`compte_rendu_history`) is kept. `insurance` is never written, a patient created here starts with `research_consent.granted=false` (`updated_by=system`), and `prescriptions[]` with their `dispensations[]` are untouched.
+- Idempotence: `topic_b_events` (§1). An `eventId` already applied writes, audits and publishes nothing, and `SUCCESS` is acknowledged again. The id is recorded after the writes and the audit, so a failure in between applies the event again, with the same result.
 - Audit (§4) once per applied message, then `DossierPublicationService.publishIfConsented(patientId)`.
+- Acknowledgement (**our proposal, to be confirmed by G5**): topic `mdp.kafka.topics.outbound-ack` (`KAFKA_TOPIC_ACK`, default `g4.discharge.sync-ack`), key = `eventId`, value `{ "eventId", "dischargeId", "status": "SUCCESS" | "FAILED", "reason": null | "invalid_event" | "processing_error" }`. `FAILED` is sent when the message is dead-lettered, if its `eventId` can be read. Best effort, like Topic A.
 
 ### Topic C — inbound from G2 (dispensation)
 
@@ -352,7 +356,8 @@ Full surface the service reads at startup. Defaults are dev-friendly (compose DN
 | `IDENTITY_AUDIENCE` | `platform-api` | JWT `aud` |
 | `KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` | Local dev broker; override to root-compose broker for integration |
 | `KAFKA_TOPIC_A` | `g4.dossier.research-consented` | Outbound, we produce |
-| `KAFKA_TOPIC_B` | `g5.dossier.updated` | Inbound, we consume (final name TBD with G5) |
+| `KAFKA_TOPIC_B` | `g5.discharge.finalized` | Inbound, we consume; dead letters go to `<name>.dlq` |
+| `KAFKA_TOPIC_ACK` | `g4.discharge.sync-ack` | Outbound, our answer to G5 (to be confirmed) |
 | `KAFKA_TOPIC_C` | `g2.dispensation.completed` | Inbound dispensations from G2, we consume (final name TBD with G2); dead letters go to `<name>.dlq` |
 | `MINIO_ENDPOINT` | `http://minio:9000` | MinIO URL |
 | `MINIO_ACCESS_KEY` | *(required)* | — |

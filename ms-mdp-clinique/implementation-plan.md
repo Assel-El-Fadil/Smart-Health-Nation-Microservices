@@ -212,7 +212,7 @@ Open on `POST Observation`:
 **Goal**: dossier updates flow in from G5 and G2 and out to G3, all idempotent, all audited.
 
 - ✅ Add Kafka broker to our local `docker-compose.yml` (single broker, KRaft, `apache/kafka:4.4.0` as in the root compose; `kafka-init` creates the Topic C topics)
-- ✅ **Topic B consumer**: `g5.dossier.updated` (final name TBD with G5). Built against a payload shape of our own, provisional until G5 answers (`conventions.md` §6); S4's insurance, consent and dispensations are never overwritten
+- ✅ **Topic B consumer**: `g5.discharge.finalized`, built to G5's discharge contract (`conventions.md` §6); S4's insurance, consent and dispensations are never overwritten. Acknowledgement shape to confirm with G5
   - Deserialize whole-dossier JSON
   - Upsert Patient doc + upsert each Consultation doc
   - Log AuditEvent (`system`, `groupe-e.<service>`)
@@ -319,7 +319,7 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `ms-mdp-clinique` `client_credentials` client (`sub=ms-mdp-clinique`) for outbound S3 alerts | G1 | ✅ Done Dec 5 — `aud=platform-api`, no scope; token at `/oauth2/token` (15-min), dev secret `mdp-clinique-secret` | Prod secret sent privately; gateway IP is Proxmox-dependent |
 | S3 maCERT M4 auth | S3 (G4) | ✅ Confirmed Dec 5: accept `sub=ms-macert-soc` on `AuditEvent` only; `agent` search = G1 uid | — |
 | Topic B payload shape | G5 | ✅ Agreed: whole medical file | — |
-| Topic B name | G5 | 🔸 Open — G5 still developing (2026-12-09) | Use `g5.dossier.updated` as placeholder; rename before Phase 5 |
+| Topic B name | G5 | ✅ `g5.discharge.finalized` (2026-12-10) | Acknowledgement topic and shape to confirm |
 | Topic A consumer lives | G3 (`ms-entrepot-omop`) | ✅ Confirmed 2026-12-07 (reader built) | Listens on `g4.dossier.research-consented` |
 | Topic A payload format | G3 (`ms-entrepot-omop`) | ✅ Decided: **FHIR R4 Bundle** (G3 required it + teacher ask) | Reuse read-side `EverythingService` (+ `Organization`/`DiagnosticReport` + `system` fields); topic name and INS key settled with G3 (2026-12-09) |
 | `etablissements.csv` referential (one establishment code across the platform) | G3 (owns CSV) + G1 (emits it in `etablissement_actif`) + G5 (sends it as `serviceProvider`) | ✅ Resolved 2026-12-09 — G1 verified (class `main` `e8f5fee`), G5 confirmed | `organizations.json` holds G3's 9 codes; demo re-based on `CHU-RAB-01`. `ACCES_HORS_ETABLISSEMENT`, which needed them, is built. Pharmacies are not in the CSV |

@@ -100,7 +100,15 @@ Le portail ([`portal/`](portal/)) a deux modes, choisis à la construction (vari
 | `VITE_OIDC_CLIENT_ID` | `mdp-portal` |
 | `VITE_OIDC_SCOPE` | `openid profile` |
 
-G1 doit enregistrer `mdp-portal` comme client public (PKCE), avec l'adresse du portail suivie de `/auth/callback` (retour) et de `/` (après déconnexion), et autoriser cette adresse en CORS sur la gateway. Le conteneur `mdp-portal` du `docker-compose.yml` est construit sans ces variables : il est en mode développement. Pour essayer OIDC, depuis `portal/` :
+G1 doit enregistrer `mdp-portal` comme client public (PKCE), avec l'adresse du portail suivie de `/auth/callback` (retour) et de `/` (après déconnexion), et autoriser cette adresse en CORS sur la gateway.
+
+Le conteneur `mdp-portal` du `docker-compose.yml` reçoit ces trois variables **à la construction de l'image** (depuis l'environnement ou `.env`). Vides par défaut : il reste en mode développement. Pour l'activer, puis reconstruire à chaque changement :
+
+```bash
+VITE_OIDC_AUTHORITY=http://localhost:8080 docker compose up -d --build mdp-portal
+```
+
+Sans Docker, depuis `portal/` :
 
 ```bash
 npm install
