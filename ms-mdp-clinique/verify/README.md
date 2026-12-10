@@ -104,6 +104,21 @@ python -I check.py topicb
 docker compose -p g4-verify-topicb down -v   # this project only: the check needs an empty database next time
 ```
 
+## Mode G — G5's real discharge service (`g5`)
+`compose.g5.yml` adds G5's `ms-hospital-discharge`, built unchanged from the repo, to the identity service and ours:
+in-memory H2, no Scribe (so no external AI), no MySQL, no G5 portal, no gateway. Real accounts and tokens only.
+Ports `8001`, `8012` and `8014` must be free. About 3 minutes once the images are built.
+```bash
+docker compose -p g4-verify-g5 -f compose.yml -f compose.g5.yml up -d --build
+python -X utf8 -I check.py g5
+docker compose -p g4-verify-g5 -f compose.yml -f compose.g5.yml down -v   # this project only
+```
+The doctor creates and validates the discharge through G5's API, then finishes the stay with `PATCH Encounter`;
+reception generates the invoice and confirms the departure; G5 publishes on `g5.discharge.finalized`. It checks the
+acknowledgement, that the stay stays `finished` although G5's copy says `in-progress`, the visit report, the two
+discharge medicines seen by a pharmacist, the audit entry, Topic A, a redelivery and a Topic C dispensation, and
+prints the message size and the reads G5 made. The script needs an empty database: tear down before running it again.
+
 ## Java tests (no local JDK)
 From `ms-mdp-clinique/`, in Git Bash:
 ```bash

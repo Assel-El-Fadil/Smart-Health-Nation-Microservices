@@ -215,6 +215,7 @@ Open on `POST Observation`:
 - ✅ **Topic B consumer**: `g5.discharge.finalized`, built to G5's discharge contract (`conventions.md` §6); S4's insurance, consent and dispensations are never overwritten. Open points against G5's publisher: `BACKLOG.md`
   - Read the envelope and its FHIR Bundle (`Patient`, `Encounter`, `DocumentReference`)
   - Upsert Patient doc + upsert each Consultation doc; text and JSON documents make the visit report, files go to MinIO
+  - On a patient or consultation we already hold, our values win; the discharge prescription also becomes `active` prescriptions
   - Log AuditEvent (`system`, `groupe-e.unknown`)
   - Idempotence: skip an `eventId` already applied; answer `SUCCESS` / `FAILED` on `g4.discharge.sync-ack`
   - If `patient.research_consent.granted == true`, trigger Topic A publish

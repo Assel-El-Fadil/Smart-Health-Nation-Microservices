@@ -300,7 +300,7 @@ Bien que le stockage interne soit dénormalisé, l'API que S4 expose aux autres 
 
 **Flux Kafka** :
 - **Topic A** (G4-owned, §4.4) : S4 publie les dossiers des patients ayant accordé leur `research_consent` → `ms-entrepot-omop` (Groupe A) consomme
-- **Topic B** (G5-owned, §4.5) : G5 publie les dossiers mis à jour après consultation / sortie → S4 et `ms-facturation-amo` (G1) consomment
+- **Topic B** (G5-owned, §4.5) : G5 publie le dossier de sortie d'une hospitalisation → S4 consomme (`ms-facturation-amo` (G1) aussi, comme prévu, de son côté)
 
 Toutes les routes HTTP exposées via la gateway sous le préfixe `/fhir/v1/mdp/**` (port interne 8012).
 
@@ -325,7 +325,7 @@ Toutes les routes HTTP exposées via la gateway sous le préfixe `/fhir/v1/mdp/*
 
 **Identifiants des ressources** — ils sont attribués par S4 et ne changent jamais après création :
 
-- Entrées embarquées : `{préfixe}-{id parent sans tiret}-{NN}`, avec les préfixes `all-`, `cond-`, `obs-`, `proc-`, `disp-`, `doc-`, `dx-` (ex. `DocumentReference/doc-cons042-01`, `Condition/dx-cons042-01` pour un diagnostic de visite). Les prescriptions gardent la forme `pres-108`.
+- Entrées embarquées : `{préfixe}-{id parent sans tiret}-{NN}`, avec les préfixes `all-`, `cond-`, `obs-`, `proc-`, `disp-`, `doc-`, `dx-` (ex. `DocumentReference/doc-cons042-01`, `Condition/dx-cons042-01` pour un diagnostic de visite). Les prescriptions gardent la forme `pres-108` ; celles issues d'une sortie (Topic B, §4.5) ont la forme `pres-g5-{dischargeId}-{NN}`.
 - `Composition` : dérivé de la consultation (`comp-cons042`).
 - `DiagnosticReport` : dérivé de la consultation, un par consultation (`diag-cons042`).
 
@@ -417,22 +417,26 @@ Toute opération d'écriture passant la matrice est enregistrée avec `AuditEven
 
 **Contrôle d'accès** : le topic est écrit uniquement par S4. G3 s'abonne via le broker partagé ; l'autorisation côté broker reste à définir par l'équipe infrastructure (hors scope de ce document).
 
-### 4.5 Topic B — entrant depuis Groupe E
+### 4.5 Topic B — entrant depuis Groupe E (sortie hospitalière)
 
-**Topic Kafka détenu par G5.** S4 s'abonne au topic où G5 publie les dossiers mis à jour après une consultation (compte rendu du médecin, prescription de sortie, synchronisation `Encounter.status`, etc.).
+**Topic Kafka détenu par G5.** Nom : `g5.discharge.finalized` (contrat de G5, appliqué par S4 depuis le 10 décembre 2026). G5 publie un message quand le départ d'un patient hospitalisé est confirmé. Le contenu produit pendant une consultation arrive, lui, par les écritures REST de §4.2.
 
-**Producteur** : G5 (`ms-medical-scribe`, `ms-hospital-discharge`, `ms-health-data-exchange`).
-**Consommateurs** : S4 (nous) + `ms-facturation-amo` (G1) — même topic, consommation indépendante.
+**Producteur** : G5 (`ms-hospital-discharge`).
+**Consommateurs** : S4 (nous) ; `ms-facturation-amo` (G1) est prévu comme consommateur indépendant du même topic.
+
+**Format du payload** : `{ eventId, eventType: "g5.discharge.final-bundle.finalized", schemaVersion: 1, occurredAt, dischargeId, bundle }`. `bundle` est un Bundle FHIR R4 `collection` : une copie du dossier (notre `$everything`) prise par G5 à la validation médicale, plus les documents de sortie (compte rendu, ordonnance, consignes, décision de sortie). S4 ne lit que `Patient`, `Encounter` et `DocumentReference`.
 
 **Traitement côté S4** :
-1. Désérialiser le dossier mis à jour.
-2. Merger les changements dans MongoDB (upsert du document Patient + upsert des documents Consultation).
-3. Journaliser dans AuditEvent (`agent.type='system'`, `agent.identity='groupe-e.<service>'`).
-4. Si le patient a `research_consent.granted == true`, publier le dossier mis à jour sur le Topic A (§4.4) — dossier le plus à jour, pas de delta.
+1. Créer le patient et les consultations que S4 ne détient pas. Sur ceux qu'il détient, **ses valeurs priment** : la copie ne remplit que les champs vides et ne change aucun statut (la clôture du séjour reste `PATCH Encounter`). `insurance`, `research_consent` et les dispensations ne sont jamais écrasés.
+2. Ranger les documents : textes et JSON dans `compte_rendu` (le compte rendu remplacé est conservé dans `compte_rendu_history`), fichiers dans MinIO.
+3. Ordonnance de sortie : chaque médicament devient en plus une prescription `active` du séjour (`pres-g5-{dischargeId}-{NN}`, sans code ATC ni quantité), lisible par le pharmacien et délivrable (§4.6).
+4. Journaliser dans AuditEvent (`agent.type='system'`, `agent.identity='groupe-e.unknown'` : le message ne nomme pas de service).
+5. Si le patient a `research_consent.granted == true`, publier le dossier à jour sur le Topic A (§4.4).
+6. Répondre sur `g4.discharge.sync-ack` : `{ eventId, dischargeId, status: "SUCCESS" | "FAILED", reason }`. G5 n'attend pas cette réponse et ne la lit pas.
 
-**Idempotence** : chaque message doit porter un identifiant stable (`encounter_id` + version ou timestamp de dernière modification) pour permettre à S4 de détecter et ignorer les relectures.
+**Idempotence** : par `eventId` (livraison au moins une fois) ; un `eventId` déjà appliqué n'écrit rien.
 
-**Format du payload** : dossier complet du patient (document Patient + Consultations liées), JSON. Format à aligner avec G5 et G1 au moment de la convention de nommage du topic.
+**Rejet** : un message illisible ou incohérent part sur `<topic>.dlq` avec un AuditEvent `outcome=4` (`invalid_event`). Détail du mapping : `conventions.md` §6 (document interne S4).
 
 ### 4.6 Topic C — entrant depuis Groupe B (G2 Pharmacy Sentinel)
 
@@ -814,8 +818,8 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 | # | Sujet | Statut |
 |---|---|---|
 | 1 | Finalisation du référentiel `etablissements.csv` avec Groupe A (contenu initial, dépôt partagé) | Résolu le 9 décembre 2026 pour les hôpitaux : `ms-entrepot-omop/data/etablissements.csv` (9 codes, Fès / Rabat / Tanger). Les pharmacies n'y figurent pas. |
-| 2 | Nommage définitif des topics Kafka (Topic A chez nous, Topic B chez G5) + convention de clé de message | Topic A réglé le 9 décembre 2026 (`g4.dossier.research-consented`, clé INS). Topic B à convenir avec G5 et G1 |
-| 3 | Format exact du payload Kafka (Topic B entrant) — dossier complet en JSON interne, mais nommage des champs à aligner | À convenir avec G5 et G1 |
+| 2 | Nommage définitif des topics Kafka (Topic A chez nous, Topic B chez G5) + convention de clé de message | Réglé : Topic A le 9 décembre 2026 (`g4.dossier.research-consented`, clé INS), Topic B le 10 décembre 2026 (`g5.discharge.finalized`, clé fixée par G5) |
+| 3 | Format exact du payload Kafka (Topic B entrant) | Réglé le 10 décembre 2026 : enveloppe de G5 et Bundle FHIR R4 (§4.5) |
 | 4 | Résolution INS ↔ `patientId` interne : S4 accepte les deux dans les routes `?patient={patientId}`. Convention d'appel à documenter côté clients (G5, G2). | À documenter |
 | 5 | Format du contexte autorisé pour G5 Exchange sur les appels FHIR GET (patient + médecin + établissement + motif). Nécessaire pour appliquer la matrice §4.3. | À spécifier avec G5 |
 | 6 | Précédence multi-rôle dans `AuditEvent.agent.role` quand un utilisateur cumule plusieurs rôles : convention retenue = rôle lié à `etablissement_actif` du JWT | À formaliser dans l'implémentation |
@@ -840,7 +844,7 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 - **URL signées MinIO** : abandonnées — accès aux fichiers via S4 directement avec streaming.
 - **Chiffrement au repos / sauvegarde MinIO** : hors scope école.
 - **Rétention AuditEvent (CNDP)** : hors scope école.
-- **Ressource compte-rendu** : n'est plus un sujet FHIR — stocké comme champ `consultation.compte_rendu` et transporté via Topic B (dossier complet).
+- **Ressource compte-rendu** : n'est plus un sujet FHIR — stocké comme champ `consultation.compte_rendu`, exposé en `Composition` ; à la sortie, les documents de G5 arrivent par le Topic B (§4.5).
 - **Référentiel Practitioner** : G1 confirme l'ajout de la colonne `inpe` sur `medecin`/`pharmacien`, l'ajout de la claim `inpe` au JWT, et l'exposition dans `GET /api/v1/practitioners?hospitalId={id}`.
 - **Permission d'écriture granulaire** sur les dispensations : S4 n'écrit que dans la prescription d'origine (depuis le 6 décembre 2026, à la réception d'un événement Kafka, §4.6).
 

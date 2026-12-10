@@ -27,7 +27,7 @@ Stack : Spring Boot 3.5, Java 21, MongoDB. Façade FHIR R4 sur un modèle intern
 | `/health`, `/metrics`, `/docs` | |
 | `GET /fhir/v1/mdp/stats` (supervision, scope `stats.read`) | |
 | Dispensations : consommation du Topic C (événement Kafka de G2), rejets sur `<topic>.dlq` | |
-| Topic B : dossiers de sortie de G5 (`g5.discharge.finalized`), documents de sortie ajoutés au compte rendu, ordonnance de sortie enregistrée comme prescriptions actives, réponse sur `g4.discharge.sync-ack` | Essai avec le service de sortie de G5 lui-même |
+| Topic B : dossiers de sortie de G5 (`g5.discharge.finalized`), documents de sortie ajoutés au compte rendu, ordonnance de sortie enregistrée comme prescriptions actives, réponse sur `g4.discharge.sync-ack` | |
 | Alertes vers S3 (`ms-macert-soc`) : accès anormal, accès hors établissement | |
 | Portail patient (dossier, fichiers, consentement) avec connexion OIDC via G1 | |
 | Topic A : publication du dossier complet (Bundle FHIR, clé = INS) à chaque écriture sur un patient ayant consenti à la recherche | |
