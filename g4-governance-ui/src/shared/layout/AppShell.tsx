@@ -5,13 +5,11 @@ import {
   BarChart3,
   ClipboardCheck,
   Database,
-  FileText,
   FolderKanban,
   Gavel,
   Home,
   LogOut,
   ShieldAlert,
-  ShieldCheck,
 } from 'lucide-react';
 import { DEV_PERSONAS, useAuth } from '../auth/AuthContext';
 import { ROLES } from '../auth/jwt';
@@ -50,7 +48,6 @@ const SECTIONS: NavSection[] = [
     label: 'Espace chercheur',
     items: [
       { to: '/certification/dossiers/mine', label: 'Mes dossiers', icon: <FolderKanban size={ICON} />, roles: [ROLES.CHERCHEUR] },
-      { to: '/ai-grc/my-ais', label: 'Mes systèmes d’IA', icon: <FileText size={ICON} />, roles: [ROLES.CHERCHEUR] },
     ],
   },
   {
@@ -58,7 +55,6 @@ const SECTIONS: NavSection[] = [
     items: [
       { to: '/certification/review', label: 'Dossiers à instruire', icon: <ClipboardCheck size={ICON} />, roles: [ROLES.AGENT_AGENCE] },
       { to: '/certification/test-sets', label: 'Jeux de test scellés', icon: <Database size={ICON} />, roles: [ROLES.AGENT_AGENCE] },
-      { to: '/ai-grc/review', label: 'Classification des risques', icon: <ShieldCheck size={ICON} />, roles: [ROLES.AGENT_AGENCE] },
     ],
   },
   {
