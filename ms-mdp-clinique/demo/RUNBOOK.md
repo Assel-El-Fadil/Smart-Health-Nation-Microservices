@@ -8,8 +8,13 @@ unchanged. All accounts and data are throwaway.
 
 - Docker Desktop running, and no other stack up (the `verify/` modes use the same ports).
 - Everything below is run from `ms-mdp-clinique/demo/`.
-- Open two terminals (**A** for commands, **B** for `python demo.py codes`, which prints each login code) and one
-  private browser window.
+- Use a recorder that captures the whole screen (OBS Studio, for example): Windows' Win+G records one window only.
+- Open two terminals (**A** for commands, **B** for `python demo.py codes`, which prints each login code). Make A at
+  least 120 characters wide, with large text, so the access log does not wrap.
+- Restart B after every `up` (Ctrl+C, then the same command): left running, it misses the new codes.
+- Open one private browser window. Take 3 needs a second one, **in another browser** (below).
+- Close every private window between takes: takes 1 and 3 serve different apps at `:5173`.
+- Click through each take once by hand before recording it.
 - The first `up` of each take builds images and takes several minutes. Do it the day before.
 - Rehearse a take: `python demo.py up N`, then `node rehearse.mjs N` (clicks through it in a hidden Chrome and ends
   with `ALL PASSED`). Then `python demo.py up N` again: the rehearsal uses up the data.
@@ -58,9 +63,9 @@ us and do not trust forwarded headers yet (`conventions.md` §4).
 
 ## Take 3: hospital discharge, pharmacy and research (G5, G2, G3)
 
-`python demo.py up 3`, and `python demo.py codes` in terminal B. The pharmacist needs **another browser** than the
-patient's (Edge beside Chrome, for example): in the same one, G1's single sign-on signs the pharmacy in as Salma. A
-second private window is not enough, private windows share their sign-in.
+`python demo.py up 3`, and `python demo.py codes` in terminal B. The pharmacist needs a private window in **another
+browser** than the patient's (Edge beside Chrome, for example): in the same one, G1's single sign-on signs the pharmacy
+in as Salma. A second private window of the same browser is not enough, private windows share their sign-in.
 
 | # | You do | The viewer sees |
 |---|---|---|
@@ -77,6 +82,9 @@ second private window is not enough, private windows share their sign-in.
 | 11 | Reload the portal | **Dispensé le …** under Paracétamol |
 | 12 | A: `python demo.py audit 14` | The pharmacist's read and the recorded dispensation in our access log |
 | 13 | A: `python demo.py topic A`, then `python demo.py research` | A second message, ingested by G3 too |
+
+Do steps 8 and 9 within 10 minutes of each other: after that G2's pharmacy forgets the search, and step 8 has to be
+done again.
 
 Two things visible on screen come from G5's side: a section title reads « Compte rendu mÃ©dical validÃ© » (their
 encoding), and « Validé par : » shows a user number.
