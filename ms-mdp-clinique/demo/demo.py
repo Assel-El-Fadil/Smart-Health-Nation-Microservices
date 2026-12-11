@@ -1,6 +1,6 @@
 """Drives the demo video of ms-mdp-clinique. Dev secrets, throwaway data. What to run and click: RUNBOOK.md.
 
-python demo.py up 1|2|3    stop any take, start this one and load its data
+python demo.py up N          (N: 1 to 6) stop any take, start this one and load its data
 python demo.py down        stop everything and drop the data
 python demo.py codes       print each one-time login code as it is sent (leave running in its own window)
 python demo.py audit [N]   the last N entries of our access log
@@ -11,6 +11,8 @@ take 3:  python demo.py discharge        the doctor prepares the discharge in G5
          python demo.py departure        reception confirms the departure: G5 publishes, we apply
          (the dispensation is clicked in G2's pharmacy, no command: topic C then shows its message)
          python demo.py research         what G3's research warehouse stored from Topic A
+take 5:  (up 5 registers the AI through S1's API and writes the files to upload into files/)
+take 6:  (up 6 registers and certifies the AI through S1's and S2's own APIs, then prints its S1 identifier)
 """
 import datetime
 import json
@@ -19,6 +21,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVICE = os.path.dirname(HERE)
@@ -33,14 +36,28 @@ PROJECT = "mdp-demo"
 API = "http://127.0.0.1:8080/fhir/v1/mdp"   # everything a person does goes through G1's gateway
 TAKES = {"1": ["demo/compose.take1.yml"],
          "2": ["verify/compose.integration.yml", "demo/compose.take2.yml"],
-         "3": ["verify/compose.g5.yml", "demo/compose.take3.yml"]}
+         "3": ["verify/compose.g5.yml", "demo/compose.take3.yml"],
+         "4": ["demo/compose.take4.yml"],
+         "5": ["demo/compose.take4.yml", "demo/compose.s2.yml"],
+         "6": ["verify/compose.integration.yml", "demo/compose.take2.yml", "demo/compose.take4.yml",
+               "demo/compose.s2.yml", "demo/compose.take6.yml"]}
 READY = {"1": ["http://127.0.0.1:5173/"],
          "2": ["http://127.0.0.1:8011/actuator/health", "http://127.0.0.1:5176/"],
          "3": ["http://127.0.0.1:8014/actuator/health", "http://127.0.0.1:8004/actuator/health",
-               "http://127.0.0.1:5173/"]}
+               "http://127.0.0.1:5173/"],
+         "4": ["http://127.0.0.1:8009/actuator/health", "http://127.0.0.1:5175/"],
+         "5": ["http://127.0.0.1:8009/actuator/health", "http://127.0.0.1:8010/actuator/health/readiness",
+               "http://127.0.0.1:5175/"],
+         "6": ["http://127.0.0.1:8009/actuator/health", "http://127.0.0.1:8010/actuator/health/readiness",
+               "http://127.0.0.1:8011/actuator/health", "http://127.0.0.1:5175/", "http://127.0.0.1:5176/"]}
 STATE = os.path.join(HERE, ".state.json")
 SALMA_CIN, DOCTOR_CIN, DESK_CIN, ANALYST_CIN = "CD789012", "MD700001", "RC700001", "AN700002"
 PHARMACIST_CIN, OFFICE = "PH700001", "PHARM-RAB-012"
+RESEARCHER_CIN, AGENT_CIN = "CH700001", "AG700001"
+COMMITTEE_CIN, RSSI_CIN = "CM700001", "RS700001"
+GATEWAY = "http://127.0.0.1:8080"
+FILES = os.path.join(HERE, "files")
+TEST_SET = b"image,label\nimg-1,0\nimg-2,1\nimg-3,0\nimg-4,1\n"
 STAY = "cons-900"
 FIRST = ["Amina", "Youssef", "Khadija", "Omar", "Salwa", "Hamza", "Nadia", "Mehdi", "Imane", "Karim"]
 LAST = ["Idrissi", "Berrada", "Tazi", "El Fassi", "Chraibi"]
@@ -68,7 +85,7 @@ def use(take):
 def current(*wanted):
     take = state().get("take")
     if take not in TAKES:
-        sys.exit("No take is up. Start one: python demo.py up 1|2|3")
+        sys.exit("No take is up. Start one: python demo.py up 1..6")
     if wanted and take not in wanted:
         sys.exit("This command belongs to take %s, and take %s is up." % ("/".join(wanted), take))
     use(take)
@@ -94,6 +111,101 @@ def doctor_account(backoffice):
 
 def desk_account(backoffice):
     staff(backoffice, "receptionnistes", DESK_CIN, "Rim", "Bennani", {"etablissement_id": "CHU-RAB-01"})
+
+
+def governance_accounts(backoffice):
+    status, _, body = stack.call("POST", stack.ID + "/api/v1/ins/comptes/chercheurs", token=backoffice, body={
+        "nom": "Tahiri", "prenom": "Yasmine", "cin": RESEARCHER_CIN, "email": "yasmine.demo@example.ma"})
+    stack.check("G1 account: Yasmine Tahiri (chercheurs)", status in (201, 409), (status, body[:200]))
+    staff(backoffice, "agents-agence", AGENT_CIN, "Karim", "Ziani",
+          {"matricule_agence": "AGC-DEMO-1", "unite_affectation": "AI_GRC"})
+
+
+def api(label, method, path, token, body=None):
+    status, _, raw = stack.call(method, GATEWAY + path, token=token, body=body)
+    if status not in (200, 201, 204):
+        sys.exit("%s: %s %s answered %s %s" % (label, method, path, status, raw[:800].decode("utf-8", "replace")))
+    stack.check(label, True)
+    return json.loads(raw) if raw else {}
+
+
+def upload(label, path, token, fields, filename, content):
+    boundary = "mdp-demo-boundary"
+    parts = [b'Content-Disposition: form-data; name="%s"\r\n\r\n%s' % (k.encode(), v.encode("utf-8"))
+             for k, v in fields.items()]
+    parts.append(b'Content-Disposition: form-data; name="file"; filename="%s"\r\n'
+                 b'Content-Type: application/octet-stream\r\n\r\n%s' % (filename.encode(), content))
+    data = b"".join(b"--%s\r\n%s\r\n" % (boundary.encode(), part) for part in parts)
+    request = urllib.request.Request(GATEWAY + path, data=data + b"--%s--\r\n" % boundary.encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + token,
+                                              "Content-Type": "multipart/form-data; boundary=" + boundary})
+    with urllib.request.urlopen(request, timeout=30) as response:   # raises on a refusal
+        stack.check(label, response.status == 201, response.status)
+        return json.loads(response.read())
+
+
+def registered_ai(researcher, agent):
+    """What take 4 shows on the screens, through the same API with the same kind of accounts."""
+    s1 = "/api/v1/ai-grc/ai-systems"
+    ai = api("S1: the researcher declares RadioScan", "POST", s1, researcher, {
+        "name": "RadioScan", "version": "2.0", "organization": "CHU Ibn Sina Rabat", "publicSector": True,
+        "intendedUse": "Aide à la lecture des radiographies du thorax.",
+        "trainingDataSource": "Radiographies anonymisées du CHU, 2022 à 2025.",
+        "questionnaire": {"influencesClinicalDecision": True, "humanOversight": True, "patientImpact": "LOW"}})["aiId"]
+    api("S1: the agency claims it", "POST", "%s/%s/claim" % (s1, ai), agent)
+    api("S1: risk class validated", "POST", "%s/%s/risk-classification/validate" % (s1, ai), agent,
+        {"riskClass": "MEDIUM"})
+    for code in ("RESPONSIBILITY", "EXPLAINABILITY", "HUMAN_OVERSIGHT"):
+        api("S1: requirement " + code, "PATCH", "%s/%s/requirements/%s" % (s1, ai, code), agent, {"status": "COMPLIANT"})
+    api("S1: published", "POST", "%s/%s/publish" % (s1, ai), agent)
+    return ai
+
+
+def committee_account(backoffice):
+    staff(backoffice, "membres-comite-certification", COMMITTEE_CIN, "Samira", "Lahlou",
+          {"matricule_agence": "AGC-DEMO-2", "qualite": "Radiologue", "date_debut_mandat": "2026-01-01"})
+
+
+def dossier_files():
+    """The three files take 5 uploads on S2's screens (made here: nothing binary in the repository)."""
+    os.makedirs(FILES, exist_ok=True)
+    documents = {"documentation-technique.pdf": "Documentation technique", "tests-internes.pdf": "Tests internes"}
+    for name, title in documents.items():
+        with open(os.path.join(FILES, name), "wb") as out:
+            out.write(one_page_pdf([title + " - RadioScan 2.0", "", "Document de démonstration (données fictives)."]))
+    with open(os.path.join(FILES, "jeu-thorax.csv"), "wb") as out:
+        out.write(TEST_SET)
+
+
+def certified_ai():
+    """What takes 4 and 5 show on the screens, done beforehand through the same APIs with the same kind of accounts:
+    S1 registers RadioScan, S2 certifies it."""
+    researcher, agent = stack.login(RESEARCHER_CIN), stack.login(AGENT_CIN)
+    committee = stack.login(COMMITTEE_CIN)
+    ai = registered_ai(researcher, agent)
+
+    s2 = "/api/v1/certification"
+    dossier = api("S2: certification file opened", "POST", s2 + "/dossiers", researcher, {"aiId": ai})
+    base = "%s/dossiers/%s" % (s2, dossier.get("dossierId") or dossier["id"])
+    for kind, title in (("TECHNICAL_DOC", "Documentation technique"), ("INTERNAL_TEST_RESULTS", "Tests internes")):
+        upload("S2: document " + kind, base + "/documents", researcher, {"docType": kind}, kind.lower() + ".pdf",
+               one_page_pdf([title + " - RadioScan 2.0", "", "Document de démonstration (données fictives)."]))
+    api("S2: file submitted", "POST", base + "/submit", researcher)
+    test_set = upload("S2: sealed test set", s2 + "/test-sets", agent,
+                      {"name": "Thorax - jeu de démonstration", "taskType": "CLASSIFICATION", "recordCount": "4"},
+                      "thorax.csv", TEST_SET)
+    api("S2: the evaluator claims it", "POST", base + "/claim", agent)
+    api("S2: file accepted", "POST", base + "/accept", agent)
+    evaluation = api("S2: manual evaluation", "POST", base + "/evaluations", agent,
+                     {"mode": "MANUAL", "testSetId": test_set.get("testSetId") or test_set["id"]})
+    number = "%s/evaluations/%s" % (s2, evaluation.get("evaluationId") or evaluation["id"])
+    api("S2: results entered", "PUT", number + "/results", agent, {
+        "metrics": {"sensitivity": 0.91, "specificity": 0.89},
+        "bias": {"attribute": "sexe", "maxGap": 0.03}, "robustness": {"perturbation": "bruit", "drop": 0.04}})
+    api("S2: evaluation finalized", "POST", number + "/finalize", agent)
+    api("S2: the committee certifies", "POST", base + "/decision", committee,
+        {"outcome": "CERTIFIED", "justification": "Seuils atteints pour la classe de risque."})
+    return ai
 
 
 def pharmacy(backoffice):
@@ -183,6 +295,22 @@ def load(take):
             organization:{id:'CHU-FES-01', nom:'CHU Fes', type:'hospital'}});
           db.consultations.insertOne(c);
         """ % json.dumps(names))
+    elif take == "4":
+        governance_accounts(backoffice)
+    elif take == "5":
+        governance_accounts(backoffice)
+        committee_account(backoffice)
+        registered_ai(stack.login(RESEARCHER_CIN), stack.login(AGENT_CIN))
+        dossier_files()
+    elif take == "6":
+        governance_accounts(backoffice)
+        committee_account(backoffice)
+        staff(backoffice, "declarants-hopital", RSSI_CIN, "Nabil", "Cherkaoui",
+              {"matricule_professionnel": "RSSI-DEMO-1", "affectations": [
+                  {"etablissement_id": "CHU-RAB-01", "service_affectation": "RSSI"}]})
+        staff(backoffice, "analystes-cert", ANALYST_CIN, "Anas", "Kettani",
+              {"matricule_cert": "CERT-DEMO-1", "equipe_affectation": "TRIAGE"})
+        state(ai=certified_ai())
     else:
         doctor_account(backoffice)
         desk_account(backoffice)
@@ -198,7 +326,7 @@ def load(take):
 
 def up(take):
     if take not in TAKES:
-        sys.exit("python demo.py up 1|2|3")
+        sys.exit("python demo.py up 1..6")
     down()
     use(take)
     say("--- building and starting take %s (the first build takes several minutes) ---" % take)
@@ -210,6 +338,12 @@ def up(take):
     backoffice = stack.client_token("platform-backoffice", "backoffice-secret", "comptes.gestion")
     routed("/fhir/v1/mdp/Patient/pat-001", backoffice)
     if take == "2":
+        routed("/api/v1/macert/evenements", backoffice)
+    if take in ("4", "5", "6"):
+        routed("/api/v1/ai-grc/registry", backoffice)
+    if take in ("5", "6"):
+        routed("/api/v1/certification/public/registry", backoffice)
+    if take == "6":
         routed("/api/v1/macert/evenements", backoffice)
     say("--- loading the demo data ---")
     load(take)
@@ -226,6 +360,19 @@ def up(take):
     elif take == "2":
         say("  S3's UI         http://localhost:5176   sign in with CIN %s (Anas, CERT analyst)" % ANALYST_CIN)
         say("  Then: python demo.py reception")
+    elif take == "4":
+        say("  S1's screens    http://localhost:5175   CIN %s (Yasmine, researcher), then %s (Karim, agency)"
+            % (RESEARCHER_CIN, AGENT_CIN))
+    elif take == "5":
+        say("  S2's screens    http://localhost:5175/ai-grc/my-ais")
+        say("                  CIN %s (Yasmine, researcher), %s (Karim, evaluator), %s (Samira, committee)"
+            % (RESEARCHER_CIN, AGENT_CIN, COMMITTEE_CIN))
+        say("  Files to upload %s" % FILES)
+    elif take == "6":
+        say("  S3's UI         http://localhost:5176   CIN %s (Nabil, hospital RSSI), then %s (Anas, CERT analyst)"
+            % (RSSI_CIN, ANALYST_CIN))
+        say("  S2's screens    http://localhost:5175   CIN %s (Samira, certification committee)" % COMMITTEE_CIN)
+        say("  RadioScan's identifier in S1, to paste in the declaration:  %s" % state()["ai"])
     else:
         say("  Patient portal  sign in with CIN %s (Salma), then tick the research consent" % SALMA_CIN)
         say("  Then: python demo.py discharge")

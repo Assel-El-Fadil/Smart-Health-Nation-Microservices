@@ -409,3 +409,5 @@ La liste des variables d'environnement, avec leurs valeurs par défaut, est dans
 | [`USI_Project_Truth.md`](USI_Project_Truth.md) | Décisions inter-groupes |
 | [`BACKLOG.md`](BACKLOG.md) | État actuel, points ouverts avec les autres groupes |
 | [`verify/README.md`](verify/README.md) | Vérifications de bout en bout en local |
+| [`demo/README.md`](demo/README.md) | Vidéos de démonstration du groupe G4 : ce qu'elles montrent et comment les relancer (en anglais) |
+| [`demo/RUNBOOK.md`](demo/RUNBOOK.md) | Déroulé clic par clic de chaque prise (en anglais) |

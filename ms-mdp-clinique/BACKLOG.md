@@ -12,13 +12,15 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 
 **Git (2026-12-10):** our work up to `214dff5` is merged into `main` (pull request #12, `bc30c4a`) and S1's into `main` too (pull request #13, `a8c9cdc`). S3's `next` link fix (`de2cab1`, `be63458`) is merged on our branch and reaches `main` with the next pull request. The class repo's `main` was then synced into ours (`cd276343`) and merged on our branch (`2c882386`, no conflict). It changes no G4 folder; it does change, among others, G1's identity service, space selector and api-gateway, and G2's services. A second sync (`2b3e667c`: G2's pharmacy screens, its office import, and pharmacy settings in the root compose) merges with no conflict and changes no G4 folder. `origin/feat/g4-governance-ui` has a newer commit (`6c4dd4de`, removes S1's placeholder page) that conflicts with S1's screens on our branch in three files of `g4-governance-ui`: not merged.
 
-**Next:** push, then the pull request into `main`.
+**Next:** push the demo work, then the pull request into `main`.
 
-**Demo video (2026-12-10):** planned, not filmed. `demo/RUNBOOK.md` has three takes, each rehearsed locally. Through G1's gateway and registry they also ran what no `verify/` mode had: the alerts and S3's audit read behind the gateway, and G3's Kafka consumer on our Topic A.
+**Demo video (2026-12-11):** six takes built, rehearsed and recorded; what they show and how to run them: `demo/README.md`. Through G1's gateway and registry they ran what no `verify/` mode had: the alerts and S3's audit read behind the gateway, G3's Kafka consumer on our Topic A, S1's and S2's screens against their services, and S3's links with S1 and S2 in both directions. Rehearsals: takes 1 to 3 passed after take 4 was added, takes 4, 5 and 6 after the last changes, and take 2 after the label fixes below; takes 1 and 3 were not rerun after take 6 and those fixes.
+
+**Labels fixed outside `ms-mdp-clinique/` (2026-12-11),** found while rehearsing take 6. S3's UI (`ms-macert-soc/ui`): the badge now shows S2's latest decision, not the first; the analyst's page no longer calls a certified AI uncertified; the declaration summary names the AI that was entered. S2's suspension screen (`g4-governance-ui`): « Gravité déclarée » is now « Classe de risque (S1) », which is what it shows. Tests and type check passed for both (47 and 20 tests).
 
 **What the sync means for us** (read 2026-12-10): G1 added single logout (Portal sign-in), an `admin-ui` login client and public certification routes at the gateway; G2 added a Kafka producer (Topic C). Nothing to change on our side then; its path and topics were taken up on 2026-12-11 (Topic C).
 
-**Also in that pull request:** S1's screens in `g4-governance-ui` (`e016a32`, then S1's build fix `1eb52cda`), merged on our branch; not tried in a browser against the services. **Never run live:** S3 reading S1 (`fa086aa`, pull request #13). G1 has been sent our portal's address and role, and has confirmed them (Portal sign-in); G5 has been sent what the run found (Topic B).
+**Also in that pull request:** S1's screens in `g4-governance-ui` (`e016a32`, then S1's build fix `1eb52cda`), merged on our branch; first tried against the services on 2026-12-11 (takes 4 and 5), as was S3 reading S1 (`fa086aa`, pull request #13; take 6). G1 has been sent our portal's address and role, and has confirmed them (Portal sign-in); G5 has been sent what the run found (Topic B).
 
 **Waiting on others**
 
@@ -28,6 +30,8 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 | G2 | Nothing blocking. When convenient: remove the second `fhir` in the prescriptions URL, so that we can drop our second route (Topic C) |
 | Whoever runs the Kafka broker (`scripts/create-kafka-topics.sh`) | Create the two dispensation topics and their `.dlq`: the script only creates the old `g2.dispensation.completed` (Topic C) |
 | G1 | SMTP on the server, so patients receive their login code |
+| S1 | The registry (`GET /api/v1/ai-grc/registry`) answers 500 when the search is empty: `cast(:q as string)` in `AiSystemRepository.searchRegistry` |
+| S2 | The upload field on the dossier page lists TXT and MD, which the service refuses, and leaves out DOCX and ZIP |
 | S3 | Check that the gateway's 5 s response timeout suits an investigation of up to 10 pages |
 | Fraud service (`ms-ia-fraude`) | Fix the address it calls us at, and agree how it is allowed to read (below) |
 

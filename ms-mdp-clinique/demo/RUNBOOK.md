@@ -1,8 +1,9 @@
-# Demo video: `ms-mdp-clinique` and the services around it
+# Demo video: G4's services and the services around them
 
-Three takes, filmed one at a time and cut together, with no narration. Each take has its own services and data, uses
-3 to 4 GB (take 3, with G2's pharmacy, about 4.5 GB), and starts with one command. Other teams' code is built
-unchanged. All accounts and data are throwaway.
+Six takes, filmed one at a time and cut together, with no narration. Each take has its own services and data, uses
+3 to 4 GB (takes 3 and 5 about 4.5 GB; take 6 about 5 GB), and starts with one command. Other teams' code is built
+unchanged. All accounts and data are throwaway. What each video shows, the accounts and what to do when something goes
+wrong: [`README.md`](README.md).
 
 ## Before filming
 
@@ -12,7 +13,7 @@ unchanged. All accounts and data are throwaway.
 - Open two terminals (**A** for commands, **B** for `python demo.py codes`, which prints each login code). Make A at
   least 120 characters wide, with large text, so the access log does not wrap.
 - Restart B after every `up` (Ctrl+C, then the same command): left running, it misses the new codes.
-- Open one private browser window. Take 3 needs a second one, **in another browser** (below).
+- Open one private browser window. Takes 3, 4 and 6 need a second one, **in another browser** (below).
 - Close every private window between takes: takes 1 and 3 serve different apps at `:5173`.
 - Click through each take once by hand before recording it.
 - The first `up` of each take builds images and takes several minutes. Do it the day before.
@@ -26,7 +27,8 @@ unchanged. All accounts and data are throwaway.
 | http://localhost:8761 | G1's service registry |
 | http://localhost:5173 | G1's space selector (take 1); G2's pharmacy (take 3) |
 | http://localhost:5174 | Our patient portal |
-| http://localhost:5176 | S3's UI (take 2) |
+| http://localhost:5175 | G4's governance screens, for S1 and S2 (takes 4, 5 and 6) |
+| http://localhost:5176 | S3's UI (takes 2 and 6) |
 | http://localhost:8081 | Our stored data (mongo-express) |
 
 ## Take 1: a patient and their dossier (G1)
@@ -89,6 +91,73 @@ done again.
 Two things visible on screen come from G5's side: a section title reads « Compte rendu mÃ©dical validÃ© » (their
 encoding), and « Validé par : » shows a user number.
 
+## Take 4: declaring an AI and publishing it (S1)
+
+`python demo.py up 4`, and `python demo.py codes` in terminal B. Use two private windows in **two different browsers**:
+one for the researcher, one for the agency agent. Nobody signs out. Open only the addresses and menu entries given
+here: S2 is not running in this take, so its pages show an error, and so does **Registre des IA** (below).
+
+| # | You do | The viewer sees |
+|---|---|---|
+| 1 | Open `:8761` | G1's registry listing `MS-AI-GRC` |
+| 2 | Browser 1: `:5175/ai-grc/my-ais`, **Connexion G1**, CIN `CH700001`, the code from B | The researcher's AI systems, none yet |
+| 3 | **Nouvelle déclaration**: RadioScan, `2.0`, CHU Ibn Sina Rabat, **Public**, a line each for use and training data; clinical decision **Oui**, human oversight **Oui**, patient impact **Faible**; **Créer la déclaration** | « Déclaration complète », sent to the agency's queue |
+| 4 | Browser 2: `:5175/ai-grc/review`, **Connexion G1**, CIN `AG700001`, the code from B | RadioScan waiting, pre-classified **Risque modéré** |
+| 5 | **Examiner**, **Réclamer ce dossier** | The file is hers to classify |
+| 6 | **Valider la classe** | The compliance requirements |
+| 7 | Set the three requirements to **Conforme**, one after the other | Each one dated |
+| 8 | **Publier au registre** | « Système d’IA publié au registre », **Enregistré** |
+| 9 | Browser 1: **Fermer**, **Actualiser** | The same AI, **Enregistré**, with **Ouvrir dans S2** (do not click it) |
+| 10 | **Notifications AI-GRC** | Published, and an invitation to ask S2 for certification |
+
+The AI is **medium** risk on purpose. For a high-risk one, S1 refuses to publish until « Certification préalable » is
+marked compliant, while S2 certifies only AIs that S1 has already published; so the impact analysis and the simulated
+CNDP opinion, which exist only for high risk, are not in this take.
+
+## Take 5: certifying the AI (S2, S1)
+
+`python demo.py up 5`, and `python demo.py codes` in terminal B. The setup first registers RadioScan in S1 through its
+own API (what take 4 shows), and writes the three files to upload into `ms-mdp-clinique/demo/files/`. One private
+window for all three people. After each **Déconnexion**, wait until the public registry shows **Connexion G1** before
+clicking it, or the same person is signed in again.
+
+| # | You do | The viewer sees |
+|---|---|---|
+| 1 | `:5175/ai-grc/my-ais`, **Connexion G1**, CIN `CH700001`, the code from B | The researcher's RadioScan, **Enregistré** in S1 |
+| 2 | **Ouvrir dans S2**, **Ouvrir le dossier** | A draft certification file; S2 read the name and risk class from S1 |
+| 3 | **Documentation technique**, choose `documentation-technique.pdf`, **Ajouter la pièce**. Then **Résultats de tests internes**, `tests-internes.pdf`, **Ajouter la pièce** | Both required documents in the file |
+| 4 | **Soumettre le dossier** | **Soumis**, handed to the agency |
+| 5 | **Déconnexion**, **Connexion G1**, CIN `AG700001` | The agency evaluator |
+| 6 | **Jeux de test scellés**: name it, number of samples `4`, choose `jeu-thorax.csv`, **Déposer le jeu scellé** | A sealed test set, only its description visible |
+| 7 | **Dossiers à instruire**, **Instruire**, **Prendre en charge**, **Accepter pour évaluation**, **Ouvrir l'évaluation** | The file under evaluation |
+| 8 | **Créer l'évaluation** (manual), **Enregistrer les résultats**, **Finaliser le rapport** | Each threshold **Conforme**, the report frozen |
+| 9 | **Déconnexion**, **Connexion G1**, CIN `CM700001`; **Décisions**, **Examiner** | The committee member reads the frozen report |
+| 10 | Keep **Accorder la certification**, a justification, **Enregistrer la décision** | Certificate `CERT-IA-…` |
+| 11 | **Registre public** | RadioScan, its certificate, **Certifié** |
+
+The evaluation is **manual**, with the values the form already holds: S2's automatic mode needs an AI to call, and
+there is none. The upload field announces « PDF, CSV, JSON, TXT, MD », but S2 accepts PDF, DOCX, CSV, ZIP and JSON.
+
+## Take 6: a serious incident on a certified AI (S3, S2, S1)
+
+`python demo.py up 6`, and `python demo.py codes` in terminal B. The setup first registers RadioScan in S1 and has S2
+certify it, through their own APIs, and prints those steps and RadioScan's identifier in A. Two browsers: **browser 1**
+for the hospital and the CERT, **browser 2** for the certification committee.
+
+| # | You do | The viewer sees |
+|---|---|---|
+| 1 | Show A, at the end of `up 6` | RadioScan declared and published in S1, then certified by S2, and its identifier |
+| 2 | Browser 2: `:5175/certification/registry`, without signing in | The public registry: RadioScan, its certificate, **Certifié** |
+| 3 | Browser 1: `:5176`, sign in with CIN `RS700001`, the code from B | The hospital security officer's space |
+| 4 | **Déclarer un incident**, **Incident d’IA**, **Suivant**. Title, detection time, **Grave**, systems touched, description, and paste the identifier from A. **Suivant**, **Suivant**, tick the box, **Envoyer la déclaration** | « Votre incident a bien été déclaré », with its number |
+| 5 | Close **every** private window of browser 1, open a new one: `:5176`, CIN `AN700002` | The CERT analyst's dashboard |
+| 6 | **File des incidents**, open it, **Qualifier l’incident**, a justification, **Qualifier et notifier S2** | Qualified: this is what sends it to S2 |
+| 7 | Tab **Notification M2** (allow 10 s) | Sent, acknowledged by S2 (`DOS-CERT-…`), « En examen par le comité » |
+| 8 | Browser 2: **Connexion G1**, CIN `CM700001`; **Incidents et suspensions**, **Inspecter** | The case S3 opened, on a **Certifié** AI, with its certificate |
+| 9 | Keep **CONFIRMED**, a justification, **Enregistrer la résolution**; after 10 s **Inspecter** again, scroll down | **Suspension confirmée**; both messages to S3 **Acquitté** |
+| 10 | Back to browser 1, touch nothing | Within 10 s S3 adds « Certificat suspendu » with the committee's reason |
+| 11 | Browser 2: **Registre public** | RadioScan, **Suspendu** |
+
 ## What connects to us
 
 "Run" means seen working locally on 2026-12-10 (G2: 2026-12-11, its code as of `2b3e667c`). "Read" means checked in
@@ -114,6 +183,8 @@ their code only.
   (`DispensationClients.FHIR_PATH`), so that we can drop our second route.
 - **Whoever runs the Kafka broker:** add `g2.dispensation.private.completed` and `g4.dispensation.public.completed`
   to `scripts/create-kafka-topics.sh` (it creates only the old single topic).
+- **S1 (`ms-ai-grc`):** the registry (`GET /api/v1/ai-grc/registry`) answers 500 whenever the search box is empty
+  (`lower(bytea) does not exist`): in `AiSystemRepository.searchRegistry`, write `cast(:q as string)` for `:q`.
 - **G5:** fix the mis-encoded title; make `eventId` unique; turn the publisher on for the deployment; close the stay
   at discharge.
 - **Fraud service:** call `/fhir/v1/mdp/...`, and agree which token it uses.
@@ -124,4 +195,8 @@ Plain `localhost` addresses instead of the server's; login codes read from a log
 the alerts (take 2) and short tokens (take 1, so that logout shows quickly); G5 on an in-memory database without its
 Scribe; of G3, only its Kafka consumer and database. Of G2 (take 3): its pharmacy is not in G1's registry, and its
 office, pharmacist assignment, catalogue and stock are rows `demo.py` writes into its database. G2 reads prescriptions
-at a path with `fhir` twice, which we answer as well as our own.
+at a path with `fhir` twice, which we answer as well as our own. Take 4: S1 and the governance screens are built from
+`ai-grc.Dockerfile` and `governance-ui.Dockerfile` here (their sources unchanged), and G1 is told to accept the screens'
+sign-in at `:5175`. Takes 5 and 6: S1 as in take 4, and S2 with the file storage image of its own compose
+(`scnd/minio-mirror`). Take 5: RadioScan is registered by `demo.py` and the uploaded files are made by it. Take 6: RadioScan is registered and certified by `demo.py` before filming; S2 sends its decisions to S3
+every 5 s instead of 30 s.
