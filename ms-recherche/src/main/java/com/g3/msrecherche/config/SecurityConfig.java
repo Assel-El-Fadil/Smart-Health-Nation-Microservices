@@ -53,7 +53,7 @@ public class SecurityConfig {
                         // Interface recherche-ui embarquée : le bundle statique est public,
                         // les appels /api/** restent protégés par le JWT.
                         .requestMatchers("/", "/index.html", "/favicon.ico", "/favicon.png", "/favicon.svg", "/assets/**").permitAll()
-                        .requestMatchers("/chercheur", "/chercheur/**", "/comite", "/comite/**").permitAll()
+                        .requestMatchers("/auth/callback", "/chercheur", "/chercheur/**", "/comite", "/comite/**").permitAll()
                         // La 404 doit rester une 404 : sans cette règle, toute requête anonyme
                         // introuvable (ex: /favicon.ico) est re-dispatchée vers /error et devient un 401.
                         .requestMatchers("/error").permitAll()
