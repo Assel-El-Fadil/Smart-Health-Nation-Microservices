@@ -18,7 +18,10 @@ ms-ia-complications/
 ├── app/
 │   └── features/              # M2 : construction des features
 │       ├── colonnes.py        #   noms des tables et colonnes lues (seul point lié au format de M1)
-│       └── catalogue.py       #   codes LOINC / SNOMED / RxNorm utilisés
+│       ├── catalogue.py       #   codes LOINC / SNOMED / RxNorm utilisés
+│       ├── fenetre.py         #   fenêtre d'observation (règle anti-fuite)
+│       ├── demographie.py     #   âge, sexe
+│       └── analyses.py        #   statistiques des analyses, visites
 ├── tests/                     # pytest, sur données synthétiques
 └── docs/features.md           # démarche M2, règles, questions ouvertes
 ```

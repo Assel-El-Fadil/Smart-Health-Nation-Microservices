@@ -61,25 +61,70 @@ Une feature n'utilise **que des événements strictement antérieurs à la date 
 Un résultat d'analyse postérieur, ou un diagnostic de complication, donnerait la réponse au modèle :
 ses performances seraient excellentes en test et mauvaises en réalité.
 
-## 6. Étapes
+La fenêtre d'observation (`app/features/fenetre.py`) applique cette règle à toutes les tables :
+on garde les événements situés **de 1 à 730 jours avant** la date de référence (2 ans, réglable).
+Le jour même est exclu : on ne sait pas si l'analyse du jour était disponible au moment de la prédiction.
+
+## 6. Features calculées
+
+### Démographie (`demographie.py`)
+
+| Feature | Calcul |
+|---|---|
+| `age` | `year_of_birth` si disponible ; sinon milieu de `tranche_age` (« 60-64 » → 62, « 85+ » → 87) **recalé sur la date de référence** |
+| `sexe_homme` | 1 homme (8507), 0 femme (8532), vide si inconnu |
+
+Pourquoi recaler l'âge : l'entrepôt calcule `tranche_age` **le jour de la requête**, pas à la date de
+référence. Un patient « 60-64 » en 2026 avait environ 58 ans en 2022 :
+`âge ≈ milieu de tranche − (année d'extraction − année de référence)`. La date d'extraction est un
+paramètre (`date_extraction`) : M1 doit la fournir.
+
+### Analyses (`analyses.py`)
+
+Pour chacune des 17 analyses du catalogue, 7 features (119 au total) :
+
+| Suffixe | Sens | Exemple d'usage |
+|---|---|---|
+| `_derniere` | dernière valeur avant la date de référence | HbA1c actuelle |
+| `_moyenne`, `_min`, `_max` | sur la fenêtre | variabilité glycémique |
+| `_pente_an` | tendance (régression linéaire), en unité par an ; vide s'il n'y a qu'un jour de mesure | DFG qui baisse : atteinte rénale débutante |
+| `_nb` | nombre de jours de mesure (0 si jamais mesurée) | suivi biologique |
+| `_jours_depuis` | délai depuis la dernière mesure | suivi irrégulier |
+
+Nettoyage : seules les analyses du catalogue ; valeurs non numériques écartées ; unité renseignée mais
+différente de l'unité attendue écartée (pas de conversion hasardeuse) ; valeurs hors bornes plausibles
+écartées ; plusieurs valeurs le même jour remplacées par leur moyenne.
+
+Toutes les colonnes existent toujours, même pour une analyse jamais mesurée : le modèle reçoit toujours
+le même tableau.
+
+### Visites (`analyses.py`)
+
+| Feature | Calcul |
+|---|---|
+| `visites_nb` | nombre de jours de consultation dans la fenêtre |
+| `visites_jours_depuis` | délai depuis la dernière consultation |
+
+## 7. Étapes
 
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Squelette, `colonnes.py`, catalogue des codes, données synthétiques de test | fait |
-| 2 | Fenêtre d'observation, démographie, statistiques des analyses | à faire |
+| 2 | Fenêtre d'observation, démographie, statistiques des analyses, visites | fait |
 | 3 | Médicaments (classes, observance PDC), comorbidités | à faire |
 | 4 | Valeurs manquantes (`fit` / `transform`), pipeline complet, sauvegarde | à faire |
 | — | Adaptateur FHIR → tables pour `/predict` | après accord avec M5 |
 
-## 7. Questions ouvertes pour M1
+## 8. Questions ouvertes pour M1
 
 1. Format de sortie : fichier (CSV, Parquet) ou DataFrame ? Noms des colonnes ?
 2. Variable cible : quelle complication, sur quelle fenêtre de temps après la date de référence ?
 3. Date de référence de chaque patient : comment est-elle choisie ?
 4. Âge : `tranche_age` seulement, ou `year_of_birth` (si l'accès IA l'expose) ?
 5. Données lues : vues `recherche_vues`, schémas régionaux, ou fichiers d'exemple ?
+6. Date d'extraction des données (pour recaler `tranche_age` sur la date de référence).
 
-## 8. Lancer les tests
+## 9. Lancer les tests
 
 ```powershell
 cd ms-ia-complications
