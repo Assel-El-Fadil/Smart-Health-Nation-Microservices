@@ -126,6 +126,45 @@ le même tableau.
 | `visites_nb` | nombre de jours de consultation dans la fenêtre |
 | `visites_jours_depuis` | délai depuis la dernière consultation |
 
+### Médicaments (`medicaments.py`)
+
+Classes du catalogue : antidiabétiques (metformine, insuline, GLP-1, SGLT2), IEC, ARA2, diurétique
+thiazidique, inhibiteur calcique, bêtabloquant, statine, antiagrégant, anticoagulant, nitré, AINS, opioïde.
+Codes RxNorm relevés dans le jeu de M1, noms vérifiés sur RxNav (NLM). Une association (losartan +
+hydrochlorothiazide) compte dans ses deux classes.
+
+| Feature | Calcul |
+|---|---|
+| `med_<classe>_actif` | 1 si prescrite dans les **400 jours** avant la date de référence |
+| `med_<classe>_nb` | jours de prescription dans la fenêtre de 2 ans |
+| `med_nb_classes_actives`, `med_nb_codes_actifs` | charge thérapeutique |
+| `antidiabetiques_nb_classes_actives` | intensité du traitement du diabète |
+| `antidiabetiques_jours_depuis` | délai depuis la dernière prescription d'antidiabétique |
+| `antidiabetiques_renouvellements_an` | prescriptions d'antidiabétique sur 365 jours |
+| `antidiabetiques_ecart_max_jours` | plus long intervalle sans prescription (rupture de traitement) |
+| `antidiabetiques_pdc` | **observance** : part des jours couverts par les délivrances (32825 + `days_supply`) sur 365 jours |
+
+Pourquoi 400 jours pour « actif » : dans le jeu de M1, les prescriptions sont renouvelées tous les
+**371 jours** (rythme annuel). Une limite de 365 jours ferait passer des patients traités pour non traités ;
+400 jours = un an + une marge d'un mois (usage courant en pharmaco-épidémiologie).
+
+Prescription ou délivrance : quand le type est connu (entrepôt), seules les prescriptions (32838) comptent
+pour les indicateurs de prescription et seules les délivrances (32825) pour l'observance. Le jeu de M1 ne
+fournit ni le type ni la durée : **`antidiabetiques_pdc` y reste vide** (jamais inventée) et les indicateurs
+de renouvellement servent d'approximation de l'observance.
+
+### Comorbidités (`comorbidites.py`)
+
+| Feature | Calcul |
+|---|---|
+| `atcd_<comorbidite>` | 1 si diagnostiquée avant la date de référence, **sur tout l'historique** |
+| `nb_comorbidites` | nombre d'antécédents du catalogue, hors diabète |
+| `diabete_anciennete_ans` | années depuis le premier diagnostic de diabète de type 2 |
+
+Comorbidités : diabète de type 2, prédiabète, hyperglycémie, hypertension, hyperlipidémie,
+hypertriglycéridémie, syndrome métabolique, obésité, anémie, maladie coronarienne. Les codes de complication
+n'apparaissent dans aucune liste (vérifié par un test).
+
 ## 7. Étapes
 
 | Étape | Contenu | État |
@@ -133,7 +172,7 @@ le même tableau.
 | 1 | Squelette, `colonnes.py`, catalogue des codes, données synthétiques de test | fait |
 | 2 | Fenêtre d'observation, démographie, statistiques des analyses, visites | fait |
 | 3 | Lecture des CSV de M1, catalogue aligné sur sa cible | fait |
-| 4 | Médicaments (classes, renouvellements), comorbidités | à faire |
+| 4 | Médicaments (classes, renouvellements, observance PDC), comorbidités | fait |
 | 5 | Valeurs manquantes (`fit` / `transform`), pipeline complet, sauvegarde | à faire |
 | — | Adaptateur FHIR → tables pour `/predict` | après accord avec M5 |
 
@@ -142,7 +181,8 @@ le même tableau.
 1. Extraire les composantes de la tension artérielle (`8480-6` systolique, `8462-4` diastolique) :
    elles manquent, seul le panel `85354-9` (sans valeur) est exporté.
 2. Médicaments : `quantity`, `days_supply` et date de fin sont toujours vides, et le type prescrit /
-   délivré n'est pas exporté. Sans eux, l'observance via `MedicationDispense` est impossible.
+   délivré n'est pas exporté. Sans eux, l'observance via `MedicationDispense` est impossible
+   (`antidiabetiques_pdc` est prête mais reste vide sur son jeu).
 3. Libellés des codes de complication à vérifier : par exemple `90781000119102` serait, en SNOMED,
    la microalbuminurie due au diabète de type 2 plutôt qu'une rétinopathie.
 4. Dates exportées avec l'heure (`*_datetime`) : l'entrepôt demande de passer aux `*_date`.

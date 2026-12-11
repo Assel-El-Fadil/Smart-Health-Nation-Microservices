@@ -90,16 +90,20 @@ ANALYSE_PAR_CODE: dict[str, Analyse] = {c: a for a in ANALYSES for c in a.codes}
 # Diagnostics : comorbidités (features) et complications (cible : jamais en feature)
 # ---------------------------------------------------------------------------------------------------
 
+# Antécédents utiles au risque de complication. Codes SNOMED usuels des dossiers Synthea, présents dans le jeu
+# de M1 (nombre de patients entre parenthèses) ; libellés à confirmer (serveur SNOMED non joignable).
 COMORBIDITES: dict[str, frozenset[str]] = {
-    "diabete_type2": _codes(SNOMED, "44054006"),
-    "prediabete": _codes(SNOMED, "15777000"),
-    "hyperglycemie": _codes(SNOMED, "80394007"),
-    "hypertension": _codes(SNOMED, "59621000", "38341003"),
-    "hyperlipidemie": _codes(SNOMED, "55822004"),
-    "hypertriglyceridemie": _codes(SNOMED, "302870006"),
-    "syndrome_metabolique": _codes(SNOMED, "237602007"),
-    "obesite": _codes(SNOMED, "162864005", "408512008"),
-    "anemie": _codes(SNOMED, "271737000"),
+    "diabete_type2": _codes(SNOMED, "44054006"),                     # (373) cohorte entière
+    "prediabete": _codes(SNOMED, "714628002", "15777000"),           # (271)
+    "hyperglycemie": _codes(SNOMED, "80394007"),                     # (173)
+    "hypertension": _codes(SNOMED, "59621000", "38341003"),          # (206)
+    "hyperlipidemie": _codes(SNOMED, "55822004"),                    # (60)
+    "hypertriglyceridemie": _codes(SNOMED, "302870006"),             # (367)
+    "syndrome_metabolique": _codes(SNOMED, "237602007"),             # (357)
+    "obesite": _codes(SNOMED, "162864005", "408512008"),             # (269)
+    "anemie": _codes(SNOMED, "271737000"),                           # (302)
+    # Cardiopathie ischémique, infarctus (aigu ou antécédent), pontage coronarien
+    "maladie_coronarienne": _codes(SNOMED, "414545008", "22298006", "401303003", "399211009", "399261000"),
 }
 
 # Cible définie par M1 : mêmes codes que CODES_COMPLICATION de dataset/extract_dataset.py (un test vérifie
@@ -123,22 +127,48 @@ CODES_EXCLUS_DES_FEATURES: frozenset[str] = CODES_COMPLICATION | _codes(
 
 
 # ---------------------------------------------------------------------------------------------------
-# Médicaments : classes thérapeutiques (codes RxNorm, à valider et compléter sur les vraies données)
+# Médicaments : classes thérapeutiques
+# Codes RxNorm relevés dans le jeu de M1, noms vérifiés sur RxNav (NLM). Une association (ex. losartan +
+# hydrochlorothiazide) appartient à chacune de ses classes.
 # ---------------------------------------------------------------------------------------------------
 
 CLASSES_MEDICAMENTS: dict[str, frozenset[str]] = {
     # Antidiabétiques
     "metformine": _codes(RXNORM, "860975"),
-    "insuline": _codes(RXNORM, "106892", "865098"),
-    "agoniste_glp1": _codes(RXNORM, "897122"),
-    "inhibiteur_sglt2": _codes(RXNORM, "1373463"),
-    # Antihypertenseurs et hypolipémiants
-    "iec": _codes(RXNORM, "314076"),
-    "diuretique_thiazidique": _codes(RXNORM, "310798"),
-    "inhibiteur_calcique": _codes(RXNORM, "308136"),
-    "statine": _codes(RXNORM, "312961"),
+    "insuline": _codes(RXNORM, "106892", "865098"),                              # Humulin 70/30, Humalog
+    "agoniste_glp1": _codes(RXNORM, "897122"),                                   # liraglutide
+    "inhibiteur_sglt2": _codes(RXNORM, "1373463"),                               # canagliflozine
+    # Système rénine-angiotensine (protection rénale chez le diabétique)
+    "iec": _codes(RXNORM, "311353", "311354", "314076", "314077", "197884",      # lisinopril
+                  "312749", "314203",                                            # quinapril
+                  "858813", "858817", "198188",                                  # énalapril, ramipril
+                  "898356"),                                                     # amlodipine + bénazépril
+    "ara2": _codes(RXNORM, "979485", "979492", "979480", "349199", "349201",     # losartan, valsartan
+                   "979471", "349353"),                                          # associations avec HCTZ
+    # Autres antihypertenseurs
+    "diuretique_thiazidique": _codes(RXNORM, "310798", "979471", "349353", "854916"),
+    "inhibiteur_calcique": _codes(RXNORM, "308136", "898356"),                   # amlodipine
+    "betabloquant": _codes(RXNORM, "866427", "866436", "866412", "866514", "866924",  # métoprolol
+                           "197379", "197380", "200032", "751623", "896758",          # aténolol, carvédilol…
+                           "856448", "856519", "856535", "854916"),                   # propranolol, bisoprolol
+    # Risque cardiovasculaire
+    "statine": _codes(RXNORM, "314231", "312961", "198211",                      # simvastatine
+                      "617312", "617310", "617311", "259255",                    # atorvastatine
+                      "859424", "859747", "859751",                              # rosuvastatine
+                      "904467", "904475", "197904"),                             # pravastatine, lovastatine
+    "antiagregant": _codes(RXNORM, "243670", "2563431", "309362", "855812"),     # aspirine 81, clopidogrel, prasugrel
+    "anticoagulant": _codes(RXNORM, "855332"),                                   # warfarine
+    "nitre": _codes(RXNORM, "705129"),                                           # trinitrine (angor)
+    # Néphrotoxiques et douleur
+    "ains": _codes(RXNORM, "206905", "310965", "849574", "198014"),              # ibuprofène, naproxène
+    "opioide": _codes(RXNORM, "856987", "857005", "1049221", "1049625", "1049504", "1860154", "1860491",
+                      "835603", "993770", "245134", "861467"),
 }
 
 ANTIDIABETIQUES: frozenset[str] = frozenset({"metformine", "insuline", "agoniste_glp1", "inhibiteur_sglt2"})
 
-CLASSE_PAR_CODE: dict[str, str] = {c: classe for classe, codes in CLASSES_MEDICAMENTS.items() for c in codes}
+CLASSES_PAR_CODE: dict[str, frozenset[str]] = {}
+for _classe, _codes_classe in CLASSES_MEDICAMENTS.items():
+    for _c in _codes_classe:
+        CLASSES_PAR_CODE[_c] = CLASSES_PAR_CODE.get(_c, frozenset()) | {_classe}
+del _classe, _codes_classe, _c

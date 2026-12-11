@@ -22,7 +22,9 @@ ms-ia-complications/
 │       ├── catalogue.py       #   codes LOINC / SNOMED / RxNorm utilisés
 │       ├── fenetre.py         #   fenêtre d'observation (règle anti-fuite)
 │       ├── demographie.py     #   âge, sexe
-│       └── analyses.py        #   statistiques des analyses, visites
+│       ├── analyses.py        #   statistiques des analyses, visites
+│       ├── medicaments.py     #   classes de traitement, renouvellements, observance (PDC)
+│       └── comorbidites.py    #   antécédents, ancienneté du diabète
 ├── tests/                     # pytest, sur données synthétiques
 └── docs/features.md           # démarche M2, règles, questions ouvertes
 ```
