@@ -58,7 +58,7 @@ M1 avait commencé avant M2 et son format de sortie n'était pas encore connu. P
 | 2 | Fenêtre d'observation (anti-fuite), âge et sexe, statistiques des analyses, visites | `392913e` |
 | 3 | Lecture des CSV de M1, catalogue aligné sur sa variable cible | `31b76cb` |
 | 4 | Médicaments (classes, renouvellements, observance), comorbidités | `94f1cba` |
-| 5 | Pipeline complet, valeurs manquantes, tableau d'entraînement pour M3, ce compte rendu | à commiter |
+| 5 | Pipeline complet, valeurs manquantes, tableau d'entraînement pour M3, ce compte rendu | `81086ad` |
 
 ### 2.3 Choix techniques
 
