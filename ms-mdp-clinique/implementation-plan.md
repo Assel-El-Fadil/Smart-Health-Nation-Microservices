@@ -221,7 +221,7 @@ Open on `POST Observation`:
   - Log AuditEvent (`system`, `groupe-e.unknown`)
   - Idempotence: skip an `eventId` already applied. No answer goes back to G5
   - If `patient.research_consent.granted == true`, trigger Topic A publish
-- ✅ **Topic C consumer** (dispensation from G2; name TBD, candidate `g2.dispensation.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6). Built, and it publishes on Topic A through `DossierPublicationService`
+- ✅ **Topic C consumer** (dispensation from G2, on `g2.dispensation.private.completed` and `g4.dispensation.public.completed`; contract in `DPI_Reference.md` §4.6, `conventions.md` §6). Built, and it publishes on Topic A through `DossierPublicationService`
   - Read the nine required values from the FHIR `MedicationDispense`; ignore the rest
   - Find the consultation by `prescriptions.id`; skip a replayed `identifier`
   - Atomic push into that prescription's `dispensations[]` (S4 assigns `id`, fixes `status=completed`)
@@ -285,7 +285,7 @@ Open on `POST Observation`:
 
 - **Scenario 2 (consultation)**: G5 Reception creates Encounter → Scribe POSTs Composition + Observations → G5 publishes the discharge on Topic B → S4 consumes → if consent, Topic A publishes
 - **Scenario 5 (patient portal + consent)**: patient logs in, sees dossier, toggles consent, we verify Topic A behavior changes accordingly
-- **Scenario 7 (pharmacy)**: G2 Pharmacy Sentinel reads active prescriptions by INS (scoped), then publishes the dispensation on Kafka Topic C (`g2.dispensation.completed`); our consumer records it on the prescription (idempotent by `identifier`) and `AuditEvent` logs it
+- **Scenario 7 (pharmacy)**: G2 Pharmacy Sentinel reads active prescriptions by INS (scoped), then publishes the dispensation on Kafka Topic C (one topic per pharmacy sector); our consumer records it on the prescription (idempotent by `identifier`) and `AuditEvent` logs it
 - Fix gaps other groups find when they plug in
 - OpenAPI final pass at `/docs`
 - Dockerfile cleanup, `docker-compose.yml` final version
@@ -335,7 +335,7 @@ Hard moments where both halves (or external groups) must click. Don't skip these
 | `ms-facturation-amo` adds Kafka consumer for Topic B (today they only consume `paiement.ordonne`) | G1 | 🔸 Open — raise in GC | Not blocking us; nothing changes on our side |
 | `stats.read` service scope for G3's Hub client | G1 | ✅ Done — G1's `entrepot-omop` client carries it | `/stats` exercised with that real token 2026-12-08 |
 | G3 supervision collector needs our stats URL + element list | G3 (`ms-entrepot-omop`) | ✅ Sent; G3 confirmed Dec 5 they will add our source, `stats.json` and URL | Our URL is `/fhir/v1/mdp/stats` (not their `/api/v1/...` default — our only gateway route is `/fhir/v1/mdp/**`, no rewriting). Settled with G3 (2026-12-09) |
-| Pharmacy Sentinel's REST URL | G2 | 🔸 To fix on their side | They call `/fhir/v1/mdp/fhir/...`; our routes are `/fhir/v1/mdp/...` (`BACKLOG.md`, Topic C) |
+| Pharmacy Sentinel's REST URL | G2 | ✅ Handled on our side 2026-12-11 | They call `/fhir/v1/mdp/fhir/MedicationRequest`; we answer there too (`BACKLOG.md`, Topic C) |
 
 Nothing here blocks Phases 1–3. The Phase 4c G1 client is minted (prod secret delivered privately). Everything else is already enough to build against.
 

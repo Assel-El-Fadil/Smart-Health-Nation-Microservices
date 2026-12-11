@@ -2,19 +2,21 @@
 
 Items noted for later (`implementation-plan.md` §11, rule 6).
 
-## Current status (2026-12-10)
+## Current status (2026-12-11)
 
 **Built:** Phases 1 to 4 of `implementation-plan.md`. **Not done:** Phase 5, the scenarios against the deployment.
 
-**Last checked locally (2026-12-10):** on the branch with the synced class `main` and S1's screens (`7e8255c2`), `verify/README.md` modes A, D, E, G and H, the ones that build or run code the sync changed: all passed. `g4-governance-ui`: 20 tests, type check and build passed. Before the sync (with S3's fix, `e735224`) every G4 test suite (Java: ours 326, S1 24, S2 50, S3 135; UI: our portal 13, S3's 47) and modes B, C and F passed too; not rerun, as the sync changes no G4 folder.
+**Last checked locally (2026-12-10):** on the branch with the synced class `main` and S1's screens (`7e8255c2`), `verify/README.md` modes A, D, E, G and H, the ones that build or run code the sync changed: all passed. `g4-governance-ui`: 20 tests, type check and build passed. Before the sync (with S3's fix, `e735224`) every G4 test suite (Java: ours 326, S1 24, S2 50, S3 135; UI: our portal 13, S3's 47) and modes B, C and F passed too; not rerun, as the sync changes no G4 folder. After the second sync (`2b3e667c`): our 326 Java tests passed; nothing else rerun, as it changes no G4 folder.
 
-**Git (2026-12-10):** our work up to `214dff5` is merged into `main` (pull request #12, `bc30c4a`) and S1's into `main` too (pull request #13, `a8c9cdc`). S3's `next` link fix (`de2cab1`, `be63458`) is merged on our branch and reaches `main` with the next pull request. The class repo's `main` was then synced into ours (`cd276343`) and merged on our branch (`2c882386`, no conflict). It changes no G4 folder; it does change, among others, G1's identity service, space selector and api-gateway, and G2's services.
+**2026-12-11, G2's pharmacy** (we answer its prescription path and consume its two topics): our 328 Java tests, `verify/` mode A and demo take 3 passed. In take 3 G2's own service, built unchanged, read a discharge prescription from us through G1's gateway and its dispensation reached the patient's dossier and G3. Takes 1 and 2 and the other `verify/` modes were not rerun.
+
+**Git (2026-12-10):** our work up to `214dff5` is merged into `main` (pull request #12, `bc30c4a`) and S1's into `main` too (pull request #13, `a8c9cdc`). S3's `next` link fix (`de2cab1`, `be63458`) is merged on our branch and reaches `main` with the next pull request. The class repo's `main` was then synced into ours (`cd276343`) and merged on our branch (`2c882386`, no conflict). It changes no G4 folder; it does change, among others, G1's identity service, space selector and api-gateway, and G2's services. A second sync (`2b3e667c`: G2's pharmacy screens, its office import, and pharmacy settings in the root compose) merges with no conflict and changes no G4 folder. `origin/feat/g4-governance-ui` has a newer commit (`6c4dd4de`, removes S1's placeholder page) that conflicts with S1's screens on our branch in three files of `g4-governance-ui`: not merged.
 
 **Next:** push, then the pull request into `main`.
 
 **Demo video (2026-12-10):** planned, not filmed. `demo/RUNBOOK.md` has three takes, each rehearsed locally. Through G1's gateway and registry they also ran what no `verify/` mode had: the alerts and S3's audit read behind the gateway, and G3's Kafka consumer on our Topic A.
 
-**What the sync means for us** (read 2026-12-10): G1 added single logout (Portal sign-in), an `admin-ui` login client and public certification routes at the gateway; G2 added a Kafka producer (Topic C). Nothing to change on our side.
+**What the sync means for us** (read 2026-12-10): G1 added single logout (Portal sign-in), an `admin-ui` login client and public certification routes at the gateway; G2 added a Kafka producer (Topic C). Nothing to change on our side then; its path and topics were taken up on 2026-12-11 (Topic C).
 
 **Also in that pull request:** S1's screens in `g4-governance-ui` (`e016a32`, then S1's build fix `1eb52cda`), merged on our branch; not tried in a browser against the services. **Never run live:** S3 reading S1 (`fa086aa`, pull request #13). G1 has been sent our portal's address and role, and has confirmed them (Portal sign-in); G5 has been sent what the run found (Topic B).
 
@@ -23,12 +25,13 @@ Items noted for later (`implementation-plan.md` §11, rule 6).
 | Group | What is left |
 |---|---|
 | G5 | Make `eventId` unique; turn the publisher on (`DISCHARGE_KAFKA_ENABLED`) on the deployment; close the stay at discharge |
-| G2 | Remove the second `fhir` in the prescriptions URL; publish dispensations on our topic (both sectors); then try reading a discharge prescription (Topic C) |
+| G2 | Nothing blocking. When convenient: remove the second `fhir` in the prescriptions URL, so that we can drop our second route (Topic C) |
+| Whoever runs the Kafka broker (`scripts/create-kafka-topics.sh`) | Create the two dispensation topics and their `.dlq`: the script only creates the old `g2.dispensation.completed` (Topic C) |
 | G1 | SMTP on the server, so patients receive their login code |
 | S3 | Check that the gateway's 5 s response timeout suits an investigation of up to 10 pages |
 | Fraud service (`ms-ia-fraude`) | Fix the address it calls us at, and agree how it is allowed to read (below) |
 
-**To do on the deployment:** create the topics (Topic A; Topics B and C with their `.dlq`), open the portal from G1's selector as a real patient whose INS we hold, and run the alerts and S3's audit read through the live gateway.
+**To do on the deployment:** create the topics (Topic A; Topic B and both Topic C topics with their `.dlq`), open the portal from G1's selector as a real patient whose INS we hold, and run the alerts and S3's audit read through the live gateway.
 
 **Open points on our side** (details in the sections below)
 - Known, left as is: a repeated `eventId` from G5 drops a discharge silently (Topic B).
@@ -104,14 +107,14 @@ Seen in `main` `eb0fe1f` (2026-12-10), not run. It simulates us by default (`USE
 
 ## Topic C: left to settle
 
-The consumer is built (`conventions.md` §6). Still to agree with G2 and G1: the final topic name (an env var, `KAFKA_TOPIC_C`, default `g2.dispensation.completed`), the dead-letter topic `<topic>.dlq` and broker access for G2's producer (`DPI_Reference.md` §6, point 8). The message key does not matter to us — each dispensation is idempotent by its own `identifier` (decided 2026-12-07). The broker creates no topic by itself: someone must create the topic and its `.dlq` (same partition count).
+**Settled 2026-12-11: two topics, one per pharmacy sector**, as G2's code publishes them: `g2.dispensation.private.completed` and `g4.dispensation.public.completed`. We consume both (`KAFKA_TOPIC_C`, comma-separated), each with its own `<topic>.dlq`; the single `g2.dispensation.completed` is dropped on our side. The message key does not matter to us — each dispensation is idempotent by its own `identifier` (decided 2026-12-07).
 
-**G2's code as synced (`cd276343`, read 2026-12-10, not run):**
-- It reads the active prescriptions at `/fhir/v1/mdp/fhir/MedicationRequest`. Our route has no second `fhir`, and the path is a constant (`DispensationClients.FHIR_PATH`), so no setting fixes it. Confirming a dispensation starts with this read, so none can be made.
-- It now has a Kafka producer, and its `MedicationDispense` carries the nine values our consumer reads, in the shape we parse.
-- It publishes on `g2.dispensation.private.completed` (private pharmacies) and `g4.dispensation.public.completed` (public ones); we listen on `g2.dispensation.completed`. The root compose sets `PHARMACY_DISPENSATION_TOPIC`, which their code does not read: it reads `PHARMACY_DISPENSATION_PRIVATE_TOPIC` and `PHARMACY_DISPENSATION_PUBLIC_TOPIC`.
+**G2's prescription read: we answer it where they ask.** Their path is `/fhir/v1/mdp/fhir/MedicationRequest`, a constant (`DispensationClients.FHIR_PATH`); we serve that second path too, with the same permissions and audit as ours. Drop it once they remove the second `fhir`.
 
-**To ask G2:** drop the second `fhir`; set both topic variables to `g2.dispensation.completed`. Then check they cope with a prescription from G5's discharge (id `pres-g5-…`, no ATC code, no quantity, dosing as one line of text). Our `MedicationRequest?status=active` is unchanged.
+**Left, not ours:**
+- The broker creates no topic by itself, and `scripts/create-kafka-topics.sh` creates only `g2.dispensation.completed`: the two sector topics and their `.dlq` (same partition count) are missing from the deployment.
+- The root compose sets `PHARMACY_DISPENSATION_TOPIC`, which G2's code does not read (harmless: its defaults are the two names above).
+- `ms-facturation-amo` (G1) is listed as a consumer of Topic C: it should be told the topics are now two.
 
 Two follow-ups left by it:
 - Closed 2026-12-07: the `MedicationDispense` reads (`$everything`, the search, Topic A) report the dispensed drug and expose the stored `identifier`. A dispensation that records no drug falls back to the prescription's.

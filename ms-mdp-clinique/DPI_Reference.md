@@ -454,7 +454,7 @@ S4 ne renvoie aucune réponse à G5, qui n'en attend pas.
 
 ### 4.6 Topic C — entrant depuis Groupe B (G2 Pharmacy Sentinel)
 
-**Topic Kafka détenu par G2** (décision du 6 décembre 2026, acceptée par G2 et G1). Nom à finaliser (candidat `g2.dispensation.completed`). La dispensation n'est plus écrite par REST : quand le pharmacien a remis le médicament, G2 publie un événement. S4 le consomme pour remplir `prescriptions[].dispensations[]` ; `ms-facturation-amo` (G1) le consomme de son côté pour la facturation.
+**Topic Kafka détenu par G2** (décision du 6 décembre 2026, acceptée par G2 et G1). Deux topics, un par secteur (arrêté le 11 décembre 2026) : `g2.dispensation.private.completed` (officines privées) et `g4.dispensation.public.completed` (pharmacies publiques). La dispensation n'est plus écrite par REST : quand le pharmacien a remis le médicament, G2 publie un événement. S4 le consomme pour remplir `prescriptions[].dispensations[]` ; `ms-facturation-amo` (G1) le consomme de son côté pour la facturation.
 
 **Producteur** : G2. **Consommateurs** : S4 + G1, consommation indépendante. **Clé de message recommandée** : l'identifiant de la prescription, pour que les dispensations d'une même prescription soient traitées dans l'ordre.
 
@@ -845,7 +845,7 @@ Serialization du même patient telle que renvoyée par `GET /fhir/v1/mdp/Patient
 | 5 | Contexte autorisé pour G5 Exchange sur les appels FHIR GET (patient + médecin + établissement + motif) | Réglé le 7 décembre 2026 : G5 transmet le jeton de l'utilisateur, la matrice §4.3 s'applique à ce jeton ; aucun contexte séparé |
 | 6 | Précédence multi-rôle dans `AuditEvent.agent.role` quand un utilisateur cumule plusieurs rôles | Réglé le 7 décembre 2026 : le rôle qui a permis de passer la matrice (§2.3) |
 | 7 | Recherche patient par CIN pour G2 | Clos le 7 décembre 2026 : G2 obtient l'INS auprès de G1 à partir du CIN, puis appelle S4 avec l'INS ; aucune recherche par CIN chez S4 |
-| 8 | Nom définitif du Topic C (`g2.dispensation.completed` proposé), rebut `<topic>.dlq` et autorisation côté broker (§4.6) | À convenir avec G2 et G1 (la clé de message est indifférente à S4) |
+| 8 | Topic C : `g2.dispensation.private.completed` et `g4.dispensation.public.completed`, leurs rebuts `<topic>.dlq` et l'autorisation côté broker (§4.6) | Noms arrêtés le 11 décembre 2026. Reste : créer les topics sur le broker et prévenir G1 (la clé de message est indifférente à S4) |
 
 ### Points résolus depuis la v2.4
 

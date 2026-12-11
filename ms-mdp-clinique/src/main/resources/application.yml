@@ -36,7 +36,8 @@ mdp:
     topics:
       outbound-a: ${KAFKA_TOPIC_A:g4.dossier.research-consented}
       inbound-b: ${KAFKA_TOPIC_B:g5.discharge.finalized}
-      inbound-c: ${KAFKA_TOPIC_C:g2.dispensation.completed}
+      # Comma-separated: G2 publishes private and public pharmacies on separate topics.
+      inbound-c: ${KAFKA_TOPIC_C:g2.dispensation.private.completed,g4.dispensation.public.completed}
   minio:
     endpoint: ${MINIO_ENDPOINT:http://minio:9000}
     access-key: ${MINIO_ACCESS_KEY}
