@@ -252,7 +252,10 @@ est synchronisée avec celle de M1 (vérifié par un test).
 Les tests qui lisent les vrais CSV de M1 s'exécutent quand ces fichiers sont présents (ils ne sont pas
 versionnés) et sont ignorés sinon.
 
-**Vérifications sur sources externes** : noms des codes de médicaments vérifiés sur RxNav (NLM).
+**Vérifications sur sources externes** : noms des codes de médicaments vérifiés sur RxNav (NLM) ;
+codes SNOMED des comorbidités et des complications vérifiés sur le serveur de terminologie HL7
+`tx.fhir.org` (SNOMED CT International, version 20260701). Les libellés des comorbidités sont
+conformes ; `15777000` (prédiabète) est inactif mais conservé car Synthea l'utilise encore.
 
 ---
 
@@ -262,15 +265,18 @@ versionnés) et sont ignorés sinon.
 
 | Point | Impact |
 |---|---|
-| **Tension artérielle non extraite** : seul le panel `85354-9` est exporté, sans valeur ; il manque les composantes `8480-6` (systolique) et `8462-4` (diastolique) | facteur de risque majeur absent du modèle |
 | **Médicaments sans quantité, durée, date de fin ni type prescrit / délivré** | **observance via `MedicationDispense` non calculable** : la variable est prête mais reste vide ; les indicateurs de renouvellement servent d'approximation |
-| Libellés des codes de complication à vérifier (ex. `90781000119102` serait, en SNOMED, une microalbuminurie liée au diabète et non une rétinopathie) | M4 montrera ces libellés au médecin |
+| **Noms des complications erronés pour 5 codes sur 6** (vérifié sur tx.fhir.org) : `90781000119102` « rétinopathie » = microalbuminurie ; `157141000119108` « neuropathie autonome » = protéinurie ; `1551000119108` « neuropathie » = rétinopathie non proliférante ; `368581000119106` « pied diabétique » = neuropathie ; `97331000119101` « complication vasculaire » = œdème maculaire et rétinopathie | cible binaire non affectée, mais M4 montrera ces noms au médecin : à renommer avec M1 |
 | Dates exportées avec l'heure (`*_datetime`) | l'entrepôt demande de passer aux `*_date` (ré-identification) |
 
 ### Autres limites
 
-- **Libellés SNOMED des comorbidités** non vérifiés en ligne (serveur SNOMED non joignable) : marqués
-  « à confirmer » dans le catalogue. Les codes eux-mêmes sont présents dans le jeu de M1.
+- **Tension artérielle absente du modèle (limite acceptée)** : le jeu de M1 ne contient que le panel
+  `85354-9`, sans valeur ; les composantes `8480-6` (systolique) et `8462-4` (diastolique) n'ont pas été
+  extraites. Une nouvelle extraction n'est pas possible dans les délais du projet : les 12 variables
+  `pas_*` / `pad_*` restent dans le pipeline mais sont retirées par le préparateur car toujours vides.
+  C'est un facteur de risque majeur des complications du diabète qui manque au modèle de M3. Le code
+  est prêt : si une extraction ultérieure fournit ces mesures, elles seront calculées sans modification.
 - **Données synthétiques** (Synthea) : rythmes de soins très réguliers (prescriptions tous les 371 jours),
   signal probablement faible. Les performances de M3 ne vaudront que pour cette population ; de même,
   l'entrepôt ne contient que des patients consentants.

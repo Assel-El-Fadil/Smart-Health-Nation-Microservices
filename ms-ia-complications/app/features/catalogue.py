@@ -91,9 +91,11 @@ ANALYSE_PAR_CODE: dict[str, Analyse] = {c: a for a in ANALYSES for c in a.codes}
 # ---------------------------------------------------------------------------------------------------
 
 # Antécédents utiles au risque de complication. Codes SNOMED usuels des dossiers Synthea, présents dans le jeu
-# de M1 (nombre de patients entre parenthèses) ; libellés à confirmer (serveur SNOMED non joignable).
+# de M1 (nombre de patients entre parenthèses). Libellés vérifiés sur tx.fhir.org (SNOMED CT International,
+# version 20260701).
 COMORBIDITES: dict[str, frozenset[str]] = {
     "diabete_type2": _codes(SNOMED, "44054006"),                     # (373) cohorte entière
+    # 15777000 est inactif dans SNOMED (remplacé par 714628002) mais Synthea l'utilise encore : on le garde.
     "prediabete": _codes(SNOMED, "714628002", "15777000"),           # (271)
     "hyperglycemie": _codes(SNOMED, "80394007"),                     # (173)
     "hypertension": _codes(SNOMED, "59621000", "38341003"),          # (206)
@@ -107,15 +109,17 @@ COMORBIDITES: dict[str, frozenset[str]] = {
 }
 
 # Cible définie par M1 : mêmes codes que CODES_COMPLICATION de dataset/extract_dataset.py (un test vérifie
-# qu'ils restent identiques). Libellés repris de M1, à vérifier avec elle : ils seront montrés au médecin (M4).
+# qu'ils restent identiques). Les noms des clés sont ceux de M1 ; le libellé SNOMED officiel (vérifié sur
+# tx.fhir.org) est en commentaire et diffère pour 5 codes sur 6. La cible binaire n'en dépend pas, mais ces
+# noms seront montrés au médecin (M4) : à corriger avec M1.
 # Ces codes ne doivent JAMAIS servir de feature : ce serait donner la réponse au modèle.
 COMPLICATIONS: dict[str, frozenset[str]] = {
-    "nephropathie": _codes(SNOMED, "127013003"),
-    "retinopathie": _codes(SNOMED, "90781000119102"),
-    "neuropathie_autonome": _codes(SNOMED, "157141000119108"),
-    "neuropathie": _codes(SNOMED, "1551000119108"),
-    "pied_diabetique": _codes(SNOMED, "368581000119106"),
-    "complication_vasculaire": _codes(SNOMED, "97331000119101"),
+    "nephropathie": _codes(SNOMED, "127013003"),               # Disorder of kidney due to diabetes mellitus
+    "retinopathie": _codes(SNOMED, "90781000119102"),          # Microalbuminuria due to type 2 diabetes mellitus
+    "neuropathie_autonome": _codes(SNOMED, "157141000119108"),  # Proteinuria due to type 2 diabetes mellitus
+    "neuropathie": _codes(SNOMED, "1551000119108"),            # Nonproliferative retinopathy due to T2DM
+    "pied_diabetique": _codes(SNOMED, "368581000119106"),      # Neuropathy due to type 2 diabetes mellitus
+    "complication_vasculaire": _codes(SNOMED, "97331000119101"),  # Macular edema and retinopathy due to T2DM
 }
 
 CODES_COMPLICATION: frozenset[str] = frozenset().union(*COMPLICATIONS.values())

@@ -43,7 +43,7 @@ Constats sur le jeu de M1 (373 patients, 128 avec complication) :
 | Date de référence unique `t0` = 2021-01-01 ; événements déjà filtrés avant `t0` | notre fenêtre anti-fuite reste une sécurité |
 | `year_of_birth` fourni | âge exact |
 | Pas de table des visites | features de visites non calculées |
-| **Tension artérielle absente** : panel `85354-9` sans valeur, composantes `8480-6` / `8462-4` non extraites | `pas_*` et `pad_*` vides : **à signaler à M1** |
+| **Tension artérielle absente** : panel `85354-9` sans valeur, composantes `8480-6` / `8462-4` non extraites | `pas_*` et `pad_*` vides, retirées par le préparateur : **limite acceptée** (pas de nouvelle extraction faute de temps) |
 | **Médicaments : `quantity`, `days_supply`, date de fin toujours vides ; pas de `drug_type_concept_id`** | **observance (PDC) non calculable** : on ne distingue ni prescription ni délivrance ; indicateurs de renouvellement à la place (étape 4) |
 | 476 DFG en `mL/min` au lieu de `mL/min/{1.73_m2}` | unité acceptée comme équivalente |
 
@@ -196,14 +196,13 @@ Sur le jeu de M1 : **170 features brutes → 150 colonnes pour le modèle** (13 
 
 ## 8. Points à remonter à M1
 
-1. Extraire les composantes de la tension artérielle (`8480-6` systolique, `8462-4` diastolique) :
-   elles manquent, seul le panel `85354-9` (sans valeur) est exporté.
-2. Médicaments : `quantity`, `days_supply` et date de fin sont toujours vides, et le type prescrit /
+1. Médicaments : `quantity`, `days_supply` et date de fin sont toujours vides, et le type prescrit /
    délivré n'est pas exporté. Sans eux, l'observance via `MedicationDispense` est impossible
    (`antidiabetiques_pdc` est prête mais reste vide sur son jeu).
-3. Libellés des codes de complication à vérifier : par exemple `90781000119102` serait, en SNOMED,
-   la microalbuminurie due au diabète de type 2 plutôt qu'une rétinopathie.
-4. Dates exportées avec l'heure (`*_datetime`) : l'entrepôt demande de passer aux `*_date`.
+2. Noms des complications erronés pour 5 codes sur 6 (vérifié sur `tx.fhir.org`) : par exemple
+   `90781000119102` est la microalbuminurie due au diabète de type 2, pas une rétinopathie. Les libellés
+   officiels sont en commentaire dans `COMPLICATIONS` (`catalogue.py`).
+3. Dates exportées avec l'heure (`*_datetime`) : l'entrepôt demande de passer aux `*_date`.
 
 ## 9. Utilisation par M3 et M5
 
