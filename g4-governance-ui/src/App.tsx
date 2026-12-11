@@ -13,7 +13,6 @@ import { MyDossiersPage } from './features/certification/pages/MyDossiersPage';
 import { PublicRegistryPage } from './features/certification/pages/PublicRegistryPage';
 import { SuspensionCasesPage } from './features/certification/pages/SuspensionCasesPage';
 import { TestSetsPage } from './features/certification/pages/TestSetsPage';
-import { AiGrcPlaceholderPage } from './features/ai-grc/pages/AiGrcPlaceholderPage';
 
 /** Signed-in users land on their task board; visitors on the public registry. */
 function StartPage() {
@@ -104,30 +103,6 @@ export function AppRoutes() {
           element={
             <RoleGuard roles={[ROLES.AGENT_AGENCE, ROLES.MEMBRE_COMITE_CERT]}>
               <IndicatorsPage />
-            </RoleGuard>
-          }
-        />
-
-        {/* S1 — AI-GRC (isolated module) */}
-        <Route
-          path="/ai-grc/my-ais"
-          element={
-            <RoleGuard roles={[ROLES.CHERCHEUR]}>
-              <AiGrcPlaceholderPage
-                title="Mes systèmes d’IA"
-                description="Déclaration des systèmes d’IA et analyse d’impact."
-              />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/ai-grc/review"
-          element={
-            <RoleGuard roles={[ROLES.AGENT_AGENCE]}>
-              <AiGrcPlaceholderPage
-                title="Classification des risques"
-                description="Validation de la classe de risque des systèmes d’IA déclarés."
-              />
             </RoleGuard>
           }
         />
