@@ -229,6 +229,65 @@ def test_dispensation_repli_sur_le_medicament_de_la_prescription():
     assert delivres[0]["drug_source_value"] == "http://www.whocc.no/atc|A10BA02"
 
 
+@pytest.mark.parametrize("absolue", [False, True], ids=["type-id", "urn-uuid"])
+def test_references_lient_visite_condition_et_care_site(absolue):
+    """Références ``Type/id`` et ``urn:uuid:<id>`` : même visite liée, même care_site."""
+    def ref(type_ressource, identifiant):
+        return f"urn:uuid:{identifiant}" if absolue else f"{type_ressource}/{identifiant}"
+
+    organisation = {"resourceType": "Organization", "id": "org-1",
+                    "identifier": [{"system": "urn:ma:etablissement", "value": "CHU-RAB-01"}]}
+    encounter = {"resourceType": "Encounter", "id": "enc-1", "status": "finished",
+                 "class": {"code": "AMB"},
+                 "period": {"start": "2026-01-10T09:00:00+01:00"},
+                 "serviceProvider": {"reference": ref("Organization", "org-1")}}
+    condition = {"resourceType": "Condition", "id": "cond-1",
+                 "code": {"coding": [{"system": "http://snomed.info/sct", "code": "44054006"}]},
+                 "encounter": {"reference": ref("Encounter", "enc-1")}}
+
+    resultat = _convertir(_bundle(_patient(), organisation, encounter, condition))
+
+    visites = _lignes(resultat, "region_rabat", "visit_occurrence")
+    assert len(visites) == 1
+    assert visites[0]["care_site_source_value"] == "CHU-RAB-01"
+    conditions = _lignes(resultat, "region_rabat", "condition_occurrence")
+    assert len(conditions) == 1
+    assert conditions[0]["condition_source_value"] == "http://snomed.info/sct|44054006"
+    assert conditions[0]["visit_occurrence_id"] == visites[0]["visit_occurrence_id"]
+
+
+def test_reference_urn_uuid_resolue_par_fullurl_quand_id_different():
+    """
+    ``fullUrl`` ≠ ``urn:uuid:<id>`` : la visite, la condition et le care_site
+    restent liés via le ``fullUrl`` d'entrée (et non ``resource.id``).
+    """
+    organisation = {"resourceType": "Organization", "id": "org-1",
+                    "identifier": [{"system": "urn:ma:etablissement", "value": "CHU-RAB-01"}]}
+    encounter = {"resourceType": "Encounter", "id": "enc-1", "status": "finished",
+                 "class": {"code": "AMB"},
+                 "period": {"start": "2026-01-10T09:00:00+01:00"},
+                 "serviceProvider": {"reference": "urn:uuid:org-fes-9"}}
+    condition = {"resourceType": "Condition", "id": "cond-1",
+                 "code": {"coding": [{"system": "http://snomed.info/sct", "code": "44054006"}]},
+                 "encounter": {"reference": "urn:uuid:enc-xyz"}}
+    payload = {"resourceType": "Bundle", "type": "collection", "entry": [
+        {"fullUrl": "urn:uuid:pid-a", "resource": _patient()},
+        {"fullUrl": "urn:uuid:org-fes-9", "resource": organisation},
+        {"fullUrl": "urn:uuid:enc-xyz", "resource": encounter},
+        {"fullUrl": "urn:uuid:cond-abc", "resource": condition},
+    ]}
+
+    resultat = _convertir(payload)
+
+    visites = _lignes(resultat, "region_rabat", "visit_occurrence")
+    assert len(visites) == 1
+    assert visites[0]["care_site_source_value"] == "CHU-RAB-01"
+    conditions = _lignes(resultat, "region_rabat", "condition_occurrence")
+    assert len(conditions) == 1
+    assert conditions[0]["condition_source_value"] == "http://snomed.info/sct|44054006"
+    assert conditions[0]["visit_occurrence_id"] == visites[0]["visit_occurrence_id"]
+
+
 # --- person : sexe et tranche d'âge --------------------------------------------
 
 def test_gender_inconnu_zero_et_birthdate_absente_sans_exception():
