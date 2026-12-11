@@ -111,13 +111,6 @@ def id_deterministe(*parties) -> int:
     return int.from_bytes(condensat[:8], "big") & ((1 << 63) - 1)
 
 
-def _id_reference(reference):
-    """Identifiant d'une référence FHIR ``Type/id`` (ou ``None``)."""
-    if not isinstance(reference, str) or not reference:
-        return None
-    return reference.rstrip("/").split("/")[-1] or None
-
-
 def _source_value(coding) -> str:
     """``système|code`` d'un coding (jamais de texte libre)."""
     systeme = coding.get("system") or ""
@@ -154,15 +147,13 @@ def _coder(codings, systemes, concept_fn):
     return 0, _source_value(ordonnes[0])
 
 
-def _etablissement_de_reference(reference, index):
+def _etablissement_de_reference(reference, bundle_lu):
     """Identifiant d'établissement derrière une référence d'Organization."""
-    identifiant = _id_reference(reference)
-    if identifiant is None:
-        return None
-    organisation = index.get(identifiant)
-    if isinstance(organisation, dict) and organisation.get("resourceType") == "Organization":
-        return organisation.get("etablissement_id") or identifiant
-    return identifiant
+    organisation = bundle_lu.resoudre(reference)
+    if (isinstance(organisation, dict)
+            and organisation.get("resourceType") == "Organization"):
+        return organisation.get("etablissement_id") or bundle_lu.id_reference(reference)
+    return bundle_lu.id_reference(reference)
 
 
 def _concept_visit(classe):
@@ -368,7 +359,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
                 "visit_end_datetime": encounter.get("period_end"),
                 "visit_source_value": id_fhir,
                 "care_site_source_value": _etablissement_de_reference(
-                    encounter.get("service_provider_ref"), index),
+                    encounter.get("service_provider_ref"), bundle_lu),
             })
 
     # 2. Organization routée -> care_site.
@@ -388,7 +379,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
         if type_ressource != "Condition":
             continue
         condition = index.get(id_fhir) or {}
-        id_encounter = _id_reference(condition.get("encounter_ref"))
+        id_encounter = bundle_lu.id_reference(condition.get("encounter_ref"))
         if id_encounter and id_encounter in encounters_ecartes:
             incrementer("encounter_parent_ecarte")
             continue
@@ -416,7 +407,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
         if type_ressource != "Observation":
             continue
         observation = index.get(id_fhir) or {}
-        id_encounter = _id_reference(observation.get("encounter_ref"))
+        id_encounter = bundle_lu.id_reference(observation.get("encounter_ref"))
         if id_encounter and id_encounter in encounters_ecartes:
             incrementer("encounter_parent_ecarte")
             continue
@@ -430,7 +421,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
         if type_ressource != "Procedure":
             continue
         procedure = index.get(id_fhir) or {}
-        id_encounter = _id_reference(procedure.get("encounter_ref"))
+        id_encounter = bundle_lu.id_reference(procedure.get("encounter_ref"))
         if id_encounter and id_encounter in encounters_ecartes:
             incrementer("encounter_parent_ecarte")
             continue
@@ -451,7 +442,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
     for (type_ressource, id_fhir), cibles in routage.par_ressource.items():
         if type_ressource == "MedicationRequest":
             demande = index.get(id_fhir) or {}
-            id_encounter = _id_reference(demande.get("encounter_ref"))
+            id_encounter = bundle_lu.id_reference(demande.get("encounter_ref"))
             if id_encounter and id_encounter in encounters_ecartes:
                 incrementer("encounter_parent_ecarte")
                 continue
@@ -478,7 +469,7 @@ def convertir(bundle_lu, routage, concept_fn=None, aujourd_hui=None) -> Resultat
             codings = delivrance.get("medication_codings") or []
             if not codings:  # repli : médicament de la prescription liée
                 for reference in delivrance.get("authorizing_prescription_refs") or []:
-                    demande = index.get(_id_reference(reference))
+                    demande = bundle_lu.resoudre(reference)
                     if isinstance(demande, dict) and demande.get("medication_codings"):
                         codings = demande["medication_codings"]
                         break
