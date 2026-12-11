@@ -2,7 +2,7 @@
 
 Service d'alimentation du **Health Data Hub** (G3). Il reçoit les dossiers cliniques au format **HL7 FHIR R4**, pseudonymise l'identité des patients, convertit les données au modèle **OMOP** et les range dans l'entrepôt PostgreSQL de leur région, après contrôle de qualité.
 
-C'est le **seul service autorisé à écrire dans l'entrepôt**. Les autres services le lisent en lecture seule : `ms-recherche` **uniquement** via le schéma de vues `recherche_vues` (rôle `ms_recherche_ro`), `ms-ia-complications` en lecture directe des schémas régionaux (rôle `entrepot_readonly`).
+C'est le **seul service autorisé à écrire dans l'entrepôt**. `ms-ia-complications` lit les schémas régionaux en lecture seule (`entrepot_readonly`) et `ms-recherche` lit uniquement les vues du schéma `recherche_vues` (`ms_recherche_ro`).
 
 > **État :** en développement. Les API et la configuration ci-dessous sont **prévues** et peuvent encore évoluer ; tout changement de contrat sera annoncé aux groupes concernés.
 
@@ -26,14 +26,13 @@ C'est le **seul service autorisé à écrire dans l'entrepôt**. Les autres serv
 
 ```
 ms-mdp-clinique ──POST Bundle FHIR──► api-gateway :8080 ──► ms-entrepot-omop :8006 ──écrit──► PostgreSQL « entrepot »
-                                       (vérifie le JWT)    │ (revérifie le JWT)            ├─ region_fes / region_rabat / region_tanger
-                                                           │                               ├─ recherche_vues (vues de recherche)
-ms-identite-ins :8001 ◄── clés publiques (JWKS) ───────────┘                               ├─ vocab
-                                                                                           └─ admin
-
-Lecture seule de l'entrepôt :
-  ms-recherche        ──► recherche_vues (rôle ms_recherche_ro)
-  ms-ia-complications ──► region_fes / region_rabat / region_tanger + vocab (rôle entrepot_readonly)
+ms-health-data-exchange ──opposition──►─┘  (vérifie le JWT)    │ (revérifie le JWT)            ├─ region_fes
+                                                                │                               ├─ region_rabat
+ms-identite-ins :8001 ◄── clés publiques (JWKS) ────────────────┘                               ├─ region_tanger
+service-registry :8761 ◄── inscription Eureka ─── ms-entrepot-omop                              ├─ vocab
+                                                                                                 └─ admin
+                                   ms-ia-complications ──lecture seule (régions)──┘
+                                   ms-recherche ──lecture seule (recherche_vues)──┘
 ```
 
 Le service consomme aussi les Bundles que le DPI publie sur **Kafka** (`kafka:9092`, topic `g4.dossier.research-consented`) via le worker `ms-entrepot-omop-kafka` (`app/kafka_consumer.py`), qui appelle le même pipeline central `traiter_bundle` (`source="kafka"`), avec DLQ sur le topic `g4.dossier.research-consented.dlq`.
@@ -78,12 +77,9 @@ Les ressources non conservées sont ignorées et comptées dans `ressources_ecar
 
 | Schéma                                        | Contenu                                                                                            | Accès                                                                        |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `region_fes`, `region_rabat`, `region_tanger` | Entrepôt OMOP : les mêmes 7 tables dans chaque région (liste `REGIONS` de `app/config.py`)          | Écriture : ce service. Lecture directe en lecture seule : `ms-ia-complications` (rôle `entrepot_readonly`) |
-| `recherche_vues`                              | Vues de recherche : fusion des régions, colonne `region` ajoutée (voir §4.4)                       | Écriture : ce service. Lecture seule : `ms-recherche` (rôle `ms_recherche_ro`) |
-| `vocab`                                       | Vocabulaires OMOP officiels (OHDSI Athena) : `concept`, `concept_relationship`, `concept_ancestor`, `vocabulary`, `domain`, `source_to_concept_map` | Lecture seule pour tous                                                      |
-| `dwh`                                         | Entrepôt de supervision : `element_catalogue`, `fait_element`                                      | Écriture : ce service (collecte)                                             |
-| `analytics`                                   | Vues agrégées du Hub (`db/migrations/004_analytics.sql`)                                           | Lecture : ce service (`/supervision/hub`)                                    |
-| `admin`                                       | Fonctionnement du service : journaux, anomalies, rapports qualité                                   | Ce service uniquement                                                        |
+| `region_fes`, `region_rabat`, `region_tanger` | Entrepôt OMOP, mêmes tables dans chaque région (12 régions à terme)                                | Écriture : ce service. Lecture seule : `ms-ia-complications` (`entrepot_readonly`). `ms-recherche` passe uniquement par `recherche_vues` (`ms_recherche_ro`) |
+| `vocab`                                       | Vocabulaires OMOP officiels (OHDSI Athena) : `concept`, `concept_relationship`, `concept_ancestor` | Lecture seule pour tous                                                      |
+| `admin`                                       | Fonctionnement du service                                                                          | Ce service uniquement                                                        |
 
 ### 4.3 Tables de l'entrepôt (dans chaque schéma régional)
 
@@ -257,24 +253,30 @@ Le contrat détaillé sera publié dans `doc/payloads/g3-ms-entrepot-omop.json`.
 - **Rôles et scopes :** lus dans le jeton, **gérés uniquement par G1**. Aucune correspondance locale.
 - **Pseudonymisation :** irréversible sans la clé ; la clé n'est jamais dans le code ni dans git.
 - **Aucune donnée nominative** dans l'entrepôt, les journaux ou les réponses.
-- **Accès PostgreSQL :** un rôle d'écriture pour ce service ; `ms-recherche` lit **uniquement** le schéma de vues `recherche_vues` via le rôle `ms_recherche_ro` ; `ms-ia-complications` lit directement les schémas régionaux (`region_fes`, `region_rabat`, `region_tanger`) et `vocab` via le rôle `entrepot_readonly`.
+- **Accès PostgreSQL :** un rôle d'écriture pour ce service ; un rôle en lecture seule (`entrepot_readonly`), limité aux schémas régionaux (`region_fes`, `region_rabat`, `region_tanger`) et à `vocab`, pour `ms-ia-complications` ; et un rôle dédié (`ms_recherche_ro`) limité au schéma `recherche_vues` pour `ms-recherche`.
 
-### 8.1 Rôles PostgreSQL en lecture seule
+### 8.1 Rôle PostgreSQL en lecture seule (`ms-ia-complications`)
 
-**`ms-recherche` — rôle `ms_recherche_ro` (vues uniquement).** `ms-recherche` **ne lit pas** les schémas régionaux : il lit uniquement le schéma `recherche_vues` (§4.4). Le rôle est créé par le script idempotent `db/init/10_recherche_vues.sh` et restreint : `LOGIN`, `default_transaction_read_only = on`, `statement_timeout = '30s'`, `CONNECTION LIMIT 10`, et pour seuls droits `USAGE` + `SELECT` sur `recherche_vues`. Les vues s'exécutent avec les droits de leur propriétaire, donc `ms_recherche_ro` ne voit que les colonnes exposées. Le mot de passe vient de `DATA_HUB_RECHERCHE_RO_PASSWORD` (`.env` racine ; valeur d'exemple dans `.env.example`).
-
-**`ms-ia-complications` — rôle `entrepot_readonly` (schémas régionaux).** Créé par le script idempotent `db/02_roles_readonly.sql` : `CONNECT` sur la base, `USAGE` et `SELECT` (tables actuelles et futures) sur `region_fes`, `region_rabat`, `region_tanger` (et `vocab` s'il existe), aucun droit d'écriture (`INSERT`, `UPDATE`, `DELETE`), et révocation explicite de tout accès à `admin` (ainsi que `analytics` et `dwh` s'ils existent). Le mot de passe initial vient de `DATA_HUB_READONLY_PASSWORD` (`.env` racine ; valeur d'exemple dans `.env.example`).
+Le script idempotent `db/02_roles_readonly.sql` crée le rôle `entrepot_readonly` et applique les droits minimaux :
+- `CONNECT` sur la base, `USAGE` et `SELECT` (tables actuelles et futures) sur `region_fes`, `region_rabat`, `region_tanger` (et `vocab` s'il existe).
+- Aucun droit d'écriture (`INSERT`, `UPDATE`, `DELETE`) et révocation explicite de tout accès à `admin` (ainsi que `analytics` et `dwh` s'ils existent).
 
 Dans le Compose racine, `db/02_roles_readonly.sql` et `db/init/10_recherche_vues.sh` s'exécutent après la création des schémas. Les scripts d'initialisation Compose ne sont **pas** rejoués sur un volume PostgreSQL déjà initialisé : pour les (re)appliquer à la main :
 
 ```bash
 docker compose exec -T data-hub-postgres psql -U hdh -d hdh \
   -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/02_roles_readonly.sql
-
-docker exec -i -e RECHERCHE_RO_PASSWORD=<mot_de_passe> data-hub-postgres \
-  sh < ms-entrepot-omop/db/init/10_recherche_vues.sh
+# Côté ms-ia-complications :
+# DATABASE_URL=postgresql://entrepot_readonly:<mot_de_passe>@data-hub-postgres:5432/hdh
 ```
-Si `vocab` ou un schéma protégé comme `analytics` est créé ultérieurement, relancer `02_roles_readonly.sql` pour appliquer les droits.
+Si `vocab` ou un schéma protégé comme `analytics` est créé ultérieurement, relancer le script pour appliquer les droits. Les scripts d'initialisation Compose ne sont pas rejoués sur un volume PostgreSQL déjà initialisé.
+
+Après les migrations et l'application des droits, vérifier la configuration avec le script SQL de contrôle :
+```powershell
+Get-Content -Raw .\ms-entrepot-omop\tests\sql\assert_readonly_role.sql |
+  docker compose exec -T data-hub-postgres psql -U hdh -d hdh -v ON_ERROR_STOP=1
+```
+Le script échoue avec le privilège ou schéma concerné si les droits ne correspondent pas aux attentes.
 
 ## 9. Ce dont nous avons besoin des autres groupes
 
