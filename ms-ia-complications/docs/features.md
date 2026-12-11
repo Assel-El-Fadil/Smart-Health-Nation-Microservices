@@ -165,6 +165,24 @@ Comorbidités : diabète de type 2, prédiabète, hyperglycémie, hypertension, 
 hypertriglycéridémie, syndrome métabolique, obésité, anémie, maladie coronarienne. Les codes de complication
 n'apparaissent dans aucune liste (vérifié par un test).
 
+### Assemblage et valeurs manquantes (`pipeline.py`, `valeurs_manquantes.py`)
+
+`construire_features(tables)` assemble tous les blocs : une ligne par patient, colonnes dans un ordre fixe,
+valeurs brutes. Le même appel sert à l'entraînement (M3) et à la prédiction (M5).
+
+`PreparateurValeursManquantes` traite ensuite les valeurs manquantes, **ajusté sur l'entraînement seulement** :
+
+| Ce qu'il apprend (`fit`) | Pourquoi |
+|---|---|
+| retire les colonnes toujours vides ou constantes | elles n'apportent rien (tension et observance absentes du jeu de M1 ; `atcd_diabete_type2` vaut 1 pour tous) |
+| médiane de chaque colonne → valeur de remplacement | robuste aux valeurs extrêmes |
+| indicateur `manquant_<colonne>` quand une valeur peut manquer | l'absence d'une donnée est une information ; pas d'indicateur si un compteur le dit déjà (`hba1c_nb = 0`) |
+
+`transform` remet toujours les colonnes de l'entraînement, dans le même ordre, sans aucune valeur vide.
+Sauvegarde en JSON lisible (`sauvegarder` / `charger`), sans pickle.
+
+Sur le jeu de M1 : **170 features brutes → 150 colonnes pour le modèle** (13 toujours vides, 7 constantes).
+
 ## 7. Étapes
 
 | Étape | Contenu | État |
@@ -173,7 +191,7 @@ n'apparaissent dans aucune liste (vérifié par un test).
 | 2 | Fenêtre d'observation, démographie, statistiques des analyses, visites | fait |
 | 3 | Lecture des CSV de M1, catalogue aligné sur sa cible | fait |
 | 4 | Médicaments (classes, renouvellements, observance PDC), comorbidités | fait |
-| 5 | Valeurs manquantes (`fit` / `transform`), pipeline complet, sauvegarde | à faire |
+| 5 | Pipeline complet, valeurs manquantes (`fit` / `transform`), sauvegarde, tableau pour M3 | fait |
 | — | Adaptateur FHIR → tables pour `/predict` | après accord avec M5 |
 
 ## 8. Points à remonter à M1
@@ -187,7 +205,30 @@ n'apparaissent dans aucune liste (vérifié par un test).
    la microalbuminurie due au diabète de type 2 plutôt qu'une rétinopathie.
 4. Dates exportées avec l'heure (`*_datetime`) : l'entrepôt demande de passer aux `*_date`.
 
-## 9. Lancer les tests
+## 9. Utilisation par M3 et M5
+
+```python
+from sklearn.model_selection import train_test_split
+from app.features.construire import jeu_entrainement
+from app.features.valeurs_manquantes import PreparateurValeursManquantes
+
+X, y = jeu_entrainement()                                  # CSV de M1 -> 170 features brutes + cible
+X_train, X_test, y_train, y_test = train_test_split(X, y, stratify=y, random_state=42)
+preparateur = PreparateurValeursManquantes().fit(X_train)  # sur l'entraînement SEULEMENT
+X_train, X_test = preparateur.transform(X_train), preparateur.transform(X_test)
+preparateur.sauvegarder("preparateur.json")                # à livrer avec le modèle (M5)
+```
+
+En validation croisée, ajuster le préparateur **dans chaque pli** (par exemple dans un `Pipeline` scikit-learn),
+jamais une seule fois sur tout le jeu.
+
+En ligne de commande : `python -m app.features.construire` écrit `dataset/output/features.csv`
+(`person_id`, features brutes, `cible`). Ce fichier contient des identifiants : il n'est pas versionné.
+
+Pour `/predict` (M5) : construire les tables du patient au format de `colonnes.py`, avec une cohorte d'une
+ligne (date de référence = jour de la prédiction), puis `construire_features` et le préparateur rechargé.
+
+## 10. Lancer les tests
 
 ```powershell
 cd ms-ia-complications

@@ -24,9 +24,13 @@ ms-ia-complications/
 │       ├── demographie.py     #   âge, sexe
 │       ├── analyses.py        #   statistiques des analyses, visites
 │       ├── medicaments.py     #   classes de traitement, renouvellements, observance (PDC)
-│       └── comorbidites.py    #   antécédents, ancienneté du diabète
+│       ├── comorbidites.py    #   antécédents, ancienneté du diabète
+│       ├── pipeline.py        #   construire_features() : assemblage, une ligne par patient
+│       ├── valeurs_manquantes.py  # préparateur (médianes, indicateurs) appris sur l'entraînement
+│       └── construire.py      #   python -m app.features.construire -> dataset/output/features.csv
 ├── tests/                     # pytest, sur données synthétiques
-└── docs/features.md           # démarche M2, règles, questions ouvertes
+├── docs/features.md           # référence technique des features
+└── docs/rapport-m2.md         # compte rendu détaillé du travail de M2
 ```
 
 Tests : `python -m pip install -r requirements-dev.txt` puis `python -m pytest`.

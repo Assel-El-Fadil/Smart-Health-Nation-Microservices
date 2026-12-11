@@ -128,7 +128,7 @@ def _pdc(medicaments: pd.DataFrame, cohorte: pd.DataFrame, index: pd.Index) -> p
     type_ = pd.to_numeric(medicaments[col.MEDICAMENT_TYPE], errors="coerce")
     duree = pd.to_numeric(medicaments[col.MEDICAMENT_DUREE], errors="coerce")
     est_antidiabetique = medicaments[col.MEDICAMENT_CODE].map(
-        lambda c: bool(cat.CLASSES_PAR_CODE.get(c, frozenset()) & cat.ANTIDIABETIQUES))
+        lambda c: bool(cat.CLASSES_PAR_CODE.get(c, frozenset()) & cat.ANTIDIABETIQUES)).astype(bool)
     delivrances = medicaments[type_.eq(cat.DELIVRE) & duree.gt(0) & est_antidiabetique]
     delivrances = dans_la_fenetre(delivrances, cohorte, col.MEDICAMENT_DEBUT, JOURS_AN)
     if delivrances.empty:
