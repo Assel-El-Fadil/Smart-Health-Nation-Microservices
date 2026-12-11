@@ -59,7 +59,7 @@ M1 avait commencé avant M2 et son format de sortie n'était pas encore connu. P
 | 3 | Lecture des CSV de M1, catalogue aligné sur sa variable cible | `31b76cb` |
 | 4 | Médicaments (classes, renouvellements, observance), comorbidités | `94f1cba` |
 | 5 | Pipeline complet, valeurs manquantes, tableau d'entraînement pour M3, ce compte rendu | `81086ad` |
-| 6 | Cible semi-synthétique pour démontrer la chaîne malgré l'absence de signal | à commiter |
+| 6 | Cible semi-synthétique pour démontrer la chaîne malgré l'absence de signal | 'ee11569' |
 
 ### 2.3 Choix techniques
 
