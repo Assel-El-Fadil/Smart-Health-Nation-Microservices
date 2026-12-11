@@ -1,7 +1,15 @@
 {
   "version": "model_v1",
   "cible": "cible_simulee",
-  "modele": "Random Forest",
+  "modele": "XGBoost",
+  "parametres": {
+    "subsample": 0.9,
+    "n_estimators": 200,
+    "min_child_weight": 5,
+    "max_depth": 3,
+    "learning_rate": 0.05,
+    "colsample_bytree": 0.9
+  },
   "seuil": 0.35,
   "colonnes_entree": [
     "age",
@@ -326,10 +334,10 @@
     "diabete_anciennete_ans"
   ],
   "metriques_test": {
-    "AUC": 0.7401887729756582,
-    "AP (précision-rappel)": 0.5778912909246331,
-    "Rappel": 0.8181818181818182,
-    "Précision": 0.5094339622641509,
-    "F1": 0.627906976744186
+    "AUC": 0.767511177347243,
+    "AP (précision-rappel)": 0.6285685333104132,
+    "Rappel": 0.7878787878787878,
+    "Précision": 0.5531914893617021,
+    "F1": 0.65
   }
 }
