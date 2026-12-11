@@ -9,6 +9,10 @@ WORKDIR /ui
 COPY recherche-ui/package.json recherche-ui/package-lock.json ./
 RUN npm ci
 COPY recherche-ui/ .
+ARG VITE_GATEWAY_URL=
+ARG VITE_API_BASE_URL=
+ARG VITE_OIDC_CLIENT_ID=recherche-ui
+ARG VITE_CASTING_URL=/
 RUN npm run build
 
 # ---- 2. Build du jar Spring Boot (frontend embarqué) ----
