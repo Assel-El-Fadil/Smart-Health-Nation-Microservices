@@ -18,9 +18,11 @@ public record PharmacyDto(
         @NotBlank @Size(max = 32) String provinceCode,
         @Size(max = 32) String communeCode,
         @Size(max = 32) String phone,
-        @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal latitude,
-        @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal longitude,
+        @NotNull(groups = ManualEntry.class) @DecimalMin("-90") @DecimalMax("90") BigDecimal latitude,
+        @NotNull(groups = ManualEntry.class) @DecimalMin("-180") @DecimalMax("180") BigDecimal longitude,
         PharmacySector sector) {
+
+    public interface ManualEntry extends jakarta.validation.groups.Default {}
 
     public PharmacyDto(String code, String name, String address, String regionCode, String provinceCode,
                        String communeCode, String phone, BigDecimal latitude, BigDecimal longitude) {

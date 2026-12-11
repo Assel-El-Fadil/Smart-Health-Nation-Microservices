@@ -16,7 +16,7 @@ export default function SidebarNav({ expanded, groups, subtitle = "Administratio
     ...(admin ? [
       { label: 'Réseau sentinelle', href: '/admin/collecte/reseau-sentinelle', icon: 'users', group: 'collecte' },
       { label: 'Signaux sanitaires', href: '/admin/surveillance/signaux', icon: 'warning', group: 'collecte' },
-      { label: 'Statistiques et KPI', href: '/admin/statistiques', icon: 'grid', group: 'collecte' },
+      { label: 'Statistiques', href: '/admin/statistiques', icon: 'grid', group: 'collecte' },
     ] : []),
     ...(pharmacist ? [
       { label: 'Mes ruptures', href: '/pharmacien/securite-sanitaire/ruptures', icon: 'pill' },

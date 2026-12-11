@@ -4,35 +4,69 @@ import useData from '../../../shared/hooks/useData';
 import Button from '../../../shared/ui/Button';
 import DataFeedback from '../../../shared/ui/DataFeedback';
 import Icon from '../../../shared/ui/Icon';
+import RegionalSituationCard from '../components/RegionalSituationCard';
 import '../collecte.css';
 
 const number = new Intl.NumberFormat('fr-MA');
 const units = { nombre: '', '%': '%', boites: 'boîtes' };
+const topics = [
+  ['reseau', 'Réseau et participation', [
+    'pharmacies_enregistrees', 'pharmacies_sentinelles', 'pharmaciens_actifs', 'taux_participation', 'pharmacies_par_region',
+  ]],
+  ['disponibilite', 'Médicaments et ruptures', [
+    'medicaments_references', 'disponibilite_medicaments', 'ruptures_par_region', 'medicaments_en_rupture', 'evolution_ruptures',
+  ]],
+  ['collecte', 'Ventes et collecte', [
+    'ventes_par_region', 'consommation_par_classe', 'evolution_consommation', 'importations_par_statut',
+  ]],
+  ['veille', 'Surveillance sanitaire', [
+    'anomalies_detectees', 'anomalies_par_region', 'alertes_actives', 'alertes_par_statut', 'alertes_par_region',
+    'alertes_par_gravite', 'signalements_pharmacovigilance',
+  ]],
+];
+const knownCodes = new Set(topics.flatMap(([, , codes]) => codes));
 
-// Built from the `elements` list of the stats contract: a new indicator needs no front change.
 export default function StatisticsPage({ token }) {
   const [revision, setRevision] = useState(0);
   const stats = useData(`/stats?r=${revision}`, token);
   const elements = stats.data?.elements || [];
-  const kpis = elements.filter(element => element.affichage === 'kpi');
-  const others = elements.filter(element => element.affichage !== 'kpi');
+  const regionalShortages = elements.find(item => item.code === 'ruptures_par_region')?.donnees;
+  const groups = topics.map(([id, label, codes]) => ({
+    id, label, items: elements.filter(element => codes.includes(element.code)),
+  }));
+  groups.push({ id: 'autres', label: 'Autres indicateurs', items: elements.filter(item => !knownCodes.has(item.code)) });
+  const visible = groups.filter(group => group.items.length);
 
-  return <AdminLayout compact title="Statistiques et KPI"
-    subtitle="Indicateurs du réseau pharmaceutique publiés pour la plateforme (contrat pharmacy-stats-v2)."
-    action={<Button onClick={() => setRevision(value => value + 1)}><Icon name="restore" />Actualiser</Button>}>
+  return <AdminLayout compact title="Statistiques"
+    subtitle="Consultez les indicateurs de collecte et de surveillance du réseau."
+    action={<Button disabled={stats.loading} onClick={() => setRevision(value => value + 1)}><Icon name="restore" />Actualiser</Button>}>
     <DataFeedback state={stats} />
     {stats.data && <>
-      <section className="safety-source-note"><strong>Source :</strong> {stats.data.source}
-        <span> · Généré le {new Date(stats.data.genere_le).toLocaleString('fr-MA')}</span></section>
-      <div className="stats-kpis">{kpis.map(element => <Kpi key={element.code} element={element} />)}</div>
-      <div className="stats-grid">{others.map(element => <section className="registry-card stats-card" key={element.code}>
-        <header><h2>{element.libelle}</h2><Period data={element.donnees} /></header>
-        {element.affichage === 'barres' ? <Bars data={element.donnees} />
-          : element.affichage === 'courbe' ? <Curve data={element.donnees} />
-          : <Table data={element.donnees} />}
-      </section>)}</div>
+      <p className="safety-source-note">Mis à jour le {new Date(stats.data.genere_le).toLocaleString('fr-MA')}</p>
+      {regionalShortages && <RegionalSituationCard data={regionalShortages} />}
+      {visible.length ? <>
+        <nav className="stats-topic-nav" aria-label="Thèmes des statistiques">
+          {visible.map(({ id, label }) => <Button key={id} href={`#stats-${id}`}>{label}</Button>)}
+        </nav>
+        {visible.map(group => <StatsGroup key={group.id} {...group} />)}
+      </> : <p className="feedback">Aucun indicateur disponible.</p>}
     </>}
   </AdminLayout>;
+}
+
+function StatsGroup({ id, label, items }) {
+  const kpis = items.filter(item => item.affichage === 'kpi');
+  const details = items.filter(item => item.affichage !== 'kpi');
+  return <section className="stats-topic" id={`stats-${id}`} aria-labelledby={`stats-${id}-title`}>
+    <h2 className="admin-module-heading" id={`stats-${id}-title`}>{label}</h2>
+    {kpis.length > 0 && <div className="stats-kpis">{kpis.map(item => <Kpi key={item.code} element={item} />)}</div>}
+    {details.length > 0 && <div className="stats-grid">{details.map(item => <section className="registry-card stats-card" key={item.code}>
+      <header><h3>{item.libelle}</h3><Period data={item.donnees} /></header>
+      {item.affichage === 'barres' ? <Bars data={item.donnees} />
+        : item.affichage === 'courbe' ? <Curve data={item.donnees} />
+        : <Table data={item.donnees} label={item.libelle} />}
+    </section>)}</div>}
+  </section>;
 }
 
 function Period({ data }) {
@@ -45,15 +79,15 @@ function Kpi({ element }) {
   return <div className="registry-card stats-kpi">
     <span>{element.libelle}</span>
     <strong>{number.format(valeur)}{unite === '%' ? ' %' : ''}</strong>
-    <small>{denominateur !== undefined ? `${number.format(numerateur)} / ${number.format(denominateur)}`
-      : element.donnees.periode ? `Depuis le début de ${element.donnees.periode}` : ' '}</small>
+    {denominateur !== undefined && <small>{number.format(numerateur)} sur {number.format(denominateur)}</small>}
+    <Period data={element.donnees} />
   </div>;
 }
 
 function Bars({ data }) {
   const max = Math.max(1, ...data.valeurs);
   const rows = data.categories.map((label, index) => [label, data.valeurs[index]]);
-  if (!rows.some(([, value]) => value > 0)) return <p className="feedback">Aucune donnée pour cette période.</p>;
+  if (!rows.length) return <p className="feedback">Aucune donnée pour cette période.</p>;
   return <ul className="stats-bars">{rows.map(([label, value]) => <li key={label} className={value ? undefined : 'empty'}>
     <span>{label}</span>
     <div><i style={{ width: `${(100 * value) / max}%` }} /></div>
@@ -81,12 +115,15 @@ function Curve({ data }) {
   </svg>;
 }
 
-function Table({ data }) {
+function Table({ data, label }) {
   if (!data.lignes?.length) return <p className="feedback">Aucune donnée.</p>;
-  return <table className="registry-table registry-table-compact">
-    <thead><tr>{data.colonnes.map(column => <th key={column}>{column}</th>)}</tr></thead>
+  return <div className="registry-table-scroll stats-table-scroll" role="region" aria-label={label} tabIndex={0}>
+    <table className="registry-table registry-table-compact">
+    <thead><tr>{data.colonnes.map(column => <th scope="col" key={column}>{column}</th>)}</tr></thead>
     <tbody>{data.lignes.map((row, index) => <tr key={index}>
-      {row.map((cell, cellIndex) => <td key={cellIndex}>{typeof cell === 'number' ? number.format(cell) : cell}</td>)}
+      {row.map((cell, cellIndex) => <td key={cellIndex} className={typeof cell === 'number' ? 'admin-number' : undefined}>
+        {typeof cell === 'number' ? number.format(cell) : cell}</td>)}
     </tr>)}</tbody>
-  </table>;
+    </table>
+  </div>;
 }
