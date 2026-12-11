@@ -49,6 +49,11 @@ class Analyse:
     unite: str               # unité attendue (unit_source_value)
     minimum: float           # en dehors de [minimum, maximum] : valeur aberrante, écartée
     maximum: float
+    autres_unites: frozenset[str] = frozenset()  # écritures équivalentes de la même unité, acceptées
+
+    @property
+    def unites_acceptees(self) -> frozenset[str]:
+        return self.autres_unites | {self.unite}
 
 
 ANALYSES: tuple[Analyse, ...] = (
@@ -57,8 +62,9 @@ ANALYSES: tuple[Analyse, ...] = (
     Analyse("glycemie", "Glycémie", _codes(LOINC, "2339-0", "2345-7"), "mg/dL", 20, 1000),
     # Fonction rénale (néphropathie diabétique)
     Analyse("creatinine", "Créatinine", _codes(LOINC, "38483-4", "2160-0"), "mg/dL", 0.1, 20),
+    # Jeu de M1 : 476 DFG notés « mL/min » (même grandeur, unité abrégée par la source) : acceptés
     Analyse("dfg", "Débit de filtration glomérulaire (DFG)", _codes(LOINC, "33914-3"),
-            "mL/min/{1.73_m2}", 1, 200),
+            "mL/min/{1.73_m2}", 1, 200, autres_unites=frozenset({"mL/min"})),
     Analyse("microalbuminurie", "Microalbuminurie / créatinine urinaire", _codes(LOINC, "14959-1"),
             "mg/g", 0, 5000),
     Analyse("uree", "Urée sanguine", _codes(LOINC, "6299-2"), "mg/dL", 1, 300),
@@ -96,16 +102,24 @@ COMORBIDITES: dict[str, frozenset[str]] = {
     "anemie": _codes(SNOMED, "271737000"),
 }
 
-# À valider avec M1 : c'est elle qui définit la complication à prédire (variable cible).
+# Cible définie par M1 : mêmes codes que CODES_COMPLICATION de dataset/extract_dataset.py (un test vérifie
+# qu'ils restent identiques). Libellés repris de M1, à vérifier avec elle : ils seront montrés au médecin (M4).
 # Ces codes ne doivent JAMAIS servir de feature : ce serait donner la réponse au modèle.
 COMPLICATIONS: dict[str, frozenset[str]] = {
-    "nephropathie": _codes(SNOMED, "127013003", "90781000119102", "157141000119108"),
-    "maladie_renale_chronique": _codes(SNOMED, "431855005", "431856006", "433144002"),
-    "neuropathie": _codes(SNOMED, "368581000119106"),
-    "retinopathie": _codes(SNOMED, "1551000119108", "1501000119109"),
+    "nephropathie": _codes(SNOMED, "127013003"),
+    "retinopathie": _codes(SNOMED, "90781000119102"),
+    "neuropathie_autonome": _codes(SNOMED, "157141000119108"),
+    "neuropathie": _codes(SNOMED, "1551000119108"),
+    "pied_diabetique": _codes(SNOMED, "368581000119106"),
+    "complication_vasculaire": _codes(SNOMED, "97331000119101"),
 }
 
 CODES_COMPLICATION: frozenset[str] = frozenset().union(*COMPLICATIONS.values())
+
+# Atteintes trop proches de la cible pour servir de feature, même hors de la liste de M1
+# (maladie rénale chronique, rétinopathie proliférante).
+CODES_EXCLUS_DES_FEATURES: frozenset[str] = CODES_COMPLICATION | _codes(
+    SNOMED, "431855005", "431856006", "433144002", "1501000119109")
 
 
 # ---------------------------------------------------------------------------------------------------

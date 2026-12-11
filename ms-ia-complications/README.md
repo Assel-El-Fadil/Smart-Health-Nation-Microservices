@@ -17,7 +17,8 @@ G3 : ajoutez ici l'implémentation du service et exposez sa documentation OpenAP
 ms-ia-complications/
 ├── app/
 │   └── features/              # M2 : construction des features
-│       ├── colonnes.py        #   noms des tables et colonnes lues (seul point lié au format de M1)
+│       ├── colonnes.py        #   noms des tables et colonnes lues par les calculs
+│       ├── source_m1.py       #   lecture des CSV de M1 (dataset/output) vers ce format
 │       ├── catalogue.py       #   codes LOINC / SNOMED / RxNorm utilisés
 │       ├── fenetre.py         #   fenêtre d'observation (règle anti-fuite)
 │       ├── demographie.py     #   âge, sexe

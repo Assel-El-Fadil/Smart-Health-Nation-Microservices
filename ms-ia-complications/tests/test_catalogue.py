@@ -39,7 +39,7 @@ def test_un_code_de_medicament_n_appartient_qu_a_une_seule_classe():
 def test_aucune_complication_ne_peut_servir_de_comorbidite():
     # Une complication en feature donnerait la réponse au modèle (fuite de la cible)
     comorbidites = frozenset().union(*cat.COMORBIDITES.values())
-    assert not comorbidites & cat.CODES_COMPLICATION
+    assert not comorbidites & cat.CODES_EXCLUS_DES_FEATURES
 
 
 @pytest.mark.parametrize("analyse", cat.ANALYSES, ids=lambda a: a.nom)

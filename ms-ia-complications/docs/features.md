@@ -17,16 +17,35 @@ entrepôt OMOP   ──►   1 ligne par patient,         ──►   entraînem
 - **Sortie** : un tableau **une ligne par patient**, une colonne par feature, que M3 utilise tel quel
   pour l'entraînement et que M5 réutilise pour `/predict`.
 
-## 2. Indépendance vis-à-vis du format de M1
+## 2. Données de M1 (`app/features/source_m1.py`)
 
-M1 a commencé avant M2 et son format n'est pas encore connu. Pour ne pas en dépendre :
+Tous les noms de colonnes lus par les calculs sont dans **`app/features/colonnes.py`** (noms des vues
+de l'entrepôt). Les calculs n'écrivent jamais un nom de colonne en dur. Le module `source_m1.py` lit les
+CSV de M1 (`dataset/output/`, décrits dans `dataset/README.md`) et les convertit à ce format :
 
-- tous les noms de tables et de colonnes sont dans **`app/features/colonnes.py`** ; les calculs
-  n'écrivent jamais un nom de colonne en dur ;
-- par défaut, ce sont les noms des vues `recherche_vues` de l'entrepôt (`measurement_source_value`,
-  `measurement_date`, `drug_type_concept_id`…), que M1 utilise probablement puisqu'elle lit ces vues ;
-- quand la sortie de M1 sera connue : soit on change les constantes, soit on ajoute un petit
-  adaptateur qui renomme ses colonnes. Les calculs ne changent pas.
+| Fichier de M1 | Table des features | Conversion |
+|---|---|---|
+| `cohorte.csv` | `cohorte`, `personnes` + **cible à part** | `t0` → `date_reference` ; `gender_concept_id`, `year_of_birth` |
+| `measurements.csv` | `mesures` | `measurement_datetime` → `measurement_date` |
+| `conditions.csv` | `diagnostics` | `condition_start_datetime` → `condition_start_date` |
+| `drugs.csv` | `medicaments` | `drug_exposure_*_datetime` → `*_date` |
+
+- Les colonnes de chaque fichier sont vérifiées : un fichier mal nommé est refusé avec un message qui
+  indique ce qu'il contient vraiment.
+- Les dates de M1 portent une heure (UTC) : on ne garde que la **date locale du Maroc** (UTC+1 fixe,
+  comme les `*_date` de l'entrepôt). L'heure n'est jamais conservée.
+- La **cible** (`cible` 0/1) est renvoyée à part : elle n'entre jamais dans le calcul des features.
+
+Constats sur le jeu de M1 (373 patients, 128 avec complication) :
+
+| Constat | Conséquence |
+|---|---|
+| Date de référence unique `t0` = 2021-01-01 ; événements déjà filtrés avant `t0` | notre fenêtre anti-fuite reste une sécurité |
+| `year_of_birth` fourni | âge exact |
+| Pas de table des visites | features de visites non calculées |
+| **Tension artérielle absente** : panel `85354-9` sans valeur, composantes `8480-6` / `8462-4` non extraites | `pas_*` et `pad_*` vides : **à signaler à M1** |
+| **Médicaments : `quantity`, `days_supply`, date de fin toujours vides ; pas de `drug_type_concept_id`** | **observance (PDC) non calculable** : on ne distingue ni prescription ni délivrance ; indicateurs de renouvellement à la place (étape 4) |
+| 476 DFG en `mL/min` au lieu de `mL/min/{1.73_m2}` | unité acceptée comme équivalente |
 
 ## 3. Catalogue des codes (`app/features/catalogue.py`)
 
@@ -37,12 +56,14 @@ Les codes sont au format des colonnes `*_source_value` de l'entrepôt : `"systè
 |---|---|---|
 | `ANALYSES` | HbA1c, glycémie, créatinine, DFG, microalbuminurie, urée, potassium, LDL, HDL, cholestérol total, triglycérides, PAS, PAD, IMC, poids, fréquence cardiaque, hémoglobine | statistiques par analyse ; unité attendue et bornes plausibles pour écarter les valeurs aberrantes |
 | `COMORBIDITES` | diabète de type 2, prédiabète, hyperglycémie, hypertension, hyperlipidémie, hypertriglycéridémie, syndrome métabolique, obésité, anémie | drapeaux 0/1 |
-| `COMPLICATIONS` | néphropathie, maladie rénale chronique, neuropathie, rétinopathie | **jamais en feature** : candidates à la variable cible (définie par M1) |
+| `COMPLICATIONS` | les 6 codes de la cible de M1 (`CODES_COMPLICATION` de `dataset/extract_dataset.py`, un test vérifie qu'ils restent identiques) | **jamais en feature** ; `CODES_EXCLUS_DES_FEATURES` y ajoute la maladie rénale chronique et la rétinopathie proliférante |
 | `CLASSES_MEDICAMENTS` | metformine, insuline, agoniste GLP-1, inhibiteur SGLT2, IEC, diurétique thiazidique, inhibiteur calcique, statine | traitements en cours, observance |
 
 Origine : codes relevés dans les données d'exemple de l'entrepôt (`ms-entrepot-omop/data/samples`,
-dossiers de type Synthea) et codes usuels du diabète de type 2. **À valider sur les vraies données de M1**,
-en particulier les codes RxNorm des médicaments et les codes des complications.
+dossiers de type Synthea) et codes usuels du diabète de type 2. Vérifié sur le jeu de M1 : les 17 analyses
+sont présentes (sauf PAS / PAD), les codes de médicaments les plus fréquents (`860975`, `314076`, `310798`,
+`308136`, `312961`) sont dans le catalogue. Les libellés des complications sont ceux de M1, **à vérifier
+avec elle** (ils seront montrés au médecin par M4).
 
 ## 4. Règles qui viennent de l'entrepôt
 
@@ -111,18 +132,20 @@ le même tableau.
 |---|---|---|
 | 1 | Squelette, `colonnes.py`, catalogue des codes, données synthétiques de test | fait |
 | 2 | Fenêtre d'observation, démographie, statistiques des analyses, visites | fait |
-| 3 | Médicaments (classes, observance PDC), comorbidités | à faire |
-| 4 | Valeurs manquantes (`fit` / `transform`), pipeline complet, sauvegarde | à faire |
+| 3 | Lecture des CSV de M1, catalogue aligné sur sa cible | fait |
+| 4 | Médicaments (classes, renouvellements), comorbidités | à faire |
+| 5 | Valeurs manquantes (`fit` / `transform`), pipeline complet, sauvegarde | à faire |
 | — | Adaptateur FHIR → tables pour `/predict` | après accord avec M5 |
 
-## 8. Questions ouvertes pour M1
+## 8. Points à remonter à M1
 
-1. Format de sortie : fichier (CSV, Parquet) ou DataFrame ? Noms des colonnes ?
-2. Variable cible : quelle complication, sur quelle fenêtre de temps après la date de référence ?
-3. Date de référence de chaque patient : comment est-elle choisie ?
-4. Âge : `tranche_age` seulement, ou `year_of_birth` (si l'accès IA l'expose) ?
-5. Données lues : vues `recherche_vues`, schémas régionaux, ou fichiers d'exemple ?
-6. Date d'extraction des données (pour recaler `tranche_age` sur la date de référence).
+1. Extraire les composantes de la tension artérielle (`8480-6` systolique, `8462-4` diastolique) :
+   elles manquent, seul le panel `85354-9` (sans valeur) est exporté.
+2. Médicaments : `quantity`, `days_supply` et date de fin sont toujours vides, et le type prescrit /
+   délivré n'est pas exporté. Sans eux, l'observance via `MedicationDispense` est impossible.
+3. Libellés des codes de complication à vérifier : par exemple `90781000119102` serait, en SNOMED,
+   la microalbuminurie due au diabète de type 2 plutôt qu'une rétinopathie.
+4. Dates exportées avec l'heure (`*_datetime`) : l'entrepôt demande de passer aux `*_date`.
 
 ## 9. Lancer les tests
 

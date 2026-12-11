@@ -49,11 +49,11 @@ def nettoyer_mesures(mesures: pd.DataFrame) -> pd.DataFrame:
     table = table[table[_ANALYSE].notna() & table[col.MESURE_VALEUR].notna()]
 
     analyses = {a.nom: a for a in cat.ANALYSES}
-    attendue = table[_ANALYSE].map(lambda n: analyses[n].unite)
     minimum = table[_ANALYSE].map(lambda n: analyses[n].minimum)
     maximum = table[_ANALYSE].map(lambda n: analyses[n].maximum)
-    unite = table[col.MESURE_UNITE]
-    bonne_unite = unite.isna() | (unite.astype("string").str.strip() == attendue)
+    unite = table[col.MESURE_UNITE].astype("string").str.strip()
+    acceptee = [pd.isna(u) or u in analyses[n].unites_acceptees for n, u in zip(table[_ANALYSE], unite)]
+    bonne_unite = pd.Series(acceptee, index=table.index, dtype=bool)
     plausible = table[col.MESURE_VALEUR].between(minimum, maximum)
     return table[bonne_unite & plausible]
 
