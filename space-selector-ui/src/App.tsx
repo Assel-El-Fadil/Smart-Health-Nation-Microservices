@@ -75,6 +75,15 @@ function stateFromToken(token: string): PageState {
 
 /** Back from the login page (/auth/callback): exchange the code; otherwise reuse (or refresh) the session. */
 async function resolveSession(): Promise<PageState> {
+  // "/?logout=1": another G1 app (admin-ui) was logged out in this tab; end this app's session too,
+  // so the selector does not keep showing the previous user. Plain "/" is unchanged.
+  if (location.pathname === "/" && new URLSearchParams(location.search).get("logout") === "1") {
+    history.replaceState(null, "", "/");
+    if (getToken()) {
+      await logout(); // leaves the page, back here logged out
+      return { status: "loading" };
+    }
+  }
   if (location.pathname === CALLBACK_PATH) {
     try {
       await completeLogin(location.search);
@@ -149,6 +158,15 @@ function getGreeting(name: string | null, salutation: string | null): string {
 }
 
 function SpaceIcon({ path }: { path: string }) {
+  if (path === "/admin") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z" />
+        <circle cx="12" cy="10" r="2.5" />
+        <path d="M8 16.5a4.5 4.5 0 0 1 8 0" />
+      </svg>
+    );
+  }
   return path === "/chercheur" ? (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M9 3h4m-2 0v5l5 5a4 4 0 0 1-3 7H7a3 3 0 0 1-2-5l5-5V8" />
@@ -176,8 +194,22 @@ function rechercheUiUrl(): string {
   }
 }
 
+/** G1 admin-ui (account management, SUPER_ADMIN). Plain link: it logs in with its own client (g1-admin). */
+function g1AdminUrl(): string {
+  const fallback = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178` : "http://172.16.1.221:5178";
+  try {
+    const url = new URL(import.meta.env.VITE_G1_ADMIN_URL?.trim() || fallback);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const SHORTCUTS: Record<string, string> = { "/chercheur": "1", "/comite": "2", "/inspecteur-amo": "3", "/admin": "4" };
+
 function destinationEspace(path: string) {
   if (path === "/chercheur" || path === "/comite") return new URL(path, rechercheUiUrl());
+  if (path === "/admin") return new URL("/", g1AdminUrl());
   return path === "/inspecteur-amo"
     ? new URL(path, import.meta.env.VITE_G1_PORTAL_URL ||
         (import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5173` : location.origin))
@@ -199,6 +231,14 @@ function ouvrirEspace(path: string, destination: URL) {
     window.removeEventListener("message", recevoir);
   };
   window.addEventListener("message", recevoir);
+  // "Se déconnecter" in that portal tab: log out here (this tab holds the id_token), which ends the
+  // user's sessions on every frontend. Only from the window opened above, on its origin.
+  const deconnexion = (event: MessageEvent) => {
+    if (event.source !== portail || event.origin !== destination.origin || event.data !== "amo:deconnexion") return;
+    window.removeEventListener("message", deconnexion);
+    void logout();
+  };
+  window.addEventListener("message", deconnexion);
   window.setTimeout(() => window.removeEventListener("message", recevoir), 15000);
 }
 
@@ -344,7 +384,9 @@ export default function App() {
           ? "/chercheur"
           : event.key === "2"
             ? "/comite"
-            : event.key === "3" ? "/inspecteur-amo" : null;
+            : event.key === "3"
+              ? "/inspecteur-amo"
+              : event.key === "4" ? "/admin" : null;
       const destination = accessibleSpaces.find(
         (space) => space.path === targetPath,
       );
@@ -635,7 +677,7 @@ export default function App() {
                   metrics: [],
                 };
                 const isLastUsed = lastUsedPath === space.path;
-                const shortcut = space.path === "/chercheur" ? "1" : space.path === "/comite" ? "2" : "3";
+                const shortcut = SHORTCUTS[space.path] ?? "3";
                 const destination = destinationEspace(space.path);
 
                 return (
@@ -696,6 +738,7 @@ export default function App() {
               })}
             </div>
 
+            {recentActivities.length > 0 && (
             <section
               className="recent-section"
               aria-labelledby="recent-heading"
@@ -754,6 +797,7 @@ export default function App() {
                 })}
               </ul>
             </section>
+            )}
 
             {pageState.partners.length > 0 && (
               <PartnerSpaces partners={pageState.partners} />

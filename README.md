@@ -50,6 +50,7 @@ les ports suivants :
 | Backend `ms-citizen-multilingual` | `http://localhost:8005` | API FastAPI et documentation OpenAPI (`/docs`) |
 | API Gateway | `http://localhost:8080` | Point d'entrée inter-microservices |
 | Frontend d'authentification G1 | `http://localhost:5174` en local | Point d'entrée de la connexion et de la sélection d'espace |
+| Gestion des comptes G1 (`admin-ui`) | `http://localhost:5178` en local | Création des comptes, rôles et affectations, réservé au `SUPER_ADMIN` (tuile « Gestion des comptes » du sélecteur) |
 
 Le bouton « Se connecter » du Citizen Layer redirige vers le frontend G1.
 Le groupe G1 prend en charge la connexion OAuth2/OIDC, le callback, les tokens
