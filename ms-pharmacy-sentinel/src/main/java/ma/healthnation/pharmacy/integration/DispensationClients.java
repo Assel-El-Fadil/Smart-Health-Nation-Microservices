@@ -41,7 +41,7 @@ public class DispensationClients {
         } catch (RestClientResponseException failure) {
             throw switch (failure.getStatusCode().value()) {
                 case 404 -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient introuvable");
-                case 422 -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Identité à vérifier auprès de G1");
+                case 422 -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Vérifiez les informations d’identité du patient.");
                 default -> unavailable();
             };
         } catch (RestClientException failure) {

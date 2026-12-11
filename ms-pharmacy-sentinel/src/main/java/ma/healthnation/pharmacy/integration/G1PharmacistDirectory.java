@@ -55,7 +55,7 @@ public class G1PharmacistDirectory {
             return findActive(id, token);
         } catch (RestClientResponseException failure) {
             if (failure.getStatusCode().value() == 404) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Compte pharmacien G1 introuvable.");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Compte pharmacien introuvable.");
             }
             throw unavailable();
         } catch (RestClientException failure) {
@@ -105,27 +105,27 @@ public class G1PharmacistDirectory {
                                                 String token, CinVerification verification) {
         if (verification.pharmacien() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cette CIN est déjà utilisée par un compte G1 qui n'est pas un compte pharmacien associable.");
+                    "Cette CIN est déjà liée à un compte qui ne peut pas être associé à la pharmacie.");
         }
         ExistingPharmacist existing = verification.pharmacien();
         if (!"ACTIF".equals(existing.status())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Le compte pharmacien G1 associé à cette CIN n'est pas actif.");
+                    "Le compte pharmacien associé à cette CIN est inactif.");
         }
         try {
             DirectoryEntry entry = getById(existing.id(), token);
             if (!isActive(entry) || entry.compte().id() != existing.id()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Le compte pharmacien G1 n'est pas actif.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Le compte pharmacien est inactif.");
             }
             if (!cin.equals(normalize(entry.compte().cin()))
                     || !request.email().strip().equalsIgnoreCase(entry.compte().email())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "La CIN existe dans G1, mais l'e-mail fourni ne correspond pas au compte pharmacien.");
+                    "L’adresse e-mail doit correspondre à celle du compte associé à cette CIN.");
             }
             return publicFields(entry);
         } catch (RestClientResponseException failure) {
             if (failure.getStatusCode().value() == 404) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Compte pharmacien G1 introuvable.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Compte pharmacien introuvable.");
             }
             throw unavailable();
         } catch (RestClientException failure) {
@@ -154,11 +154,11 @@ public class G1PharmacistDirectory {
         String body = failure.getResponseBodyAsString();
         if (body.contains("EMAIL_DIFFERENT_POUR_CE_CIN")) {
             return new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cette CIN existe déjà dans G1 : l'e-mail doit être identique à celui du compte.");
+                    "L’adresse e-mail doit correspondre à celle du compte associé à cette CIN.");
         }
         if (body.contains("COMPTE_INACTIF")) {
             return new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Le compte G1 existe mais est inactif; G1 doit le réactiver avant l'association.");
+                    "Faites réactiver le compte pharmacien avant de l’associer à la pharmacie.");
         }
         if (body.contains("COMPTE_ADMINISTRATEUR_EXCLUSIF")) {
             return new ResponseStatusException(HttpStatus.CONFLICT,
@@ -166,11 +166,11 @@ public class G1PharmacistDirectory {
         }
         if (body.contains("ROLE_DEJA_ATTRIBUE")) {
             return new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Ce compte G1 possède déjà le rôle PHARMACIEN.");
+                    "Ce compte est déjà enregistré comme compte pharmacien.");
         }
         if (failure.getStatusCode().value() == 409) {
             return new ResponseStatusException(HttpStatus.CONFLICT,
-                    "G1 a refusé la création ou l'association du compte pharmacien. Vérifiez le CIN et l'e-mail.");
+                    "Impossible d’associer le pharmacien. Vérifiez sa CIN et son adresse e-mail.");
         }
         return unavailable();
     }
@@ -183,7 +183,7 @@ public class G1PharmacistDirectory {
     private Pharmacist findActive(long id, String token) {
         DirectoryEntry entry = getById(id, token);
         if (!isActive(entry) || entry.compte().id() != id) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Compte pharmacien G1 inactif.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Le compte pharmacien est inactif.");
         }
         return publicFields(entry);
     }
@@ -224,7 +224,7 @@ public class G1PharmacistDirectory {
 
     private ResponseStatusException unavailable() {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "Le service G1 ou les permissions de Sentinel sont indisponibles.");
+                "Impossible de vérifier le compte pharmacien pour le moment.");
     }
 
     public record Pharmacist(String uid, String prenom, String nom, String inpe) {}
