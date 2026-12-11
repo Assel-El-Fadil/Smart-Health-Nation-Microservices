@@ -130,7 +130,14 @@ async def predict(
 
     seuil = float(charge.metadata.get("seuil", 0.35))
     cible = str(charge.metadata.get("cible", "cible_simulee"))
-    facteurs = expliquer_prediction(charge.model, X_pret, requete.features, top_k=5)
+    facteurs = expliquer_prediction(
+        charge.model,
+        X_pret,
+        requete.features,
+        metadata=charge.metadata,
+        probabilite_predite=proba,
+        top_k=5,
+    )
 
     avertissement = (
         "Modèle entraîné sur cible_simulee (démonstration uniquement, résultat non clinique)."
