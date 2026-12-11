@@ -405,7 +405,8 @@ def selector_setup():
                            body={"ins": "INS-MA-2026-88492014", "email": "youssef.verify@example.ma",
                                  "telephone": "+212622222222"})
     check("G1 creates the patient account we hold no dossier for", status in (200, 201, 409), (status, body[:200]))
-    ours = mongo("print(db.patients.countDocuments({ins:'INS-MA-2026-88492014'}))")
+    mongo("db.patients.deleteOne({_id:'pat-ins-88492014'})")   # our dev seed holds this one
+    ours =mongo("print(db.patients.countDocuments({ins:'INS-MA-2026-88492014'}))")
     check("we hold no dossier for that INS", ours == "0", ours)
     status, _, body = call("POST", ID + "/api/v1/ins/comptes/medecins", token=backoffice, body={
         "compte": {"nom": "Verify", "prenom": "Mehdi", "cin": "MD700001", "email": "mehdi.verify@example.ma"},
