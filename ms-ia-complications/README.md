@@ -27,6 +27,7 @@ ms-ia-complications/
 │       ├── comorbidites.py    #   antécédents, ancienneté du diabète
 │       ├── pipeline.py        #   construire_features() : assemblage, une ligne par patient
 │       ├── valeurs_manquantes.py  # préparateur (médianes, indicateurs) appris sur l'entraînement
+│       ├── cible_simulee.py   #   cible semi-synthétique (démonstration, résultats non cliniques)
 │       └── construire.py      #   python -m app.features.construire -> dataset/output/features.csv
 ├── tests/                     # pytest, sur données synthétiques
 ├── docs/features.md           # référence technique des features

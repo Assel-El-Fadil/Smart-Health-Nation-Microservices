@@ -160,4 +160,11 @@ def test_jeu_d_entrainement_de_m1(tmp_path):
 
     sortie = main(["--entree", str(DOSSIER_M1), "--sortie", str(tmp_path / "features.csv")])
     relu = pd.read_csv(sortie, index_col=col.PERSON_ID)
-    assert relu.columns[-1] == "cible" and len(relu) == len(X)
+    assert relu.columns[-2:].tolist() == ["cible", "cible_simulee"] and len(relu) == len(X)
+    assert (relu["cible"] == y).all()
+
+    # Cible simulée : mêmes features, même prévalence (à quelques patients près), étiquette différente
+    X_sim, y_sim = jeu_entrainement(DOSSIER_M1, simulee=True)
+    pd.testing.assert_frame_equal(X_sim, X)
+    assert abs(y_sim.mean() - y.mean()) < 0.06 and not y_sim.equals(y)
+    assert (relu["cible_simulee"] == y_sim).all()

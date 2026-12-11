@@ -50,7 +50,7 @@ M1 avait commencé avant M2 et son format de sortie n'était pas encore connu. P
 - quand le jeu de M1 est arrivé, il a suffi d'ajouter un module de lecture (`source_m1.py`) qui convertit
   ses fichiers vers ce format. **Aucun calcul n'a eu à être réécrit.**
 
-### 2.2 Cinq étapes, un commit chacune
+### 2.2 Six étapes, un commit chacune
 
 | Étape | Contenu | Commit |
 |---|---|---|
@@ -59,6 +59,7 @@ M1 avait commencé avant M2 et son format de sortie n'était pas encore connu. P
 | 3 | Lecture des CSV de M1, catalogue aligné sur sa variable cible | `31b76cb` |
 | 4 | Médicaments (classes, renouvellements, observance), comorbidités | `94f1cba` |
 | 5 | Pipeline complet, valeurs manquantes, tableau d'entraînement pour M3, ce compte rendu | `81086ad` |
+| 6 | Cible semi-synthétique pour démontrer la chaîne malgré l'absence de signal | à commiter |
 
 ### 2.3 Choix techniques
 
@@ -202,6 +203,61 @@ que M5 le recharge avec le modèle.
 
 ---
 
+### Étape 6 : cible semi-synthétique (`cible_simulee.py`)
+
+**Le constat.** Une fois le tableau construit, un contrôle rapide a montré que la vraie cible de M1
+n'est pas prévisible :
+
+| Contrôle (validation croisée 5 plis, préparateur ajusté dans chaque pli) | AUC |
+|---|---|
+| Régression logistique sur nos 150 variables | 0,41 |
+| Forêt aléatoire sur nos 150 variables | 0,45 |
+| Mesures brutes de M1, sans notre pipeline : microalbuminurie / HbA1c / DFG | 0,50 / 0,53 / 0,59 |
+
+0,5 correspond au hasard. Le problème n'est donc ni dans nos features ni dans l'extraction de M1, dont la
+définition de la cible est correcte (date d'index, horizon de 5 ans, exclusion des complications
+antérieures, suivi exigé pour les négatifs). Il vient des données : le générateur Synthea semble
+déclencher les complications au hasard, indépendamment des analyses. Une nouvelle extraction ne
+changerait rien et n'était de toute façon pas possible dans les délais.
+
+**La décision (option C, choisie par l'équipe).** Garder les vraies features des 373 patients et
+ajouter une seconde étiquette, `cible_simulee`, tirée d'une **formule de risque connue** :
+
+| Facteur | Poids (log-odds) | Pourquoi |
+|---|---|---|
+| HbA1c (dernière valeur) | +1,2 par % au-dessus de 7 | premier facteur des complications microvasculaires (UKPDS) |
+| DFG (dernière valeur) | −0,02 par mL/min au-dessus de 90 | fonction rénale basse, risque rénal |
+| Microalbuminurie (dernière valeur) | +0,12 par unité | atteinte rénale débutante |
+| Ancienneté du diabète | +0,07 par année | durée d'exposition à l'hyperglycémie |
+| Hypertension (antécédent) | +0,6 | accélère l'atteinte rénale et rétinienne |
+| Âge | +0,025 par année au-dessus de 50 | risque croissant avec l'âge |
+
+**Comment :**
+- les poids sont exprimés **par unité clinique**, pour être lisibles et discutables par l'équipe ;
+- l'intercept est recalé par dichotomie pour que la **prévalence soit celle de la vraie cible** (34 %) :
+  le déséquilibre des classes reste le même pour M3 ;
+- la formule donne une **probabilité**, puis l'étiquette est **tirée au hasard** (graine 42) : même un
+  modèle parfait ne devine pas tout, comme dans la réalité ;
+- une valeur manquante est remplacée par la médiane, pour ne pas faire planter le tirage ;
+- le tirage se fait dans l'ordre des `person_id` : même résultat quel que soit l'ordre des lignes.
+
+**Résultat sur le jeu de M1** (mêmes features, même protocole que ci-dessus) :
+
+| | Vraie cible | Cible simulée |
+|---|---|---|
+| Patients positifs | 128 / 373 | 130 / 373 |
+| Régression logistique | 0,41 | **0,70** |
+| Forêt aléatoire | 0,45 | **0,68** |
+| Plafond (AUC de la probabilité vraie) | — | 0,81 |
+
+Le signal placé est retrouvé, sans être parfait. Les variables que la forêt juge les plus importantes
+sont bien celles de la formule (DFG, microalbuminurie, ancienneté, HbA1c) : M4 pourra vérifier que ses
+explications désignent les bons facteurs.
+
+**Règle d'usage, non négociable :** une performance obtenue sur `cible_simulee` mesure seulement la
+capacité de la chaîne à retrouver un signal **que nous avons placé**. Ce n'est pas une performance
+clinique. Le résultat sur la vraie `cible` est toujours présenté à côté.
+
 ## 4. Résultats sur le jeu de M1
 
 | Indicateur | Valeur |
@@ -217,10 +273,10 @@ Variables retirées car toujours vides : les 12 variables de tension (`pas_*`, `
 (`antidiabetiques_pdc`). Variables constantes : `pas_nb`, `pad_nb`, insuline et SGLT2 (aucun patient
 traité), `atcd_diabete_type2` (toute la cohorte est diabétique).
 
-Observation pour M3 : plusieurs variables diffèrent peu entre les deux groupes (hypertension chez 55 %
-des patients dans les deux groupes, ancienneté du diabète de 9,2 ans contre 9,7). Ce sont des données
-synthétiques (Synthea) : le signal est probablement faible, et c'est au modèle de M3 de mesurer quelles
-variables comptent vraiment.
+Absence de signal sur la vraie cible : les variables diffèrent peu entre les deux groupes
+(hypertension chez 55 % des patients dans les deux groupes, ancienneté du diabète de 9,2 ans contre 9,7)
+et les modèles de contrôle restent au niveau du hasard (AUC 0,41 à 0,45). D'où la cible semi-synthétique
+de l'étape 6, sur laquelle les mêmes modèles atteignent 0,68 à 0,70.
 
 ---
 
@@ -235,7 +291,7 @@ variables comptent vraiment.
 Les codes de complication ne figurent dans aucune liste de variables (vérifié par un test), et la liste
 est synchronisée avec celle de M1 (vérifié par un test).
 
-**85 tests automatiques**, tous au vert :
+**96 tests automatiques**, tous au vert :
 
 | Fichier | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -247,6 +303,7 @@ est synchronisée avec celle de M1 (vérifié par un test).
 | `test_fenetre.py` | 4 | règle anti-fuite, profondeur d'historique, doublons entre régions |
 | `test_source_m1.py` | 9 | conversion des CSV, fichier mal nommé refusé, dates locales, cible séparée |
 | `test_pipeline.py` | 13 | une ligne par patient, colonnes stables, **anti-fuite de bout en bout**, préparateur |
+| `test_cible_simulee.py` | 11 | reproductible, indépendante de l'ordre, prévalence respectée, sens de chaque facteur, signal retrouvable mais pas parfait |
 | `test_donnees_synthetiques.py` | 3 | le générateur couvre bien les cas de l'entrepôt |
 
 Les tests qui lisent les vrais CSV de M1 s'exécutent quand ces fichiers sont présents (ils ne sont pas
@@ -270,6 +327,9 @@ conformes ; `15777000` (prédiabète) est inactif mais conservé car Synthea l'u
 | Dates exportées avec l'heure (`*_datetime`) | l'entrepôt demande de passer aux `*_date` (ré-identification) |
 
 ### Autres limites
+
+- **Vraie cible non prévisible** (AUC ≈ 0,5, données Synthea) : la démonstration du modèle et des
+  explications repose sur `cible_simulee` (étape 6), dont les performances ne sont **pas** cliniques.
 
 - **Tension artérielle absente du modèle (limite acceptée)** : le jeu de M1 ne contient que le panel
   `85354-9`, sans valeur ; les composantes `8480-6` (systolique) et `8462-4` (diastolique) n'ont pas été
@@ -307,8 +367,9 @@ ms-ia-complications/
 │   ├── comorbidites.py        antécédents, ancienneté du diabète
 │   ├── pipeline.py            construire_features()
 │   ├── valeurs_manquantes.py  PreparateurValeursManquantes
+│   ├── cible_simulee.py       cible semi-synthétique (démonstration)
 │   └── construire.py          tableau d'entraînement pour M3
-├── tests/                     85 tests + générateur de données synthétiques
+├── tests/                     96 tests + générateur de données synthétiques
 ├── docs/features.md           référence technique
 ├── docs/rapport-m2.md         ce document
 ├── requirements.txt, requirements-dev.txt, pytest.ini
@@ -319,6 +380,6 @@ ms-ia-complications/
 ```powershell
 cd ms-ia-complications
 python -m pip install -r requirements-dev.txt
-python -m pytest                       # 85 tests
+python -m pytest                       # 96 tests
 python -m app.features.construire      # dataset/output/features.csv (nécessite les CSV de M1)
 ```

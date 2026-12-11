@@ -183,6 +183,28 @@ Sauvegarde en JSON lisible (`sauvegarder` / `charger`), sans pickle.
 
 Sur le jeu de M1 : **170 features brutes → 150 colonnes pour le modèle** (13 toujours vides, 7 constantes).
 
+### Cible semi-synthétique (`cible_simulee.py`)
+
+La vraie cible de M1 n'est pas prévisible (AUC ≈ 0,5 avec nos features comme avec les mesures brutes :
+voir `rapport-m2.md`, étape 6). Pour que M3 et M4 puissent démontrer la chaîne, `simuler_cible` tire une
+seconde étiquette `cible_simulee` à partir des vraies features, selon une formule de risque connue :
+
+```
+logit = intercept + 1,2 × (HbA1c − 7) − 0,02 × (DFG − 90) + 0,12 × microalbuminurie
+                  + 0,07 × ancienneté du diabète + 0,6 × hypertension + 0,025 × (âge − 50)
+```
+
+| Règle | Détail |
+|---|---|
+| prévalence | l'intercept est recalé pour égaler celle de la vraie cible (34 %) |
+| aléa | l'étiquette est tirée selon la probabilité (graine 42) : plafond d'AUC ≈ 0,81 |
+| reproductible | même graine et mêmes patients donnent la même étiquette, dans n'importe quel ordre |
+| valeurs manquantes | remplacées par la médiane |
+| sur le jeu de M1 | régression logistique 0,70, forêt 0,68 (contre 0,41 et 0,45 sur la vraie cible) |
+
+**Ce n'est jamais une feature, et ce n'est pas un résultat clinique** : toujours présenter le résultat sur
+la vraie `cible` à côté.
+
 ## 7. Étapes
 
 | Étape | Contenu | État |
@@ -192,6 +214,7 @@ Sur le jeu de M1 : **170 features brutes → 150 colonnes pour le modèle** (13 
 | 3 | Lecture des CSV de M1, catalogue aligné sur sa cible | fait |
 | 4 | Médicaments (classes, renouvellements, observance PDC), comorbidités | fait |
 | 5 | Pipeline complet, valeurs manquantes (`fit` / `transform`), sauvegarde, tableau pour M3 | fait |
+| 6 | Cible semi-synthétique `cible_simulee` (démonstration de la chaîne) | fait |
 | — | Adaptateur FHIR → tables pour `/predict` | après accord avec M5 |
 
 ## 8. Points à remonter à M1
@@ -212,6 +235,7 @@ from app.features.construire import jeu_entrainement
 from app.features.valeurs_manquantes import PreparateurValeursManquantes
 
 X, y = jeu_entrainement()                                  # CSV de M1 -> 170 features brutes + cible
+# X, y = jeu_entrainement(simulee=True)                    # mêmes X, cible semi-synthétique (démonstration)
 X_train, X_test, y_train, y_test = train_test_split(X, y, stratify=y, random_state=42)
 preparateur = PreparateurValeursManquantes().fit(X_train)  # sur l'entraînement SEULEMENT
 X_train, X_test = preparateur.transform(X_train), preparateur.transform(X_test)
@@ -222,7 +246,8 @@ En validation croisée, ajuster le préparateur **dans chaque pli** (par exemple
 jamais une seule fois sur tout le jeu.
 
 En ligne de commande : `python -m app.features.construire` écrit `dataset/output/features.csv`
-(`person_id`, features brutes, `cible`). Ce fichier contient des identifiants : il n'est pas versionné.
+(`person_id`, features brutes, puis `cible` et `cible_simulee`, à ne jamais utiliser comme features).
+Ce fichier contient des identifiants : il n'est pas versionné.
 
 Pour `/predict` (M5) : construire les tables du patient au format de `colonnes.py`, avec une cohorte d'une
 ligne (date de référence = jour de la prédiction), puis `construire_features` et le préparateur rechargé.
