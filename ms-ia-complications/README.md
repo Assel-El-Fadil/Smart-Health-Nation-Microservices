@@ -10,3 +10,17 @@
 | Route API Gateway | `/api/v1/complications/**` |
 
 G3 : ajoutez ici l'implémentation du service et exposez sa documentation OpenAPI à `/docs`.
+
+## Structure
+
+```
+ms-ia-complications/
+├── app/
+│   └── features/              # M2 : construction des features
+│       ├── colonnes.py        #   noms des tables et colonnes lues (seul point lié au format de M1)
+│       └── catalogue.py       #   codes LOINC / SNOMED / RxNorm utilisés
+├── tests/                     # pytest, sur données synthétiques
+└── docs/features.md           # démarche M2, règles, questions ouvertes
+```
+
+Tests : `python -m pip install -r requirements-dev.txt` puis `python -m pytest`.
