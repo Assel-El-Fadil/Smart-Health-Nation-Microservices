@@ -77,7 +77,7 @@ docker compose up -d recherche-postgres
 cd ms-recherche
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"   # http://localhost:8007/docs
 
-cd recherche-ui; npm install; npm run dev     # http://localhost:5174/comite
+cd recherche-ui; npm install; npm run dev     # http://localhost:5175/comite
 ```
 
 Tout en conteneurs (backend, base et interface) : `docker compose up -d --build recherche-postgres ms-recherche`

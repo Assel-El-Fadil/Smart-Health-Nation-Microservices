@@ -216,17 +216,18 @@ function destinationEspace(path: string) {
     : new URL(path, location.origin);
 }
 
-function ouvrirInspecteur(destination: URL) {
-  if (destination.origin === location.origin) {
+function ouvrirEspace(path: string, destination: URL) {
+  const canal = ESPACES_EXTERNES[path]?.canal;
+  if (!canal || destination.origin === location.origin) {
     location.assign(destination.href);
     return;
   }
   const portail = window.open(destination.href, "_blank");
   if (!portail) return;
   const recevoir = (event: MessageEvent) => {
-    if (event.source !== portail || event.origin !== destination.origin || event.data !== "amo:session-demandee") return;
+    if (event.source !== portail || event.origin !== destination.origin || event.data !== `${canal}:session-demandee`) return;
     const jeton = getToken();
-    if (jeton) portail.postMessage({ type: "amo:session", jeton }, destination.origin);
+    if (jeton) portail.postMessage({ type: `${canal}:session`, jeton }, destination.origin);
     window.removeEventListener("message", recevoir);
   };
   window.addEventListener("message", recevoir);
@@ -687,10 +688,8 @@ export default function App() {
                     aria-keyshortcuts={shortcut}
                     onClick={(event) => {
                       rememberSpace(space.path);
-                      if (space.path === "/inspecteur-amo") {
-                        event.preventDefault();
-                        ouvrirInspecteur(destination);
-                      }
+                      event.preventDefault();
+                      ouvrirEspace(space.path, destination);
                     }}
                   >
                     <div className="space-card-top">
