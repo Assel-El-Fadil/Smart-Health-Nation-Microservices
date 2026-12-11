@@ -2,7 +2,42 @@
 # through G1's gateway, and it trusts the same issuer as everyone else here.
 # Also G3's research warehouse: its database (its own init scripts) and its Kafka consumer, wired as in
 # the root docker-compose.yml. Their code, built unchanged; dev secrets.
+# Also G2's pharmacy: its database, API and web app. It reads our prescriptions through G1's gateway and
+# publishes its dispensations on its two sector topics; demo.py adds the pharmacist, the office and the stock.
 services:
+  pharmacy-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: pharmacy
+      POSTGRES_USER: pharmacy
+      POSTGRES_PASSWORD: pharmacy-dev-only
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pharmacy", "-d", "pharmacy"]
+      interval: 5s
+      retries: 20
+  pharmacy-api:
+    build: ../../ms-pharmacy-sentinel
+    image: mdp-demo-pharmacy-api
+    environment:
+      PHARMACY_DB_URL: jdbc:postgresql://pharmacy-db:5432/pharmacy
+      PHARMACY_DB_PASSWORD: pharmacy-dev-only
+      IDENTITY_ISSUER: http://localhost:8080
+      IDENTITY_JWK_SET_URI: http://api-gateway:8080/oauth2/jwks
+      PHARMACY_IDENTITY_URL: http://api-gateway:8080
+      PHARMACY_DPI_URL: http://api-gateway:8080
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_CLIENT_ENABLED: "false"
+    ports: ["127.0.0.1:8004:8004"]
+    depends_on:
+      pharmacy-db: {condition: service_healthy}
+      kafka-init: {condition: service_completed_successfully}
+  pharmacy-web:
+    build: ../../ms-pharmacy-sentinel/frontend   # its default build arguments are the localhost addresses used here
+    image: mdp-demo-pharmacy-web
+    ports: ["127.0.0.1:5173:80"]
+    depends_on:
+      pharmacy-api: {condition: service_started}
   discharge:
     environment:
       IDENTITY_ISSUER: http://localhost:8080

@@ -14,6 +14,7 @@ import { check, clickIntoNewTab, failures, openTab, send, sleep, startChrome, wa
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const [SELECTOR, PORTAL, S3_UI, STORE, GATEWAY, REGISTRY] = ['5173', '5174', '5176', '8081', '8080', '8761']
   .map((port) => `http://localhost:${port}`);
+const PHARMACY = SELECTOR; // take 3 has no selector: G2's web app uses its port, the one G1 allows it to return to
 const OUT = mkdtempSync(path.join(tmpdir(), 'mdp-demo-'));
 const SHOTS = process.env.SHOTS ? path.resolve(process.env.SHOTS) : OUT;
 mkdirSync(SHOTS, { recursive: true });
@@ -212,6 +213,38 @@ function researchIngested(messages) {
     accepted === messages && out.includes('none of them is there'), accepted);
 }
 
+/** G2's pharmacy, clicked as the pharmacist would: find her by CIN, pick the discharge's Paracétamol, hand it over. */
+async function dispenseAtPharmacy() {
+  // Its own browser: in Salma's, G1's single sign-on would sign the pharmacy in as her.
+  const pharmacist = await newPerson();
+  await pharmacist.navigate(`${PHARMACY}/pharmacien/dispensation`);
+  await press(pharmacist, 'Se connecter');
+  await enterCinAndCode(pharmacist, 'PH700001');
+  await waitFor('the patient search', () => pharmacist.exists('#dispensation-cnie'), 60);
+  await shot(pharmacist, '3-03-pharmacy-signed-in');
+  await pharmacist.fill('#dispensation-cnie', 'CD789012');
+  await press(pharmacist, 'Chercher les prescriptions');
+  await waitFor('her prescriptions, read from us', has(pharmacist, 'Droits AMO ouverts', 'pres-g5-'), 60);
+  await pharmacist.evaluate(`[...document.querySelectorAll('.dispensation-option')]
+    .find((e) => e.textContent.includes('Paracétamol') && e.textContent.includes('pres-g5-'))
+    .querySelector('input').click()`);
+  await waitFor('the stock list', () => pharmacist.evaluate(
+    "[...document.querySelectorAll('select[name=medicationId] option')].some((o) => o.textContent.includes('PARA-500'))"), 30);
+  await pharmacist.evaluate(`(() => {
+    const select = document.querySelector('select[name=medicationId]');
+    const wanted = [...select.options].find((o) => o.textContent.includes('PARA-500')).value;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, wanted);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await type(pharmacist, 'Quantité remise', '15');
+  await type(pharmacist, 'Jours de traitement', '5');
+  await shot(pharmacist, '3-04-pharmacy-prescription');
+  await press(pharmacist, 'Confirmer la remise');
+  await waitFor('the pharmacy to send it', has(pharmacist, 'Remise enregistrée', 'Délivrance transmise'), 90);
+  await shot(pharmacist, '3-05-pharmacy-done');
+  check("G2's pharmacy read our prescription and sent its dispensation", true);
+}
+
 async function take3() {
   const patient = await newPerson();
   await patient.navigate(`${PORTAL}/`);
@@ -236,16 +269,19 @@ async function take3() {
   await patient.evaluate(`[...document.querySelectorAll('.sub-block')]
     .find((e) => e.textContent.includes('Ordonnance de sortie')).scrollIntoView({block:'start'})`);
   await shot(patient, '3-02-portal-discharge-report');
-  demo('dispense');
-  demo('topic', 'C');
+  await dispenseAtPharmacy();
+  const sent = demo('topic', 'C');
+  check("the message on Topic C is G2's own", sent.includes('urn:healthnation:pharmacy:dispensation'));
   await patient.reload();
   await waitFor('the dispensation in the portal', has(patient, 'Dispensé le'), 60);
   await patient.evaluate(`[...document.querySelectorAll('li, p, span, div')]
     .find((e) => !e.children.length && e.textContent.includes('Dispensé le')).scrollIntoView({block:'center'})`);
-  await shot(patient, '3-03-portal-dispensation');
+  await shot(patient, '3-06-portal-dispensation');
   demo('topic', 'A');
   researchIngested(2);
-  demo('audit', '10');
+  const log = demo('audit', '14');
+  check('our access log shows the pharmacy read and the recorded dispensation',
+    log.includes('pharmacy_read') && log.includes('dispensation_recorded'));
 }
 
 // ------------------------------------------------------------------ main

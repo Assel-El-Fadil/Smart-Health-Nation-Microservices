@@ -1,7 +1,8 @@
 # Demo video: `ms-mdp-clinique` and the services around it
 
 Three takes, filmed one at a time and cut together, with no narration. Each take has its own services and data, uses
-3 to 4 GB, and starts with one command. Other teams' code is built unchanged. All accounts and data are throwaway.
+3 to 4 GB (take 3, with G2's pharmacy, about 4.5 GB), and starts with one command. Other teams' code is built
+unchanged. All accounts and data are throwaway.
 
 ## Before filming
 
@@ -18,7 +19,7 @@ Three takes, filmed one at a time and cut together, with no narration. Each take
 | Address | What it is |
 |---|---|
 | http://localhost:8761 | G1's service registry |
-| http://localhost:5173 | G1's space selector (take 1) |
+| http://localhost:5173 | G1's space selector (take 1); G2's pharmacy (take 3) |
 | http://localhost:5174 | Our patient portal |
 | http://localhost:5176 | S3's UI (take 2) |
 | http://localhost:8081 | Our stored data (mongo-express) |
@@ -55,9 +56,11 @@ Three takes, filmed one at a time and cut together, with no narration. Each take
 The investigation's IP column shows the gateway's address, not the receptionist's computer: we record who connected to
 us and do not trust forwarded headers yet (`conventions.md` §4).
 
-## Take 3: hospital discharge and research (G5, G3)
+## Take 3: hospital discharge, pharmacy and research (G5, G2, G3)
 
-`python demo.py up 3`, and `python demo.py codes` in terminal B.
+`python demo.py up 3`, and `python demo.py codes` in terminal B. The pharmacist needs **another browser** than the
+patient's (Edge beside Chrome, for example): in the same one, G1's single sign-on signs the pharmacy in as Salma. A
+second private window is not enough, private windows share their sign-in.
 
 | # | You do | The viewer sees |
 |---|---|---|
@@ -67,18 +70,21 @@ us and do not trust forwarded headers yet (`conventions.md` §4).
 | 4 | A: `python demo.py topic B`, then `python demo.py topic A` | G5's message to us, then ours for research |
 | 5 | A: `python demo.py research` | G3 accepted it: a pseudonym in its Rabat region, her name and INS nowhere in its database |
 | 6 | Reload the portal, scroll to **Consultations** | Stay finished, discharge report, two new prescriptions |
-| 7 | A: `python demo.py dispense`, reload the portal | **Dispensé le …** under Paracétamol |
-| 8 | A: `python demo.py topic A`, then `python demo.py research` | A second message, ingested by G3 too |
-
-In step 7, keep the last line of the terminal output in the clip. It says that our script wrote the pharmacy message
-because G2's pharmacy cannot send it yet; with no narration, nothing else in the video says so.
+| 7 | Other browser: `:5173/pharmacien/dispensation`, **Se connecter**, CIN `PH700001`, the code from B | G2's pharmacy, signed in as Hind in Pharmacie Agdal |
+| 8 | **CIN du patient** `CD789012`, **Chercher les prescriptions** | Her coverage (from G1) and her active prescriptions, read live from us |
+| 9 | Pick **Paracétamol** (`pres-g5-…`), product `PARA-500`, quantity 15, 5 days, **Confirmer la remise** | « Remise enregistrée », « Délivrance transmise » |
+| 10 | A: `python demo.py topic C` | The message G2's service published, on its private-pharmacy topic |
+| 11 | Reload the portal | **Dispensé le …** under Paracétamol |
+| 12 | A: `python demo.py audit 14` | The pharmacist's read and the recorded dispensation in our access log |
+| 13 | A: `python demo.py topic A`, then `python demo.py research` | A second message, ingested by G3 too |
 
 Two things visible on screen come from G5's side: a section title reads « Compte rendu mÃ©dical validÃ© » (their
 encoding), and « Validé par : » shows a user number.
 
 ## What connects to us
 
-"Run" means seen working locally on 2026-12-10. "Read" means checked in their code only.
+"Run" means seen working locally on 2026-12-10 (G2: 2026-12-11, its code as of `2b3e667c`). "Read" means checked in
+their code only.
 
 | Service | What goes which way | Works? | Known by | Take |
 |---|---|---|---|---|
@@ -90,14 +96,16 @@ encoding), and « Validé par : » shows a user number.
 | G5 `ms-hospital-discharge` | It reads our dossier; its discharge reaches us on Topic B | Yes | Run | 3 |
 | G5 `ms-health-data-exchange` | It would read our dossier and documents (its default is mock data) | Not known | Read | none |
 | G5 `ms-medical-scribe` | Nothing: its publication to us is simulated. Its AI is an external service (Groq) | No link | Read | none |
-| G2 `ms-pharmacy-sentinel` | It reads active prescriptions; dispensations to us on Topic C | **No** | Read | 3 shows our side |
+| G2 `ms-pharmacy-sentinel` | It reads active prescriptions; dispensations to us on Topic C (two topics, one per sector) | Yes (private sector run; public by our tests only) | Run | 3 |
 | G3 `ms-entrepot-omop` | Consumes Topic A (run); can call `/stats` (off by default, not run) | Yes for Topic A | Run | 3 |
 | `ms-ia-fraude` | Would read dossiers; simulated by default | **No** | Read | none |
 
 ## To ask the other teams
 
-- **G2:** remove the second `fhir` in `/fhir/v1/mdp/fhir/...` (`DispensationClients.FHIR_PATH`), and set both
-  `PHARMACY_DISPENSATION_PRIVATE_TOPIC` and `..._PUBLIC_TOPIC` to `g2.dispensation.completed`.
+- **G2:** nothing blocking. When convenient, remove the second `fhir` in `/fhir/v1/mdp/fhir/...`
+  (`DispensationClients.FHIR_PATH`), so that we can drop our second route.
+- **Whoever runs the Kafka broker:** add `g2.dispensation.private.completed` and `g4.dispensation.public.completed`
+  to `scripts/create-kafka-topics.sh` (it creates only the old single topic).
 - **G5:** fix the mis-encoded title; make `eventId` unique; turn the publisher on for the deployment; close the stay
   at discharge.
 - **Fraud service:** call `/fhir/v1/mdp/...`, and agree which token it uses.
@@ -106,4 +114,6 @@ encoding), and « Validé par : » shows a user number.
 
 Plain `localhost` addresses instead of the server's; login codes read from a log instead of e-mail; short waits for
 the alerts (take 2) and short tokens (take 1, so that logout shows quickly); G5 on an in-memory database without its
-Scribe; of G3, only its Kafka consumer and database.
+Scribe; of G3, only its Kafka consumer and database. Of G2 (take 3): its pharmacy is not in G1's registry, and its
+office, pharmacist assignment, catalogue and stock are rows `demo.py` writes into its database. G2 reads prescriptions
+at a path with `fhir` twice, which we answer as well as our own.

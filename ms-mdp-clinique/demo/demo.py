@@ -9,7 +9,7 @@ take 2:  python demo.py reception        the receptionist opens patient dossiers
          python demo.py alerts           our alerts, until S3 has accepted them
 take 3:  python demo.py discharge        the doctor prepares the discharge in G5's service
          python demo.py departure        reception confirms the departure: G5 publishes, we apply
-         python demo.py dispense         a pharmacy dispensation on Topic C (our message, in G2's format)
+         (the dispensation is clicked in G2's pharmacy, no command: topic C then shows its message)
          python demo.py research         what G3's research warehouse stored from Topic A
 """
 import datetime
@@ -36,9 +36,11 @@ TAKES = {"1": ["demo/compose.take1.yml"],
          "3": ["verify/compose.g5.yml", "demo/compose.take3.yml"]}
 READY = {"1": ["http://127.0.0.1:5173/"],
          "2": ["http://127.0.0.1:8011/actuator/health", "http://127.0.0.1:5176/"],
-         "3": ["http://127.0.0.1:8014/actuator/health"]}
+         "3": ["http://127.0.0.1:8014/actuator/health", "http://127.0.0.1:8004/actuator/health",
+               "http://127.0.0.1:5173/"]}
 STATE = os.path.join(HERE, ".state.json")
 SALMA_CIN, DOCTOR_CIN, DESK_CIN, ANALYST_CIN = "CD789012", "MD700001", "RC700001", "AN700002"
+PHARMACIST_CIN, OFFICE = "PH700001", "PHARM-RAB-012"
 STAY = "cons-900"
 FIRST = ["Amina", "Youssef", "Khadija", "Omar", "Salwa", "Hamza", "Nadia", "Mehdi", "Imane", "Karim"]
 LAST = ["Idrissi", "Berrada", "Tazi", "El Fassi", "Chraibi"]
@@ -92,6 +94,36 @@ def doctor_account(backoffice):
 
 def desk_account(backoffice):
     staff(backoffice, "receptionnistes", DESK_CIN, "Rim", "Bennani", {"etablissement_id": "CHU-RAB-01"})
+
+
+def pharmacy(backoffice):
+    """G2's side of take 3: a pharmacist account at G1, and in G2's own database the office, the pharmacist's
+    assignment and some stock (nothing there comes from us)."""
+    status, _, body = stack.call("POST", stack.ID + "/api/v1/ins/comptes/pharmaciens", token=backoffice, body={
+        "nom": "Mansouri", "prenom": "Hind", "cin": PHARMACIST_CIN, "email": "hind.demo@example.ma"})
+    stack.check("G1 account: Hind Mansouri (pharmaciens)", status in (201, 409), (status, body[:200]))
+    who = stack.claims(stack.login(PHARMACIST_CIN))
+    rows = """
+        INSERT INTO pharmacy_office (code, name, address, region_code, province_code, latitude, longitude, sector)
+        VALUES ('{office}', 'Pharmacie Agdal', 'Avenue de France, Rabat', 'RABAT-SALE-KENITRA', 'RAB',
+                33.99, -6.85, 'PRIVATE');
+        INSERT INTO pharmacist_assignment (id, pharmacy_code, pharmacist_uid, inpe)
+        VALUES (gen_random_uuid(), '{office}', '{uid}', '{inpe}');
+        INSERT INTO medication_catalog (id, system, code, international_nonproprietary_name, brand_name, strength,
+                pharmaceutical_form, atc_code, dispensing_unit, product_class, ordonnance_requise)
+        VALUES (gen_random_uuid(), 'DEMO', 'PARA-500', 'Paracétamol', 'Paracétamol Démo', '500 mg', 'comprimé',
+                'N02BE01', 'comprimé', 'Médicament', false),
+               (gen_random_uuid(), 'DEMO', 'AMOX-500', 'Amoxicilline', 'Amoxicilline Démo', '500 mg', 'gélule',
+                'J01CA04', 'gélule', 'Médicament', true);
+        INSERT INTO pharmacy_inventory (pharmacy_code, medication_id, quantity, updated_at)
+        SELECT '{office}', id, 100, now() FROM medication_catalog WHERE system = 'DEMO';
+        INSERT INTO pharmacy_inventory_movement (pharmacy_code, medication_id, kind, new_quantity, reason, actor_uid,
+                occurred_at)
+        SELECT pharmacy_code, medication_id, 'INITIAL', quantity, 'Initialisation de démonstration', 'demo-setup',
+               updated_at FROM pharmacy_inventory;
+    """.format(office=OFFICE, uid=who["uid"], inpe=who["inpe"])
+    stack.compose("exec", "-T", "-e", "PGCLIENTENCODING=UTF8", "pharmacy-db", "psql", "-U", "pharmacy", "-d",
+                  "pharmacy", "-q", "-1", "-v", "ON_ERROR_STOP=1", stdin=rows.encode("utf-8"))
 
 
 def routed(path, token):
@@ -154,7 +186,8 @@ def load(take):
     else:
         doctor_account(backoffice)
         desk_account(backoffice)
-        inpe = stack.claims(stack.login(DOCTOR_CIN))["inpe"]
+        pharmacy(backoffice)
+        inpe =stack.claims(stack.login(DOCTOR_CIN))["inpe"]
         # Salma is an in-patient of this doctor today.
         stack.mongo("""
           db.consultations.updateOne({_id:'%s'}, {$set:{status:'in-progress', class:'IMP', type:'Hospitalisation',
@@ -196,6 +229,8 @@ def up(take):
     else:
         say("  Patient portal  sign in with CIN %s (Salma), then tick the research consent" % SALMA_CIN)
         say("  Then: python demo.py discharge")
+        say("  G2's pharmacy   http://localhost:5173/pharmacien/dispensation   CIN %s (Hind, pharmacist)," % PHARMACIST_CIN)
+        say("                  in another browser than the portal's (else G1 signs the pharmacy in as Salma)")
     say("  Login codes:    python demo.py codes   (in a second window)")
 
 
@@ -342,7 +377,7 @@ def departure():
         stack.wait_for(lambda: stack.offset(stack.TOPIC_A) > published, 30)
         say("  Topic A      : %d new message(s) for the research warehouse" % (stack.offset(stack.TOPIC_A) - published))
     say()
-    say("Reload the patient portal. Then: python demo.py topic B / topic A / research / dispense")
+    say("Reload the patient portal. Then: python demo.py topic B / topic A / research, then G2's pharmacy")
 
 
 def messages(topic):
@@ -355,7 +390,8 @@ def messages(topic):
 
 def topic(letter):
     current()
-    name = {"A": stack.TOPIC_A, "B": "g5.discharge.finalized", "C": "g2.dispensation.completed"}.get(letter.upper())
+    name = {"A": stack.TOPIC_A, "B": "g5.discharge.finalized",
+            "C": "g2.dispensation.private.completed"}.get(letter.upper())   # the demo's pharmacy is a private one
     if not name:
         sys.exit("python demo.py topic A|B|C")
     found = messages(name)
@@ -376,36 +412,6 @@ def topic(letter):
                                                   ", ".join("%s x%d" % item for item in sorted(kinds.items()))))
         else:
             say("  " + json.dumps(body, ensure_ascii=False, indent=2).replace("\n", "\n  "))
-
-
-def dispense():
-    current("3")
-    number = state().get("discharge") or sys.exit("First: discharge and departure")
-    prescription = "pres-g5-%s-01" % number
-    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    # Field for field what G2's DispensationService.medicationDispense() builds. G2 itself cannot send it yet.
-    message = {
-        "resourceType": "MedicationDispense",
-        "identifier": [{"system": "urn:demo:dispensation", "value": "demo-%d" % int(time.time())}],
-        "status": "completed",
-        "medicationCodeableConcept": {"text": "Paracétamol 500 mg comprimé",
-                                      "coding": [{"system": "http://www.whocc.no/atc", "code": "N02BE01"}]},
-        "authorizingPrescription": [{"reference": "MedicationRequest/" + prescription}],
-        "performer": [{"actor": {"reference": "Practitioner/INPE000000087"},
-                       "onBehalfOf": {"reference": "Organization/PHARM-RAB-012"}}],
-        "whenHandedOver": now, "quantity": {"value": 15}, "daysSupply": {"value": 5}}
-    say("A dispensation for %s, written by this script in G2's message format:" % prescription)
-    say(json.dumps(message, ensure_ascii=False, indent=2))
-    stack.compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-producer.sh", "--bootstrap-server",
-                  "localhost:9092", "--topic", "g2.dispensation.completed",
-                  stdin=(json.dumps(message) + "\n").encode("utf-8"))
-    stored = lambda: stack.mongo("print(db.consultations.countDocuments({'prescriptions.dispensations.identifier':'%s'}))"
-                                 % message["identifier"][0]["value"]) == "1"
-    if not stack.wait_for(stored, 30):
-        sys.exit("Not recorded. Check: docker compose -p %s logs ms-mdp-clinique" % PROJECT)
-    say()
-    say("Recorded by ms-mdp-clinique against that prescription. Reload the patient portal.")
-    say("Note: this message was written by this demo script in G2's format; G2's pharmacy cannot send it yet.")
 
 
 def warehouse(*command):
@@ -451,8 +457,7 @@ def research():
 
 
 COMMANDS = {"up": up, "down": down, "codes": codes, "audit": audit, "reception": reception, "alerts": alerts,
-            "discharge": discharge, "departure": departure, "topic": topic, "dispense": dispense,
-            "research": research}
+            "discharge": discharge, "departure": departure, "topic": topic, "research": research}
 
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
