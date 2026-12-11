@@ -362,6 +362,16 @@ Collections : `patients`, `consultations`, `audit_events`, plus trois collection
 
 Au démarrage en profil `dev`, la patiente de démonstration Salma Alaoui (`pat-001`) et sa consultation `cons-042` sont insérées. Les documents existants ne sont pas écrasés.
 
+Trois patients de test communs à la classe (`seed/mysql/01-identite-ins-demo.sql`) sont aussi insérés, avec leur identité seule : sans consultation, allergie, numéro de bénéficiaire AMO ni date d'ouverture des droits.
+
+| `id` | INS | Patient |
+|---|---|---|
+| `pat-ins-88492014` | `INS-MA-2026-88492014` | Alami Youssef |
+| `pat-ins-66310982` | `INS-MA-2026-66310982` | Tazi Karim |
+| `pat-ins-55901122` | `INS-MA-2026-55901122` | Mansouri Nadia |
+
+La quatrième, Benali Salma (`INS-MA-2026-77120345`), n'est pas dans le seed : les scripts `verify/` et `demo/` la créent (`pat-900`).
+
 La couverture AMO (`Patient.insurance`) appartient à S4 : elle n'est pas lue depuis `ms-identite-ins`, et tout dossier patient doit la contenir.
 
 ```bash
