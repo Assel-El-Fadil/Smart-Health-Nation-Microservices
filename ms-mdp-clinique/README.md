@@ -59,7 +59,7 @@ Arrêt, en conservant les données :
 docker compose down
 ```
 
-La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic A (`g4.dossier.research-consented`), le Topic B (`g5.discharge.finalized`), le Topic C (`g2.dispensation.completed`) et les topics de rebut (`.dlq`) de B et C, car le broker ne crée pas de topic tout seul.
+La pile locale ne contient ni `ms-identite-ins`, ni la gateway. Elle a son propre broker Kafka (`apache/kafka:4.4.0`, comme le compose racine, un seul nœud KRaft) ; `kafka-init` y crée le Topic A (`g4.dossier.research-consented`), le Topic B (`g5.discharge.finalized`), les deux topics du Topic C (`g2.dispensation.private.completed`, `g4.dispensation.public.completed`) et les topics de rebut (`.dlq`) de B et C, car le broker ne crée pas de topic tout seul.
 
 L'image `minio/minio` n'est plus téléchargeable : la pile utilise la version de Chainguard (`cgr.dev/chainguard/minio`), figée par son empreinte. La signature de l'éditeur n'a pas été vérifiée : à réserver au développement local.
 
@@ -409,3 +409,5 @@ La liste des variables d'environnement, avec leurs valeurs par défaut, est dans
 | [`USI_Project_Truth.md`](USI_Project_Truth.md) | Décisions inter-groupes |
 | [`BACKLOG.md`](BACKLOG.md) | État actuel, points ouverts avec les autres groupes |
 | [`verify/README.md`](verify/README.md) | Vérifications de bout en bout en local |
+| [`demo/README.md`](demo/README.md) | Vidéos de démonstration du groupe G4 : ce qu'elles montrent et comment les relancer (en anglais) |
+| [`demo/RUNBOOK.md`](demo/RUNBOOK.md) | Déroulé clic par clic de chaque prise (en anglais) |

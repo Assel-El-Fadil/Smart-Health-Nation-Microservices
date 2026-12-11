@@ -78,7 +78,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 @EmbeddedKafka(partitions = 1, topics = {
         TopicBConsumerIntegrationTest.TOPIC, TopicBConsumerIntegrationTest.DEAD_LETTERS,
         TopicBConsumerIntegrationTest.TOPIC_A,
-        "g2.dispensation.completed", "g2.dispensation.completed.dlq"})
+        "g2.dispensation.private.completed", "g4.dispensation.public.completed"})
 class TopicBConsumerIntegrationTest extends AbstractMongoIntegrationTest {
 
     static final String TOPIC = "g5.discharge.finalized";

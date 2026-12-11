@@ -71,7 +71,9 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        for topic in g4.dossier.research-consented g5.discharge.finalized g5.discharge.finalized.dlq g2.dispensation.completed g2.dispensation.completed.dlq; do
+        for topic in g4.dossier.research-consented g5.discharge.finalized g5.discharge.finalized.dlq \
+            g2.dispensation.private.completed g2.dispensation.private.completed.dlq \
+            g4.dispensation.public.completed g4.dispensation.public.completed.dlq; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
         done
     depends_on:

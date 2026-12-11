@@ -180,7 +180,7 @@ def dispense(identifier, prescription="pres-900"):
                "medicationCodeableConcept": {"coding": [{"code": "C08CA01"}], "text": "Amlodipine 5 mg"},
                "daysSupply": {"value": 10}}
     compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-producer.sh", "--bootstrap-server",
-            "localhost:9092", "--topic", "g2.dispensation.completed", stdin=(json.dumps(message) + "\n").encode())
+            "localhost:9092", "--topic", "g2.dispensation.private.completed", stdin=(json.dumps(message) + "\n").encode())
     for _ in range(30):
         if mongo("print(db.consultations.countDocuments({'prescriptions.dispensations.identifier':'%s'}))"
                  % identifier) == "1":
@@ -1152,5 +1152,6 @@ def g5():
     sys.exit(1 if failures else 0)
 
 
-{"m4": forensic, "hors": out_of_establishment, "integration": integration, "topicb": topic_b, "g5": g5,
- "login-setup": login_setup, "selector-setup": selector_setup}.get(" ".join(sys.argv[1:]), main)()
+if __name__ == "__main__":   # demo/demo.py imports the helpers above
+    {"m4": forensic, "hors": out_of_establishment, "integration": integration, "topicb": topic_b, "g5": g5,
+     "login-setup": login_setup, "selector-setup": selector_setup}.get(" ".join(sys.argv[1:]), main)()
