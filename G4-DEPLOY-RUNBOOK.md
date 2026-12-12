@@ -371,7 +371,7 @@ Pulled the repo and continuing on the live LXC (`pct enter 104` on `172.16.1.235
 ### Verified working
 - All four services and both frontends up and registered in Eureka; the data survived the LXC resize/reboot.
 - Patient login (CIN + e-mailed code) for Alami and Benali Salma; Salma's lab report on `cons-900` downloads from the portal.
-- Kafka: consumers assigned; a simulated Topic C dispensation was consumed and stored; Topic A published the dossier.
+- Kafka: consumers assigned; a simulated Topic C dispensation was consumed and stored; Topic A published the dossier, and G3 (`ms-entrepot-omop-kafka`) ingested both published bundles at 19:31:03Z (`admin.journal_ingestion` rows 1–2, `accepte`, `P-D160EB78`, `{region_rabat}`) after switching `KAFKA_BOOTSTRAP_SERVERS` from `.244` to `172.16.1.241:9092`.
 - G5: their doctor reads Salma's dossier by INS and sees `cons-900` and `cons-901`, and the corrected birth date.
 - **S1 done.** `R900001` declared RadioScan 2.0, `aiId` `1589cc57-b5fc-4b58-94cc-50db457a4e77`. `T900104` claimed it, validated `MEDIUM`, marked the three requirements compliant and published it (all `200`). Calls are under `/api/v1/ai-grc/ai-systems/<aiId>`: `/claim`, `/risk-classification/validate`, `PATCH /requirements/<code>`, `/publish`.
 - **S2 done.** `R900001` opened file `5c92cf66-5c1b-432f-be83-24c8c6d6364d` (`POST /api/v1/certification/dossiers` `{aiId}`; S2 read the AI from S1), uploaded two `/documents`, `/submit`. `T900104`: `POST /test-sets`, `/claim`, `/accept`, `/evaluations`, `/results`, `/finalize`, every threshold met. A first test-set upload got a `500` from G1's gateway (5 s connect limit) while the G4 machine was rebooting; the retry worked. `CM700001` decided `CERTIFIED` (`POST /dossiers/<id>/decision`): certificate **`CERT-IA-2026-001`**.
@@ -424,7 +424,7 @@ Then **Enquête M4** on the receptionist account (G1 user 13, `TT123456`). The 4
 this incident already exists. `cons-950` is the Tazi consultation at CHU-FES-01 that produced it.
 
 ### Still open, lower priority
-- Real Topic C from G2. G3 has not confirmed it read Topic A (Salma's consent is on; a bundle was republished at 18:35:41Z). Their `closeEncounter` still returns false, so `cons-902` stays `in-progress` until that doctor sends `PATCH Encounter`.
+- Real Topic C from G2 (G3 is now live on Topic A, ready to verify end-to-end G2 → G4 → G3). G5's `closeEncounter` still returns false, so `cons-902` stays `in-progress` until that doctor sends `PATCH Encounter`.
 - G1's test `.env` (with an SMTP app password) was pasted in a chat on 2026-12-12: G1 was advised to rotate it.
 - Optional: Maven dependency cache layer; `demo.py` account e-mails configurable through environment variables.
 
