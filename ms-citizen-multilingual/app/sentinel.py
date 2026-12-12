@@ -9,11 +9,19 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+import httpx
+
+from .config import get_settings
+
 logger = logging.getLogger(__name__)
 
 
 class SentinelUnavailable(RuntimeError):
     """Sentinel could not provide a valid response within the configured timeout."""
+
+
+class SentinelIntegrationError(RuntimeError):
+    """The private pharmacy integration request could not be forwarded."""
 
 
 class SentinelAdapter(Protocol):
@@ -29,6 +37,8 @@ class SentinelAdapter(Protocol):
     def alerts(
         self, language: str | None = None, province_code: str | None = None
     ) -> list[dict[str, Any]]: ...
+
+    def submit_pharmacy_integration_request(self, payload: dict[str, Any]) -> dict[str, Any] | None: ...
 
 
 class PharmacySentinelClient:
@@ -120,6 +130,32 @@ class PharmacySentinelClient:
         # endpoint. Keep the citizen endpoint empty until that contract exists.
         return []
 
+    def submit_pharmacy_integration_request(self, payload: dict[str, Any]) -> dict[str, Any]:
+        settings = get_settings()
+        if not settings.pharmacy_sentinel_api_token:
+            raise SentinelIntegrationError("Sentinel integration token is not configured")
+        url = f"{self.base_url}{settings.pharmacy_sentinel_request_path}"
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "Idempotency-Key": str(payload["externalRequestId"]),
+            "Authorization": f"Bearer {settings.pharmacy_sentinel_api_token}",
+        }
+        try:
+            response = httpx.post(url, json=payload, headers=headers, timeout=self.timeout_seconds)
+        except httpx.HTTPError as exc:
+            raise SentinelIntegrationError("Sentinel request failed") from exc
+        if response.status_code != 202:
+            raise SentinelIntegrationError(f"Sentinel returned HTTP {response.status_code}")
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise SentinelIntegrationError("Sentinel returned an invalid acceptance response") from exc
+        request_id = data.get("requestId") if isinstance(data, dict) else None
+        if not isinstance(data, dict) or data.get("status") != "PENDING_REVIEW" or not isinstance(request_id, str) or not request_id.strip():
+            raise SentinelIntegrationError("Sentinel returned an invalid acceptance response")
+        return {"accepted": True, "status": "PENDING_SENTINEL_REVIEW", "sentinelRequestId": request_id}
+
 
 class NullSentinelAdapter:
     """Explicitly disabled adapter for local/offline demos."""
@@ -139,3 +175,7 @@ class NullSentinelAdapter:
         self, language: str | None = None, province_code: str | None = None
     ) -> list[dict[str, Any]]:
         return []
+
+    def submit_pharmacy_integration_request(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        del payload
+        return None
