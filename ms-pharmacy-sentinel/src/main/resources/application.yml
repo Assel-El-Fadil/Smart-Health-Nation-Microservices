@@ -32,7 +32,7 @@ pharmacy:
     api-token: ${PHARMACY_INTEGRATION_API_TOKEN:}
   assignment:
     g1-client-id: ${PHARMACY_ASSIGNMENT_G1_CLIENT_ID:}
-    g1-client-secret: ${PHARMACY_ASSIGNMENT_G1_CLIENT_SECRET:}
+    g1-client-secret: ${PHARMACY_ASSIGNMENT_G1_CLIENT_SECRET:${PHARMACY_SENTINEL_SERVICE_CLIENT_SECRET:}}
   territories:
     provider: ${PHARMACY_TERRITORY_PROVIDER:registry}
   pharmacovigilance:

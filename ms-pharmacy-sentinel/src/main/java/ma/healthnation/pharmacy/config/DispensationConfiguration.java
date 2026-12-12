@@ -57,11 +57,9 @@ class DispensationConfiguration {
             path = path.substring(contextPath.length());
         }
         return (HttpMethod.POST.matches(request.getMethod())
-                    && ("/api/v1/sentinel/pharmacy-integration-requests".equals(path)
-                        || "/api/v1/sentinel/pharmacy-integration-requests/".equals(path)))
+                    && path.contains("/api/v1/sentinel/pharmacy-integration-requests"))
                 || (HttpMethod.GET.matches(request.getMethod())
-                    && ("/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates".equals(path)
-                        || "/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates/".equals(path)));
+                    && path.contains("/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates"));
     }
 
     @Bean
