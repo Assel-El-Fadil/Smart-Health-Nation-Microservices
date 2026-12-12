@@ -1167,6 +1167,22 @@ async function fileAsBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
+function newExternalRequestId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function PharmacyIntegrationForm({ language, t, onClose }: { language: Language; t: Copy; onClose: () => void }) {
   const copy = pharmacyApplicationCopy[language];
   const attemptedRequest = useRef<{ fingerprint: string; externalRequestId: string } | null>(null);
@@ -1193,7 +1209,7 @@ function PharmacyIntegrationForm({ language, t, onClose }: { language: Language;
       const fingerprint = JSON.stringify(application);
       const externalRequestId = attemptedRequest.current?.fingerprint === fingerprint
         ? attemptedRequest.current.externalRequestId
-        : crypto.randomUUID();
+        : newExternalRequestId();
       attemptedRequest.current = { fingerprint, externalRequestId };
       const response = await fetch("/api/v1/citizen/pharmacy-integration-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ externalRequestId, ...application }) });
       if (!response.ok) throw new Error("request");
