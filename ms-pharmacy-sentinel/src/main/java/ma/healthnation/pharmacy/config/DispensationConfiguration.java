@@ -6,11 +6,11 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.client.RestClient;
@@ -20,24 +20,18 @@ import org.springframework.web.client.RestClient;
 class DispensationConfiguration {
 
     @Bean
-    @Order(1)
-    SecurityFilterChain technicalIntegrationSecurity(HttpSecurity http) throws Exception {
-        return http.securityMatcher(DispensationConfiguration::isTechnicalIntegrationRequest)
-                .csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-                .build();
-    }
-
-    @Bean
-    @Order(2)
     SecurityFilterChain pharmacySecurity(HttpSecurity http) throws Exception {
+        var jwtBearerTokenResolver = new DefaultBearerTokenResolver();
         return http.csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(DispensationConfiguration::isTechnicalIntegrationRequest).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/sentinel/public/pharmacies",
                                 "/api/v1/sentinel/public/medications", "/api/v1/sentinel/public/availability").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
+                        .bearerTokenResolver(request -> isTechnicalIntegrationRequest(request)
+                                ? null : jwtBearerTokenResolver.resolve(request))
                         .jwt(jwt -> {}))
                 .build();
     }
@@ -49,9 +43,11 @@ class DispensationConfiguration {
             path = path.substring(contextPath.length());
         }
         return (HttpMethod.POST.matches(request.getMethod())
-                    && "/api/v1/sentinel/pharmacy-integration-requests".equals(path))
+                    && ("/api/v1/sentinel/pharmacy-integration-requests".equals(path)
+                        || "/api/v1/sentinel/pharmacy-integration-requests/".equals(path)))
                 || (HttpMethod.GET.matches(request.getMethod())
-                    && "/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates".equals(path));
+                    && ("/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates".equals(path)
+                        || "/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates/".equals(path)));
     }
 
     @Bean
