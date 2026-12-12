@@ -30,6 +30,7 @@ class DispensationConfiguration {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/sentinel/public/pharmacies",
                                 "/api/v1/sentinel/public/medications", "/api/v1/sentinel/public/availability").permitAll()
+                        .requestMatchers("/error").permitAll()
                         .anyRequest().access((authentication, context) -> authorizeRequest(
                                 authentication.get(), context.getRequest())))
                 .oauth2ResourceServer(server -> server
