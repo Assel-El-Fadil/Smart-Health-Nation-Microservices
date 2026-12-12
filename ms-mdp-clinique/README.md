@@ -370,7 +370,7 @@ Trois patients de test communs à la classe (`seed/mysql/01-identite-ins-demo.sq
 | `pat-ins-66310982` | `INS-MA-2026-66310982` | Tazi Karim |
 | `pat-ins-55901122` | `INS-MA-2026-55901122` | Mansouri Nadia |
 
-La quatrième, Benali Salma (`INS-MA-2026-77120345`), n'est pas dans le seed : les scripts `verify/` et `demo/` la créent (`pat-900`).
+La quatrième, Benali Salma (`INS-MA-2026-77120345`, CIN `CD789012`), est aussi dans le seed (`pat-900`, consultation `cons-900`, sans fichier MinIO) ; les scripts `verify/` et `demo/` la recréent sous les mêmes identifiants.
 
 La couverture AMO (`Patient.insurance`) appartient à S4 : elle n'est pas lue depuis `ms-identite-ins`, et tout dossier patient doit la contenir.
 
