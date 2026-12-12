@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -12,6 +13,7 @@ from urllib.request import Request, urlopen
 import httpx
 
 from .config import get_settings
+from .pharmacy_referentials import PHARMACY_REFERENTIALS
 
 logger = logging.getLogger(__name__)
 
@@ -48,11 +50,19 @@ class PharmacySentinelClient:
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
 
-    def _get(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    def _get(
+        self,
+        path: str,
+        params: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> list[dict[str, Any]]:
         url = f"{self.base_url}{path}"
         if params:
             url = f"{url}?{urlencode(params)}"
-        request = Request(url, headers={"Accept": "application/json"})
+        request_headers = {"Accept": "application/json"}
+        if headers:
+            request_headers.update(headers)
+        request = Request(url, headers=request_headers)
         try:
             with urlopen(request, timeout=self.timeout_seconds) as response:
                 payload = json.loads(response.read().decode("utf-8"))
@@ -126,9 +136,69 @@ class PharmacySentinelClient:
     def alerts(
         self, language: str | None = None, province_code: str | None = None
     ) -> list[dict[str, Any]]:
-        # Sentinel's current public API does not expose a validated public-alert
-        # endpoint. Keep the citizen endpoint empty until that contract exists.
-        return []
+        """Read reviewed Sentinel shortage candidates and publish a citizen view.
+
+        Sentinel deliberately exposes only region-level, escalated candidates.
+        This adapter performs the server-to-server authentication, expands a
+        region to the citizen portal's province codes, and localises the public
+        wording without exposing an office, pharmacist, sector, or report count.
+        """
+        settings = get_settings()
+        if not settings.pharmacy_sentinel_api_token:
+            logger.warning("Pharmacy Sentinel alert token is not configured")
+            return []
+
+        requested_language = _supported_language(language)
+        candidates = self._get(
+            settings.pharmacy_sentinel_alert_candidates_path,
+            {"limit": "100"},
+            {"Authorization": f"Bearer {settings.pharmacy_sentinel_api_token}"},
+        )
+
+        alerts: list[dict[str, Any]] = []
+        for candidate in candidates:
+            region_code = str(candidate.get("region_code") or "").strip()
+            if not region_code:
+                continue
+            provinces = _provinces_for_region(region_code)
+            if province_code:
+                provinces = tuple(
+                    code for code in provinces if code.upper() == province_code.upper()
+                )
+                if not provinces:
+                    continue
+            if not provinces:
+                # Keep an unknown region visible in the unfiltered feed. A
+                # future referential update can add its province expansion.
+                provinces = (None,)
+
+            medication = str(
+                candidate.get("medication_name")
+                or candidate.get("medication_code")
+                or "ce médicament"
+            ).strip()
+            candidate_type = str(candidate.get("type") or "LOW_STOCK_CLUSTER").upper()
+            severity = "CRITICAL" if candidate_type == "OUT_OF_STOCK_CLUSTER" else "WARNING"
+            region_name = _region_name(region_code, requested_language)
+            title, message = _localize_alert(
+                candidate_type, medication, region_name, requested_language
+            )
+            detected_at = candidate.get("detected_at") or datetime.now(timezone.utc).isoformat()
+            source_id = str(candidate.get("alert_id") or f"{region_code}:{medication}")
+            for province in provinces:
+                scope = province or _normalise_region(region_code)
+                alerts.append(
+                    {
+                        "alert_id": f"sentinel:{source_id}:{scope}:{requested_language}",
+                        "title": title,
+                        "message": message,
+                        "language": requested_language,
+                        "province_code": province,
+                        "severity": severity,
+                        "published_at": detected_at,
+                    }
+                )
+        return alerts
 
     def submit_pharmacy_integration_request(self, payload: dict[str, Any]) -> dict[str, Any]:
         settings = get_settings()
@@ -139,7 +209,11 @@ class PharmacySentinelClient:
             "Accept": "application/json",
             "Content-Type": "application/json",
             "Idempotency-Key": str(payload["externalRequestId"]),
-            "Authorization": f"Bearer {settings.pharmacy_sentinel_api_token}",
+            # Use a dedicated opaque integration header.  The Pharmacy API also
+            # serves JWT-protected routes, so sending this shared token as an
+            # Authorization bearer token would make Spring Security try to
+            # decode it as a JWT before the integration controller can verify it.
+            "X-Pharmacy-Integration-Token": settings.pharmacy_sentinel_api_token,
         }
         try:
             response = httpx.post(url, json=payload, headers=headers, timeout=self.timeout_seconds)
@@ -179,3 +253,113 @@ class NullSentinelAdapter:
     def submit_pharmacy_integration_request(self, payload: dict[str, Any]) -> dict[str, Any] | None:
         del payload
         return None
+
+
+_SUPPORTED_LANGUAGES = {"fr", "ar", "darija", "zgh"}
+
+
+def _normalise_region(value: str) -> str:
+    return value.strip().upper().replace("_", "-")
+
+
+# Sentinel reports the administrative region while the citizen portal filters
+# subscriptions by province. Keep the expansion in one place until both teams
+# consume the same official territorial referential.
+_REGION_PROVINCES: dict[str, tuple[str, ...]] = {
+    _normalise_region(region["code"]): tuple(
+        str(province["code"]) for province in region.get("provinces", ())
+    )
+    for region in PHARMACY_REFERENTIALS
+}
+
+_REGION_NAMES: dict[str, dict[str, str]] = {
+    "RABAT-SALE-KENITRA": {
+        "fr": "Rabat-Salé-Kénitra",
+        "ar": "الرباط سلا القنيطرة",
+        "darija": "الرباط سلا القنيطرة",
+        "zgh": "ⵕⵕⴱⴰⵟ ⵙⵍⴰ ⵍⵇⵏⵉⵟⵔⴰ",
+    },
+    "TANGER-TETOUAN-AL-HOCEIMA": {
+        "fr": "Tanger-Tétouan-Al Hoceïma",
+        "ar": "طنجة تطوان الحسيمة",
+        "darija": "طنجة تطوان الحسيمة",
+        "zgh": "ⵟⴰⵏⵊⴰ ⵜⵉⵟⵟⴰⵡⴰⵏ ⵍⵃⵓⵙⵉⵎⴰ",
+    },
+    "CASABLANCA-SETTAT": {
+        "fr": "Casablanca-Settat",
+        "ar": "الدار البيضاء سطات",
+        "darija": "كازا سطات",
+        "zgh": "ⴰⵏⴼⴰ ⵙⵟⴰⵜ",
+    },
+    "FES-MEKNES": {
+        "fr": "Fès-Meknès",
+        "ar": "فاس مكناس",
+        "darija": "فاس مكناس",
+        "zgh": "ⴼⴰⵙ ⵎⴽⵏⴰⵙ",
+    },
+    "MARRAKECH-SAFI": {
+        "fr": "Marrakech-Safi",
+        "ar": "مراكش آسفي",
+        "darija": "مراكش آسفي",
+        "zgh": "ⵎⵕⵕⴰⴽⵛ ⵙⴰⴼⵉ",
+    },
+}
+
+
+def _supported_language(language: str | None) -> str:
+    value = (language or "fr").strip().lower()
+    return value if value in _SUPPORTED_LANGUAGES else "fr"
+
+
+def _provinces_for_region(region_code: str) -> tuple[str, ...]:
+    return _REGION_PROVINCES.get(_normalise_region(region_code), ())
+
+
+def _region_name(region_code: str, language: str) -> str:
+    names = _REGION_NAMES.get(_normalise_region(region_code))
+    return (names or {}).get(language) or (names or {}).get("fr") or region_code
+
+
+def _localize_alert(
+    candidate_type: str, medication: str, region: str, language: str
+) -> tuple[str, str]:
+    complete_shortage = candidate_type == "OUT_OF_STOCK_CLUSTER"
+    if language == "ar":
+        if complete_shortage:
+            return (
+                f"تنبيه: انقطاع {medication}",
+                f"تم رصد انقطاع جهوي في {medication} بمنطقة {region}. يرجى التحقق من التوفر لدى صيدلية أو مهني صحي.",
+            )
+        return (
+            f"تنبيه: ضغط على مخزون {medication}",
+            f"مخزون {medication} تحت الضغط في منطقة {region}. يرجى التحقق من التوفر لدى صيدلية.",
+        )
+    if language == "darija":
+        if complete_shortage:
+            return (
+                f"تنبيه: كاين خصاص فـ {medication}",
+                f"تسجلات واحد الحالة ديال الخصاص الجهوي فـ {medication} فـ {region}. تأكد من التوفر عند الصيدلية ولا عند مهني الصحة.",
+            )
+        return (
+            f"تنبيه: مخزون {medication} ناقص",
+            f"مخزون {medication} ولى محدود فـ {region}. تأكد من التوفر عند الصيدلية.",
+        )
+    if language == "zgh":
+        if complete_shortage:
+            return (
+                f"ⵜⴰⵏⵉⵡⵜ: ⵓⵍⴰⵛ {medication}",
+                f"ⵜⵣⵔⵉ ⵜⵏⵇⵙⴰ ⵜⴰⵎⴰⵔⴰⵡⵜ ⵏ {medication} ⴳ {region}. ⵙⵇⵙⴰ ⴳ ⵜⵙⵏⴰⵔⵜ.",
+            )
+        return (
+            f"ⵜⴰⵏⵉⵡⵜ: ⵜⵏⵇⵙⴰ ⵏ {medication}",
+            f"ⵜⵏⵇⵙⴰ ⵏ {medication} ⴳ {region}. ⵙⵇⵙⴰ ⴳ ⵜⵙⵏⴰⵔⵜ.",
+        )
+    if complete_shortage:
+        return (
+            f"Rupture régionale : {medication}",
+            f"Une rupture régionale de {medication} a été détectée dans {region}. Vérifiez la disponibilité auprès d'une pharmacie ou d'un professionnel de santé.",
+        )
+    return (
+        f"Tension régionale : {medication}",
+        f"La disponibilité de {medication} est sous tension dans {region}. Vérifiez la disponibilité auprès d'une pharmacie.",
+    )

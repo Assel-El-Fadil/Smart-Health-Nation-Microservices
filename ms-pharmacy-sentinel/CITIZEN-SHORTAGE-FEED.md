@@ -15,11 +15,11 @@ signalement actif du même médicament dans la fenêtre récente. Le seuil par
 défaut est cinq. Un administrateur peut examiner le signal puis l’escalader
 depuis `/api/v1/sentinel/surveillance/signals/{id}/escalate`.
 
-Le service citoyen a déjà une route publique
-`GET /api/v1/citizen/alerts?language=fr&province_code=...`, mais son adaptateur
-Sentinel renvoie actuellement une liste vide pour les alertes. Son modèle
-`AlertSummary` représente des alertes déjà localisées et publiées; il ne reçoit
-pas encore de données de Sentinel.
+Le service citoyen expose la route publique
+`GET /api/v1/citizen/alerts?language=fr&province_code=...`. Son adaptateur
+Sentinel lit désormais côté serveur les candidats escaladés, les associe aux
+provinces et produit le modèle `AlertSummary` localisé. Si aucun candidat n'est
+escaladé, la réponse est naturellement une liste vide.
 
 ## Nouveau contrat côté Sentinel
 
@@ -80,8 +80,13 @@ publication par le Citizen Layer. Celui-ci doit donc :
 3. créer le titre et le message dans la langue demandée (arabe, darija, tamazight
    ou français), en présentant une tension/rupture régionale sans désigner une
    officine;
-4. valider et publier l’alerte dans son propre stockage, puis la retourner par
+4. valider et publier l’alerte dans son propre flux public, puis la retourner par
    `GET /api/v1/citizen/alerts`.
+
+L'implémentation actuelle effectue cette publication à la lecture depuis le
+flux authentifié de candidats : elle ne recopie pas les détails sensibles dans
+la base du Citizen Layer. Une persistance éditoriale pourra être ajoutée plus
+tard si les alertes doivent être historisées ou modérées séparément.
 
 Le contrat actuel `AlertSummary` du Citizen Layer ne possède pas de champ
 `region_code`; il devra associer la région aux provinces lors de l’ingestion ou

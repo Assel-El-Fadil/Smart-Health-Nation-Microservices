@@ -33,24 +33,20 @@ public class PharmacyIntegrationRequestController {
     @PostMapping
     public ResponseEntity<PrivatePharmacyApplicationService.Acceptance> submit(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(name = "Authorization", required = false) String authorization,
+            @RequestHeader(name = "X-Pharmacy-Integration-Token", required = false) String integrationToken,
             @Valid @RequestBody PharmacyIntegrationRequest request) {
-        authenticate(authorization);
+        authenticate(integrationToken);
         verifyIdempotencyKey(idempotencyKey, request.externalRequestId());
         return ResponseEntity.accepted().body(service.receive(request));
     }
 
-    private void authenticate(String authorization) {
+    private void authenticate(String presented) {
         String expected = settings.apiTokenOrEmpty();
         if (expected.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Pharmacy integration endpoint is not configured.");
         }
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Bearer integration token required.");
-        }
-        String presented = authorization.substring("Bearer ".length());
-        if (presented.isBlank() || !MessageDigest.isEqual(
+        if (presented == null || presented.isBlank() || !MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8), presented.getBytes(StandardCharsets.UTF_8))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid integration token.");
         }

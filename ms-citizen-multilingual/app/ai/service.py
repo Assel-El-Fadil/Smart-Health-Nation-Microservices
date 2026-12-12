@@ -194,16 +194,13 @@ _CLARIFY_ALERTS = {
     ),
 }
 
-# A question about live data cannot be answered by the portal docs: the feed is
-# absent, so an empty page is not a verified empty result. These answers say
-# exactly that, in the script the citizen used, and never present the demo as
-# real data nor promise a release date.
+# The live feed contains only shortage candidates reviewed and escalated by the
+# Pharmacy Sentinel administration. An empty page therefore means that no
+# published candidate is currently available to the portal.
 _LIVE_ALERTS = {
     "fr": (
-        "Le portail ne reçoit pas encore de flux d'alertes en direct de Pharmacy "
-        "Sentinel. Une page vide ne permet donc pas de conclure qu'il n'y a aucune "
-        "alerte : le portail ne peut pas le vérifier aujourd'hui. Seules les alertes "
-        "validées et effectivement reçues y seraient affichées."
+        "Le portail récupère les alertes de rupture validées et transmises par "
+        "Pharmacy Sentinel. Il n'y a actuellement aucune alerte publiée à afficher."
     ),
     "ar": (
         "لا تتلقى البوابة بعد تدفقا مباشرا للتنبيهات من Pharmacy Sentinel. لذلك لا "
@@ -317,14 +314,13 @@ _SUBSCRIBE_NOTE = {
 # answer in the portal documents. Composing it here keeps one consultation
 # explanation and one subscription explanation from leaking into each other, and
 # lets a "both" reply state the active-at-once rule without quoting an unrelated
-# passage. The live-feed caveat prevents an empty page from being read as a
-# verified "no alert".
+# passage. The answer also explains that only reviewed Sentinel candidates are
+# displayed.
 _ALERTS_CONSULT = {
     "fr": (
         "Pour consulter les alertes, ouvrez la page Alertes du portail : elle affiche "
-        "les alertes validées reçues pour votre province. Le portail ne reçoit pas "
-        "encore de flux direct de Pharmacy Sentinel : une page vide ne prouve donc pas "
-        "qu'il n'y a aucune alerte, le portail ne peut pas le vérifier aujourd'hui."
+        "les alertes de rupture validées et transmises par Pharmacy Sentinel pour "
+        "votre province. Une page vide signifie qu'aucune alerte n'est actuellement publiée."
     ),
     "ar": (
         "للاطلاع على التنبيهات، افتح صفحة التنبيهات في البوابة: تعرض التنبيهات "

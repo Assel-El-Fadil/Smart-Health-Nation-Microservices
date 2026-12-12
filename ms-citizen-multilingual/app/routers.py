@@ -44,10 +44,13 @@ def list_public_alerts(
 ) -> list[AlertSummary]:
     """List validated and published alerts only."""
     sentinel = get_container().sentinel
-    return [
-        AlertSummary.model_validate(item)
-        for item in sentinel.alerts(language, province_code)
-    ]
+    try:
+        return [
+            AlertSummary.model_validate(item)
+            for item in sentinel.alerts(language, province_code)
+        ]
+    except SentinelUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/zones", response_model=list[ZoneInfo])

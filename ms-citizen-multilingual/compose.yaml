@@ -25,6 +25,7 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql://citizen:citizen@citizen-postgres:5432/citizen
+      PHARMACY_SENTINEL_API_TOKEN: "${PHARMACY_SENTINEL_API_TOKEN:-}"
       # Registre Eureka de G1. Désactivé par défaut : la stack reste autonome.
       # Sur le réseau de TP, remplacer les deux adresses par celles des hôtes
       # (par exemple EUREKA_URL=http://192.168.1.10:8761/eureka/ et

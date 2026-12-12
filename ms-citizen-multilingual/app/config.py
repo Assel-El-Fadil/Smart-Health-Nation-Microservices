@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:5173"
     pharmacy_sentinel_base_url: str | None = None
     pharmacy_sentinel_request_path: str = "/api/v1/sentinel/pharmacy-integration-requests"
+    pharmacy_sentinel_alert_candidates_path: str = (
+        "/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates"
+    )
     pharmacy_sentinel_api_token: str | None = None
     pharmacy_sentinel_timeout_seconds: float = 3.0
     notification_provider_mode: str = "simulated"

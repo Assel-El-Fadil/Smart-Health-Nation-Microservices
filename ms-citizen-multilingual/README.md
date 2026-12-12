@@ -109,8 +109,11 @@ L'instance apparaît `UP` au registre en moins de 30 s, puis la gateway résout
 
 Les canaux sont volontairement simulés (`status = SIMULATED`) : aucun SMS ou
 e-mail réel n'est envoyé. Les endpoints pharmacies, médicaments et alertes lisent
-l'adaptateur `app/sentinel.py` ; tant que le contrat Pharmacy Sentinel n'est pas
-accordé, l'adaptateur nul renvoie une liste vide plutôt que des données inventées.
+l'adaptateur `app/sentinel.py`. Les alertes sont récupérées côté serveur depuis
+les candidats de rupture `ESCALATED` exposés par Pharmacy Sentinel, puis
+localisées et associées aux provinces du portail ; aucune donnée d'officine ou
+de pharmacien n'est exposée au citoyen. Si Sentinel est désactivé, l'adaptateur
+nul renvoie une liste vide plutôt que des données inventées.
 
 ### Demande d'intégration d'une pharmacie privée
 
