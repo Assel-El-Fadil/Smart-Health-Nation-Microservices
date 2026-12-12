@@ -26,7 +26,9 @@ type PharmacyMapProps = {
   unknownLabel: string;
 };
 
-function MapViewport({ pharmacies }: { pharmacies: PharmacyMapItem[] }) {
+type LocatedPharmacy = PharmacyMapItem & { latitude: number; longitude: number };
+
+function MapViewport({ pharmacies }: { pharmacies: LocatedPharmacy[] }) {
   const map = useMap();
 
   useEffect(() => {
@@ -54,7 +56,11 @@ function pharmacyIcon(open: boolean | null, selected: boolean) {
 
 export default function PharmacyMap({ pharmacies, selectedId, onSelect, openLabel, closedLabel, unknownLabel }: PharmacyMapProps) {
   const center: [number, number] = [35.5713, -5.3724];
-  const locatedPharmacies = pharmacies.filter((pharmacy) => Number.isFinite(pharmacy.latitude) && Number.isFinite(pharmacy.longitude));
+  const locatedPharmacies = pharmacies.filter(
+    (pharmacy): pharmacy is LocatedPharmacy =>
+      typeof pharmacy.latitude === "number" && Number.isFinite(pharmacy.latitude) &&
+      typeof pharmacy.longitude === "number" && Number.isFinite(pharmacy.longitude),
+  );
   const mapKey = useMemo(() => locatedPharmacies.map((pharmacy) => pharmacy.id).join("-"), [locatedPharmacies]);
 
   return (
@@ -64,7 +70,7 @@ export default function PharmacyMap({ pharmacies, selectedId, onSelect, openLabe
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <MapViewport pharmacies={locatedPharmacies as (PharmacyMapItem & { latitude: number; longitude: number })[]} />
+        <MapViewport pharmacies={locatedPharmacies} />
         {locatedPharmacies.map((pharmacy) => (
           <Marker
             key={pharmacy.id}

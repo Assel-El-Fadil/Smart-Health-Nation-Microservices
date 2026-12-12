@@ -9,6 +9,7 @@ type AssistantSource = { document_id: string; title: string; chunk_index: number
 type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources: AssistantSource[]; pending?: string | null; action?: string | null; suggestions?: string[]; question?: string; language?: string | null };
 type TranslateTarget = "fr" | "ar" | "darija" | "zgh";
 type AlertItem = { alert_id: string; title: string; message: string; language: string; province_code: string; severity: string; published_at: string };
+type SentinelPharmacy = { pharmacy_id: string; name: string; address: string; province_code: string; latitude: number | null; longitude: number | null; is_on_duty: boolean | null; is_available: boolean | null };
 type Zone = { code: string; names: Record<string, string> };
 type NewsletterChannel = "sms" | "email";
 
@@ -659,7 +660,7 @@ export default function App() {
     <div key={view} className={`view-shell view-${view}`}>
       {view === "home" && <Home t={t} navigate={navigate} alerts={alerts} onOpenAssistant={() => setAssistantOpen(true)} />}
       {view === "alerts" && <Alerts t={t} language={language} alerts={alerts} token={token} zones={zones} focusSignal={subscriptionFocus} />}
-      {view === "pharmacies" && <Pharmacies t={t} language={language} />}
+      {view === "pharmacies" && <LivePharmacies t={t} language={language} />}
     </div>
     <AssistantWidget open={assistantOpen} setOpen={setAssistantOpen} t={t} extras={extras} message={message} setMessage={setMessage} messages={messages} loading={loading} error={error} clear={clearConversation} submit={submit} onEdit={resendEdited} onRetry={retry} canRetry={failedTurn !== null && !loading} onAction={openAction} onQuickReply={(text) => void sendQuestion(text)} onTranslate={translateReply} translatingId={translatingId} />
     <footer><span>MAROC SMART HEALTH NATION</span><span>{t.footerSources}</span></footer>
@@ -1206,12 +1207,77 @@ function PharmacyIntegrationForm({ language, t, onClose }: { language: Language;
   </form></section>;
 }
 
+function LivePharmacies({ t, language }: { t: Copy; language: Language }) {
+  const [query, setQuery] = useState("");
+  const [city, setCity] = useState("");
+  const [openOnly, setOpenOnly] = useState(false);
+  const [pharmacies, setPharmacies] = useState<PharmacyMapItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [showIntegrationForm, setShowIntegrationForm] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    fetch("/api/v1/citizen/pharmacies", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Pharmacy Sentinel unavailable");
+        return response.json() as Promise<SentinelPharmacy[]>;
+      })
+      .then((rows) => {
+        const mapped = rows.map((row) => {
+          const parts = row.address.split(",").map((part) => part.trim()).filter(Boolean);
+          const cityName = parts.length > 1 ? parts[parts.length - 1] : row.province_code;
+          return {
+            id: row.pharmacy_id,
+            name: row.name,
+            city: cityName,
+            area: parts.length > 1 ? parts.slice(0, -1).join(", ") : row.address,
+            distance: "",
+            open: row.is_on_duty,
+            isAvailable: row.is_available,
+            medicines: [],
+            latitude: row.latitude,
+            longitude: row.longitude,
+          } satisfies PharmacyMapItem;
+        });
+        setPharmacies(mapped);
+        setSelectedId(mapped[0]?.id);
+        setError(false);
+      })
+      .catch((reason: unknown) => {
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        setPharmacies([]);
+        setError(true);
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
+
+  const cities = [...new Set(pharmacies.map((pharmacy) => pharmacy.city))].sort();
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const filtered = pharmacies.filter((pharmacy) =>
+    (!normalizedQuery || `${pharmacy.name} ${pharmacy.area} ${pharmacy.city}`.toLocaleLowerCase().includes(normalizedQuery)) &&
+    (!city || pharmacy.city === city) && (!openOnly || pharmacy.open === true),
+  );
+  const selected = filtered.find((pharmacy) => pharmacy.id === selectedId) ?? filtered[0];
+
+  return <section className="map-page">
+    <div className="map-heading"><div><p className="eyebrow">{t.orientation}</p><h1>{t.pharmaciesTitle}</h1><p>{t.pharmaciesLead}</p></div><span className="demo-badge">Pharmacy Sentinel</span></div>
+    <div className="map-search"><span className="search-icon"><UiIcon name="search" size={19} /></span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchPlaceholder} /><span className="search-divider" /><select value={city} onChange={(event) => setCity(event.target.value)}><option value="">{t.allCities}</option>{cities.map((item) => <option key={item} value={item}>{item}</option>)}</select><button type="button" className={openOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setOpenOnly((value) => !value)}>{t.openNow}</button></div>
+    {error && <p className="sentinel-error" role="alert">Pharmacy Sentinel est momentanément indisponible.</p>}
+    <div className="map-layout"><aside className="pharmacy-results"><div className="results-header"><b>{loading ? "Chargement…" : `${filtered.length} ${t.results}`}</b><span>{t.sortDistance}</span></div>{filtered.map((pharmacy) => <button type="button" className={selected?.id === pharmacy.id ? "pharmacy-result selected" : "pharmacy-result"} key={pharmacy.id} onClick={() => setSelectedId(pharmacy.id)}><div className="pharmacy-photo"><UiIcon name="pharmacy" size={20} /></div><div className="pharmacy-content"><div className="result-top"><b>{pharmacy.name}</b></div><p>{pharmacy.area}, {pharmacy.city}</p><span className={pharmacy.open === true ? "open-status" : "closed-status"}>{pharmacy.open === null ? "Horaires non fournis" : pharmacy.open ? t.open : t.closed}</span></div></button>)}{!loading && filtered.length === 0 && <div className="no-results"><span><UiIcon name="location" size={22} /></span><b>{t.noResultsTitle}</b><p>{error ? "Réessayez dans un instant." : t.noResultsText}</p></div>}</aside><PharmacyMap pharmacies={filtered} selectedId={selected?.id} onSelect={setSelectedId} openLabel={t.open} closedLabel={t.closed} unknownLabel="Horaires non fournis" /><div className="map-visual" aria-hidden="true"><div className="map-grid-lines" /></div></div>
+    <div className="pharmacy-join-trigger"><div><strong>{pharmacyApplicationCopy[language].title}</strong><span>{pharmacyApplicationCopy[language].lead}</span></div><button type="button" className="pharmacy-join-button" onClick={() => setShowIntegrationForm(true)}>{pharmacyApplicationCopy[language].cta}<span aria-hidden="true">→</span></button></div>{showIntegrationForm && <PharmacyIntegrationForm language={language} t={t} onClose={() => setShowIntegrationForm(false)} />}
+  </section>;
+}
+
 function Pharmacies({ t, language }: { t: Copy; language: Language }) {
   const [query, setQuery] = useState(""); const [city, setCity] = useState(t.allCities); const [medicine, setMedicine] = useState(t.allMedicines); const [openOnly, setOpenOnly] = useState(false); const [selectedId, setSelectedId] = useState(pharmacyData[0].id); const [showIntegrationForm, setShowIntegrationForm] = useState(false);
   useEffect(() => { setCity(t.allCities); setMedicine(t.allMedicines); }, [t]);
   const pharmacies = pharmacyData.filter((pharmacy) => { const search = query.toLowerCase(); return (!search || `${pharmacy.name} ${pharmacy.city} ${pharmacy.area}`.toLowerCase().includes(search)) && (city === t.allCities || pharmacy.city === city) && (medicine === t.allMedicines || pharmacy.medicines.includes(medicine)) && (!openOnly || pharmacy.open); });
   const selected = pharmacyData.find((pharmacy) => pharmacy.id === selectedId) ?? pharmacies[0];
-  return <section className="map-page"><div className="map-heading"><div><p className="eyebrow">{t.orientation}</p><h1>{t.pharmaciesTitle}</h1><p>{t.pharmaciesLead}</p></div><span className="demo-badge">{t.demoData}</span></div><div className="map-search"><span className="search-icon"><UiIcon name="search" size={19} /></span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchPlaceholder} /><span className="search-divider" /><select value={city} onChange={(event) => setCity(event.target.value)}><option>{t.allCities}</option><option>Tétouan</option><option>Martil</option><option>M'diq</option></select><select value={medicine} onChange={(event) => setMedicine(event.target.value)}><option>{t.allMedicines}</option><option>Paracétamol</option><option>Amoxicilline</option><option>Insuline</option><option>Vitamine D</option></select><button className={openOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setOpenOnly(!openOnly)}>{t.openNow}</button></div><div className="map-layout"><aside className="pharmacy-results"><div className="results-header"><b>{pharmacies.length} {t.results}</b><span>{t.sortDistance}</span></div>{pharmacies.map((pharmacy) => <button className={selected?.id === pharmacy.id ? "pharmacy-result selected" : "pharmacy-result"} key={pharmacy.id} onClick={() => setSelectedId(pharmacy.id)}><div className="pharmacy-photo"><UiIcon name="pharmacy" size={20} /></div><div className="pharmacy-content"><div className="result-top"><b>{pharmacy.name}</b><span>{pharmacy.distance}</span></div><p>{pharmacy.area}, {pharmacy.city}</p><span className={pharmacy.open ? "open-status" : "closed-status"}>{pharmacy.open ? t.open : t.closed}</span><small>{pharmacy.medicines.slice(0, 2).join(" · ")}</small></div></button>)}{pharmacies.length === 0 && <div className="no-results"><span><UiIcon name="location" size={22} /></span><b>{t.noResultsTitle}</b><p>{t.noResultsText}</p></div>}</aside><PharmacyMap pharmacies={pharmacies} selectedId={selected?.id} onSelect={setSelectedId} openLabel={t.open} closedLabel={t.closed} /><div className="map-visual" aria-hidden="true"><div className="map-grid-lines" /></div></div><div className="pharmacy-join-trigger"><div><strong>{pharmacyApplicationCopy[language].title}</strong><span>{pharmacyApplicationCopy[language].lead}</span></div><button type="button" className="pharmacy-join-button" onClick={() => setShowIntegrationForm(true)}>{pharmacyApplicationCopy[language].cta}<span aria-hidden="true">→</span></button></div>{showIntegrationForm && <PharmacyIntegrationForm language={language} t={t} onClose={() => setShowIntegrationForm(false)} />}</section>;
+  return <section className="map-page"><div className="map-heading"><div><p className="eyebrow">{t.orientation}</p><h1>{t.pharmaciesTitle}</h1><p>{t.pharmaciesLead}</p></div><span className="demo-badge">{t.demoData}</span></div><div className="map-search"><span className="search-icon"><UiIcon name="search" size={19} /></span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchPlaceholder} /><span className="search-divider" /><select value={city} onChange={(event) => setCity(event.target.value)}><option>{t.allCities}</option><option>Tétouan</option><option>Martil</option><option>M'diq</option></select><select value={medicine} onChange={(event) => setMedicine(event.target.value)}><option>{t.allMedicines}</option><option>Paracétamol</option><option>Amoxicilline</option><option>Insuline</option><option>Vitamine D</option></select><button className={openOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setOpenOnly(!openOnly)}>{t.openNow}</button></div><div className="map-layout"><aside className="pharmacy-results"><div className="results-header"><b>{pharmacies.length} {t.results}</b><span>{t.sortDistance}</span></div>{pharmacies.map((pharmacy) => <button className={selected?.id === pharmacy.id ? "pharmacy-result selected" : "pharmacy-result"} key={pharmacy.id} onClick={() => setSelectedId(pharmacy.id)}><div className="pharmacy-photo"><UiIcon name="pharmacy" size={20} /></div><div className="pharmacy-content"><div className="result-top"><b>{pharmacy.name}</b><span>{pharmacy.distance}</span></div><p>{pharmacy.area}, {pharmacy.city}</p><span className={pharmacy.open ? "open-status" : "closed-status"}>{pharmacy.open ? t.open : t.closed}</span><small>{pharmacy.medicines.slice(0, 2).join(" · ")}</small></div></button>)}{pharmacies.length === 0 && <div className="no-results"><span><UiIcon name="location" size={22} /></span><b>{t.noResultsTitle}</b><p>{t.noResultsText}</p></div>}</aside><PharmacyMap pharmacies={pharmacies} selectedId={selected?.id} onSelect={setSelectedId} openLabel={t.open} closedLabel={t.closed} unknownLabel="Horaires non fournis" /><div className="map-visual" aria-hidden="true"><div className="map-grid-lines" /></div></div><div className="pharmacy-join-trigger"><div><strong>{pharmacyApplicationCopy[language].title}</strong><span>{pharmacyApplicationCopy[language].lead}</span></div><button type="button" className="pharmacy-join-button" onClick={() => setShowIntegrationForm(true)}>{pharmacyApplicationCopy[language].cta}<span aria-hidden="true">→</span></button></div>{showIntegrationForm && <PharmacyIntegrationForm language={language} t={t} onClose={() => setShowIntegrationForm(false)} />}</section>;
 }
 
 function renderInline(text: string): ReactNode[] {
