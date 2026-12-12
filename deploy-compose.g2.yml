@@ -64,7 +64,9 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
 
       # Appels métier G2 -> G1/G4, via les adresses de déploiement.
-      PHARMACY_IDENTITY_URL: ${PHARMACY_IDENTITY_URL:-http://172.16.1.241:8001}
+      # Base publique G1 : le code utilise cette base pour /oauth2/token et
+      # /api/v1/ins/comptes/pharmaciens.
+      PHARMACY_IDENTITY_URL: ${PHARMACY_IDENTITY_URL:-http://172.16.1.241:8080}
       PHARMACY_BILLING_URL: ${PHARMACY_BILLING_URL:-http://172.16.1.221:8002}
       PHARMACY_DPI_URL: ${PHARMACY_DPI_URL:-http://172.16.1.224:8012}
       PHARMACY_ASSIGNMENT_G1_CLIENT_ID: ${PHARMACY_ASSIGNMENT_G1_CLIENT_ID:-ms-pharmacy-sentinel}
@@ -162,6 +164,9 @@ services:
       PHARMACY_SENTINEL_TIMEOUT_SECONDS: ${PHARMACY_SENTINEL_TIMEOUT_SECONDS:-10}
 
       AI_PROVIDER: ${AI_PROVIDER:-local-fallback}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GROQ_TIMEOUT_SECONDS: ${GROQ_TIMEOUT_SECONDS:-20}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-hashing}
       NOTIFICATION_PROVIDER_MODE: ${NOTIFICATION_PROVIDER_MODE:-simulated}
 
