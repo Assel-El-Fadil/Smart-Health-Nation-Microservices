@@ -6,13 +6,14 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.client.RestClient;
 
@@ -21,11 +22,17 @@ import org.springframework.web.client.RestClient;
 class DispensationConfiguration {
 
     @Bean
-    WebSecurityCustomizer technicalIntegrationWebSecurity() {
-        return web -> web.ignoring().requestMatchers(DispensationConfiguration::isTechnicalIntegrationRequest);
+    @Order(1)
+    SecurityFilterChain technicalIntegrationSecurity(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher(technicalIntegrationMatcher())
+                .csrf(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .build();
     }
 
     @Bean
+    @Order(2)
     SecurityFilterChain pharmacySecurity(HttpSecurity http) throws Exception {
         var jwtBearerTokenResolver = new DefaultBearerTokenResolver();
         return http.csrf(AbstractHttpConfigurer::disable)
@@ -40,6 +47,15 @@ class DispensationConfiguration {
                                 ? null : jwtBearerTokenResolver.resolve(request))
                         .jwt(jwt -> {}))
                 .build();
+    }
+
+    private static org.springframework.security.web.util.matcher.RequestMatcher technicalIntegrationMatcher() {
+        var requests = new org.springframework.security.web.util.matcher.OrRequestMatcher(
+                new AntPathRequestMatcher("/api/v1/sentinel/pharmacy-integration-requests", HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v1/sentinel/pharmacy-integration-requests/", HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates", HttpMethod.GET.name()),
+                new AntPathRequestMatcher("/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates/", HttpMethod.GET.name()));
+        return requests;
     }
 
     private static boolean isTechnicalIntegrationRequest(HttpServletRequest request) {
