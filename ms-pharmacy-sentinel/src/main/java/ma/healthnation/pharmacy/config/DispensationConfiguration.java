@@ -41,7 +41,10 @@ class DispensationConfiguration {
 
     private static AuthorizationDecision authorizeRequest(Authentication authentication,
                                                           HttpServletRequest request) {
-        if (isTechnicalIntegrationRequest(request)) {
+        boolean technical = isTechnicalIntegrationRequest(request);
+        System.err.printf("SECURITY_CHECK method=%s uri=%s context=%s technical=%s%n",
+                request.getMethod(), request.getRequestURI(), request.getContextPath(), technical);
+        if (technical) {
             return new AuthorizationDecision(true);
         }
         boolean authenticated = authentication != null
