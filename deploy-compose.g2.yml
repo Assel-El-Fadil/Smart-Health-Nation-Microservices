@@ -1,0 +1,203 @@
+name: g2
+
+# Déploiement du groupe G2 sur 172.16.1.222.
+# Eureka, Gateway, Identity et Kafka ne sont volontairement pas démarrés ici :
+# ils sont fournis par G1 sur 172.16.1.241.
+#
+# Depuis la racine du dépôt, sur l'hôte G2 :
+#   Copy-Item deploy-g2.env.example .env
+#   # compléter les secrets demandés dans .env
+#   docker compose -f deploy-compose.g2.yml up -d --build
+#
+# Les bases restent privées au réseau Docker G2. Seuls les ports applicatifs et
+# les deux portails sont publiés sur l'adresse de l'hôte G2.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ------------------------------------------------------------------ Pharmacy Sentinel
+  pharmacy-db:
+    image: postgres:17
+    container_name: pharmacy-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pharmacy
+      POSTGRES_USER: pharmacy
+      POSTGRES_PASSWORD: ${PHARMACY_DB_PASSWORD:?Set PHARMACY_DB_PASSWORD in .env}
+    volumes:
+      - g2-pharmacy-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pharmacy -d pharmacy"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - g2-net
+    logging: *logging
+
+  # Le nom de service pharmacy-api est utilisé par le nginx du frontend Pharmacy.
+  pharmacy-api:
+    build:
+      context: ./ms-pharmacy-sentinel
+      dockerfile: Dockerfile
+    image: smart-health/ms-pharmacy-sentinel:${IMAGE_TAG:-latest}
+    container_name: ms-pharmacy-sentinel
+    restart: unless-stopped
+    depends_on:
+      pharmacy-db:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: "8004"
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      PHARMACY_DB_URL: jdbc:postgresql://pharmacy-db:5432/pharmacy
+      PHARMACY_DB_USER: pharmacy
+      PHARMACY_DB_PASSWORD: ${PHARMACY_DB_PASSWORD:?Set PHARMACY_DB_PASSWORD in .env}
+
+      # Le claim iss des jetons doit correspondre exactement à cette URL.
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://172.16.1.241:8080}
+      IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://172.16.1.241:8001/oauth2/jwks}
+      IDENTITY_TOKEN_URI: ${IDENTITY_TOKEN_URI:-http://172.16.1.241:8080/oauth2/token}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
+
+      # Appels métier G2 -> G1/G4, via les adresses de déploiement.
+      PHARMACY_IDENTITY_URL: ${PHARMACY_IDENTITY_URL:-http://172.16.1.241:8001}
+      PHARMACY_BILLING_URL: ${PHARMACY_BILLING_URL:-http://172.16.1.221:8002}
+      PHARMACY_DPI_URL: ${PHARMACY_DPI_URL:-http://172.16.1.224:8012}
+      PHARMACY_ASSIGNMENT_G1_CLIENT_ID: ${PHARMACY_ASSIGNMENT_G1_CLIENT_ID:-ms-pharmacy-sentinel}
+      PHARMACY_ASSIGNMENT_G1_CLIENT_SECRET: ${PHARMACY_ASSIGNMENT_G1_CLIENT_SECRET:?Set PHARMACY_ASSIGNMENT_G1_CLIENT_SECRET in .env}
+
+      # Ce jeton doit être identique dans Citizen et Pharmacy.
+      PHARMACY_INTEGRATION_API_TOKEN: ${PHARMACY_INTEGRATION_API_TOKEN:?Set PHARMACY_INTEGRATION_API_TOKEN in .env}
+
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-172.16.1.241:9092}
+      PHARMACY_DISPENSATION_PRIVATE_TOPIC: ${PHARMACY_DISPENSATION_PRIVATE_TOPIC:-g2.dispensation.private.completed}
+      PHARMACY_DISPENSATION_PUBLIC_TOPIC: ${PHARMACY_DISPENSATION_PUBLIC_TOPIC:-g4.dispensation.public.completed}
+      PHARMACY_TERRITORY_PROVIDER: ${PHARMACY_TERRITORY_PROVIDER:-registry}
+
+      # Enregistrement de l'API auprès de l'Eureka de G1.
+      EUREKA_CLIENT_ENABLED: ${EUREKA_CLIENT_ENABLED:-true}
+      EUREKA_REGISTER_WITH_EUREKA: ${EUREKA_REGISTER_WITH_EUREKA:-true}
+      EUREKA_FETCH_REGISTRY: ${EUREKA_FETCH_REGISTRY:-true}
+      EUREKA_URL: ${EUREKA_URL:-http://172.16.1.241:8761/eureka/}
+      EUREKA_INSTANCE_HOSTNAME: ${EUREKA_INSTANCE_HOSTNAME:-172.16.1.222}
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:-false}
+    ports:
+      - "8004:8004"
+    networks:
+      - g2-net
+    logging: *logging
+
+  pharmacy-web:
+    build:
+      context: ./ms-pharmacy-sentinel/frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_OAUTH_CLIENT_ID: ${VITE_OAUTH_CLIENT_ID:-pharmacy-sentinel}
+        VITE_IDENTITY_GATEWAY_URL: ${VITE_IDENTITY_GATEWAY_URL:-http://172.16.1.241:8080}
+        VITE_OAUTH_REDIRECT_URI: ${VITE_OAUTH_REDIRECT_URI:-http://172.16.1.222:5173/auth/callback}
+        VITE_OAUTH_POST_LOGOUT_REDIRECT_URI: ${VITE_OAUTH_POST_LOGOUT_REDIRECT_URI:-http://172.16.1.222:5173/}
+    image: smart-health/ms-pharmacy-sentinel-web:${IMAGE_TAG:-latest}
+    container_name: ms-pharmacy-sentinel-web
+    restart: unless-stopped
+    depends_on:
+      - pharmacy-api
+    ports:
+      - "5173:80"
+    networks:
+      - g2-net
+    logging: *logging
+
+  # ------------------------------------------------------------------ Citizen Layer
+  citizen-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: citizen-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: citizen
+      POSTGRES_USER: citizen
+      POSTGRES_PASSWORD: ${CITIZEN_DB_PASSWORD:?Set CITIZEN_DB_PASSWORD in .env}
+    volumes:
+      - g2-citizen-pgdata:/var/lib/postgresql/data
+      - ./ms-citizen-multilingual/db/init.sql:/docker-entrypoint-initdb.d/01-citizen.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U citizen -d citizen"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - g2-net
+    logging: *logging
+
+  # Le nom de service est utilisé par le proxy de citizen-frontend et par Eureka.
+  ms-citizen-multilingual:
+    build:
+      context: ./ms-citizen-multilingual
+      dockerfile: Dockerfile
+    image: smart-health/ms-citizen-multilingual:${IMAGE_TAG:-latest}
+    container_name: ms-citizen-multilingual
+    restart: unless-stopped
+    depends_on:
+      citizen-postgres:
+        condition: service_healthy
+      pharmacy-api:
+        condition: service_started
+    environment:
+      APP_NAME: ms-citizen-multilingual
+      APP_VERSION: ${APP_VERSION:-0.2.0}
+      ENVIRONMENT: ${ENVIRONMENT:-deployment}
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8005"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://172.16.1.222:8090,http://172.16.1.222:5173}
+
+      DATABASE_URL: postgresql://citizen:${CITIZEN_DB_PASSWORD:?Set CITIZEN_DB_PASSWORD in .env}@citizen-postgres:5432/citizen
+      PHARMACY_SENTINEL_BASE_URL: http://pharmacy-api:8004
+      PHARMACY_SENTINEL_REQUEST_PATH: /api/v1/sentinel/pharmacy-integration-requests
+      PHARMACY_SENTINEL_ALERT_CANDIDATES_PATH: /api/v1/sentinel/pharmacy-integration/shortage-alert-candidates
+      PHARMACY_SENTINEL_API_TOKEN: ${PHARMACY_INTEGRATION_API_TOKEN:?Set PHARMACY_INTEGRATION_API_TOKEN in .env}
+      PHARMACY_SENTINEL_TIMEOUT_SECONDS: ${PHARMACY_SENTINEL_TIMEOUT_SECONDS:-10}
+
+      AI_PROVIDER: ${AI_PROVIDER:-local-fallback}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-hashing}
+      NOTIFICATION_PROVIDER_MODE: ${NOTIFICATION_PROVIDER_MODE:-simulated}
+
+      EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
+      EUREKA_URL: ${EUREKA_URL:-http://172.16.1.241:8761/eureka/}
+      EUREKA_INSTANCE_HOSTNAME: ${EUREKA_INSTANCE_HOSTNAME:-172.16.1.222}
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:-false}
+      EUREKA_HEARTBEAT_SECONDS: ${EUREKA_HEARTBEAT_SECONDS:-30}
+    ports:
+      - "8005:8005"
+    networks:
+      - g2-net
+    logging: *logging
+
+  citizen-frontend:
+    build:
+      context: ./ms-citizen-multilingual/frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_G1_PORTAL_URL: ${VITE_G1_PORTAL_URL:-http://172.16.1.221:5174}
+    image: smart-health/ms-citizen-multilingual-frontend:${IMAGE_TAG:-latest}
+    container_name: ms-citizen-multilingual-frontend
+    restart: unless-stopped
+    depends_on:
+      - ms-citizen-multilingual
+    ports:
+      - "${CITIZEN_WEB_PORT:-8090}:80"
+    networks:
+      - g2-net
+    logging: *logging
+
+networks:
+  g2-net:
+    name: g2-net
+    driver: bridge
+
+volumes:
+  g2-pharmacy-data:
+  g2-citizen-pgdata:
