@@ -51,17 +51,17 @@ public class PrivatePharmacyApplicationService {
         String externalRequestId = request.externalRequestId().toString();
 
         var inserted = applications.insertIfAbsent(UUID.randomUUID(), externalRequestId, payloadJson);
-        System.err.printf("INTEGRATION_STORE external=%s inserted=%s%n", externalRequestId, inserted.isPresent());
-        var application = inserted
-                .orElseGet(() -> applications.findByExternalRequestId(externalRequestId)
-                        .orElseThrow(() -> new IllegalStateException("Idempotent application insert disappeared")));
+        if (inserted.isPresent()) {
+            var application = inserted.get();
+            return new Acceptance(application.id().toString(), "PENDING_REVIEW");
+        }
 
+        var application = applications.findByExternalRequestId(externalRequestId)
+                .orElseThrow(() -> new IllegalStateException("Idempotent application insert disappeared"));
         if (!readJson(application.formPayload()).equals(requestPayload)) {
-            System.err.printf("INTEGRATION_STORE conflict external=%s%n", externalRequestId);
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Idempotency-Key already belongs to a different pharmacy application.");
         }
-
         return new Acceptance(application.id().toString(), "PENDING_REVIEW");
     }
 

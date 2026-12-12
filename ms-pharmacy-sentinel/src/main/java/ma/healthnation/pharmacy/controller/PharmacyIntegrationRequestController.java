@@ -42,15 +42,12 @@ public class PharmacyIntegrationRequestController {
 
     private void authenticate(String presented) {
         String expected = settings.apiTokenOrEmpty();
-        boolean matches = presented != null && !presented.isBlank() && MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.UTF_8), presented.getBytes(StandardCharsets.UTF_8));
-        System.err.printf("INTEGRATION_AUTH presented=%s presentedLen=%d expectedLen=%d matches=%s%n",
-                presented != null, presented == null ? 0 : presented.length(), expected.length(), matches);
         if (expected.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Pharmacy integration endpoint is not configured.");
         }
-        if (!matches) {
+        if (presented == null || presented.isBlank() || !MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), presented.getBytes(StandardCharsets.UTF_8))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid integration token.");
         }
     }
