@@ -12,12 +12,18 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.client.RestClient;
 
 @Configuration
 @EnableConfigurationProperties({DispensationSettings.class, TerritorySettings.class, PharmacyIntegrationSettings.class})
 class DispensationConfiguration {
+
+    @Bean
+    WebSecurityCustomizer technicalIntegrationWebSecurity() {
+        return web -> web.ignoring().requestMatchers(DispensationConfiguration::isTechnicalIntegrationRequest);
+    }
 
     @Bean
     SecurityFilterChain pharmacySecurity(HttpSecurity http) throws Exception {
