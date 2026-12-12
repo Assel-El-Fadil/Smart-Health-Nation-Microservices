@@ -1154,13 +1154,17 @@ const pharmacyReferentials: PharmacyReferential[] = [
   { code: "CASABLANCA_SETAT", names: { fr: "Casablanca-Settat", ar: "الدار البيضاء سطات", darija: "كازا سطات", zgh: "ⴰⵏⴼⴰ ⵙⵟⴰⵜ" }, provinces: [{ code: "CASABLANCA", names: { fr: "Casablanca", ar: "الدار البيضاء", darija: "كازا", zgh: "ⴰⵏⴼⴰ" }, communes: [{ code: "CASABLANCA", names: { fr: "Casablanca", ar: "الدار البيضاء", darija: "كازا", zgh: "ⴰⵏⴼⴰ" } }] }] }
 ];
 
-function fileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(new Error("file"));
-    reader.readAsDataURL(file);
-  });
+async function fileAsBase64(file: File): Promise<string> {
+  // Reading the optional attachment through FileReader could fail in the
+  // deployed browser before the POST was even created.  ArrayBuffer is
+  // supported by the target browsers and keeps the request path deterministic.
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
 }
 
 function PharmacyIntegrationForm({ language, t, onClose }: { language: Language; t: Copy; onClose: () => void }) {
