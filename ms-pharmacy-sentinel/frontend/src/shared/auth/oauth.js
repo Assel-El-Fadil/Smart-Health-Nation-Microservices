@@ -1,4 +1,5 @@
 import { getAccessToken, getDevToken, getTokenClaims } from './session';
+import { sha256 } from './sha256';
 
 const clientId = import.meta.env.VITE_OAUTH_CLIENT_ID || 'pharmacy-sentinel';
 const gatewayUrl = import.meta.env.VITE_IDENTITY_GATEWAY_URL || 'http://localhost:8080';
@@ -35,11 +36,20 @@ function base64Url(bytes) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
+async function codeChallenge(verifier) {
+  const data = new TextEncoder().encode(verifier);
+  if (globalThis.crypto?.subtle) {
+    return base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
+  }
+  // The deployment is also served over plain HTTP on the LAN. In that context
+  // crypto.subtle is unavailable, but PKCE still requires an S256 challenge.
+  return base64Url(sha256(data));
+}
+
 export async function startLogin(returnTo = window.location.pathname + window.location.search) {
   const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const state = base64Url(crypto.getRandomValues(new Uint8Array(24)));
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-  const challenge = base64Url(new Uint8Array(digest));
+  const challenge = await codeChallenge(verifier);
 
   sessionStorage.setItem(verifierKey, verifier);
   sessionStorage.setItem(stateKey, state);
