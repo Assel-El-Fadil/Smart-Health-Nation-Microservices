@@ -13,6 +13,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.client.RestClient;
 
@@ -24,9 +26,9 @@ class DispensationConfiguration {
     @Order(1)
     SecurityFilterChain technicalIntegrationSecurity(HttpSecurity http) throws Exception {
         return http
-                .securityMatcher(
-                        "/api/v1/sentinel/pharmacy-integration-requests/**",
-                        "/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates/**")
+                .securityMatcher(new OrRequestMatcher(
+                        new AntPathRequestMatcher("/api/v1/sentinel/pharmacy-integration-requests/**"),
+                        new AntPathRequestMatcher("/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates/**")))
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .build();
