@@ -12,8 +12,7 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
-import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.client.RestClient;
 
 @Configuration
@@ -23,13 +22,7 @@ class DispensationConfiguration {
     @Bean
     @Order(1)
     SecurityFilterChain technicalIntegrationSecurity(HttpSecurity http) throws Exception {
-        var technicalEndpoints = new OrRequestMatcher(
-                new AntPathRequestMatcher(
-                        "/api/v1/sentinel/pharmacy-integration-requests", HttpMethod.POST.name()),
-                new AntPathRequestMatcher(
-                        "/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates", HttpMethod.GET.name()));
-
-        return http.securityMatcher(technicalEndpoints)
+        return http.securityMatcher(DispensationConfiguration::isTechnicalIntegrationRequest)
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .build();
@@ -47,6 +40,18 @@ class DispensationConfiguration {
                 .oauth2ResourceServer(server -> server
                         .jwt(jwt -> {}))
                 .build();
+    }
+
+    private static boolean isTechnicalIntegrationRequest(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+            path = path.substring(contextPath.length());
+        }
+        return (HttpMethod.POST.matches(request.getMethod())
+                    && "/api/v1/sentinel/pharmacy-integration-requests".equals(path))
+                || (HttpMethod.GET.matches(request.getMethod())
+                    && "/api/v1/sentinel/pharmacy-integration/shortage-alert-candidates".equals(path));
     }
 
     @Bean
