@@ -103,7 +103,7 @@ L'instance apparaît `UP` au registre en moins de 30 s, puis la gateway résout
 | POST | `/api/v1/citizen/subscriptions` | Abonnement consenti : `ACTIVE` immédiat sur SMS et e-mail (canaux web et push hérités encore acceptés côté serveur) |
 | DELETE | `/api/v1/citizen/subscriptions/{id}` | Retrait du consentement (`204` / `404`) |
 | POST | `/api/v1/citizen/channels/sms` | Envoi SMS **simulé**, numéro validé mais jamais conservé |
-| POST | `/api/v1/citizen/channels/notifications` | Notifications **simulées** vers les abonnements de la province |
+| POST | `/api/v1/citizen/channels/notifications` | E-mails envoyés via SMTP si configuré ; SMS et autres canaux simulés |
 | POST | `/api/v1/citizen/assistant/chat` | Assistant RAG avec refus et sources citées |
 | GET | `/api/v1/citizen/assistant/sources` | Documents indexés (APPROVED_CANDIDATE / VALIDATED_PUBLIC) |
 

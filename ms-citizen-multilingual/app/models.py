@@ -86,9 +86,9 @@ class UnsubscribeChallenge(BaseModel):
     request_id: str
     channel: Literal["email", "sms"]
     expires_in_seconds: int
-    delivery: Literal["simulated"]
-    # Only filled in when notification_provider_mode is "simulated", so the demo
-    # portal can show the code no e-mail or SMS actually carries.
+    delivery: Literal["simulated", "email"]
+    # Only filled for simulated delivery. A real e-mail OTP is never returned
+    # by the API.
     demo_code: str | None = None
 
 

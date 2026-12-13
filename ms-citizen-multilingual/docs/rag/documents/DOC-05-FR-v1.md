@@ -24,7 +24,7 @@ Après validation, la confirmation rappelle la zone, la langue et le canal, et a
 
 Le statut est fixé par le serveur :
 
-- **SMS et e-mail** : l'abonnement est créé directement au statut « actif » (ACTIVE). Le consentement est enregistré à la création et les envois sont simulés : il n'y a donc aucune vérification de coordonnée à attendre. La confirmation affiche « Abonnement actif. ».
+- **SMS et e-mail** : l'abonnement est créé directement au statut « actif » (ACTIVE). Le consentement est enregistré à la création. La confirmation affiche « Abonnement actif. ». Pour le désabonnement par e-mail, un OTP est envoyé si SMTP est configuré ; le SMS reste simulé.
 
 Le portail n'affiche que le statut renvoyé par le serveur, jamais un statut deviné dans le navigateur.
 
@@ -32,7 +32,7 @@ L'abonnement est terminé une fois la confirmation affichée : la page Alertes n
 
 ## Ce qui est envoyé
 
-Aucun message n'est réellement envoyé aujourd'hui. Les envois sont simulés : le système enregistre l'événement côté serveur, mais aucun SMS n'arrive sur un téléphone et aucun e-mail n'arrive dans une boîte mail. Rien n'est affiché dans le navigateur au-delà de la confirmation d'abonnement.
+Les alertes e-mail sont envoyées réellement lorsque SMTP est configuré. Les SMS restent simulés : aucun SMS n'arrive sur un téléphone sans fournisseur SMS. Le système enregistre l'événement côté serveur et le navigateur affiche la confirmation d'abonnement.
 
 ## Les alertes qui déclenchent une notification
 

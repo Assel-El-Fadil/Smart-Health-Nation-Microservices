@@ -19,6 +19,20 @@ class Settings(BaseSettings):
     pharmacy_sentinel_api_token: str | None = None
     pharmacy_sentinel_timeout_seconds: float = 3.0
     notification_provider_mode: str = "simulated"
+    # E-mail delivery is opt-in. Keep the simulated provider as the safe local
+    # default; deployments can select smtp once these values are configured.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_from_name: str = "Maroc Smart Health Nation"
+    smtp_use_tls: bool = True
+    smtp_use_ssl: bool = False
+    smtp_timeout_seconds: float = 10.0
+    # Deliberate escape hatch for a classroom demo when SMTP is unavailable.
+    # It must stay false in a real deployment.
+    otp_log_codes: bool = False
     # One-time code for the account-free unsubscribe journey.
     unsubscribe_code_ttl_seconds: int = 600
     unsubscribe_code_max_attempts: int = 5

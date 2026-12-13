@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Header, HTTPException, status
 
 from .container import get_container
+from .email import EmailDeliveryError, SmtpEmailSender
 from .models import (
     NotificationEventResponse,
     NotificationRequest,
@@ -129,19 +130,54 @@ def request_unsubscribe_code(payload: UnsubscribeRequest) -> UnsubscribeChalleng
     """Send a one-time code through the chosen channel.
 
     The answer is identical whether or not a subscription matches, so the
-    endpoint cannot be used to find out who is subscribed. The demo channel is
-    simulated: the code travels as a SIMULATED notification event and is handed
-    back to the portal instead of being e-mailed or texted.
+    endpoint cannot be used to find out who is subscribed. E-mail can be sent
+    through SMTP; SMS remains simulated until an SMS provider is integrated.
     """
     container = get_container()
-    if container.settings.notification_provider_mode != "simulated":
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="No verification provider is configured",
-        )
     request_id, code = container.verification.issue(
         payload.province_code, payload.channel, payload.destination
     )
+
+    mode = container.settings.notification_provider_mode.strip().lower()
+    if payload.channel == "email" and mode in {"smtp", "email"}:
+        sender = SmtpEmailSender(container.settings)
+        if not sender.configured:
+            if not container.settings.otp_log_codes:
+                container.verification.revoke(request_id)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Le service e-mail n'est pas configuré.",
+                )
+        else:
+            try:
+                sender.send_verification_code(
+                    payload.destination,
+                    code,
+                    container.verification.ttl_seconds,
+                )
+            except EmailDeliveryError:
+                container.verification.revoke(request_id)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Le code n'a pas pu être envoyé par e-mail.",
+                ) from None
+            return UnsubscribeChallenge(
+                request_id=request_id,
+                channel=payload.channel,
+                expires_in_seconds=container.verification.ttl_seconds,
+                delivery="email",
+                demo_code=None,
+            )
+
+    if mode not in {"simulated", "smtp", "email"}:
+        container.verification.revoke(request_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Aucun fournisseur de notification n'est configuré.",
+        )
+
+    # SMS is intentionally kept in the existing demo path. The same path is
+    # also available for an explicit OTP_LOG_CODES classroom fallback.
     container.notifications.add(
         subscription_id=None,
         alert_id=None,
@@ -212,14 +248,30 @@ def dispatch_notifications(payload: NotificationRequest) -> list[NotificationEve
     language = payload.language.value if payload.language else None
     subscriptions = container.subscriptions.list_matching(payload.province_code, language)
     message = payload.message or payload.title
-    events = [
-        container.notifications.add(
-            subscription_id=subscription.id,
-            alert_id=payload.alert_id,
-            channel=subscription.channel,
-            status=SIMULATED_STATUS,
-            message=message,
+    sender = SmtpEmailSender(container.settings)
+    mode = container.settings.notification_provider_mode.strip().lower()
+    events = []
+    for subscription in subscriptions:
+        event_status = SIMULATED_STATUS
+        event_message = message
+        if subscription.channel == "email" and mode in {"smtp", "email"}:
+            if not sender.configured:
+                event_status = "FAILED"
+                event_message = "Le service e-mail n'est pas configuré."
+            else:
+                try:
+                    sender.send_alert(subscription.destination, payload.title, message)
+                    event_status = "SENT"
+                except EmailDeliveryError:
+                    event_status = "FAILED"
+                    event_message = "L'e-mail n'a pas pu être envoyé."
+        events.append(
+            container.notifications.add(
+                subscription_id=subscription.id,
+                alert_id=payload.alert_id,
+                channel=subscription.channel,
+                status=event_status,
+                message=event_message,
+            )
         )
-        for subscription in subscriptions
-    ]
     return [_to_event(event) for event in events]

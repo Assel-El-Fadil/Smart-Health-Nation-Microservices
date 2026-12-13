@@ -21,7 +21,7 @@
 - Génération Groq optionnelle ; repli extractif local sans clé.
 - Persistance PostgreSQL 16 + pgvector, avec repli en mémoire si la base est absente.
 - Abonnements aux alertes avec consentement : les abonnements SMS et e-mail créés par le portail sont ACTIVE dès l'enregistrement ; lecture limitée au navigateur propriétaire via un jeton citoyen. Les canaux web et push restent acceptés et lus côté serveur pour compatibilité, mais le portail ne les propose plus.
-- Envois SMS et e-mail simulés via les abonnements ; aucun envoi réel, numéro non conservé.
+- Les abonnements e-mail peuvent envoyer un OTP et les alertes via SMTP quand le fournisseur est configuré ; les SMS restent simulés sans fournisseur SMS, et le numéro n'est pas conservé.
 - Traitement d'une alerte validée : notification unique pour chaque abonnement ACTIVE de la même zone (rejeu sans doublon) ; aucun envoi pour une autre zone ou un abonnement supprimé.
 - Garde-fous de sécurité de l'assistant.
 

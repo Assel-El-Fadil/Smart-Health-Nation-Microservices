@@ -284,24 +284,25 @@ _LANGUAGE_SWITCH = {
 
 # The confirmation of a subscription must state the two facts a citizen needs:
 # every channel is active at once, and a matching validated alert creates a
-# notification afterwards (still simulated today).
+# notification afterwards. E-mail is real when SMTP is configured; SMS remains
+# simulated until an SMS provider is integrated.
 _SUBSCRIBE_NOTE = {
     "fr": (
         "À retenir : un abonnement est actif immédiatement, quel que soit le canal. "
         "Lorsqu'une alerte validée correspond à votre province, une notification est "
-        "créée ; les envois restent simulés aujourd'hui."
+        "créée ; l'e-mail est envoyé si SMTP est configuré, tandis que les envois SMS restent simulés."
     ),
     "ar": (
         "للتذكير: الاشتراك يصبح نشطا فورا، أيا كانت القناة. وعندما يصدر تنبيه مصادق عليه يطابق "
-        "إقليمك، ينشأ إشعار؛ والإرسال يبقى محاكى حاليا."
+        "إقليمك، ينشأ إشعار؛ يُرسل البريد الإلكتروني عند إعداد SMTP، بينما تبقى الرسائل القصيرة محاكاة."
     ),
     "darija": (
         "خلّي فبالك: الاشتراك كيولي نشط دغيا، أيا كانت القناة. وملي كيتنشر تنبيه مصادق عليه "
-        "كيطابق إقليمك، كيتصاوب إشعار؛ والإرسال مازال محاكى دابا."
+        "كيطابق إقليمك، كيتصاوب إشعار؛ الإيميل كيتصيفط إلا كان SMTP موجد، والرسائل القصيرة باقي محاكاة."
     ),
     "darija-latin": (
         "Khelli f balek: l abonnement kaywli actif dghya, aya qana kant. Mli kaytnachar tanbih "
-        "valide kaytabe9 iqlimk, kaytsayeb ishar; l irsal mazal simule daba."
+        "valide kaytabe9 iqlimk, kaytsayeb ishar; l email kaytsift ila SMTP mwejjed, w SMS mazal simule."
     ),
     "zgh": (
         "ⵃⴰⵟⵉ ⴳ ⵓⴱⴰⵍⵉⴽ: ⵓⵙⵙⵓⵜⵜⴳ ⵉⴳⴰ ⴰⵎⵙⵙⵓⴷⵙ ⵖⵉⵍⴰ. ⵎⵉ ⵉⴷⴷⵔ "
@@ -354,25 +355,25 @@ _ALERTS_SUBSCRIBE = {
         "aux alertes » : choisissez votre province, la langue de réception et le canal. "
         "L'abonnement est actif immédiatement, quel que soit le canal choisi. "
         "Lorsqu'une alerte validée correspond à votre province, une notification est "
-        "créée ; les envois SMS et e-mail restent simulés aujourd'hui."
+        "créée ; l'e-mail est envoyé si SMTP est configuré, tandis que les envois SMS restent simulés."
     ),
     "ar": (
         "لتلقي التنبيهات، افتح صفحة التنبيهات واضغط على «الاشتراك في التنبيهات»: "
         "اختر إقليمك ولغة الاستلام والقناة. الاشتراك يصبح نشطا فورا، أيا كانت القناة. "
-        "وعندما يصدر تنبيه مصادق عليه يطابق إقليمك، ينشأ إشعار؛ والإرسال بالرسائل "
-        "القصيرة والبريد الإلكتروني يبقى محاكى حاليا."
+        "وعندما يصدر تنبيه مصادق عليه يطابق إقليمك، ينشأ إشعار؛ يرسل البريد الإلكتروني "
+        "عند إعداد SMTP، بينما تبقى الرسائل القصيرة محاكاة."
     ),
     "darija": (
         "باش توصلك التنبيهات، حل صفحة التنبيهات وكليكي على «الاشتراك في التنبيهات»: "
         "ختار إقليمك، لغة الاستقبال والقناة. الاشتراك كيولي نشط دغيا، أيا كانت القناة. وملي "
-        "كيتنشر تنبيه مصادق عليه كيطابق إقليمك، كيتصاوب إشعار؛ والإرسال بالرسائل "
-        "القصيرة والإيميل مازال محاكى دابا."
+        "كيتنشر تنبيه مصادق عليه كيطابق إقليمك، كيتصاوب إشعار؛ الإيميل كيتصيفط إلا كان "
+        "SMTP موجد، والرسائل القصيرة مازال محاكاة."
     ),
     "darija-latin": (
         "Bach toslek les tanbihat, 7el safha «les alertes» w klik 3la «M'abonner aux "
         "alertes»: khtar iqlimk, lougha dyal l istiqbal w l qana. L abonnement kaywli "
         "actif dghya, aya qana kant. Mli kaytnachar tanbih valide kaytabe9 iqlimk, "
-        "kaytsayeb ishar; l irsal b SMS w email mazal simule daba."
+        "kaytsayeb ishar; l email kaytsift ila SMTP mwejjed, w l irsal b SMS mazal simule."
     ),
     "zgh": (
         "ⴰⴷ ⵜⴰⵡⴹⵏ ⵉⵙⵍⴰⵏ، ⵕⵥⵎ ⵜⴰⵙⵏⴰ «ⵉⵙⵍⴰⵏ» ⴷ ⵙⵙⵎⵔⵙ ⵜⵉⵔⵎⵜ «ⵙⵙⵓⵜⵜⴳ "
