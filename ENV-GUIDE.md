@@ -148,6 +148,16 @@ docker compose -f deploy-compose.yml stop ms-facturation-amo ms-ia-fraude ms-ia-
 
 Vérifier les deux URL de santé et les deux instances Eureka indiquées ci-dessus.
 
+### Essai Kafka de la dispensation G2
+
+Le consommateur G1 lit les topics `g2.dispensation.private.completed` et `g4.dispensation.public.completed` avec son propre groupe. Il utilise l’identifiant stable de la ligne de délivrance comme clé d’idempotence de la FSE, avec un identifiant FSE déterministe. La FSE validée et son événement en attente sont écrits dans la même transaction PostgreSQL. Les échecs persistants produisent une notification technique dans `g1.dispensation.rejetee` avec la position du message source.
+
+Avant l’essai, convenir avec G2 d’un `MedicationDispense` fictif et configurer son code `urn:g1:produit` dans le catalogue TNR de G1. Préparer les droits AMO du patient et son ordonnance dans les services de test. Fournir un client machine autorisé par l’identité et par G4 à consulter les ordonnances du patient, avec le scope `prescriptions.read`. Le consommateur utilise l’INS de `subject.identifier` et le montant `totalAmount` en MAD.
+
+Dans le `.env` du LXC, renseigner les quatre paramètres du client machine `FACTURATION_DISPENSATION_TOKEN_URL`, `FACTURATION_DISPENSATION_CLIENT_ID`, `FACTURATION_DISPENSATION_CLIENT_SECRET`, `FACTURATION_DISPENSATION_DPI_URL`, puis activer `FACTURATION_KAFKA_ENABLED=true` et `FACTURATION_DISPENSATION_ENABLED=true`. Vérifier aussi que `KAFKA_BOOTSTRAP_SERVERS` et l’adresse annoncée par le broker sont joignables. Avec un nouveau groupe, le réglage par défaut `latest` démarre à la fin des topics. Attendre l’assignation des partitions avant de publier le message fictif. Un groupe existant reprend ses offsets enregistrés.
+
+Vérifier la création d’une seule FSE, la publication de `fse.validee` et la réception par le worker fraude. Republier le même événement et vérifier l’absence d’une deuxième FSE. L’audit clinique par la fraude reste soumis au consentement et aux droits d’accès distincts du client fraude.
+
 Each LXC runs `setup-env.sh` itself: no secret has to be copied between LXCs (the identity secrets and keystore are only used on `.243`, the gateway only needs its own Redis password, the registry has none). Then check, in this order:
 
 1. **service-registry.** Open `http://172.16.1.241:8761/`: the dashboard shows.
