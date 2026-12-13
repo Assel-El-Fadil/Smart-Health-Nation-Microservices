@@ -22,19 +22,9 @@ import DecisionPage from "./pages/comite/DecisionPage";
 
 const IaComplicationsPage = lazy(() => import("./pages/chercheur/IaComplicationsPage"));
 
-const MedecinComplicationsPage = lazy(() => import("./complications/MedecinComplicationsPage"));
-
 export default function App() {
   return (
     <Routes>
-      <Route
-        path="/medecin/ia-complications"
-        element={
-          <Suspense fallback={<p role="status">Chargement de la page IA…</p>}>
-            <MedecinComplicationsPage />
-          </Suspense>
-        }
-      />
       <Route element={<Layout />}>
 
         {/* Espace Chercheur — accès libre après vérification du rôle */}

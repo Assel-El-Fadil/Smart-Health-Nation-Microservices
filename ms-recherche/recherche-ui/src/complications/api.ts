@@ -1,14 +1,4 @@
-import { getToken } from "../auth/token";
-import { getValidAccessToken } from "../auth/oidc";
-
-// Le frontend embarqué sur 8007 sert la recherche localement, mais l'IA via la gateway.
-const gateway =
-  import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV
-    ? ""
-    : import.meta.env.VITE_GATEWAY_URL || `${location.protocol}//${location.hostname}:8080`);
-
-export const complicationsApi = `${gateway.replace(/\/+$/, "")}/api/v1/complications`;
+export type AccessTokenProvider = () => string | null | Promise<string | null>;
 
 export type ModelInfo = {
   version: string;
@@ -44,10 +34,8 @@ export class SessionExpired extends Error {
   }
 }
 
-export async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const token =
-    (await getValidAccessToken()) ??
-    (import.meta.env.DEV && import.meta.env.VITE_DEV_TOKEN ? getToken() : null);
+export async function request<T>(url: string, getAccessToken: AccessTokenProvider, init: RequestInit = {}): Promise<T> {
+  const token = await getAccessToken();
   if (!token) throw new SessionExpired();
   init.signal?.throwIfAborted();
 

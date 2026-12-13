@@ -5,7 +5,7 @@ import { getUtilisateur } from "../../auth/token";
 import brandLogo from "../../assets/smart-health-nation-logo.png";
 import { useTheme } from "../../hooks/useTheme";
 
-type NavigationIconName = "home" | "plus" | "folder" | "chart" | "download" | "search" | "user" | "inbox";
+type NavigationIconName = "home" | "plus" | "folder" | "chart" | "download" | "search" | "pulse" | "user" | "inbox";
 type NavigationLink = {
   to: string;
   label: string;
@@ -52,6 +52,7 @@ const navigationIcons: Record<NavigationIconName, ReactNode> = {
       <path d="m16 16 4.5 4.5" />
     </>
   ),
+  pulse: <path d="M2 12h5l3-9 4 18 3-9h5" />,
   user: (
     <>
       <circle cx="12" cy="8" r="4" />
@@ -73,6 +74,7 @@ const chercheurLinks: NavigationLink[] = [
   { to: "/chercheur/cohortes", label: "Cohortes", icon: "chart" },
   { to: "/chercheur/extraction", label: "Extraction", icon: "download" },
   { to: "/chercheur/registres", label: "Registres", icon: "search" },
+  { to: "/chercheur/ia-complications", label: "Modèle IA – Complications", icon: "pulse" },
   { to: "/chercheur/profil", label: "Mon profil", icon: "user" },
 ];
 

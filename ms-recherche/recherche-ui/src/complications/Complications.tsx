@@ -12,8 +12,7 @@ import {
   Sparkles,
   Stethoscope,
 } from 'lucide-react';
-import { clearSession } from '../auth/oidc';
-import { request, SessionExpired, type ModelInfo, type ModelsResponse, type Prediction } from './api';
+import { request, SessionExpired, type AccessTokenProvider, type ModelInfo, type ModelsResponse, type Prediction } from './api';
 import './complications.css';
 
 function factorOrigin(description?: string | null) {
@@ -106,12 +105,13 @@ function featureGroup(name: string) {
   return 'Autres variables';
 }
 
-function reconnect() {
-  clearSession();
-  window.location.reload();
-}
+type ComplicationsProps = {
+  apiBase: string;
+  getAccessToken: AccessTokenProvider;
+  reconnect?: () => void;
+};
 
-export default function Complications({ apiBase }: { apiBase: string }) {
+export default function Complications({ apiBase, getAccessToken, reconnect }: ComplicationsProps) {
   const [activeModel, setActiveModel] = useState<ModelInfo>();
   const [attempt, setAttempt] = useState(0);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -123,7 +123,7 @@ export default function Complications({ apiBase }: { apiBase: string }) {
     const controller = new AbortController();
     const { signal } = controller;
     setError(null);
-    request<ModelsResponse>(`${apiBase}/models`, { signal })
+    request<ModelsResponse>(`${apiBase}/models`, getAccessToken, { signal })
       .then(({ modeles, modele_actif }) => {
         if (signal.aborted) return;
         const model =
@@ -135,7 +135,7 @@ export default function Complications({ apiBase }: { apiBase: string }) {
         if (!signal.aborted) setError(cause instanceof Error ? cause : new Error('Chargement impossible.'));
       });
     return () => controller.abort();
-  }, [apiBase, attempt]);
+  }, [apiBase, getAccessToken, attempt]);
 
   const primaryFields = essentialFeatures.filter((feature) => activeModel?.colonnes_entree.includes(feature));
   const advancedGroups = useMemo(() => {
@@ -194,7 +194,7 @@ export default function Complications({ apiBase }: { apiBase: string }) {
     setPredicting(true);
     setError(null);
     try {
-      const result = await request<Prediction>(`${apiBase}/predict`, {
+      const result = await request<Prediction>(`${apiBase}/predict`, getAccessToken, {
         method: 'POST',
         body: JSON.stringify({ version_modele: activeModel.version, features }),
       });
@@ -311,7 +311,7 @@ export default function Complications({ apiBase }: { apiBase: string }) {
               <div className="error-banner" role="alert">
                 <AlertCircle size={17} />
                 <span>{error.message}</span>
-                {error instanceof SessionExpired ? (
+                {error instanceof SessionExpired && reconnect ? (
                   <button type="button" onClick={reconnect}>
                     Se reconnecter
                   </button>

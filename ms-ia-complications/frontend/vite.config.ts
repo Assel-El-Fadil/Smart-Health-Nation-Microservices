@@ -6,17 +6,12 @@ export default defineConfig({
   plugins: [react()],
   server: {
     fs: {
-      allow: [
-        '.',
-        '../../ms-recherche/recherche-ui/src/auth',
-        '../../ms-recherche/recherche-ui/src/assets',
-        '../../ms-recherche/recherche-ui/src/complications',
-      ],
+      allow: ['.', '../../ms-recherche/recherche-ui/src/complications'],
     },
     port: 5180,
     strictPort: true,
     proxy: {
-      '/api': { target: 'http://localhost:8008', changeOrigin: true },
+      '/api/v1/complications': { target: 'http://127.0.0.1:8008', changeOrigin: true },
     },
   },
   preview: { port: 5180, strictPort: true },
