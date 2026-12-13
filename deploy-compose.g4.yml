@@ -1,6 +1,6 @@
 # G4 deployment (shared deployment plan): G4's LXC 172.16.1.224 on node pve-g4.
 #   ms-ai-grc :8009   ms-certification-dm-ia :8010   ms-macert-soc :8011   ms-mdp-clinique :8012
-#   mdp-portal :5174  macert-front :5176          (+ their databases and MinIO, not published)
+#   mdp-portal :5174  g4-governance-ui :5175         macert-front :5176     (+ their databases and MinIO, not published)
 # The control plane (Eureka :8761, gateway :8080, identity :8001, Kafka :9092) is ONE machine, 172.16.1.241,
 # run by G1 (deploy-compose.control.yml). Kafka topics are created by G1 (this file creates none).
 #
@@ -317,6 +317,32 @@ services:
     ports:
       # http://172.16.1.224:5176/auth/callback is registered for macert-soc (MACERT_FRONT_REDIRECT_URIS).
       - "5176:80"
+    logging: *logging
+
+  # S1 (ms-ai-grc) + S2 (ms-certification-dm-ia) governance UI (login client g1-portal).
+  g4-governance-ui:
+    build:
+      context: ./g4-governance-ui
+      args:
+        VITE_G1_ISSUER: ${GATEWAY_URL:-http://172.16.1.241:8080}
+        VITE_G1_CLIENT_ID: ${GOVERNANCE_CLIENT_ID:-g1-portal}
+        VITE_G1_REDIRECT_URI: http://${G4_HOST:-172.16.1.224}:5175/auth/callback
+        VITE_G1_LOGOUT_REDIRECT_URI: http://${G4_HOST:-172.16.1.224}:5175/
+        VITE_G1_TOKEN_ENDPOINT: /oauth2/token
+        VITE_G1_REVOKE_ENDPOINT: /oauth2/revoke
+    image: smart-health/g4-governance-ui:${IMAGE_TAG:-latest}
+    container_name: g4-governance-ui
+    restart: unless-stopped
+    depends_on:
+      ms-ai-grc:
+        condition: service_started
+      ms-certification-dm-ia:
+        condition: service_started
+    environment:
+      GATEWAY_URL: ${GATEWAY_URL:-http://172.16.1.241:8080}
+    ports:
+      # http://172.16.1.224:5175/auth/callback must be in G1's redirect URIs (g1-portal) and gateway CORS.
+      - "5175:80"
     logging: *logging
 
 volumes:
