@@ -75,9 +75,13 @@ def rechercher_consentements_distants(ins: str) -> tuple[bool | None, bool | Non
     return (audit if isinstance(audit, bool) else None, ia if isinstance(ia, bool) else None)
 
 
+def chemin_fhir_g4() -> str:
+    return os.getenv("FRAUDE_G4_FHIR_PATH", "/fhir").rstrip("/")
+
+
 def rechercher_consultations_distantes(ins: str) -> dict | None:
     requete = urlencode({"patient": ins})
-    dossier = lire_json_externe("G4", f"/fhir/Encounter?{requete}")
+    dossier = lire_json_externe("G4", f"{chemin_fhir_g4()}/Encounter?{requete}")
     if not dossier or dossier.get("resourceType") != "Bundle" or dossier.get("type") != "searchset":
         return None
     entrees = dossier.get("entry", [])
@@ -113,7 +117,7 @@ def rechercher_consultations_distantes(ins: str) -> dict | None:
             return None
         if patient != f"Patient/{ins}":
             if reference_patient is None:
-                patient_fhir = lire_json_externe("G4", f"/fhir/Patient/{quote(ins, safe='')}") or {}
+                patient_fhir = lire_json_externe("G4", f"{chemin_fhir_g4()}/Patient/{quote(ins, safe='')}") or {}
                 identifiant = patient_fhir.get("id")
                 if patient_fhir.get("resourceType") != "Patient" or not isinstance(identifiant, str) or not identifiant:
                     return None
@@ -130,7 +134,7 @@ def rechercher_consultations_distantes(ins: str) -> dict | None:
 
 
 def rechercher_dossier_fhir(ins: str) -> dict | None:
-    return lire_json_externe("G4", f"/fhir/Patient/{quote(ins, safe='')}/$everything")
+    return lire_json_externe("G4", f"{chemin_fhir_g4()}/Patient/{quote(ins, safe='')}/$everything")
 
 
 def rechercher_consentement_dpi_simule(ins: str) -> bool | None:

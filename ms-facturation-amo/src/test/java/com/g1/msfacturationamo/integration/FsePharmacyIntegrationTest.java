@@ -3,6 +3,7 @@ package com.g1.msfacturationamo.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.g1.msfacturationamo.support.TestPostgres;
+import com.g1.msfacturationamo.service.PostFsePharmacyService;
 import com.g1.msfacturationamo.web.ApiException;
 import com.g1.msfacturationamo.web.dto.InsEligibility;
 import com.g1.msfacturationamo.web.dto.LiquidationResult;
@@ -67,6 +68,9 @@ class FsePharmacyIntegrationTest {
     private static final String INS = "INS-MA-2026-LOT2BILL";
     private static final String PRESCRIPTION = "ORD-2026-00001";
     private static final String DELETE_OWN_ROWS = "delete from fse_pharmacy where fse_id like 'LOT2BILL-%'";
+
+    @Autowired
+    private PostFsePharmacyService pharmacyService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -214,6 +218,28 @@ class FsePharmacyIntegrationTest {
         assertThatThrownBy(() ->
                 insertDirect("LOT2BILL-UNIQUE-2", "LOT2BILL-DISP-UNIQUE-2", "LOT2BILL-UNIQUE"))
                 .isInstanceOfAny(DataIntegrityViolationException.class, DuplicateKeyException.class);
+    }
+
+    @Test
+    void kafkaReplayCreatesOneFseAndRollsBackWhenMachineVerificationFails() {
+        var received = request("LOT2BILL-KAFKA", "DISP-KAFKA-001", new BigDecimal("24.50"));
+        assertThatThrownBy(() -> pharmacyService.submitFromKafka(received, () -> {
+            throw new IllegalStateException("DPI indisponible.");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from fse_pharmacy where fse_id = ?", Integer.class, received.fseId())).isZero();
+
+        var response = pharmacyService.submitFromKafka(received,
+                () -> new PostFsePharmacyService.DispensationVerification(
+                        new InsEligibility(INS, "QUALIFIEE", true, "CNSS", false),
+                        new PrescriptionVerification(true, null)));
+        assertThat(response.statutFse()).isEqualTo("VALIDEE");
+        var replay = pharmacyService.submitFromKafka(received, () -> {
+            throw new AssertionError("Un rejeu reconnu ne doit pas rappeler le DPI.");
+        });
+        assertThat(replay.idempotent()).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from fse_pharmacy where fse_id = ?", Integer.class, received.fseId())).isEqualTo(1);
     }
 
     private ResultActions submit(PharmacyDispensationRequest request, String key, String correlationId)
