@@ -19,6 +19,7 @@ import java.util.*;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -102,11 +103,6 @@ public class DispensationService {
                 && BigDecimal.valueOf(selected.quantity()).compareTo(line.prescribedQuantity()) > 0)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Ligne, quantité ou durée invalide");
         }
-        MedicationEntity medication = medications.find(selected.medicationId())
-                .filter(item -> item.active() && item.atcCode() != null && !item.atcCode().isBlank())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Le produit remis doit être actif et avoir un code ATC"));
-
         transaction.executeWithoutResult(ignored -> {
             repository.create(id, actor.uid(), actor.office(), hash);
             DispensationTransaction row = load(id, actor, true);
@@ -114,15 +110,15 @@ public class DispensationService {
             if (outbox.status(id).isPresent()) {
                 return;
             }
+            MedicationEntity medication = medications.findForDispensation(selected.medicationId())
+                    .filter(item -> item.active() && item.atcCode() != null && !item.atcCode().isBlank())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                            "Le produit remis doit être actif et avoir un code ATC"));
+            String payload = encode(medicationDispense(
+                    id + "-1", request.prescriptionRef(), row, context, selected, medication));
             inventory.debit(id, actor.office(), actor.uid(),
                     List.of(new InventoryDebitService.Line(medication.id(), selected.quantity())));
-            String payload = encode(medicationDispense(
-                    id + "-1", request.prescriptionRef(), row, actor, selected, medication));
-            if (actor.sector() == ma.healthnation.pharmacy.entity.PharmacySector.PRIVATE) {
-                outbox.add(id, request.prescriptionRef(), payload);
-            } else {
-                outbox.add(id, request.prescriptionRef(), actor.sector(), payload);
-            }
+            outbox.add(id, request.prescriptionRef(), actor.sector(), payload);
         });
         return status(jwt, office, id);
     }
@@ -152,19 +148,29 @@ public class DispensationService {
     }
 
     private com.fasterxml.jackson.databind.JsonNode medicationDispense(
-            String lineId, String prescriptionRef, DispensationTransaction row, Actor actor,
+            String lineId, String prescriptionRef, DispensationTransaction row, Context context,
             SelectedLine selected, MedicationEntity medication) {
+        Actor actor = context.actor();
+        BigDecimal total = billingTotal(medication, selected);
         var resource = json.createObjectNode();
         resource.put("resourceType", "MedicationDispense");
         resource.putArray("identifier").addObject()
                 .put("system", DispensationClients.IDENTIFIER_SYSTEM).put("value", lineId);
         resource.put("status", "completed");
+        resource.putObject("subject").putObject("identifier")
+                .put("system", "urn:ma:ins").put("value", context.ins());
         var concept = resource.putObject("medicationCodeableConcept");
         concept.put("text", String.join(" ", java.util.stream.Stream.of(
                         medication.internationalNonproprietaryName(), medication.strength(), medication.pharmaceuticalForm())
                 .filter(value -> value != null && !value.isBlank()).toList()));
-        concept.putArray("coding").addObject()
-                .put("system", "http://www.whocc.no/atc").put("code", medication.atcCode());
+        // G4 reads coding[0] as the ATC code.
+        var coding = concept.putArray("coding");
+        coding.addObject().put("system", "http://www.whocc.no/atc").put("code", medication.atcCode());
+        coding.addObject().put("system", "urn:g1:produit").put("code", medication.g1ProductCode());
+        var amounts = resource.putArray("extension").addObject()
+                .put("url", "urn:healthnation:facturation").putArray("extension");
+        addMoney(amounts, "unitPrice", medication.unitPriceMad());
+        addMoney(amounts, "totalAmount", total);
         resource.putArray("authorizingPrescription").addObject()
                 .put("reference", "MedicationRequest/" + prescriptionRef);
         var performer = resource.putArray("performer").addObject();
@@ -174,6 +180,32 @@ public class DispensationService {
         resource.putObject("quantity").put("value", selected.quantity());
         resource.putObject("daysSupply").put("value", selected.daysSupply());
         return resource;
+    }
+
+    private static BigDecimal billingTotal(MedicationEntity medication, SelectedLine selected) {
+        BigDecimal price = medication.unitPriceMad();
+        if (medication.g1ProductCode() == null || medication.g1ProductCode().isBlank() || price == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Renseignez le code produit G1 et le prix unitaire en MAD dans le catalogue avant la remise.");
+        }
+        ExpectedBilling expected = selected.expectedBilling();
+        if (expected != null && (!medication.g1ProductCode().equals(expected.g1ProductCode())
+                || price.compareTo(expected.unitPriceMad()) != 0)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le code G1 ou le prix a changé. Actualisez le stock et vérifiez la remise.");
+        }
+        BigDecimal total = price.multiply(BigDecimal.valueOf(selected.quantity()));
+        // G1 stores montant_facture as NUMERIC(12, 2).
+        if (total.compareTo(new BigDecimal("9999999999.99")) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Le montant de la ligne dépasse la limite de facturation G1.");
+        }
+        return total;
+    }
+
+    private static void addMoney(ArrayNode amounts, String name, BigDecimal value) {
+        amounts.addObject().put("url", name).putObject("valueMoney")
+                .put("value", value.setScale(2)).put("currency", "MAD");
     }
 
     private DispensationTransaction load(UUID id, Actor actor, boolean lock) {

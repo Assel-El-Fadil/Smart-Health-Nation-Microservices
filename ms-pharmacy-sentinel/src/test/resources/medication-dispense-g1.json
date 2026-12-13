@@ -1,0 +1,33 @@
+{
+  "resourceType": "MedicationDispense",
+  "identifier": [{
+    "system": "urn:healthnation:pharmacy:dispensation",
+    "value": "40a97a7a-482b-4d83-89a4-2bb2cd69305c-1"
+  }],
+  "status": "completed",
+  "subject": {
+    "identifier": {"system": "urn:ma:ins", "value": "INS-MA-2026-77120345"}
+  },
+  "authorizingPrescription": [{"reference": "MedicationRequest/pres-108"}],
+  "performer": [{
+    "actor": {"reference": "Practitioner/INPE000000087"},
+    "onBehalfOf": {"reference": "Organization/PHARM-TET-012"}
+  }],
+  "whenHandedOver": "2026-12-12T10:15:00Z",
+  "quantity": {"value": 30},
+  "medicationCodeableConcept": {
+    "text": "Amlodipine 5 mg comprimé",
+    "coding": [
+      {"system": "http://www.whocc.no/atc", "code": "C08CA01"},
+      {"system": "urn:g1:produit", "code": "G1-PRD-000123"}
+    ]
+  },
+  "extension": [{
+    "url": "urn:healthnation:facturation",
+    "extension": [
+      {"url": "unitPrice", "valueMoney": {"value": 12.50, "currency": "MAD"}},
+      {"url": "totalAmount", "valueMoney": {"value": 375.00, "currency": "MAD"}}
+    ]
+  }],
+  "daysSupply": {"value": 30}
+}

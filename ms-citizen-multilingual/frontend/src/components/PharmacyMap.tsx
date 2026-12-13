@@ -2,17 +2,23 @@ import { useEffect, useMemo } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import { dutyText, pharmacyLabels } from "../pharmacyLabels";
 
 export type PharmacyMapItem = {
   id: string;
   name: string;
   city: string;
   area: string;
-  distance: string;
-  open: boolean;
+  distance?: string;
+  open: boolean | null;
+  onDuty?: boolean | null;
+  dutyUntil?: string | null;
+  openingHours?: { timezone: string; weekly: Record<string, { opens: string; closes: string }[]> } | null;
+  isAvailable?: boolean | null;
   medicines: string[];
-  latitude: number;
-  longitude: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  availabilityLastUpdatedAt?: string | null;
 };
 
 type PharmacyMapProps = {
@@ -21,9 +27,13 @@ type PharmacyMapProps = {
   onSelect: (id: string) => void;
   openLabel: string;
   closedLabel: string;
+  language: keyof typeof pharmacyLabels;
+  emptyLabel: string;
 };
 
-function MapViewport({ pharmacies }: { pharmacies: PharmacyMapItem[] }) {
+type LocatedPharmacy = PharmacyMapItem & { latitude: number; longitude: number };
+
+function MapViewport({ pharmacies }: { pharmacies: LocatedPharmacy[] }) {
   const map = useMap();
 
   useEffect(() => {
@@ -39,49 +49,56 @@ function MapViewport({ pharmacies }: { pharmacies: PharmacyMapItem[] }) {
   return null;
 }
 
-function pharmacyIcon(open: boolean, selected: boolean) {
+function pharmacyIcon(open: boolean | null, selected: boolean) {
   return L.divIcon({
     className: "pharmacy-map-icon-wrapper",
-    html: `<span class="pharmacy-map-icon ${open ? "is-open" : "is-closed"} ${selected ? "is-selected" : ""}"><span>✚</span></span>`,
+    html: `<span class="pharmacy-map-icon ${open === true ? "is-open" : open === false ? "is-closed" : "is-unknown"} ${selected ? "is-selected" : ""}"><span>✚</span></span>`,
     iconSize: selected ? [48, 48] : [38, 38],
     iconAnchor: selected ? [24, 44] : [19, 35],
     popupAnchor: [0, -34],
   });
 }
 
-export default function PharmacyMap({ pharmacies, selectedId, onSelect, openLabel, closedLabel }: PharmacyMapProps) {
+export default function PharmacyMap({ pharmacies, selectedId, onSelect, openLabel, closedLabel, language, emptyLabel }: PharmacyMapProps) {
+  const labels = pharmacyLabels[language];
   const center: [number, number] = [35.5713, -5.3724];
-  const mapKey = useMemo(() => pharmacies.map((pharmacy) => pharmacy.id).join("-"), [pharmacies]);
+  const locatedPharmacies = pharmacies.filter(
+    (pharmacy): pharmacy is LocatedPharmacy =>
+      typeof pharmacy.latitude === "number" && Number.isFinite(pharmacy.latitude) &&
+      typeof pharmacy.longitude === "number" && Number.isFinite(pharmacy.longitude),
+  );
+  const mapKey = useMemo(() => locatedPharmacies.map((pharmacy) => pharmacy.id).join("-"), [locatedPharmacies]);
 
   return (
-    <div className="real-map" aria-label="Carte géographique des pharmacies">
+    <div className="real-map" aria-label={labels.map}>
       <MapContainer key={mapKey} center={center} zoom={12} scrollWheelZoom zoomControl className="leaflet-map">
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <MapViewport pharmacies={pharmacies} />
-        {pharmacies.map((pharmacy) => (
+        <MapViewport pharmacies={locatedPharmacies} />
+        {locatedPharmacies.map((pharmacy) => (
           <Marker
             key={pharmacy.id}
-            position={[pharmacy.latitude, pharmacy.longitude]}
+            position={[pharmacy.latitude!, pharmacy.longitude!]}
             icon={pharmacyIcon(pharmacy.open, pharmacy.id === selectedId)}
             eventHandlers={{ click: () => onSelect(pharmacy.id) }}
           >
             <Popup>
-              <div className="pharmacy-popup">
+              <div className="pharmacy-popup" dir={language === "ar" || language === "darija" ? "rtl" : "ltr"}>
                 <strong>{pharmacy.name}</strong>
                 <span>{pharmacy.area}, {pharmacy.city}</span>
-                <small className={pharmacy.open ? "popup-open" : "popup-closed"}>
-                  {pharmacy.open ? openLabel : closedLabel}
+                <small className={pharmacy.open === true ? "popup-open" : pharmacy.open === false ? "popup-closed" : "popup-unknown"}>
+                  {pharmacy.open === true ? openLabel : pharmacy.open === false ? closedLabel : labels.unknown}
                 </small>
+                {pharmacy.onDuty === true && <small className="popup-duty">{dutyText(language, pharmacy.dutyUntil)}</small>}
                 <em>{pharmacy.medicines.join(" · ")}</em>
               </div>
             </Popup>
           </Marker>
         ))}
       </MapContainer>
-      {pharmacies.length === 0 && <div className="map-empty-overlay">Aucune pharmacie ne correspond aux filtres.</div>}
+      {pharmacies.length === 0 && <div className="map-empty-overlay">{emptyLabel}</div>}
     </div>
   );
 }

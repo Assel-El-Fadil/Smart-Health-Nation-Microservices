@@ -5,6 +5,37 @@
   background: var(--surface); color: var(--text); font: inherit; font-size: 12px;
 }
 .collecte-actions, .collecte-row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.schedule-card { padding: 18px; margin-bottom: 16px; }
+.schedule-card > header, .duty-review-card > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+.schedule-card h2, .schedule-card h3, .duty-review-card h2 { margin: 0 0 5px; }
+.schedule-card header p, .duty-review-card header p { margin: 0; color: var(--muted); font-size: 13px; }
+.schedule-timezone { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.schedule-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.schedule-day { border: 1px solid var(--line); border-radius: 8px; padding: 11px; background: var(--surface); }
+.schedule-day-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.schedule-day-heading .button { padding: 0; min-height: auto; }
+.schedule-slot { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+.schedule-slot input, .schedule-duty-form input, .schedule-duty-form select, .schedule-duty-form textarea { min-height: 34px; border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; background: var(--surface); color: var(--text); font: inherit; }
+.schedule-slot input { width: 104px; }
+.schedule-slot .button { margin-left: auto; padding: 0; min-height: auto; }
+.schedule-closed, .schedule-empty, .schedule-hint { color: var(--muted); font-size: 13px; }
+.schedule-duty-form { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 12px; align-items: end; margin-bottom: 22px; }
+.schedule-duty-form label { display: grid; gap: 5px; font-size: 12px; font-weight: 650; }
+.schedule-duty-form .schedule-note { grid-column: 1 / -1; }
+.schedule-duty-form textarea { min-height: 72px; resize: vertical; }
+.schedule-feedback { padding: 10px 12px; border-radius: 5px; margin: 0 0 14px; }
+.schedule-feedback.success { background: var(--success-soft, #e7f5ec); color: var(--success, #087443); }
+.schedule-feedback.error { background: var(--danger-soft); color: var(--danger); }
+.schedule-duty-list, .duty-review-list { display: grid; gap: 8px; }
+.schedule-duty, .duty-review-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 12px 0; }
+.schedule-duty > div:first-child, .duty-review-row > div:first-child { display: grid; gap: 3px; }
+.schedule-duty span, .duty-review-row span, .schedule-duty small, .duty-review-row small { color: var(--muted); font-size: 12px; }
+.schedule-status { display: inline-block; border-radius: 999px; padding: 3px 8px; color: var(--text) !important; background: var(--subtle); margin-right: 8px; }
+.schedule-status.published { background: var(--success-soft, #e7f5ec); color: var(--success, #087443) !important; }
+.schedule-status.rejected { background: var(--danger-soft); color: var(--danger) !important; }
+.duty-review-row p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.duty-review-card > header > strong { font-size: 28px; }
+@media (max-width: 800px) { .schedule-duty-form { grid-template-columns: 1fr; } .schedule-duty-form .schedule-note { grid-column: auto; } .schedule-duty, .duty-review-row { align-items: flex-start; flex-direction: column; } }
 .collecte-filters { grid-template-columns: repeat(2, minmax(160px, 260px)); }
 .collecte-row-error td { color: var(--danger); background: var(--danger-soft); }
 .collecte-lines { margin: 4px 0; padding-left: 18px; font-size: 12px; }

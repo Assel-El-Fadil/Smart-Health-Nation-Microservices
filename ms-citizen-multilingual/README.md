@@ -103,14 +103,17 @@ L'instance apparaît `UP` au registre en moins de 30 s, puis la gateway résout
 | POST | `/api/v1/citizen/subscriptions` | Abonnement consenti : `ACTIVE` immédiat sur SMS et e-mail (canaux web et push hérités encore acceptés côté serveur) |
 | DELETE | `/api/v1/citizen/subscriptions/{id}` | Retrait du consentement (`204` / `404`) |
 | POST | `/api/v1/citizen/channels/sms` | Envoi SMS **simulé**, numéro validé mais jamais conservé |
-| POST | `/api/v1/citizen/channels/notifications` | Notifications **simulées** vers les abonnements de la province |
+| POST | `/api/v1/citizen/channels/notifications` | E-mails envoyés via SMTP si configuré ; SMS et autres canaux simulés |
 | POST | `/api/v1/citizen/assistant/chat` | Assistant RAG avec refus et sources citées |
 | GET | `/api/v1/citizen/assistant/sources` | Documents indexés (APPROVED_CANDIDATE / VALIDATED_PUBLIC) |
 
 Les canaux sont volontairement simulés (`status = SIMULATED`) : aucun SMS ou
 e-mail réel n'est envoyé. Les endpoints pharmacies, médicaments et alertes lisent
-l'adaptateur `app/sentinel.py` ; tant que le contrat Pharmacy Sentinel n'est pas
-accordé, l'adaptateur nul renvoie une liste vide plutôt que des données inventées.
+l'adaptateur `app/sentinel.py`. Les alertes sont récupérées côté serveur depuis
+les candidats de rupture `ESCALATED` exposés par Pharmacy Sentinel, puis
+localisées et associées aux provinces du portail ; aucune donnée d'officine ou
+de pharmacien n'est exposée au citoyen. Si Sentinel est désactivé, l'adaptateur
+nul renvoie une liste vide plutôt que des données inventées.
 
 ### Demande d'intégration d'une pharmacie privée
 
@@ -120,9 +123,15 @@ conserve la demande, puis appelle Sentinel côté serveur si
 G1 : l'administration de Sentinel doit d'abord examiner et accepter la demande.
 Le contrat complet (payload, idempotence, réponse attendue et statuts) se trouve
 dans [`docs/pharmacy-integration-contract.md`](docs/pharmacy-integration-contract.md).
-Pour activer la transmission, définir `PHARMACY_SENTINEL_BASE_URL` (par exemple
-`http://ms-pharmacy-sentinel:8004`) et, si nécessaire,
-`PHARMACY_SENTINEL_API_TOKEN` dans `.env`.
+Dans le Compose racine, le service utilise le PostgreSQL persistant `citizen-postgres`,
+appelle Sentinel sur le réseau Docker interne (`http://ms-pharmacy-sentinel:8004`)
+et partage avec lui `PHARMACY_INTEGRATION_API_TOKEN`. Hors de ce Compose, définir
+`PHARMACY_SENTINEL_BASE_URL` et `PHARMACY_SENTINEL_API_TOKEN` côté Citizen Layer,
+puis `PHARMACY_INTEGRATION_API_TOKEN` côté Sentinel avec la même valeur.
+Le Compose racine démarre aussi le frontend intégré sur `http://localhost:8090`
+par défaut (`CITIZEN_WEB_PORT` pour changer le port). Pour ce scénario, ne
+démarrez pas en parallèle le Compose autonome de ce service : il lancerait un
+second backend et une seconde base.
 
 ## IA et RAG
 

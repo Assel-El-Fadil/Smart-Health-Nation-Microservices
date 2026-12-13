@@ -93,6 +93,7 @@ services:
     container_name: service-registry
     ports:
       - "8761:8761"
+    restart: unless-stopped
     networks:
       - smart-health-net
 
@@ -128,11 +129,13 @@ services:
       IDENTITY_ISSUER: ${PHARMACY_IDENTITY_ISSUER:-${IDENTITY_ISSUER:-http://localhost:8001}}
       IDENTITY_JWK_SET_URI: ${PHARMACY_IDENTITY_JWK_SET_URI:-${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}}
       PHARMACY_IDENTITY_URL: ${PHARMACY_IDENTITY_URL:-http://host.docker.internal:8001}
+      PHARMACY_INTEGRATION_API_TOKEN: ${PHARMACY_INTEGRATION_API_TOKEN:-}
       PHARMACY_BILLING_URL: ${PHARMACY_BILLING_URL:-http://host.docker.internal:8002}
       PHARMACY_DPI_URL: ${PHARMACY_DPI_URL:-http://host.docker.internal:8012}
       SPRING_PROFILES_ACTIVE: ${PHARMACY_SPRING_PROFILES_ACTIVE:-}
-      KAFKA_BOOTSTRAP_SERVERS: ${PHARMACY_KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:9092}
-      PHARMACY_DISPENSATION_TOPIC: ${PHARMACY_DISPENSATION_TOPIC:-g2.dispensation.completed}
+      KAFKA_BOOTSTRAP_SERVERS: ${PHARMACY_KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      PHARMACY_DISPENSATION_PRIVATE_TOPIC: ${PHARMACY_DISPENSATION_PRIVATE_TOPIC:-g2.dispensation.private.completed}
+      PHARMACY_DISPENSATION_PUBLIC_TOPIC: ${PHARMACY_DISPENSATION_PUBLIC_TOPIC:-g4.dispensation.public.completed}
       PHARMACY_DEMO_INS: ${PHARMACY_DEMO_INS:-INS-MA-2026-77120345}
       PHARMACY_DEMO_PHARMACIST_UID: ${PHARMACY_DEMO_PHARMACIST_UID:-demo}
       PHARMACY_DEMO_PHARMACIST_UID_2: ${PHARMACY_DEMO_PHARMACIST_UID_2:-demo2}
@@ -154,6 +157,10 @@ services:
     depends_on:
       pharmacy-db:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-pharmacy-init:
+        condition: service_completed_successfully
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -161,6 +168,7 @@ services:
     restart: unless-stopped
     networks:
       - smart-health-net
+      - api-gateway_default
 
   pharmacy-web:
     build:
@@ -238,6 +246,26 @@ services:
       interval: 5s
       timeout: 8s
       retries: 20
+    restart: unless-stopped
+    networks:
+      - smart-health-net
+
+  # The pharmacy publisher uses one topic per sector. Provision both before
+  # starting the API because auto-topic creation is disabled on the broker.
+  kafka-pharmacy-init:
+    image: apache/kafka:4.4.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      PHARMACY_DISPENSATION_PRIVATE_TOPIC: ${PHARMACY_DISPENSATION_PRIVATE_TOPIC:-g2.dispensation.private.completed}
+      PHARMACY_DISPENSATION_PUBLIC_TOPIC: ${PHARMACY_DISPENSATION_PUBLIC_TOPIC:-g4.dispensation.public.completed}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in "$$PHARMACY_DISPENSATION_PRIVATE_TOPIC" "$$PHARMACY_DISPENSATION_PUBLIC_TOPIC"; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
     networks:
       - smart-health-net
 
@@ -320,6 +348,26 @@ services:
   #   networks:
   #     - smart-health-net
   #
+  # Citizen Layer has its own persistent database: the integration requests
+  # contain personal data and must survive app restarts.
+  citizen-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: citizen-postgres
+    environment:
+      POSTGRES_DB: citizen
+      POSTGRES_USER: citizen
+      POSTGRES_PASSWORD: ${CITIZEN_DB_PASSWORD:-change-me-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U citizen -d citizen"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - citizen_data:/var/lib/postgresql/data
+      - ./ms-citizen-multilingual/db/init.sql:/docker-entrypoint-initdb.d/01-citizen.sql:ro
+    networks:
+      - smart-health-net
+
   # ms-citizen-multilingual s'enregistre comme MS-CITIZEN-MULTILINGUAL ; le
   # hostname annoncé est son nom de service, résolu par toute gateway présente
   # sur smart-health-net. Hors de ce réseau (stack api-gateway séparée), la
@@ -332,10 +380,34 @@ services:
     environment:
       EUREKA_ENABLED: "true"
       EUREKA_URL: http://service-registry:8761/eureka/
-      EUREKA_INSTANCE_HOSTNAME: ms-citizen-multilingual
+      # The API Gateway runs in its own Compose network. Advertise the published
+      # host endpoint so Eureka clients outside smart-health-net can reach it.
+      EUREKA_INSTANCE_HOSTNAME: host.docker.internal
+      DATABASE_URL: postgresql://citizen:${CITIZEN_DB_PASSWORD:-change-me-local}@citizen-postgres:5432/citizen
+      PHARMACY_SENTINEL_BASE_URL: http://ms-pharmacy-sentinel:8004
+      PHARMACY_SENTINEL_REQUEST_PATH: /api/v1/sentinel/pharmacy-integration-requests
+      PHARMACY_SENTINEL_API_TOKEN: ${PHARMACY_INTEGRATION_API_TOKEN:-}
+      PHARMACY_SENTINEL_TIMEOUT_SECONDS: 10
     depends_on:
       service-registry:
         condition: service_started
+      citizen-postgres:
+        condition: service_healthy
+      pharmacy-api:
+        condition: service_started
+    networks:
+      - smart-health-net
+
+  # Frontend for the same Citizen backend above. Keep it in this shared stack
+  # so its /api proxy reaches the integrated backend rather than a second stack.
+  citizen-frontend:
+    build: ./ms-citizen-multilingual/frontend
+    container_name: ms-citizen-multilingual-frontend
+    ports:
+      - "${CITIZEN_WEB_PORT:-8090}:80"
+    depends_on:
+      - ms-citizen-multilingual
+    restart: unless-stopped
     networks:
       - smart-health-net
 
@@ -353,8 +425,9 @@ services:
       COLLECTE_HDH_PASSWORD: ${DATA_HUB_COLLECTE_PASSWORD}
       # Mot de passe du rôle ms_recherche_ro (lecture seule des vues recherche_vues).
       RECHERCHE_RO_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
-      # Mot de passe initial du rôle entrepot_readonly.
-      PGOPTIONS: "-c app.readonly_password=${DATA_HUB_READONLY_PASSWORD:-change_me_readonly}"
+      # Mots de passe des rôles en lecture seule : entrepot_readonly et
+      # complications_ro (ms-ia-complications, vues recherche_vues).
+      PGOPTIONS: "-c app.readonly_password=${DATA_HUB_READONLY_PASSWORD:-change_me_readonly} -c app.complications_ro_password=${DATA_HUB_COMPLICATIONS_READONLY_PASSWORD:-change_me_readonly}"
     # Port publié pour le développement local uniquement : à retirer en production.
     ports:
       - "${DATA_HUB_POSTGRES_HOST_PORT:-5432}:5432"
@@ -369,11 +442,15 @@ services:
       # le script s'exécute automatiquement ; sur une base déjà initialisée, le montage
       # seul ne rejoue PAS le script (voir RECAP_ETAPES.md — application manuelle idempotente).
       - ./ms-entrepot-omop/db/migrations/004_analytics.sql:/docker-entrypoint-initdb.d/20_analytics.sql:ro
+      # Rôle complications_ro (lecture seule des vues recherche_vues, ms-ia-complications).
+      # Monté en 30_ : il doit être créé APRÈS le schéma recherche_vues (10_).
+      - ./ms-ia-complications/db/01_roles_readonly.sql:/docker-entrypoint-initdb.d/30_complications_ro.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
     networks:
       - smart-health-net
 
@@ -391,10 +468,21 @@ services:
       PSEUDONYM_KEY: ${DATA_HUB_PSEUDONYM_KEY}
       INS_FHIR_SYSTEM: ${DATA_HUB_INS_FHIR_SYSTEM:-urn:ma:ins}
       SOURCES_STATS: ${DATA_HUB_SOURCES_STATS:-}
-      HUB_TOKEN_URL: ${DATA_HUB_HUB_TOKEN_URL:-}
+      # Depuis le conteneur, la gateway est joignable via host.docker.internal.
+      HUB_TOKEN_URL: ${DATA_HUB_HUB_TOKEN_URL:-http://host.docker.internal:8080/oauth2/token}
       HUB_CLIENT_ID: ${DATA_HUB_HUB_CLIENT_ID:-}
       HUB_CLIENT_SECRET: ${DATA_HUB_HUB_CLIENT_SECRET:-}
       STATS_SCOPE: ${DATA_HUB_STATS_SCOPE:-stats.read}
+      # Validation JWT RS256 (contrats G1 ms-identite-ins) : variable G3 dédiée
+      # (ne pas hériter du 8080 de ms-ia-fraude).
+      # IDENTITY_ISSUER (G3) : valeur EXACTE du claim "iss" d'un vrai jeton (ne pas deviner).
+      #   Pour la lire : http://localhost:8001/.well-known/openid-configuration -> champ "issuer".
+      IDENTITY_ISSUER: ${DATA_HUB_IDENTITY_ISSUER:-http://localhost:8001}
+      # JWKS atteignable depuis le conteneur : la gateway expose /oauth2/jwks.
+      IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8080/oauth2/jwks}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
+      ROLES_CLAIM: ${ROLES_CLAIM:-roles}
+      ROLE_SUPERVISION: ${ROLE_SUPERVISION:-SUPER_ADMIN}
       COLLECTE_TIMEOUT_CONNEXION_S: ${DATA_HUB_COLLECTE_TIMEOUT_CONNEXION_S:-5}
       COLLECTE_TIMEOUT_LECTURE_S: ${DATA_HUB_COLLECTE_TIMEOUT_LECTURE_S:-10}
       COLLECTE_TAILLE_MAX_OCTETS: ${DATA_HUB_COLLECTE_TAILLE_MAX_OCTETS:-1048576}
@@ -402,6 +490,7 @@ services:
     depends_on:
       data-hub-postgres:
         condition: service_healthy
+    restart: unless-stopped
     networks:
       - smart-health-net
 
@@ -474,6 +563,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
     networks:
       - smart-health-net
 
@@ -486,37 +576,80 @@ services:
       - path: .env
         required: false
     environment:
+      # Profil dev par défaut : décodeur JWT HS256 hors-ligne, ms-recherche démarre
+      # sans ms-identite-ins ni gateway (même usage qu'en local). Pour l'intégration
+      # à la plateforme, définir SPRING_PROFILES_ACTIVE dans le .env racine.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       # Dans le réseau Docker, la base est joignable par son nom de service.
       RECHERCHE_DB_URL: "jdbc:postgresql://recherche-postgres:5432/${RECHERCHE_POSTGRES_DB:-recherche_db}"
       RECHERCHE_POSTGRES_USER: ${RECHERCHE_POSTGRES_USER:-recherche}
       RECHERCHE_POSTGRES_PASSWORD: ${RECHERCHE_POSTGRES_PASSWORD:-recherche-dev}
       # Entrepôt OMOP : lecture directe des vues recherche_vues, rôle en lecture seule.
-      ENTREPOT_DB_URL: "jdbc:postgresql://data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB}"
+      ENTREPOT_DB_URL: "jdbc:postgresql://data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB:-hdh}"
       ENTREPOT_DB_USER: ms_recherche_ro
-      ENTREPOT_DB_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD}
+      ENTREPOT_DB_PASSWORD: ${DATA_HUB_RECHERCHE_RO_PASSWORD:-}
+      # Validation des jetons INS (profil non-dev) : JWKS de ms-identite-ins vu via l'hôte.
+      # iss attendu : variable G3 dédiée (ne pas hériter du 8080 de ms-ia-fraude).
+      IDENTITY_ISSUER: ${DATA_HUB_IDENTITY_ISSUER:-http://localhost:8001}
+      IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       recherche-postgres:
         condition: service_healthy
       data-hub-postgres:
         condition: service_healthy
+    restart: unless-stopped
     networks:
       - smart-health-net
 
-  # À décommenter quand ms-ia-complications aura son Dockerfile.
-  # ms-ia-complications:
-  #   build: ./ms-ia-complications
-  #   container_name: ms-ia-complications
-  #   ports:
-  #     - "8008:8008"
-  #   env_file:
-  #     - .env
-  #   environment:
-  #     DATABASE_URL: ${DATA_HUB_DATABASE_URL}
-  #   depends_on:
-  #     data-hub-postgres:
-  #       condition: service_healthy
-  #   networks:
-  #     - smart-health-net
+  ms-ia-complications:
+    build: ./ms-ia-complications
+    image: health-data-hub/ms-ia-complications:local
+    container_name: ms-ia-complications
+    ports:
+      - "${MS_IA_COMPLICATIONS_PORT:-8008}:8008"
+    environment:
+      SERVICE_PORT: "8008"
+      DOCS_ENABLED: ${DOCS_ENABLED:-true}
+      # iss attendu : variable G3 dédiée (ne pas hériter du 8080 de ms-ia-fraude).
+      IDENTITY_ISSUER: ${DATA_HUB_IDENTITY_ISSUER:-http://localhost:8001}
+      IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
+      ROLES_CLAIM: ${ROLES_CLAIM:-roles}
+      ROLE_PREDICT: ${ROLE_PREDICT:-medecin}
+      ROLE_MODELS_READ: ${ROLE_MODELS_READ:-medecin}
+      ROLE_MODELS_TRAIN: ${ROLE_MODELS_TRAIN:-SUPER_ADMIN}
+      EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
+      EUREKA_URL: ${EUREKA_URL:-http://service-registry:8761/eureka/}
+      # Valeur figée exprès : le hostName annoncé à Eureka doit rester le nom de
+      # ce service (et non une valeur du .env racine), sinon la gateway
+      # lb://ms-ia-complications ne le résout pas.
+      EUREKA_INSTANCE_HOSTNAME: ms-ia-complications
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:-false}
+      # Rôle complications_ro (lecture seule des vues recherche_vues), créé par
+      # ms-ia-complications/db/01_roles_readonly.sql monté dans data-hub-postgres.
+      DATABASE_URL_READONLY: ${DATA_HUB_COMPLICATIONS_READONLY_URL:-postgresql://complications_ro:change_me_readonly@data-hub-postgres:5432/${DATA_HUB_POSTGRES_DB:-hdh}}
+    volumes:
+      # Dossier hôte : le modèle livré (modele/model_v1_*) reste visible et les
+      # modèles entraînés (POST /models/train) persistent entre deux recréations.
+      - ./ms-ia-complications/modele:/app/modele
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      service-registry:
+        condition: service_started
+      data-hub-postgres:
+        condition: service_healthy
+    networks:
+      - smart-health-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8008/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
 
   # Groupe 4 : Gouvernance IA, Cybersécurité & DPI
   # ms-ai-grc:
@@ -579,10 +712,15 @@ services:
 networks:
   smart-health-net:
     driver: bridge
+  # API Gateway is launched from its own Compose project. Attach Pharmacy to
+  # that stack's network so its configured G1 URL (api-gateway:8080) resolves.
+  api-gateway_default:
+    external: true
 
 volumes:
   mysql_data:
   pharmacy_data:
+  citizen_data:
   data-hub-pgdata:
   recherche-pgdata:
   fraude-postgres-data:

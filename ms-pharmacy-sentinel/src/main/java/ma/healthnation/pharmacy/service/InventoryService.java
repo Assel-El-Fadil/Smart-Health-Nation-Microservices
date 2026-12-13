@@ -1,5 +1,6 @@
 package ma.healthnation.pharmacy.service;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -25,7 +26,7 @@ public class InventoryService {
         return db.query("""
             SELECT m.id, m.system, m.code, m.brand_name, m.dispensing_unit, m.active,
                    m.international_nonproprietary_name, m.strength, m.pharmaceutical_form,
-                   m.product_class, m.ordonnance_requise,
+                   m.product_class, m.ordonnance_requise, m.atc_code, m.g1_product_code, m.unit_price_mad,
                    i.quantity, i.reorder_threshold, i.updated_at
             FROM medication_catalog m LEFT JOIN pharmacy_inventory i
                 ON i.medication_id = m.id AND i.pharmacy_code = ?
@@ -37,7 +38,8 @@ public class InventoryService {
                 row.getString("international_nonproprietary_name"), row.getString("strength"),
                 row.getString("pharmaceutical_form"), row.getString("product_class"), row.getBoolean("ordonnance_requise"),
                 row.getObject("quantity", Long.class), row.getObject("reorder_threshold", Long.class),
-                row.getObject("updated_at", OffsetDateTime.class)), office);
+                row.getObject("updated_at", OffsetDateTime.class), row.getString("atc_code"),
+                row.getString("g1_product_code"), row.getBigDecimal("unit_price_mad")), office);
     }
 
     public List<Movement> history(String office, UUID medication) {
@@ -133,7 +135,8 @@ public class InventoryService {
 
     public record Stock(UUID medicationId, String system, String code, String name, String unit,
                         boolean active, String ingredient, String strength, String form, String productClass,
-                        boolean prescriptionRequired, Long quantity, Long reorderThreshold, OffsetDateTime updatedAt) {
+                        boolean prescriptionRequired, Long quantity, Long reorderThreshold, OffsetDateTime updatedAt,
+                        String atcCode, String g1ProductCode, BigDecimal unitPriceMad) {
         public String status() {
             if (quantity == null) return "UNKNOWN";
             if (quantity == 0) return "OUT_OF_STOCK";

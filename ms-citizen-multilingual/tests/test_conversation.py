@@ -396,7 +396,7 @@ def test_explicit_consultation_points_to_the_alert_list(client: TestClient) -> N
     answer = payload["message"]
     assert "consulter les alertes" in answer.casefold()
     assert "m'abonner" not in answer.casefold()
-    assert "pas encore de flux direct" in answer.casefold()
+    assert "pharmacy sentinel" in answer.casefold()
     assert source_ids(payload) <= {"portal-03-alertes", "portal-05-abonnements"}
     assert payload["sources"]
 

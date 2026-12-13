@@ -65,6 +65,7 @@ export default function MedicationImportPage({ token }) {
               <Button href={template} download="modele-medicaments.csv"><Icon name="download" /> Télécharger le modèle</Button>
             </div>
             <p>Indiquez Oui ou Non dans la colonne « ordonnanceRequise ».</p>
+            <p>Pour la dispensation, indiquez le code ATC, le code produit G1 (g1ProductCode) et le prix par unité en MAD (unitPriceMad).</p>
             <ImportFileField hint="Jusqu’à 500 médicaments · 1 Mo maximum" name="csv" required disabled={pending}
               onChange={() => { setPreview(null); setRows(null); setError(''); }} />
             <Button type="submit" variant={preview ? 'secondary' : 'primary'} disabled={pending}><Icon name="eye" /> Prévisualiser</Button>
