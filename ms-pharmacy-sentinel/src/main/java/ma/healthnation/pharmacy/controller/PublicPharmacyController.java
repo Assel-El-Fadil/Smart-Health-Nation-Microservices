@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
+import org.springframework.beans.factory.annotation.Autowired;
 import ma.healthnation.pharmacy.entity.PharmacyEntity;
 import ma.healthnation.pharmacy.service.PharmacyService;
 import ma.healthnation.pharmacy.service.PharmacyScheduleService;
@@ -24,6 +25,7 @@ public class PublicPharmacyController {
         this(service, null);
     }
 
+    @Autowired
     public PublicPharmacyController(PharmacyService service, PharmacyScheduleService schedules) {
         this.service = service;
         this.schedules = schedules;
