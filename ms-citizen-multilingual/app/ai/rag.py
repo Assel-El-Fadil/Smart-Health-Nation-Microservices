@@ -92,10 +92,12 @@ def resolve_manifest_path(settings: Settings) -> Path:
 
 
 def _resolve_source_path(raw_path: str) -> Path | None:
-    candidates = [repo_root() / raw_path]
-    prefix = f"{service_root().name}/"
-    if raw_path.startswith(prefix):
-        candidates.append(service_root() / raw_path[len(prefix):])
+    service = service_root()
+    candidates = [repo_root() / raw_path, service / raw_path]
+    for prefix in {service.name, "ms-citizen-multilingual"}:
+        marker = f"{prefix}/"
+        if raw_path.startswith(marker):
+            candidates.append(service / raw_path[len(marker):])
     for candidate in candidates:
         if candidate.is_file():
             return candidate
