@@ -33,7 +33,7 @@ public class DispensationClients {
             Identity result = http.post().uri(settings.identityUrl() + "/api/v1/ins/match")
                     .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
                     .body(criteria).retrieve().body(Identity.class);
-            if (result == null || result.ins() == null || !result.ins().matches("[A-Za-z0-9-]{8,64}") || result.open() == null
+            if (result == null || result.ins() == null || result.ins().isBlank() || result.open() == null
                     || result.open() && (result.organisme() == null || result.organisme().isBlank())) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Réponse identité incomplète");
             }

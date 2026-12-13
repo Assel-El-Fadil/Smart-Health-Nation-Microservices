@@ -1,9 +1,8 @@
-import { readRecords } from '../../shared/utils/readCsvRecords.js';
+import { readRecords } from '../../shared/utils/readCsvRecords';
 
 export const medicationColumns = [
   'system', 'code', 'brandName', 'internationalNonproprietaryName', 'strength',
   'pharmaceuticalForm', 'dispensingUnit', 'productClass', 'atcCode', 'ordonnanceRequise',
-  'g1ProductCode', 'unitPriceMad',
 ];
 
 export function parseMedicationCsv(text) {
@@ -15,12 +14,6 @@ export function parseMedicationCsv(text) {
   return records.map((cells, index) => {
     if (cells.length > header.length) throw new Error(`Enregistrement ${index + 1} : colonnes surnuméraires.`);
     const data = Object.fromEntries(medicationColumns.map(name => [name, cells[header.indexOf(name)] || null]));
-    if (data.unitPriceMad != null) {
-      if (!/^\d{1,10}([.,]\d{1,2})?$/.test(data.unitPriceMad)) {
-        throw new Error(`Prix unitaire en MAD invalide à la ligne ${index + 2}. Utilisez au maximum deux décimales.`);
-      }
-      data.unitPriceMad = data.unitPriceMad.replace(',', '.');
-    }
     const status = data.ordonnanceRequise?.toLowerCase();
     data.ordonnanceRequise = ['true', 'oui', '1'].includes(status) ? true
       : ['false', 'non', '0'].includes(status) ? false : null;

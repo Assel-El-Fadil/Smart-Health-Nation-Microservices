@@ -58,8 +58,7 @@ public class MedicationService {
         return new MedicationEntity(id, request.system().strip(), request.code().strip(),
                 request.internationalNonproprietaryName().strip(), request.brandName().strip(),
                 request.strength().strip(), request.pharmaceuticalForm().strip(), optional(request.atcCode()),
-                request.dispensingUnit().strip(), request.productClass().strip(), request.ordonnanceRequise(), active,
-                optional(request.g1ProductCode()), request.unitPriceMad());
+                request.dispensingUnit().strip(), request.productClass().strip(), request.ordonnanceRequise(), active);
     }
 
     private static String optional(String value) {

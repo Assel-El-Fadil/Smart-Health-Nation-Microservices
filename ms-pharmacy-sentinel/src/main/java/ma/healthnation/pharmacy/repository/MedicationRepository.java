@@ -36,10 +36,6 @@ public class MedicationRepository {
         return jdbc.query("SELECT * FROM medication_catalog WHERE id = ?", mapper, id).stream().findFirst();
     }
 
-    public Optional<MedicationEntity> findForDispensation(UUID id) {
-        return jdbc.query("SELECT * FROM medication_catalog WHERE id = ? FOR SHARE", mapper, id).stream().findFirst();
-    }
-
     public Optional<MedicationEntity> findByReference(String system, String code) {
         return jdbc.query("SELECT * FROM medication_catalog WHERE system = ? AND code = ?",
                 mapper, system, code).stream().findFirst();
@@ -49,15 +45,13 @@ public class MedicationRepository {
         return jdbc.query("""
                 INSERT INTO medication_catalog
                     (id, system, code, international_nonproprietary_name, brand_name, strength,
-                     pharmaceutical_form, atc_code, dispensing_unit, product_class, ordonnance_requise,
-                     g1_product_code, unit_price_mad)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     pharmaceutical_form, atc_code, dispensing_unit, product_class, ordonnance_requise)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (system, code) DO NOTHING
                 RETURNING *
                 """, mapper, item.id(), item.system(), item.code(), item.internationalNonproprietaryName(),
                 item.brandName(), item.strength(), item.pharmaceuticalForm(), item.atcCode(),
-                item.dispensingUnit(), item.productClass(), item.ordonnanceRequise(),
-                item.g1ProductCode(), item.unitPriceMad()).stream().findFirst();
+                item.dispensingUnit(), item.productClass(), item.ordonnanceRequise()).stream().findFirst();
     }
 
     public Optional<MedicationEntity> update(MedicationEntity item) {
@@ -65,11 +59,11 @@ public class MedicationRepository {
                 UPDATE medication_catalog
                 SET international_nonproprietary_name = ?, brand_name = ?, strength = ?,
                     pharmaceutical_form = ?, atc_code = ?, dispensing_unit = ?, product_class = ?,
-                    ordonnance_requise = ?, g1_product_code = ?, unit_price_mad = ?
+                    ordonnance_requise = ?
                 WHERE id = ? RETURNING *
                 """, mapper, item.internationalNonproprietaryName(), item.brandName(), item.strength(),
                 item.pharmaceuticalForm(), item.atcCode(), item.dispensingUnit(), item.productClass(),
-                item.ordonnanceRequise(), item.g1ProductCode(), item.unitPriceMad(), item.id()).stream().findFirst();
+                item.ordonnanceRequise(), item.id()).stream().findFirst();
     }
 
     public Optional<MedicationEntity> setActive(UUID id, boolean active) {

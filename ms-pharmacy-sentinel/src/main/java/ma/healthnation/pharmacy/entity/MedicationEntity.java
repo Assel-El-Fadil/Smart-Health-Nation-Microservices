@@ -1,6 +1,5 @@
 package ma.healthnation.pharmacy.entity;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 /** Catalogue entry with a stable external system/code reference. */
@@ -16,7 +15,5 @@ public record MedicationEntity(
         String dispensingUnit,
         String productClass,
         boolean ordonnanceRequise,
-        boolean active,
-        String g1ProductCode,
-        BigDecimal unitPriceMad) {
+        boolean active) {
 }

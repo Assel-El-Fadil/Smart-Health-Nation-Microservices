@@ -158,6 +158,6 @@ class SalesImportServiceTest {
 
     private static MedicationEntity medication(String code, boolean active) {
         return new MedicationEntity(UUID.randomUUID(), ATC, code, "DCI " + code, "Marque " + code, "500 mg",
-                "comprimé", code, "boîte", "Analgésiques", false, active, null, null);
+                "comprimé", code, "boîte", "Analgésiques", false, active);
     }
 }
