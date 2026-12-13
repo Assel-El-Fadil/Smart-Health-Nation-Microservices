@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/layout/Layout";
 import RequireRole from "./auth/RequireRole";
@@ -19,9 +20,21 @@ import DemandesPage from "./pages/comite/DemandesPage";
 import DemandeDetailPage from "./pages/comite/DemandeDetailPage";
 import DecisionPage from "./pages/comite/DecisionPage";
 
+const IaComplicationsPage = lazy(() => import("./pages/chercheur/IaComplicationsPage"));
+
+const MedecinComplicationsPage = lazy(() => import("./complications/MedecinComplicationsPage"));
+
 export default function App() {
   return (
     <Routes>
+      <Route
+        path="/medecin/ia-complications"
+        element={
+          <Suspense fallback={<p role="status">Chargement de la page IA…</p>}>
+            <MedecinComplicationsPage />
+          </Suspense>
+        }
+      />
       <Route element={<Layout />}>
 
         {/* Espace Chercheur — accès libre après vérification du rôle */}
@@ -36,6 +49,14 @@ export default function App() {
             <Route path="projets/:id" element={<ProjetDetailPage />} />
             <Route path="cohortes" element={<CohortesPage />} />
             <Route path="extraction" element={<ExtractionPage />} />
+            <Route
+              path="ia-complications"
+              element={
+                <Suspense fallback={<p role="status">Chargement de la page IA…</p>}>
+                  <IaComplicationsPage />
+                </Suspense>
+              }
+            />
             <Route path="registres" element={<RegistresPage />} />
           </Route>
         </Route>

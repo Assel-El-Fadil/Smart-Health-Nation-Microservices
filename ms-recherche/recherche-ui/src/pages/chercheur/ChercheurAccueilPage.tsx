@@ -32,6 +32,9 @@ export default function ChercheurAccueilPage() {
             <Link className="btn btn-secondary" to="/chercheur/projets">
               Mes projets
             </Link>
+            <Link className="btn btn-secondary" to="/chercheur/ia-complications">
+              Modèle IA – Complications
+            </Link>
           </>
         }
       />

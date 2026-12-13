@@ -1,0 +1,6 @@
+# À superposer au fichier Compose local ou G3 pour activer les deux parcours.
+services:
+  ms-ia-complications:
+    environment:
+      ROLE_PREDICT: ${ROLE_PREDICT:-MEDECIN,CHERCHEUR}
+      ROLE_MODELS_READ: ${ROLE_MODELS_READ:-MEDECIN,CHERCHEUR}
