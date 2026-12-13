@@ -1,6 +1,8 @@
 import { type ReactNode } from "react";
+import { LogOut } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { MODE_DEMO } from "../../api/client";
+import { logout } from "../../auth/oidc";
 import { getUtilisateur } from "../../auth/token";
 import brandLogo from "../../assets/smart-health-nation-logo.png";
 import { useTheme } from "../../hooks/useTheme";
@@ -160,6 +162,18 @@ export default function Layout() {
               <span className="profile-caption">{isComite ? "Espace Comité" : "Espace Chercheur"}</span>
             </span>
           </div>
+          {!isComite && (
+            <button
+              type="button"
+              className="header-link"
+              aria-label="Déconnexion"
+              title="Déconnexion"
+              onClick={logout}
+            >
+              <LogOut aria-hidden="true" />
+              <span>Déconnexion</span>
+            </button>
+          )}
         </div>
       </header>
 
