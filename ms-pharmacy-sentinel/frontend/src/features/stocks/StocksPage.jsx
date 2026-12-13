@@ -14,6 +14,7 @@ import PharmacistDashboard from './PharmacistDashboard';
 import PharmacistShortagesPage from '../safety/pages/PharmacistShortagesPage';
 import PharmacovigilancePage from '../safety/pages/PharmacovigilancePage';
 import SalesImportPage from '../collecte/pages/SalesImportPage';
+import PharmacySchedulePage from './PharmacySchedulePage';
 import { pharmacistSales } from '../collecte/paths';
 import { pharmacistPharmacovigilance, pharmacistShortages } from '../safety/paths';
 import '../safety/safety.css';
@@ -23,6 +24,7 @@ import './pharmacist-workspace.css';
 
 const home = '/pharmacien';
 const legacyShortages = home + '/ruptures';
+const pharmacistSchedule = home + '/horaires';
 const pages = {
   [home]: { label: 'Tableau de bord', title: 'Tableau de bord de la pharmacie', icon: 'grid', Page: PharmacistDashboard },
   [home + '/dispensation']: { label: 'Dispensation', title: 'Délivrer une prescription', icon: 'pill', Page: DispensationPage,
@@ -37,11 +39,14 @@ const pages = {
     subtitle: 'Enregistrez un effet indésirable et consultez vos déclarations.' },
   [pharmacistSales]: { label: 'Import des ventes', title: 'Import des ventes', icon: 'upload', Page: SalesImportPage,
     subtitle: 'Importez les ventes quotidiennes et vérifiez leurs envois.' },
+  [pharmacistSchedule]: { label: 'Horaires et gardes', title: 'Horaires et gardes', icon: 'history', Page: PharmacySchedulePage,
+    subtitle: 'Gérez vos horaires habituels et proposez vos périodes de garde à validation.' },
 };
 
 const groups = [
   ['Pilotage', [home]], ['Dispensation', [home + '/dispensation']],
   ['Stock', [home + '/stocks', home + '/mouvements']],
+  ['Organisation', [pharmacistSchedule]],
   ['Sécurité sanitaire', [pharmacistShortages, pharmacistPharmacovigilance]],
   ['Collecte', [pharmacistSales]],
 ].map(([label, paths]) => [label, paths.map(href => ({ href, label: pages[href].label, icon: pages[href].icon }))]);

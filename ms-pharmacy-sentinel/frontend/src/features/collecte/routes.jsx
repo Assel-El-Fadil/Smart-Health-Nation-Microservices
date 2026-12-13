@@ -5,13 +5,15 @@ import { getAccessToken, getTokenClaims } from '../../shared/auth/session';
 import StatisticsPage from './pages/StatisticsPage';
 import SignalsPage from './pages/SignalsPage';
 import SentinelNetworkPage from './pages/SentinelNetworkPage';
-import { adminNetwork, adminSignals, adminStatistics } from './paths';
+import DutyRosterPage from './pages/DutyRosterPage';
+import { adminDuties, adminNetwork, adminSignals, adminStatistics } from './paths';
 import '../safety/safety.css';
 
 const routes = {
   [adminStatistics]: { title: 'Statistiques', Page: StatisticsPage },
   [adminSignals]: { title: 'Signaux sanitaires', Page: SignalsPage },
   [adminNetwork]: { title: 'Réseau sentinelle', Page: SentinelNetworkPage },
+  [adminDuties]: { title: 'Gardes à valider', Page: DutyRosterPage },
 };
 
 export default function renderCollecteRoute(path) {

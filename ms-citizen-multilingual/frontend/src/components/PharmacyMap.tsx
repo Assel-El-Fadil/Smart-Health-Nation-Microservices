@@ -10,6 +10,9 @@ export type PharmacyMapItem = {
   area: string;
   distance?: string;
   open: boolean | null;
+  onDuty?: boolean | null;
+  dutyUntil?: string | null;
+  openingHours?: { timezone: string; weekly: Record<string, { opens: string; closes: string }[]> } | null;
   isAvailable?: boolean | null;
   medicines: string[];
   latitude?: number | null;
@@ -24,6 +27,7 @@ type PharmacyMapProps = {
   openLabel: string;
   closedLabel: string;
   unknownLabel: string;
+  dutyLabel?: string;
 };
 
 type LocatedPharmacy = PharmacyMapItem & { latitude: number; longitude: number };
@@ -54,7 +58,7 @@ function pharmacyIcon(open: boolean | null, selected: boolean) {
   });
 }
 
-export default function PharmacyMap({ pharmacies, selectedId, onSelect, openLabel, closedLabel, unknownLabel }: PharmacyMapProps) {
+export default function PharmacyMap({ pharmacies, selectedId, onSelect, openLabel, closedLabel, unknownLabel, dutyLabel = "De garde" }: PharmacyMapProps) {
   const center: [number, number] = [35.5713, -5.3724];
   const locatedPharmacies = pharmacies.filter(
     (pharmacy): pharmacy is LocatedPharmacy =>
@@ -85,6 +89,7 @@ export default function PharmacyMap({ pharmacies, selectedId, onSelect, openLabe
                 <small className={pharmacy.open === true ? "popup-open" : pharmacy.open === false ? "popup-closed" : "popup-unknown"}>
                   {pharmacy.open === true ? openLabel : pharmacy.open === false ? closedLabel : unknownLabel}
                 </small>
+                {pharmacy.onDuty === true && <small className="popup-duty">{dutyLabel}</small>}
                 <em>{pharmacy.medicines.join(" · ")}</em>
               </div>
             </Popup>

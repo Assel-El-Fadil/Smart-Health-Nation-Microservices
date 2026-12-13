@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import APIRouter, HTTPException, Query
 
 from .container import get_container
@@ -13,13 +15,14 @@ def search_pharmacies(
     province_code: str | None = Query(default=None, max_length=32),
     medication_id: str | None = Query(default=None, max_length=64),
     on_duty: bool = False,
+    at: datetime | None = None,
 ) -> list[PharmacySummary]:
     """Return public pharmacy data supplied by the Sentinel adapter."""
     sentinel = get_container().sentinel
     try:
         return [
             PharmacySummary.model_validate(item)
-            for item in sentinel.pharmacies(province_code, medication_id, on_duty)
+            for item in sentinel.pharmacies(province_code, medication_id, on_duty, at)
         ]
     except SentinelUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

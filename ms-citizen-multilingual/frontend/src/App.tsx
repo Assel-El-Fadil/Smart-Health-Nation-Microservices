@@ -9,7 +9,7 @@ type AssistantSource = { document_id: string; title: string; chunk_index: number
 type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources: AssistantSource[]; pending?: string | null; action?: string | null; suggestions?: string[]; question?: string; language?: string | null };
 type TranslateTarget = "fr" | "ar" | "darija" | "zgh";
 type AlertItem = { alert_id: string; title: string; message: string; language: string; province_code: string; severity: string; published_at: string };
-type SentinelPharmacy = { pharmacy_id: string; name: string; address: string; province_code: string; latitude: number | null; longitude: number | null; is_on_duty: boolean | null; is_available: boolean | null };
+type SentinelPharmacy = { pharmacy_id: string; name: string; address: string; province_code: string; latitude: number | null; longitude: number | null; is_on_duty: boolean | null; is_open_now: boolean | null; duty_until: string | null; opening_hours: { timezone: string; weekly: Record<string, { opens: string; closes: string }[]> } | null; is_available: boolean | null };
 type SentinelMedication = { medication_id: string; display_name: string; active_ingredient: string | null; form: string | null; prescription_required: boolean | null };
 type Zone = { code: string; names: Record<string, string> };
 type NewsletterChannel = "sms" | "email";
@@ -272,7 +272,7 @@ type Copy = {
   featureAssistantTitle: string; featureAssistantText: string; publicInfo: string; alertsTitle: string; alertsLead: string;
   orientation: string; pharmaciesTitle: string;
   pharmaciesLead: string; demoData: string; searchPlaceholder: string; allCities: string; allMedicines: string;
-  openNow: string; results: string; sortDistance: string; medicinePlaceholder?: string; nearby?: string; locating?: string; locationError?: string; open: string; closed: string; noResultsTitle: string;
+  openNow: string; results: string; sortDistance: string; medicinePlaceholder?: string; nearby?: string; locating?: string; locationError?: string; open: string; closed: string; onDuty?: string; noResultsTitle: string;
   noResultsText: string; assistantOnline: string; assistantTitle: string; assistantGreeting: string;
   assistantHelp: string; assistantPlaceholder: string; assistantDisclaimer: string; send: string; help: string;
   stepQuestion: string; stepSearch: string; stepAnswer: string;
@@ -1260,6 +1260,7 @@ function LivePharmacies({ t, language }: { t: Copy; language: Language }) {
   const [medicationOptions, setMedicationOptions] = useState<SentinelMedication[]>([]);
   const [medicationLoading, setMedicationLoading] = useState(false);
   const [openOnly, setOpenOnly] = useState(false);
+  const [dutyOnly, setDutyOnly] = useState(false);
   const [sortNearby, setSortNearby] = useState(false);
   const [userLocation, setUserLocation] = useState<CitizenLocation | null>(null);
   const [locationBusy, setLocationBusy] = useState(false);
@@ -1305,6 +1306,7 @@ function LivePharmacies({ t, language }: { t: Copy; language: Language }) {
     const controller = new AbortController();
     const params = new URLSearchParams();
     if (medicationId) params.set("medication_id", medicationId);
+    if (dutyOnly) params.set("on_duty", "true");
     const suffix = params.toString() ? `?${params.toString()}` : "";
     setLoading(true);
     fetch(`/api/v1/citizen/pharmacies${suffix}`, { signal: controller.signal })
@@ -1322,7 +1324,10 @@ function LivePharmacies({ t, language }: { t: Copy; language: Language }) {
             city: cityName,
             area: parts.length > 1 ? parts.slice(0, -1).join(", ") : row.address,
             distance: "",
-            open: row.is_on_duty,
+            open: row.is_open_now,
+            onDuty: row.is_on_duty,
+            dutyUntil: row.duty_until,
+            openingHours: row.opening_hours,
             isAvailable: row.is_available,
             medicines: [],
             latitude: row.latitude,
@@ -1340,7 +1345,7 @@ function LivePharmacies({ t, language }: { t: Copy; language: Language }) {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [medicationId]);
+  }, [medicationId, dutyOnly]);
 
   function requestNearby() {
     setLocationError("");
@@ -1368,7 +1373,7 @@ function LivePharmacies({ t, language }: { t: Copy; language: Language }) {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const filtered = pharmacies.filter((pharmacy) =>
     (!normalizedQuery || `${pharmacy.name} ${pharmacy.area} ${pharmacy.city}`.toLocaleLowerCase().includes(normalizedQuery)) &&
-    (!city || pharmacy.city === city) && (!openOnly || pharmacy.open === true),
+    (!city || pharmacy.city === city) && (!openOnly || pharmacy.open === true) && (!dutyOnly || pharmacy.onDuty === true),
   );
   const ordered = [...filtered].sort((left, right) => {
     if (!sortNearby || !userLocation) return 0;
@@ -1383,10 +1388,10 @@ function LivePharmacies({ t, language }: { t: Copy; language: Language }) {
 
   return <section className="map-page">
     <div className="map-heading"><div><p className="eyebrow">{t.orientation}</p><h1>{t.pharmaciesTitle}</h1><p>{t.pharmaciesLead}</p></div><span className="demo-badge">Pharmacy Sentinel</span></div>
-    <div className="map-search"><span className="search-icon"><UiIcon name="search" size={19} /></span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchPlaceholder} /><span className="search-divider" /><select value={city} onChange={(event) => setCity(event.target.value)}><option value="">{t.allCities}</option>{cities.map((item) => <option key={item} value={item}>{item}</option>)}</select><input list={medicationListId} value={medicineQuery} onChange={(event) => setMedicineQuery(event.target.value)} placeholder={medicinePlaceholder} aria-label={medicinePlaceholder} aria-busy={medicationLoading} /><datalist id={medicationListId}>{medicationOptions.map((item) => <option key={item.medication_id} value={item.display_name} />)}</datalist><button type="button" className={openOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setOpenOnly((value) => !value)}>{t.openNow}</button><button type="button" className={sortNearby ? "filter-toggle selected" : "filter-toggle"} onClick={requestNearby} disabled={locationBusy}>{locationBusy ? locatingLabel : nearbyLabel}</button></div>
+    <div className="map-search"><span className="search-icon"><UiIcon name="search" size={19} /></span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchPlaceholder} /><span className="search-divider" /><select value={city} onChange={(event) => setCity(event.target.value)}><option value="">{t.allCities}</option>{cities.map((item) => <option key={item} value={item}>{item}</option>)}</select><input list={medicationListId} value={medicineQuery} onChange={(event) => setMedicineQuery(event.target.value)} placeholder={medicinePlaceholder} aria-label={medicinePlaceholder} aria-busy={medicationLoading} /><datalist id={medicationListId}>{medicationOptions.map((item) => <option key={item.medication_id} value={item.display_name} />)}</datalist><button type="button" className={openOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setOpenOnly((value) => !value)}>{t.openNow}</button><button type="button" className={dutyOnly ? "filter-toggle selected" : "filter-toggle"} onClick={() => setDutyOnly((value) => !value)}>De garde</button><button type="button" className={sortNearby ? "filter-toggle selected" : "filter-toggle"} onClick={requestNearby} disabled={locationBusy}>{locationBusy ? locatingLabel : nearbyLabel}</button></div>
     {error && <p className="sentinel-error" role="alert">Pharmacy Sentinel est momentanément indisponible.</p>}
     {locationError && <p className="sentinel-error" role="alert">{locationError}</p>}
-    <div className="map-layout"><aside className="pharmacy-results"><div className="results-header"><b>{loading ? "Chargement…" : `${ordered.length} ${t.results}`}</b><span>{sortNearby ? t.sortDistance : ""}</span></div>{ordered.map((pharmacy) => <button type="button" className={selected?.id === pharmacy.id ? "pharmacy-result selected" : "pharmacy-result"} key={pharmacy.id} onClick={() => setSelectedId(pharmacy.id)}><div className="pharmacy-photo"><UiIcon name="pharmacy" size={20} /></div><div className="pharmacy-content"><div className="result-top"><b>{pharmacy.name}</b><span>{pharmacy.distance}</span></div><p>{pharmacy.area}, {pharmacy.city}</p><span className={pharmacy.open === true ? "open-status" : "closed-status"}>{pharmacy.open === null ? "Horaires non fournis" : pharmacy.open ? t.open : t.closed}</span>{medicationId && <small>{medicationOptions.find((item) => item.medication_id === medicationId)?.display_name || medicineQuery}</small>}</div></button>)}{!loading && ordered.length === 0 && <div className="no-results"><span><UiIcon name="location" size={22} /></span><b>{t.noResultsTitle}</b><p>{error ? "Réessayez dans un instant." : t.noResultsText}</p></div>}</aside><PharmacyMap pharmacies={ordered} selectedId={selected?.id} onSelect={setSelectedId} openLabel={t.open} closedLabel={t.closed} unknownLabel="Horaires non fournis" /><div className="map-visual" aria-hidden="true"><div className="map-grid-lines" /></div></div>
+    <div className="map-layout"><aside className="pharmacy-results"><div className="results-header"><b>{loading ? "Chargement…" : `${ordered.length} ${t.results}`}</b><span>{sortNearby ? t.sortDistance : ""}</span></div>{ordered.map((pharmacy) => <button type="button" className={selected?.id === pharmacy.id ? "pharmacy-result selected" : "pharmacy-result"} key={pharmacy.id} onClick={() => setSelectedId(pharmacy.id)}><div className="pharmacy-photo"><UiIcon name="pharmacy" size={20} /></div><div className="pharmacy-content"><div className="result-top"><b>{pharmacy.name}</b><span>{pharmacy.distance}</span></div><p>{pharmacy.area}, {pharmacy.city}</p><span className={pharmacy.open === true ? "open-status" : "closed-status"}>{pharmacy.open === null ? "Horaires non fournis" : pharmacy.open ? t.open : t.closed}</span>{pharmacy.onDuty === true && <small className="duty-status">{t.onDuty || "De garde"}{pharmacy.dutyUntil ? ` · jusqu’au ${new Date(pharmacy.dutyUntil).toLocaleString()}` : ""}</small>}{medicationId && <small>{medicationOptions.find((item) => item.medication_id === medicationId)?.display_name || medicineQuery}</small>}</div></button>)}{!loading && ordered.length === 0 && <div className="no-results"><span><UiIcon name="location" size={22} /></span><b>{t.noResultsTitle}</b><p>{error ? "Réessayez dans un instant." : t.noResultsText}</p></div>}</aside><PharmacyMap pharmacies={ordered} selectedId={selected?.id} onSelect={setSelectedId} openLabel={t.open} closedLabel={t.closed} unknownLabel="Horaires non fournis" dutyLabel={t.onDuty || "De garde"} /><div className="map-visual" aria-hidden="true"><div className="map-grid-lines" /></div></div>
     <div className="pharmacy-join-trigger"><div><strong>{pharmacyApplicationCopy[language].title}</strong><span>{pharmacyApplicationCopy[language].lead}</span></div><button type="button" className="pharmacy-join-button" onClick={() => setShowIntegrationForm(true)}>{pharmacyApplicationCopy[language].cta}<span aria-hidden="true">→</span></button></div>{showIntegrationForm && <PharmacyIntegrationForm language={language} t={t} onClose={() => setShowIntegrationForm(false)} />}
   </section>;
 }

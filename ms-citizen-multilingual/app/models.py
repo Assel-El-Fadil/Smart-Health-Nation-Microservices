@@ -13,6 +13,16 @@ class SupportedLanguage(StrEnum):
     FR = "fr"
 
 
+class OpeningTimeSlot(BaseModel):
+    opens: str
+    closes: str
+
+
+class OpeningHoursSummary(BaseModel):
+    timezone: str
+    weekly: dict[str, list[OpeningTimeSlot]]
+
+
 class PharmacySummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -23,7 +33,9 @@ class PharmacySummary(BaseModel):
     latitude: float | None = None
     longitude: float | None = None
     is_on_duty: bool | None = None
-    opening_hours: str | None = None
+    is_open_now: bool | None = None
+    duty_until: datetime | None = None
+    opening_hours: OpeningHoursSummary | None = None
     is_available: bool | None = None
     availability_last_updated_at: datetime | None = None
 

@@ -32,6 +32,7 @@ class SentinelAdapter(Protocol):
         province_code: str | None = None,
         medication_id: str | None = None,
         on_duty: bool = False,
+        at: datetime | None = None,
     ) -> list[dict[str, Any]]: ...
 
     def medications(self, query: str) -> list[dict[str, Any]]: ...
@@ -80,13 +81,15 @@ class PharmacySentinelClient:
         province_code: str | None = None,
         medication_id: str | None = None,
         on_duty: bool = False,
+        at: datetime | None = None,
     ) -> list[dict[str, Any]]:
-        # The current public Sentinel contract has no opening-hours or on-duty
-        # fields. Avoid representing those unknown values as closed/open.
+        params: dict[str, str] = {}
+        if province_code:
+            params["province_code"] = province_code
         if on_duty:
-            return []
-
-        params = {"province_code": province_code} if province_code else None
+            params["on_duty"] = "true"
+        if at is not None:
+            params["at"] = at.isoformat()
         offices = self._get("/api/v1/sentinel/public/pharmacies", params)
         normalized = [
             {
@@ -96,8 +99,10 @@ class PharmacySentinelClient:
                 "province_code": row.get("province_code"),
                 "latitude": row.get("latitude"),
                 "longitude": row.get("longitude"),
-                "is_on_duty": None,
-                "opening_hours": None,
+                "is_on_duty": row.get("is_on_duty"),
+                "is_open_now": row.get("is_open_now"),
+                "duty_until": row.get("duty_until"),
+                "opening_hours": row.get("opening_hours"),
                 "is_available": None,
                 "availability_last_updated_at": None,
             }
@@ -239,7 +244,9 @@ class NullSentinelAdapter:
         province_code: str | None = None,
         medication_id: str | None = None,
         on_duty: bool = False,
+        at: datetime | None = None,
     ) -> list[dict[str, Any]]:
+        del province_code, medication_id, on_duty, at
         return []
 
     def medications(self, query: str) -> list[dict[str, Any]]:
