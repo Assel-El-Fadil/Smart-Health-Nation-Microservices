@@ -1,6 +1,7 @@
 package ma.healthnation.pharmacy.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,8 @@ import java.util.Map;
 import ma.healthnation.pharmacy.dto.StatsResponse;
 import ma.healthnation.pharmacy.repository.StatsRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 class PharmacyStatsServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-05T15:00:00Z");
@@ -87,6 +90,41 @@ class PharmacyStatsServiceTest {
 
         assertEquals("2026-11", data.get("periode"));
         assertEquals("boites", data.get("unite"));
+        assertEquals(120L, ((List<?>) data.get("valeurs")).get(((List<?>) data.get("categories")).indexOf("Fès-Meknès")));
+    }
+
+    @Test
+    void selectedSalesDateShowsCurrentMonthAmountsAndBatchesOfSelectedDay() {
+        var selectedDay = LocalDate.parse("2026-12-02");
+        var monthStart = LocalDate.parse("2026-12-01");
+        var today = LocalDate.parse("2026-12-05");
+        when(repository.salesByRegion(monthStart, today)).thenReturn(Map.of("FES-MEKNES", 42L));
+        when(repository.salesByClass(monthStart, today)).thenReturn(Map.of("Antalgiques", 42L));
+        when(repository.salesByMonth(LocalDate.parse("2026-07-01"), today)).thenReturn(Map.of("2026-12", 42L));
+        when(repository.batchesByStatus(selectedDay)).thenReturn(Map.of("ACCEPTED", 1L, "REJECTED", 2L));
+
+        var result = service.generate(selectedDay);
+
+        var regions = donnees(result, "ventes_par_region");
+        int fes = ((List<?>) regions.get("categories")).indexOf("Fès-Meknès");
+        assertEquals("2026-12", regions.get("periode"));
+        assertEquals(42L, ((List<?>) regions.get("valeurs")).get(fes));
+        assertEquals(List.of(42L), donnees(result, "consommation_par_classe").get("valeurs"));
+        assertEquals(Map.of("date", "2026-12", "valeur", 42L),
+                ((List<?>) donnees(result, "evolution_consommation").get("points")).getLast());
+        var imports = donnees(result, "importations_par_statut");
+        assertEquals("2026-12-02", imports.get("date"));
+        assertEquals(List.of(List.of("Réussies", 1L), List.of("Rejetées", 2L), List.of("En attente", 0L)),
+                imports.get("lignes"));
+        assertEquals("2026-12-04", donnees(result, "taux_participation").get("date"));
+    }
+
+    @Test
+    void rejectsFutureSalesDate() {
+        var exception = assertThrows(ResponseStatusException.class,
+                () -> service.generate(LocalDate.parse("2026-12-06")));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     }
 
     @Test
@@ -101,7 +139,11 @@ class PharmacyStatsServiceTest {
     }
 
     private Map<String, ?> donnees(String code) {
-        return service.generate().elements().stream().filter(element -> element.code().equals(code))
+        return donnees(service.generate(), code);
+    }
+
+    private Map<String, ?> donnees(StatsResponse response, String code) {
+        return response.elements().stream().filter(element -> element.code().equals(code))
                 .findFirst().orElseThrow().donnees();
     }
 }

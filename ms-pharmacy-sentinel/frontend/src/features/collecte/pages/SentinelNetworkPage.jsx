@@ -5,27 +5,24 @@ import Button from '../../../shared/ui/Button';
 import KpiStrip from '../../../shared/ui/KpiStrip';
 import DataTableCard, { useRegistryTable } from '../../../shared/ui/DataTableCard';
 import { callApi, errorMessage, regionLabels } from '../api';
+import { salesDay } from '../salesDates';
+import useSalesRefresh from '../useSalesRefresh';
 import '../collecte.css';
 
 const statusLabels = { ACCEPTED: 'Reçues', REJECTED: 'Rejetées', PENDING: 'En attente' };
 const date = new Intl.DateTimeFormat('fr-MA', { dateStyle: 'medium', timeZone: 'UTC' });
 
-function yesterday() {
-  const day = new Date();
-  day.setDate(day.getDate() - 1);
-  return day.toLocaleDateString('sv-SE');
-}
-
 /** Which active offices belong to the sentinel network, and which of them sent their sales for a day. */
 export default function SentinelNetworkPage({ token }) {
-  const [day, setDay] = useState(yesterday);
+  const [day, setDay] = useState(() => salesDay(1));
   const [query, setQuery] = useState('');
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState('');
   const [failure, setFailure] = useState('');
   const offices = useData(`/pharmacies?sector=PUBLIC&active=true&r=${revision}`, token);
   const members = useData(`/sentinel-network?r=${revision}`, token);
-  const batches = useData(`/sales/imports?date=${day}&r=${revision}`, token);
+  const [salesRevision] = useSalesRefresh();
+  const batches = useData(`/sales/imports?date=${day}&r=${revision}&salesRevision=${salesRevision}`, token);
 
   const publicCodes = new Set((offices.data || []).map(office => office.code));
   const enrolled = new Set((members.data || []).map(member => member.pharmacyCode).filter(code => publicCodes.has(code)));

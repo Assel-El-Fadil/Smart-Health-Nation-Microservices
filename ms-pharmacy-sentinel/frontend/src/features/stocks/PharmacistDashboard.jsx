@@ -5,6 +5,7 @@ import Icon from '../../shared/ui/Icon';
 import StatusBadge from '../../shared/ui/StatusBadge';
 import useData from '../../shared/hooks/useData';
 import { pharmacistSales } from '../collecte/paths';
+import useSalesRefresh from '../collecte/useSalesRefresh';
 import { pharmacistShortages } from '../safety/paths';
 import { dateLabel, movementLabels, stockPath, unitLabel } from './stockDisplay';
 import PharmacistActivity from './PharmacistActivity';
@@ -27,7 +28,8 @@ export default function PharmacistDashboard({ office, token }) {
   const stock = useData(`${path}?revision=${revision}`, token);
   const journal = useData(`${path}/movements?revision=${revision}`, token);
   const shortages = useData(`/shortages?status=REPORTED&limit=100&revision=${revision}`, token, office.code);
-  const sales = useData(`/pharmacist/offices/${encodeURIComponent(office.code)}/sales/imports?limit=100&revision=${revision}`, token);
+  const [salesRevision] = useSalesRefresh();
+  const sales = useData(`/pharmacist/offices/${encodeURIComponent(office.code)}/sales/imports?limit=100&revision=${revision}&salesRevision=${salesRevision}`, token);
   const tracked = (stock.data || []).filter(item => item.active && item.quantity != null);
   const missing = (stock.data || []).filter(item => item.active && item.quantity == null).length;
   const distribution = availability.map(([status, label, tone]) => ({

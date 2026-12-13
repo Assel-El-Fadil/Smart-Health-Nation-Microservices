@@ -7,21 +7,17 @@ import ImportFileField, { ImportSummary } from '../../../shared/ui/ImportFileFie
 import StatusBadge from '../../../shared/ui/StatusBadge';
 import { callApi, errorMessage } from '../api';
 import { parseSalesCsv } from '../salesCsv';
+import { salesDay } from '../salesDates';
+import { notifySalesImport } from '../useSalesRefresh';
 import '../collecte.css';
 
 const number = new Intl.NumberFormat('fr-MA');
 const statusLabels = { ACCEPTED: 'Acceptée', REJECTED: 'Rejetée', PENDING: 'En attente' };
 const example = 'system;code;quantite\nhttp://www.whocc.no/atc;N02BE01;42\nhttp://www.whocc.no/atc;J01CA04;7\n';
 
-function yesterday() {
-  const day = new Date();
-  day.setDate(day.getDate() - 1);
-  return day.toLocaleDateString('sv-SE');
-}
-
 export default function SalesImportPage({ token, office }) {
   const base = `/pharmacist/offices/${encodeURIComponent(office.code)}/sales/imports`;
-  const [salesDate, setSalesDate] = useState(yesterday);
+  const [salesDate, setSalesDate] = useState(() => salesDay(1));
   const [fileName, setFileName] = useState('');
   const [lines, setLines] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -80,6 +76,7 @@ export default function SalesImportPage({ token, office }) {
     } else {
       setFailure(errorMessage(response));
     }
+    if (outcome === 'ACCEPTED' || outcome === 'REJECTED') notifySalesImport(response.body.batch.id);
     setRevision(value => value + 1);
   }
 
@@ -96,7 +93,7 @@ export default function SalesImportPage({ token, office }) {
           <Icon name="download" /> Télécharger le modèle</Button>
       </div>
       <div className="import-sales-fields">
-        <label>Date des ventes<input type="date" value={salesDate} max={yesterday()} required
+        <label>Date des ventes<input type="date" value={salesDate} max={salesDay(1)} required
           onChange={event => { setSalesDate(event.target.value); reset(); }} /></label>
         <ImportFileField hint="Système de référence, code médicament et quantité" onChange={readFile} disabled={pending} />
       </div>
