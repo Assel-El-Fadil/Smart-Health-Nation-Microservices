@@ -1,7 +1,7 @@
 """Contrôles du lot 5 sur les FSE pharmacie publiées par la facturation AMO."""
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -88,7 +88,11 @@ def controler_dispensation(
     ]
     dispensations = [
         r for r in ressources
-        if r.get("resourceType") == "MedicationDispense" and r.get("id") == evenement.dispensation_id
+        if r.get("resourceType") == "MedicationDispense"
+        and (
+            r.get("id") == evenement.dispensation_id
+            or any(i.get("value") == evenement.dispensation_id for i in objets(r.get("identifier")))
+        )
     ]
     if len(patients) != 1 or len(dispensations) != 1:
         resultat.motif = "Patient ou dispensation introuvable ou ambigu dans le dossier DPI."
@@ -99,7 +103,10 @@ def controler_dispensation(
     statut = dispensation.get("status")
     remise = dispensation.get("whenHandedOver")
     try:
-        date_remise = datetime.fromisoformat(remise).date() if isinstance(remise, str) else None
+        instant = datetime.fromisoformat(remise) if isinstance(remise, str) else None
+        if instant is not None and instant.tzinfo is not None:
+            instant = instant.astimezone(timezone.utc)
+        date_remise = instant.date() if instant is not None else None
     except ValueError:
         date_remise = None
 
@@ -118,7 +125,7 @@ def controler_dispensation(
     praticiens = {
         ref.removeprefix("Practitioner/")
         for acteur in objets(dispensation.get("performer"))
-        if isinstance(ref := reference(acteur, "actor"), str) and ref.startswith("Practitioner/INPE-")
+        if isinstance(ref := reference(acteur, "actor"), str) and ref.startswith("Practitioner/") and ref.removeprefix("Practitioner/")
     }
     # L’exemple S4 renvoie seulement l’organisation. L’INPE du pharmacien reste alors inconnu.
     controles["praticien"] = evenement.inpe in praticiens if evenement.inpe and praticiens else None
