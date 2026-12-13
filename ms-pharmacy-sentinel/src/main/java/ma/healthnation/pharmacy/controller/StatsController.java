@@ -1,17 +1,20 @@
 package ma.healthnation.pharmacy.controller;
 
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Set;
 import java.util.stream.Stream;
 import ma.healthnation.pharmacy.dto.StatsResponse;
 import ma.healthnation.pharmacy.service.PharmacyStatsService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,11 +31,13 @@ class StatsController {
     }
 
     @GetMapping("/api/v1/sentinel/stats")
-    StatsResponse stats(@AuthenticationPrincipal Jwt jwt) {
+    StatsResponse stats(@AuthenticationPrincipal Jwt jwt,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                        LocalDate salesDate) {
         if (!StatsAccess.allows(jwt)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès aux statistiques refusé.");
         }
-        return stats.generate();
+        return salesDate == null ? stats.generate() : stats.generate(salesDate);
     }
 
     @ExceptionHandler(ResponseStatusException.class)
