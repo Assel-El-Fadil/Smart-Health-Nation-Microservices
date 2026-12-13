@@ -106,6 +106,7 @@ public class PharmacyScheduleService {
         for (Duty duty : published) {
             if (!duty.startsAt().isAfter(instant) && duty.endsAt().isAfter(instant)) {
                 onDuty = true;
+                openNow = true;
                 if (dutyUntil == null || duty.endsAt().isBefore(dutyUntil)) dutyUntil = duty.endsAt();
             }
         }

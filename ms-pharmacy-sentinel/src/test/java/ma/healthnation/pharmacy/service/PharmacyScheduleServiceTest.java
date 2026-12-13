@@ -1,6 +1,8 @@
 package ma.healthnation.pharmacy.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -30,19 +32,29 @@ class PharmacyScheduleServiceTest {
         when(repository.openingHours("P-001")).thenReturn(List.of(
                 new PharmacyScheduleRepository.OpeningSlot(1, "P-001", 1,
                         LocalTime.of(8, 0), LocalTime.of(18, 0), true, "pharmacien", updatedAt)));
-        var dutyEnd = Instant.parse("2026-12-14T12:00:00Z");
+        var dutyEnd = Instant.parse("2026-12-15T05:00:00Z");
         when(repository.publishedDuties("P-001")).thenReturn(List.of(
                 new PharmacyScheduleRepository.Duty(UUID.randomUUID(), "P-001",
                         Instant.parse("2026-12-14T08:00:00Z"), dutyEnd, DutyType.WEEKEND,
                         DutyStatus.PUBLISHED, "pharmacien", "admin", Instant.parse("2026-12-13T10:00:00Z"),
                         null, updatedAt, updatedAt)));
 
-        var status = new PharmacyScheduleService(repository)
-                .publicStatus("P-001", Instant.parse("2026-12-14T09:00:00Z"));
+        var service = new PharmacyScheduleService(repository);
+        var status = service.publicStatus("P-001", Instant.parse("2026-12-14T09:00:00Z"));
 
         assertTrue(status.isOpenNow());
         assertTrue(status.isOnDuty());
         assertEquals(dutyEnd, status.dutyUntil());
         assertEquals(1, status.openingHours().weekly().get("MONDAY").size());
+
+        assertTrue(service.publicStatus("P-001", dutyEnd.minusSeconds(1)).isOpenNow());
+        var afterDuty = service.publicStatus("P-001", dutyEnd);
+        assertFalse(afterDuty.isOnDuty());
+        assertFalse(afterDuty.isOpenNow());
+        assertNull(afterDuty.dutyUntil());
+
+        when(repository.openingHours("P-001")).thenReturn(List.of());
+        assertTrue(service.publicStatus("P-001", dutyEnd.minusSeconds(1)).isOpenNow());
+        assertNull(service.publicStatus("P-001", dutyEnd).isOpenNow());
     }
 }
