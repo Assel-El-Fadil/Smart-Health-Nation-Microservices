@@ -6,6 +6,8 @@ import { request } from '../../shared/api/request';
 import useData from '../../shared/hooks/useData';
 import { stockPath } from './stockDisplay';
 
+const mad = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'MAD' });
+
 function createDispensationId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -15,11 +17,13 @@ function createDispensationId() {
 }
 
 export default function DispensationPage({ office, token }) {
-  const stock = useData(stockPath(office), token);
+  const [stockRevision, setStockRevision] = useState(0);
+  const stock = useData(stockPath(office), token, undefined, stockRevision);
   const [patient, setPatient] = useState(null);
   const [prescriptions, setPrescriptions] = useState([]);
   const [selected, setSelected] = useState('');
   const [medicationId, setMedicationId] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [submission, setSubmission] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
@@ -30,8 +34,19 @@ export default function DispensationPage({ office, token }) {
   const available = stock.data?.filter(item => item.active && item.quantity > 0) || [];
 
   const product = available.find(item => item.medicationId === medicationId);
+  const missing = product ? [
+    !product.atcCode?.trim() && 'code ATC',
+    !product.g1ProductCode?.trim() && 'code produit G1',
+    product.unitPriceMad == null && 'prix unitaire en MAD',
+  ].filter(Boolean) : [];
+  const ready = product && !missing.length;
+  const quantityValue = Number(quantity);
+  const totalCents = ready && Number.isInteger(quantityValue) && quantityValue > 0
+    ? Math.round(product.unitPriceMad * 100) * quantityValue : null;
+  const overflow = totalCents > 999_999_999_999;
   const prescribedMax = line?.prescribedQuantity == null ? Infinity : Math.floor(line.prescribedQuantity);
   const maxQuantity = Math.min(prescribedMax, product?.quantity ?? Infinity);
+  const confirmDisabled = busy || (!submission && (!ready || overflow || maxQuantity < 1));
   const published = status?.publication === 'PUBLIEE';
   const pendingId = status?.publication === 'EN_ATTENTE' ? status.dispensationId : null;
   const step = status ? 3 : line ? 2 : patient ? 1 : 0;
@@ -83,6 +98,8 @@ export default function DispensationPage({ office, token }) {
     setPrescriptions([]);
     setSelected('');
     setMedicationId('');
+    setQuantity('');
+    setStockRevision(value => value + 1);
     setSubmission(null);
     setStatus(null);
     run(async () => {
@@ -97,10 +114,12 @@ export default function DispensationPage({ office, token }) {
 
   function confirm(event) {
     event.preventDefault();
+    if (confirmDisabled) return;
     const form = new FormData(event.currentTarget);
     const data = submission || {
       dispensationId: createDispensationId(), contextId: patient.contextId, prescriptionRef: selected,
       lines: [{ lineRef: line.lineRef, medicationId: form.get('medicationId'),
+        expectedBilling: { g1ProductCode: product.g1ProductCode, unitPriceMad: product.unitPriceMad },
         quantity: Number(form.get('quantity')), daysSupply: Number(form.get('daysSupply')) }],
     };
     setSubmission(data);
@@ -158,6 +177,7 @@ export default function DispensationPage({ office, token }) {
               <input type="radio" name="prescription" checked={selected === item.prescriptionRef} onChange={() => {
                 setSelected(item.prescriptionRef);
                 setMedicationId('');
+                setQuantity('');
               }} />
               <span><strong>{item.lines[0].name}</strong><small>{item.prescriptionRef}</small></span>
               <Icon name="next" />
@@ -202,15 +222,29 @@ export default function DispensationPage({ office, token }) {
               </select>
             </label>
             {product && <p className="dispensation-stock">En stock dans {office.code} <strong>{product.quantity} {product.unit}</strong></p>}
+            {missing.length > 0 && <p className="dispensation-error" role="alert">
+              À compléter dans le catalogue ({missing.join(', ')}). Demandez la mise à jour à l’administration, puis actualisez le stock.
+            </p>}
             <div className="dispensation-quantities">
               <label>Quantité remise<input name="quantity" type="number" required min="1" step="1"
+                value={quantity} onChange={event => setQuantity(event.target.value)}
                 max={Number.isFinite(maxQuantity) ? maxQuantity : undefined} /></label>
               <label>Jours de traitement<input name="daysSupply" type="number" required min="1" step="1" /></label>
             </div>
+            {ready && <div className="dispensation-coverage" aria-live="polite">
+              <span>Produit G1 · {product.g1ProductCode}</span>
+              <span>{mad.format(product.unitPriceMad)} par unité</span>
+              {overflow ? <strong>Montant supérieur à la limite G1</strong>
+                : <strong>Total facturé · {totalCents == null ? '—' : mad.format(totalCents / 100)}</strong>}
+            </div>}
           </fieldset>
           {submission && <p className="dispensation-empty">Utilisez la même confirmation pour vérifier le résultat de l’envoi.</p>}
           <div className="dispensation-actions">
-            <Button type="submit" variant="primary" disabled={busy || (!submission && (!product || maxQuantity < 1))}>
+            {!submission && <Button type="button" disabled={busy || stock.loading} onClick={() => {
+              setError('');
+              setStockRevision(value => value + 1);
+            }}>Actualiser le stock</Button>}
+            <Button type="submit" variant="primary" disabled={confirmDisabled}>
               {submission ? 'Reprendre la confirmation' : 'Confirmer la remise'} <Icon name="arrow" />
             </Button>
           </div>

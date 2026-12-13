@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
@@ -46,6 +47,19 @@ class DispensationClientsTest {
         assertEquals("CIP-TEST", result.view().lines().getFirst().medicationCode());
         assertEquals(new BigDecimal("2"), result.view().lines().getFirst().prescribedQuantity());
         assertEquals("{box}", result.quantityCode());
+        server.verify();
+    }
+
+    @Test
+    void refusesAnIdentityThatCannotBeBilledByG1() {
+        var identityClient = new DispensationClients(builder.build(),
+                new DispensationSettings("http://g1.example", DPI, null, Map.of(), Map.of(), Map.of()));
+        server.expect(requestTo("http://g1.example/api/v1/ins/match"))
+                .andRespond(withSuccess("""
+                        {"ins":"invalid/ins","droits_ouverts":false}
+                        """, MediaType.APPLICATION_JSON));
+        assertEquals(502, assertThrows(ResponseStatusException.class,
+                () -> identityClient.identify(jwt, Map.of("cnie", "DEMO1"))).getStatusCode().value());
         server.verify();
     }
 
