@@ -46,9 +46,13 @@ public class HttpIdentityInsClient implements IdentityInsClient {
 
     @Override
     public InsEligibility verify(String ins) {
+        return verify(ins, bearerToken());
+    }
+
+    public InsEligibility verify(String ins, String bearerToken) {
         String body;
         try {
-            body = fetch(ins);
+            body = fetch(ins, bearerToken);
             if (body == null || body.isBlank()) {
                 throw unavailable();
             }
@@ -62,11 +66,10 @@ public class HttpIdentityInsClient implements IdentityInsClient {
         }
     }
 
-    private String fetch(String ins) {
+    private String fetch(String ins, String bearerToken) {
         RestClient.RequestHeadersSpec<?> request = restClient.get()
                 .uri(baseUrl + "/api/v1/ins/{ins}", ins)
                 .header(CorrelationIdFilter.HEADER_NAME, correlationIdOrEmpty());
-        String bearerToken = bearerToken();
         if (bearerToken != null) {
             request = request.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
         }
