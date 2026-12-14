@@ -103,6 +103,12 @@ class TestAdaptateursDistants(unittest.TestCase):
 
     def test_pharmacie_v2_respecte_le_consentement_et_recherche_le_dossier_du_patient(self):
         dossier = json.loads((PAYLOADS / "g1-dpi-v2-pharmacie-demo.json").read_text())
+        self.enterContext(patch.dict("os.environ", {"FRAUDE_G4_FHIR_PATH": "/fhir/v1/mdp"}))
+        for entree in dossier["entry"]:
+            if entree["resource"]["resourceType"] == "MedicationDispense":
+                entree["resource"]["identifier"] = [{"value": entree["resource"]["id"]}]
+                entree["resource"]["id"] = "ressource-dpi-" + entree["resource"]["id"]
+
         repertoire = self.enterContext(TemporaryDirectory())
         historique = Path(repertoire) / "test.sqlite3"
         for accord in (False, True):
@@ -125,4 +131,4 @@ class TestAdaptateursDistants(unittest.TestCase):
             self.assertEqual(self.ouvrir.call_count, 2 if accord else 1)
             if accord:
                 dpi = self.ouvrir.call_args.args[0]
-                self.assertEqual(dpi.full_url, "https://g4.test/fhir/Patient/INS-0000000001/$everything")
+                self.assertEqual(dpi.full_url, "https://g4.test/fhir/v1/mdp/Patient/INS-0000000001/$everything")
