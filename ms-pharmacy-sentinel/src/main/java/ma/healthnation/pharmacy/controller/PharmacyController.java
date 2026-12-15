@@ -48,8 +48,14 @@ public class PharmacyController {
                                      @RequestParam(required = false) String provinceCode,
                                      @RequestParam(required = false) String regionCode,
                                      @RequestParam(required = false) Boolean active,
-                                     @RequestParam(defaultValue = "PUBLIC") PharmacySector sector) {
+                                     @RequestParam(defaultValue = "PUBLIC") PharmacySector sector,
+                                     @RequestParam(defaultValue = "false") boolean includePrivate) {
         requireAdmin(jwt);
+        if (includePrivate) {
+            // The administration's sentinel-network screen uses this explicit
+            // opt-in for local integration testing of approved private offices.
+            return service.list(q, provinceCode, regionCode, active, null);
+        }
         if (sector != PharmacySector.PUBLIC) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "La surveillance nominative est limitée aux pharmacies publiques.");

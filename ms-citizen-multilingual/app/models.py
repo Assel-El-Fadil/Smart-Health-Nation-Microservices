@@ -13,6 +13,16 @@ class SupportedLanguage(StrEnum):
     FR = "fr"
 
 
+class OpeningTimeSlot(BaseModel):
+    opens: str
+    closes: str
+
+
+class OpeningHoursSummary(BaseModel):
+    timezone: str
+    weekly: dict[str, list[OpeningTimeSlot]]
+
+
 class PharmacySummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -22,7 +32,11 @@ class PharmacySummary(BaseModel):
     province_code: str
     latitude: float | None = None
     longitude: float | None = None
-    is_on_duty: bool = False
+    is_on_duty: bool | None = None
+    is_open_now: bool | None = None
+    duty_until: datetime | None = None
+    opening_hours: OpeningHoursSummary | None = None
+    is_available: bool | None = None
     availability_last_updated_at: datetime | None = None
 
 
@@ -72,9 +86,9 @@ class UnsubscribeChallenge(BaseModel):
     request_id: str
     channel: Literal["email", "sms"]
     expires_in_seconds: int
-    delivery: Literal["simulated"]
-    # Only filled in when notification_provider_mode is "simulated", so the demo
-    # portal can show the code no e-mail or SMS actually carries.
+    delivery: Literal["simulated", "email"]
+    # Only filled for simulated delivery. A real e-mail OTP is never returned
+    # by the API.
     demo_code: str | None = None
 
 

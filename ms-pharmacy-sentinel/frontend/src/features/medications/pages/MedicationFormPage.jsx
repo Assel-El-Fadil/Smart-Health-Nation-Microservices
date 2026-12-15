@@ -34,6 +34,12 @@ function MedicationForm({ token, item, cancel }) {
   async function submit(event) {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget));
+    form.g1ProductCode = form.g1ProductCode.trim() || null;
+    form.unitPriceMad = form.unitPriceMad || null;
+    if ((form.g1ProductCode === null) !== (form.unitPriceMad === null)) {
+      setError('Renseignez le code produit G1 et le prix unitaire ensemble, ou laissez les deux champs vides.');
+      return;
+    }
     setPending(true);
     setError('');
     try {
@@ -57,6 +63,19 @@ function MedicationForm({ token, item, cancel }) {
       <fieldset className="drawer-section" disabled={pending} aria-labelledby="medication-presentation">
         <h3 id="medication-presentation">Composition et présentation</h3>
         <MedicationFields fields={presentation} item={item} />
+      </fieldset>
+      <fieldset className="drawer-section" disabled={pending} aria-labelledby="medication-billing">
+        <h3 id="medication-billing">Facturation G1</h3>
+        <p>Pour confirmer une remise, renseignez le code ATC et ces deux champs. Le tarif correspond à une unité de délivrance.</p>
+        <div className="drawer-grid">
+          <label>Code produit G1
+            <input name="g1ProductCode" maxLength={32} defaultValue={item?.g1ProductCode ?? ''} />
+          </label>
+          <label>Prix unitaire (MAD)
+            <input name="unitPriceMad" type="number" min="0" max="9999999999.99" step="0.01"
+              inputMode="decimal" defaultValue={item?.unitPriceMad ?? ''} />
+          </label>
+        </div>
       </fieldset>
       <div className="drawer-section">
         <h3>Dispensation</h3>

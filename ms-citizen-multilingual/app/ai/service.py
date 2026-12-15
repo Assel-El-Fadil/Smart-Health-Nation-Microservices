@@ -194,16 +194,13 @@ _CLARIFY_ALERTS = {
     ),
 }
 
-# A question about live data cannot be answered by the portal docs: the feed is
-# absent, so an empty page is not a verified empty result. These answers say
-# exactly that, in the script the citizen used, and never present the demo as
-# real data nor promise a release date.
+# The live feed contains only shortage candidates reviewed and escalated by the
+# Pharmacy Sentinel administration. An empty page therefore means that no
+# published candidate is currently available to the portal.
 _LIVE_ALERTS = {
     "fr": (
-        "Le portail ne reçoit pas encore de flux d'alertes en direct de Pharmacy "
-        "Sentinel. Une page vide ne permet donc pas de conclure qu'il n'y a aucune "
-        "alerte : le portail ne peut pas le vérifier aujourd'hui. Seules les alertes "
-        "validées et effectivement reçues y seraient affichées."
+        "Le portail récupère les alertes de rupture validées et transmises par "
+        "Pharmacy Sentinel. Il n'y a actuellement aucune alerte publiée à afficher."
     ),
     "ar": (
         "لا تتلقى البوابة بعد تدفقا مباشرا للتنبيهات من Pharmacy Sentinel. لذلك لا "
@@ -287,24 +284,25 @@ _LANGUAGE_SWITCH = {
 
 # The confirmation of a subscription must state the two facts a citizen needs:
 # every channel is active at once, and a matching validated alert creates a
-# notification afterwards (still simulated today).
+# notification afterwards. E-mail is real when SMTP is configured; SMS remains
+# simulated until an SMS provider is integrated.
 _SUBSCRIBE_NOTE = {
     "fr": (
         "À retenir : un abonnement est actif immédiatement, quel que soit le canal. "
         "Lorsqu'une alerte validée correspond à votre province, une notification est "
-        "créée ; les envois restent simulés aujourd'hui."
+        "créée ; l'e-mail est envoyé si SMTP est configuré, tandis que les envois SMS restent simulés."
     ),
     "ar": (
         "للتذكير: الاشتراك يصبح نشطا فورا، أيا كانت القناة. وعندما يصدر تنبيه مصادق عليه يطابق "
-        "إقليمك، ينشأ إشعار؛ والإرسال يبقى محاكى حاليا."
+        "إقليمك، ينشأ إشعار؛ يُرسل البريد الإلكتروني عند إعداد SMTP، بينما تبقى الرسائل القصيرة محاكاة."
     ),
     "darija": (
         "خلّي فبالك: الاشتراك كيولي نشط دغيا، أيا كانت القناة. وملي كيتنشر تنبيه مصادق عليه "
-        "كيطابق إقليمك، كيتصاوب إشعار؛ والإرسال مازال محاكى دابا."
+        "كيطابق إقليمك، كيتصاوب إشعار؛ الإيميل كيتصيفط إلا كان SMTP موجد، والرسائل القصيرة باقي محاكاة."
     ),
     "darija-latin": (
         "Khelli f balek: l abonnement kaywli actif dghya, aya qana kant. Mli kaytnachar tanbih "
-        "valide kaytabe9 iqlimk, kaytsayeb ishar; l irsal mazal simule daba."
+        "valide kaytabe9 iqlimk, kaytsayeb ishar; l email kaytsift ila SMTP mwejjed, w SMS mazal simule."
     ),
     "zgh": (
         "ⵃⴰⵟⵉ ⴳ ⵓⴱⴰⵍⵉⴽ: ⵓⵙⵙⵓⵜⵜⴳ ⵉⴳⴰ ⴰⵎⵙⵙⵓⴷⵙ ⵖⵉⵍⴰ. ⵎⵉ ⵉⴷⴷⵔ "
@@ -317,14 +315,13 @@ _SUBSCRIBE_NOTE = {
 # answer in the portal documents. Composing it here keeps one consultation
 # explanation and one subscription explanation from leaking into each other, and
 # lets a "both" reply state the active-at-once rule without quoting an unrelated
-# passage. The live-feed caveat prevents an empty page from being read as a
-# verified "no alert".
+# passage. The answer also explains that only reviewed Sentinel candidates are
+# displayed.
 _ALERTS_CONSULT = {
     "fr": (
         "Pour consulter les alertes, ouvrez la page Alertes du portail : elle affiche "
-        "les alertes validées reçues pour votre province. Le portail ne reçoit pas "
-        "encore de flux direct de Pharmacy Sentinel : une page vide ne prouve donc pas "
-        "qu'il n'y a aucune alerte, le portail ne peut pas le vérifier aujourd'hui."
+        "les alertes de rupture validées et transmises par Pharmacy Sentinel pour "
+        "votre province. Une page vide signifie qu'aucune alerte n'est actuellement publiée."
     ),
     "ar": (
         "للاطلاع على التنبيهات، افتح صفحة التنبيهات في البوابة: تعرض التنبيهات "
@@ -358,25 +355,25 @@ _ALERTS_SUBSCRIBE = {
         "aux alertes » : choisissez votre province, la langue de réception et le canal. "
         "L'abonnement est actif immédiatement, quel que soit le canal choisi. "
         "Lorsqu'une alerte validée correspond à votre province, une notification est "
-        "créée ; les envois SMS et e-mail restent simulés aujourd'hui."
+        "créée ; l'e-mail est envoyé si SMTP est configuré, tandis que les envois SMS restent simulés."
     ),
     "ar": (
         "لتلقي التنبيهات، افتح صفحة التنبيهات واضغط على «الاشتراك في التنبيهات»: "
         "اختر إقليمك ولغة الاستلام والقناة. الاشتراك يصبح نشطا فورا، أيا كانت القناة. "
-        "وعندما يصدر تنبيه مصادق عليه يطابق إقليمك، ينشأ إشعار؛ والإرسال بالرسائل "
-        "القصيرة والبريد الإلكتروني يبقى محاكى حاليا."
+        "وعندما يصدر تنبيه مصادق عليه يطابق إقليمك، ينشأ إشعار؛ يرسل البريد الإلكتروني "
+        "عند إعداد SMTP، بينما تبقى الرسائل القصيرة محاكاة."
     ),
     "darija": (
         "باش توصلك التنبيهات، حل صفحة التنبيهات وكليكي على «الاشتراك في التنبيهات»: "
         "ختار إقليمك، لغة الاستقبال والقناة. الاشتراك كيولي نشط دغيا، أيا كانت القناة. وملي "
-        "كيتنشر تنبيه مصادق عليه كيطابق إقليمك، كيتصاوب إشعار؛ والإرسال بالرسائل "
-        "القصيرة والإيميل مازال محاكى دابا."
+        "كيتنشر تنبيه مصادق عليه كيطابق إقليمك، كيتصاوب إشعار؛ الإيميل كيتصيفط إلا كان "
+        "SMTP موجد، والرسائل القصيرة مازال محاكاة."
     ),
     "darija-latin": (
         "Bach toslek les tanbihat, 7el safha «les alertes» w klik 3la «M'abonner aux "
         "alertes»: khtar iqlimk, lougha dyal l istiqbal w l qana. L abonnement kaywli "
         "actif dghya, aya qana kant. Mli kaytnachar tanbih valide kaytabe9 iqlimk, "
-        "kaytsayeb ishar; l irsal b SMS w email mazal simule daba."
+        "kaytsayeb ishar; l email kaytsift ila SMTP mwejjed, w l irsal b SMS mazal simule."
     ),
     "zgh": (
         "ⴰⴷ ⵜⴰⵡⴹⵏ ⵉⵙⵍⴰⵏ، ⵕⵥⵎ ⵜⴰⵙⵏⴰ «ⵉⵙⵍⴰⵏ» ⴷ ⵙⵙⵎⵔⵙ ⵜⵉⵔⵎⵜ «ⵙⵙⵓⵜⵜⴳ "

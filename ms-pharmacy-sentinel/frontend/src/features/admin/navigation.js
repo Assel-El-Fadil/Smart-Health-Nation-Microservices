@@ -1,7 +1,7 @@
-import { directory, privateOfficeImport } from '../officines/paths';
+import { directory, privateOfficeImport, privatePharmacyApplications } from '../officines/paths';
 import { catalog } from '../medications/paths';
 import { adminConsolidation } from '../safety/paths';
-import { adminNetwork, adminSignals, adminStatistics } from '../collecte/paths';
+import { adminDuties, adminNetwork, adminSignals, adminStatistics } from '../collecte/paths';
 
 export const adminHome = '/admin';
 
@@ -13,6 +13,7 @@ export const adminNavigation = [
     { href: directory, label: 'Pharmacies publiques', icon: 'shop', scope: 'public' },
   ]],
   ['Secteur privé', [
+    { href: privatePharmacyApplications, label: 'Demandes d’intégration', icon: 'users', scope: 'private' },
     { href: privateOfficeImport, aliases: [directory + '/importer'], label: 'Import des officines', icon: 'upload', scope: 'private' },
   ]],
   ['Référentiel commun', [
@@ -20,6 +21,7 @@ export const adminNavigation = [
   ]],
   ['Suivi et surveillance', [
     { href: adminNetwork, label: 'Réseau sentinelle', icon: 'users' },
+    { href: adminDuties, label: 'Gardes à valider', icon: 'history' },
     { href: adminStatistics, label: 'Statistiques', icon: 'grid' },
     { href: adminConsolidation, label: 'Ruptures par territoire', icon: 'pin' },
     { href: adminSignals, label: 'Signaux sanitaires', icon: 'warning' },

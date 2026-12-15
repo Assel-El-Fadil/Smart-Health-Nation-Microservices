@@ -7,7 +7,7 @@ from .ai.embedder import Embedder, build_embedder
 from .ai.rag import KnowledgeStore, MemoryKnowledgeStore, build_index
 from .ai.service import CitizenAssistant
 from .config import Settings, get_settings
-from .sentinel import HttpSentinelAdapter, NullSentinelAdapter, SentinelAdapter
+from .sentinel import NullSentinelAdapter, PharmacySentinelClient, SentinelAdapter
 from .storage.memory import (
     MemoryNotificationStore,
     MemoryPharmacyIntegrationStore,
@@ -39,8 +39,14 @@ class Container:
 
 def _build_sentinel(settings: Settings) -> SentinelAdapter:
     if settings.pharmacy_sentinel_base_url:
-        logger.info("Sentinel integration enabled at %s", settings.pharmacy_sentinel_base_url)
-        return HttpSentinelAdapter(settings)
+        logger.info(
+            "Pharmacy Sentinel client configured at %s",
+            settings.pharmacy_sentinel_base_url.rstrip("/"),
+        )
+        return PharmacySentinelClient(
+            settings.pharmacy_sentinel_base_url,
+            timeout_seconds=settings.pharmacy_sentinel_timeout_seconds,
+        )
     return NullSentinelAdapter()
 
 

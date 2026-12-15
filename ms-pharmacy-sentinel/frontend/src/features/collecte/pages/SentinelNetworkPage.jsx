@@ -5,30 +5,28 @@ import Button from '../../../shared/ui/Button';
 import KpiStrip from '../../../shared/ui/KpiStrip';
 import DataTableCard, { useRegistryTable } from '../../../shared/ui/DataTableCard';
 import { callApi, errorMessage, regionLabels } from '../api';
+import { salesDay } from '../salesDates';
+import useSalesRefresh from '../useSalesRefresh';
 import '../collecte.css';
 
 const statusLabels = { ACCEPTED: 'Reçues', REJECTED: 'Rejetées', PENDING: 'En attente' };
 const date = new Intl.DateTimeFormat('fr-MA', { dateStyle: 'medium', timeZone: 'UTC' });
 
-function yesterday() {
-  const day = new Date();
-  day.setDate(day.getDate() - 1);
-  return day.toLocaleDateString('sv-SE');
-}
-
 /** Which active offices belong to the sentinel network, and which of them sent their sales for a day. */
 export default function SentinelNetworkPage({ token }) {
-  const [day, setDay] = useState(yesterday);
+  const [day, setDay] = useState(() => salesDay(1));
   const [query, setQuery] = useState('');
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState('');
   const [failure, setFailure] = useState('');
-  const offices = useData(`/pharmacies?sector=PUBLIC&active=true&r=${revision}`, token);
+  // Explicit opt-in: include approved private offices as well as public offices
+  // so the integration flow can be verified from the administration portal.
+  const offices = useData(`/pharmacies?includePrivate=true&active=true&r=${revision}`, token);
   const members = useData(`/sentinel-network?r=${revision}`, token);
-  const batches = useData(`/sales/imports?date=${day}&r=${revision}`, token);
+  const [salesRevision] = useSalesRefresh();
+  const batches = useData(`/sales/imports?date=${day}&r=${revision}&salesRevision=${salesRevision}`, token);
 
-  const publicCodes = new Set((offices.data || []).map(office => office.code));
-  const enrolled = new Set((members.data || []).map(member => member.pharmacyCode).filter(code => publicCodes.has(code)));
+  const enrolled = new Set((members.data || []).map(member => member.pharmacyCode));
   const batchByOffice = Object.fromEntries([...(batches.data || [])]
     .sort((a, b) => (a.status === 'ACCEPTED' ? 1 : 0) - (b.status === 'ACCEPTED' ? 1 : 0))
     .map(batch => [batch.pharmacyCode, batch]));
@@ -55,16 +53,16 @@ export default function SentinelNetworkPage({ token }) {
   }
 
   return <AdminLayout compact title="Réseau sentinelle"
-    subtitle="Suivez l’inscription et les envois de ventes des pharmacies publiques actives.">
+    subtitle="Suivez l’inscription et les envois de ventes des pharmacies publiques et privées approuvées.">
     {offices.data && members.data && batches.data && <KpiStrip items={[
-      ['Pharmacies publiques actives', offices.data.length],
-      ['Pharmacies inscrites', enrolled.size],
+      ['Officines actives', offices.data.length],
+      ['Officines inscrites', enrolled.size],
       [`Envois reçus le ${selectedDate}`, reporting],
       ['Participation (%)', enrolled.size ? Math.round((100 * reporting) / enrolled.size) : 0],
     ]} />}
     <DataTableCard title="Participation à la collecte" note={`Journée du ${selectedDate}`}
       loading={offices.loading || members.loading} error={offices.error || members.error}
-      empty={!table.rows.length && (search ? 'Aucune pharmacie ne correspond à la recherche.' : 'Aucune pharmacie publique active.')}
+      empty={!table.rows.length && (search ? 'Aucune pharmacie ne correspond à la recherche.' : 'Aucune officine active.')}
       pagination={table.pagination}
       toolbar={<div className="admin-table-controls">
         <label>Rechercher une pharmacie<input type="search" value={query} placeholder="Nom, code ou région"
@@ -76,12 +74,13 @@ export default function SentinelNetworkPage({ token }) {
         {failure && <p className="feedback error" role="alert">{failure}</p>}
       </div>}>
         <table className="registry-table registry-table-compact admin-network-table">
-          <thead><tr><th scope="col">Pharmacie</th><th scope="col">Région</th><th scope="col">Inscription</th><th scope="col">Envoi des ventes</th><th scope="col">Actions</th></tr></thead>
+          <thead><tr><th scope="col">Pharmacie</th><th scope="col">Secteur</th><th scope="col">Région</th><th scope="col">Inscription</th><th scope="col">Envoi des ventes</th><th scope="col">Actions</th></tr></thead>
           <tbody>{table.rows.map(office => {
             const batch = batchByOffice[office.code];
             const member = enrolled.has(office.code);
             return <tr key={office.code}>
               <td><strong>{office.name}</strong><small>{office.code}</small></td>
+              <td>{office.sector === 'PUBLIC' ? 'Public' : 'Privé'}</td>
               <td>{regionLabels[office.regionCode] || office.regionCode}</td>
               <td><span className={`safety-status ${member ? 'accepted' : ''}`}>{member ? 'Inscrite' : 'Non inscrite'}</span></td>
               <td>{batch ? <span className={`safety-status ${batch.status.toLowerCase()}`}>{statusLabels[batch.status]}</span>

@@ -1,5 +1,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
+ARG VITE_G1_PORTAL_URL=http://localhost:5174
+ENV VITE_G1_PORTAL_URL=$VITE_G1_PORTAL_URL
 COPY package*.json ./
 RUN npm install
 COPY . .

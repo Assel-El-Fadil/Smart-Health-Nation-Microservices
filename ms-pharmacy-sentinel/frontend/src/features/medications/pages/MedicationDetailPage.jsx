@@ -26,6 +26,8 @@ export default function MedicationDetailPage({ token, id }) {
         ['Classe', item.productClass, true],
       ]} />
       <DetailSection title="Dispensation" fields={[
+        ['Code produit G1', item.g1ProductCode || 'Non renseigné'],
+        ['Prix unitaire', item.unitPriceMad == null ? 'Non renseigné' : item.unitPriceMad.toLocaleString('fr-FR', { style: 'currency', currency: 'MAD' })],
         ['Ordonnance requise', <PrescriptionBadge required={item.ordonnanceRequise} />],
       ]} />
     </>}
