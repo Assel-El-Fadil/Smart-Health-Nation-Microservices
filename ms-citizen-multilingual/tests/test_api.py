@@ -785,7 +785,8 @@ def test_public_endpoints_read_the_sentinel_adapter(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class FakeSentinel:
-        def pharmacies(self, province_code=None, medication_id=None, on_duty=False):
+        def pharmacies(self, province_code=None, medication_id=None, on_duty=False, at=None):
+            del medication_id, at
             return [
                 {
                     "pharmacy_id": "ph-1",

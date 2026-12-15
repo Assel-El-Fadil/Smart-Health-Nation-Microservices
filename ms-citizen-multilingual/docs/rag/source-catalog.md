@@ -16,7 +16,7 @@ Cette page inventorie les services du portail et indique, pour chacun, s'il est 
 | /api/v1/citizen/subscriptions | POST | IMPLEMENTÉ | Abonnement avec consentement (statut ACTIVE dès l'enregistrement, tous canaux), stocké en mémoire ou PostgreSQL |
 | /api/v1/citizen/subscriptions/{id} | DELETE | IMPLEMENTÉ | Retrait du consentement ; 404 si l'abonnement est inconnu |
 | /api/v1/citizen/channels/sms | POST | IMPLEMENTÉ | Envoi SMS simulé ; destination validée mais non conservée |
-| /api/v1/citizen/channels/notifications | POST | IMPLEMENTÉ | Notifications simulées vers les abonnements d'une province, filtrables par langue |
+| /api/v1/citizen/channels/notifications | POST | IMPLEMENTÉ | E-mails envoyés via SMTP si configuré ; SMS et autres canaux simulés, vers les abonnements d'une province, filtrables par langue |
 | /api/v1/citizen/assistant/chat | POST | IMPLEMENTÉ | RAG pgvector + Groq optionnel, repli local, refus hors périmètre et sources citées |
 | /api/v1/citizen/assistant/sources | GET | IMPLEMENTÉ | Liste les documents indexés et approuvés utilisés par le RAG |
 

@@ -5,6 +5,8 @@ import Button from '../../../shared/ui/Button';
 import DataFeedback from '../../../shared/ui/DataFeedback';
 import Icon from '../../../shared/ui/Icon';
 import RegionalSituationCard from '../components/RegionalSituationCard';
+import { salesDay } from '../salesDates';
+import useSalesRefresh from '../useSalesRefresh';
 import '../collecte.css';
 
 const number = new Intl.NumberFormat('fr-MA');
@@ -27,8 +29,9 @@ const topics = [
 const knownCodes = new Set(topics.flatMap(([, , codes]) => codes));
 
 export default function StatisticsPage({ token }) {
-  const [revision, setRevision] = useState(0);
-  const stats = useData(`/stats?r=${revision}`, token);
+  const [revision, refresh] = useSalesRefresh();
+  const [salesDate, setSalesDate] = useState(() => salesDay(1));
+  const stats = useData(`/stats?salesDate=${salesDate}&r=${revision}`, token);
   const elements = stats.data?.elements || [];
   const regionalShortages = elements.find(item => item.code === 'ruptures_par_region')?.donnees;
   const groups = topics.map(([id, label, codes]) => ({
@@ -39,7 +42,14 @@ export default function StatisticsPage({ token }) {
 
   return <AdminLayout compact title="Statistiques"
     subtitle="Consultez les indicateurs de collecte et de surveillance du réseau."
-    action={<Button disabled={stats.loading} onClick={() => setRevision(value => value + 1)}><Icon name="restore" />Actualiser</Button>}>
+    action={<Button disabled={stats.loading} onClick={refresh}><Icon name="restore" />Actualiser</Button>}>
+    <div className="admin-table-controls admin-standalone-controls">
+      <label>Date des ventes<input type="date" value={salesDate} max={salesDay()}
+        onChange={event => {
+          if (event.target.value && event.target.validity.valid) setSalesDate(event.target.value);
+        }} /></label>
+      <p className="safety-source-note">Les graphiques de ventes couvrent le mois choisi. Les statuts d’import concernent la journée choisie.</p>
+    </div>
     <DataFeedback state={stats} />
     {stats.data && <>
       <p className="safety-source-note">Mis à jour le {new Date(stats.data.genere_le).toLocaleString('fr-MA')}</p>

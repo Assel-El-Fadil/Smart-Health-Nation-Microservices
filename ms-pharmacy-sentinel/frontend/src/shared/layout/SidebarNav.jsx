@@ -19,6 +19,7 @@ export default function SidebarNav({ expanded, groups, subtitle = "Administratio
       { label: 'Statistiques', href: '/admin/statistiques', icon: 'grid', group: 'collecte' },
     ] : []),
     ...(pharmacist ? [
+      { label: 'Horaires et gardes', href: '/pharmacien/horaires', icon: 'history' },
       { label: 'Mes ruptures', href: '/pharmacien/securite-sanitaire/ruptures', icon: 'pill' },
       { label: 'Pharmacovigilance', href: '/pharmacien/securite-sanitaire/pharmacovigilance', icon: 'bell' },
     ] : []),

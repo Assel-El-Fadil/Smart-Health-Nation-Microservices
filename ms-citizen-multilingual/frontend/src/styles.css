@@ -760,6 +760,7 @@ summary:focus-visible {
 .result-top span { color: var(--color-text-muted); font-size: 0.78rem; white-space: nowrap; }
 .pharmacy-content p { margin: 0.3rem 0 0.4rem; color: var(--color-text-secondary); font-size: 0.8rem; }
 .open-status, .closed-status { display: inline-block; margin-inline-end: 0.45rem; color: #0f7a5a; font-size: 0.73rem; font-weight: 800; }
+.duty-status { display: block; color: #b45b00 !important; font-weight: 800; }
 .closed-status { color: var(--color-warning); }
 .pharmacy-content small { color: var(--color-text-muted); font-size: 0.72rem; }
 .no-results { padding: 2.5rem 1.5rem; color: var(--color-text-secondary); text-align: center; }
@@ -820,6 +821,7 @@ summary:focus-visible {
 .pharmacy-popup span, .pharmacy-popup em { color: var(--color-text-secondary); font-size: 0.78rem; font-style: normal; }
 .pharmacy-popup small { font-weight: 800; }
 .popup-open { color: #0f7a5a; }
+.popup-duty { color: #b45b00; font-weight: 800; }
 .popup-closed { color: var(--color-warning); }
 .map-empty-overlay {
   position: absolute;

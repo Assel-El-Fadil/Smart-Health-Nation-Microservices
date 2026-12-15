@@ -7,31 +7,27 @@
 
 ## Après la remise — Kafka
 
-Topic par défaut `g2.dispensation.completed`, clé `pres-108`. Le même événement est destiné à G1 et G4. Voici un exemple fictif.
+Sentinel publie un `MedicationDispense` par ligne de délivrance. Le secteur de l’officine détermine le topic et l’en-tête. La clé Kafka est `prescriptionRef` (par exemple `pres-108`).
 
-```json
-{
-  "resourceType": "MedicationDispense",
-  "identifier": [{
-    "system": "urn:healthnation:pharmacy:dispensation",
-    "value": "40a97a7a-482b-4d83-89a4-2bb2cd69305c-1"
-  }],
-  "status": "completed",
-  "authorizingPrescription": [{"reference": "MedicationRequest/pres-108"}],
-  "performer": [{
-    "actor": {"reference": "Practitioner/INPE000000087"},
-    "onBehalfOf": {"reference": "Organization/PHARM-TET-012"}
-  }],
-  "whenHandedOver": "2026-12-06T10:15:00Z",
-  "quantity": {"value": 30},
-  "medicationCodeableConcept": {
-    "text": "Amlodipine 5 mg comprimé",
-    "coding": [{"system": "http://www.whocc.no/atc", "code": "C08CA01"}]
-  },
-  "daysSupply": {"value": 30}
-}
-```
+| Secteur | Topic par défaut | En-tête `pharmacy-sector` |
+|---|---|---|
+| Privé | `g2.dispensation.private.completed` | `PRIVATE` |
+| Public | `g4.dispensation.public.completed` | `PUBLIC` |
 
-- **G4** — Retrouve le patient par la prescription, déduplique la délivrance et enregistre la quantité réellement remise.
-- **G1** — Retrouve le bénéficiaire par la prescription avec un accès autorisé à G4, vérifie les droits et crée une FSE lorsque le patient est éligible. Le JSON ne transmet ni INS, ni CIN, ni code facturable, ni prix. Le mécanisme de résolution de l’INS et la provenance des données de facturation restent à valider avec G1 et G4.
-- **Les deux groupes** — Utilisent des groupes de consommateurs distincts et dédupliquent `identifier[0].value`. Sentinel expose l’accusé de publication Kafka. Le résultat DPI et le résultat de facturation demandent chacun un retour du consommateur concerné.
+Le [JSON fictif complet](src/test/resources/medication-dispense-g1.json) sert aussi au test de contrat des deux secteurs. Dans cet exemple, 30 unités remises à 12,50 MAD représentent 375,00 MAD. Le code de démonstration `G1-PRD-000123` doit être remplacé par la référence convenue avec G1 pour le produit et le conditionnement concernés.
+
+| Information | Champ à lire |
+|---|---|
+| Identifiant de ligne | `identifier[0].value` vaut `<dispensationId>-1` pour la remise d’une seule ligne |
+| INS du bénéficiaire | `subject.identifier.value` avec `system = urn:ma:ins`, issu de l’identification G1 |
+| Ordonnance | `authorizingPrescription[0].reference` au format `MedicationRequest/<prescriptionRef>` |
+| Pharmacien et officine | `performer[0].actor.reference` contient `Practitioner/<INPE>` et `onBehalfOf.reference` contient `Organization/<code>` |
+| Date, quantité, durée | `whenHandedOver` en UTC, `quantity.value` en unités remises, `daysSupply.value` en jours |
+| Médicament | `medicationCodeableConcept.coding[0]` conserve l’ATC attendu par G4. G1 sélectionne le `coding` de système `urn:g1:produit` pour lire le code facturable. |
+| Prix et montant | Dans l’extension `urn:healthnation:facturation`, les sous-extensions `unitPrice` et `totalAmount` portent chacune `valueMoney.value` et `valueMoney.currency = MAD`. |
+
+G1 utilise directement `totalAmount` pour le montant facturé de cette ligne. Il lui reste à vérifier les droits, la correspondance du produit et la création de la FSE côté consommateur. G4 peut continuer à retrouver le patient par l’ordonnance.
+
+Chaque groupe consomme avec son propre groupe Kafka et déduplique sur `identifier[0].value`. Plusieurs remises peuvent partager une clé d’ordonnance. Un rejeu renvoie le JSON déjà enregistré, même après changement de tarif. Les anciens messages restent au format initial.
+
+L’INS figure désormais dans les deux topics et dans l’outbox. Réserver leur accès aux consommateurs autorisés et éviter les traces contenant le corps du message. La CIN et le jeton du pharmacien restent absents du JSON.

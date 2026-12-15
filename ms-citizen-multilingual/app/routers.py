@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Query
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, Query
 
 from .container import get_container
 from .models import AlertSummary, MedicationSummary, PharmacySummary, ZoneInfo
+from .sentinel import SentinelUnavailable
 from .zones import ZONES
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["citizen"])
@@ -12,22 +15,29 @@ def search_pharmacies(
     province_code: str | None = Query(default=None, max_length=32),
     medication_id: str | None = Query(default=None, max_length=64),
     on_duty: bool = False,
+    at: datetime | None = None,
 ) -> list[PharmacySummary]:
     """Return public pharmacy data supplied by the Sentinel adapter."""
     sentinel = get_container().sentinel
-    return [
-        PharmacySummary.model_validate(item)
-        for item in sentinel.pharmacies(province_code, medication_id, on_duty)
-    ]
+    try:
+        return [
+            PharmacySummary.model_validate(item)
+            for item in sentinel.pharmacies(province_code, medication_id, on_duty, at)
+        ]
+    except SentinelUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/medications", response_model=list[MedicationSummary])
 def search_medications(query: str = Query(min_length=2, max_length=120)) -> list[MedicationSummary]:
     """Search the public medication catalog through the Sentinel adapter."""
-    return [
-        MedicationSummary.model_validate(item)
-        for item in get_container().sentinel.medications(query)
-    ]
+    try:
+        return [
+            MedicationSummary.model_validate(item)
+            for item in get_container().sentinel.medications(query)
+        ]
+    except SentinelUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/alerts", response_model=list[AlertSummary])
@@ -37,10 +47,13 @@ def list_public_alerts(
 ) -> list[AlertSummary]:
     """List validated and published alerts only."""
     sentinel = get_container().sentinel
-    return [
-        AlertSummary.model_validate(item)
-        for item in sentinel.alerts(language, province_code)
-    ]
+    try:
+        return [
+            AlertSummary.model_validate(item)
+            for item in sentinel.alerts(language, province_code)
+        ]
+    except SentinelUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/zones", response_model=list[ZoneInfo])

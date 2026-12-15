@@ -84,6 +84,11 @@ class VerificationStore:
             del self._items[request_id]
             return challenge
 
+    def revoke(self, request_id: str) -> None:
+        """Invalidate a code when its delivery attempt fails."""
+        with self._lock:
+            self._items.pop(request_id, None)
+
     def clear(self) -> None:
         with self._lock:
             self._items.clear()

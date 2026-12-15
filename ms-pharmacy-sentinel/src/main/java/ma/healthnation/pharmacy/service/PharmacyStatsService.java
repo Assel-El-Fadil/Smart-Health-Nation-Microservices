@@ -15,8 +15,10 @@ import ma.healthnation.pharmacy.dto.StatsResponse;
 import ma.healthnation.pharmacy.dto.StatsResponse.Element;
 import ma.healthnation.pharmacy.repository.StatsRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Builds the 21 indicators of the pharmacy-stats-v2 catalogue, always all of them and in catalogue order.
@@ -49,15 +51,22 @@ public class PharmacyStatsService {
 
     @Transactional(readOnly = true)
     public StatsResponse generate() {
+        return generate(null);
+    }
+
+    @Transactional(readOnly = true)
+    public StatsResponse generate(LocalDate salesDate) {
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, ZONE);
+        if (salesDate != null && salesDate.isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La date des ventes ne peut pas être dans le futur.");
+        }
         LocalDate referenceDay = today.minusDays(1);
         YearMonth currentMonth = YearMonth.from(today);
         YearMonth lastMonth = currentMonth.minusMonths(1);
         Instant monthStart = currentMonth.atDay(1).atStartOfDay(ZONE).toInstant();
         YearMonth firstHistoryMonth = currentMonth.minusMonths(HISTORY_MONTHS);
         String period = currentMonth.format(MONTH);
-        String lastPeriod = lastMonth.format(MONTH);
 
         var elements = new ArrayList<Element>();
         long sentinels = stats.countSentinels();
@@ -91,28 +100,32 @@ public class PharmacyStatsService {
                 months(stats.shortagesByMonth(firstHistoryMonth.atDay(1).atStartOfDay(ZONE).toInstant()),
                         firstHistoryMonth, lastMonth), "nombre"));
 
-        LocalDate lastMonthStart = lastMonth.atDay(1);
-        LocalDate lastMonthEnd = lastMonth.atEndOfMonth();
-        Map<String, Object> sales = byRegion(stats.salesByRegion(lastMonthStart, lastMonthEnd));
-        sales.put("periode", lastPeriod);
+        LocalDate salesDay = salesDate == null ? referenceDay : salesDate;
+        YearMonth salesMonth = salesDate == null ? lastMonth : YearMonth.from(salesDate);
+        LocalDate salesMonthStart = salesMonth.atDay(1);
+        LocalDate salesMonthEnd = salesMonth.equals(currentMonth) ? today : salesMonth.atEndOfMonth();
+        String salesPeriod = salesMonth.format(MONTH);
+        Map<String, Object> sales = byRegion(stats.salesByRegion(salesMonthStart, salesMonthEnd));
+        sales.put("periode", salesPeriod);
         elements.add(bars("ventes_par_region", "Ventes pharmaceutiques par région", sales, "boites"));
 
-        Map<String, Object> classes = topClasses(stats.salesByClass(lastMonthStart, lastMonthEnd));
-        classes.put("periode", lastPeriod);
+        Map<String, Object> classes = topClasses(stats.salesByClass(salesMonthStart, salesMonthEnd));
+        classes.put("periode", salesPeriod);
         elements.add(bars("consommation_par_classe", "Consommation par classe thérapeutique", classes, "boites"));
 
+        YearMonth firstSalesMonth = salesMonth.minusMonths(HISTORY_MONTHS - 1);
         elements.add(curve("evolution_consommation", "Évolution mensuelle des ventes",
-                months(stats.salesByMonth(firstHistoryMonth.atDay(1), lastMonthEnd), firstHistoryMonth, lastMonth),
+                months(stats.salesByMonth(firstSalesMonth.atDay(1), salesMonthEnd), firstSalesMonth, salesMonth),
                 "boites"));
 
-        Map<String, Long> batches = stats.batchesByStatus(referenceDay);
+        Map<String, Long> batches = stats.batchesByStatus(salesDay);
         elements.add(element("importations_par_statut", "Importations par statut", "tableau", ordered(
                 "colonnes", List.of("Statut", "Nombre"),
                 "lignes", List.of(
                         List.of("Réussies", batches.getOrDefault("ACCEPTED", 0L)),
                         List.of("Rejetées", batches.getOrDefault("REJECTED", 0L)),
                         List.of("En attente", batches.getOrDefault("PENDING", 0L))),
-                "date", referenceDay.toString())));
+                "date", salesDay.toString())));
 
         elements.add(element("anomalies_detectees", "Signaux sanitaires détectés", "kpi", ordered(
                 "valeur", stats.countSignalsSince(monthStart), "unite", "nombre", "periode", period)));
