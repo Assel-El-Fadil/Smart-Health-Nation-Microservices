@@ -26,8 +26,8 @@ _JWT_AUDIENCE_DEFAUT = "platform-api"
 _ROLES_CLAIM_DEFAUT = "roles"
 
 # --- Rôles attendus par endpoint -------------------------------------------
-_ROLE_PREDICT_DEFAUT = "medecin"          # POST /predict
-_ROLE_MODELS_READ_DEFAUT = "medecin"      # GET  /models
+_ROLE_PREDICT_DEFAUT = "MEDECIN,CHERCHEUR"  # POST /predict
+_ROLE_MODELS_READ_DEFAUT = "MEDECIN,CHERCHEUR"  # GET  /models
 _ROLE_MODELS_TRAIN_DEFAUT = "SUPER_ADMIN"  # POST /models/train
 
 # --- Eureka -----------------------------------------------------------------

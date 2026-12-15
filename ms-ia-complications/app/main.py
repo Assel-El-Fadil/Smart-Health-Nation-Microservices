@@ -4,8 +4,8 @@ Les endpoints métier sont servis sous le préfixe plateforme
 ``/api/v1/complications`` (la gateway ne réécrit pas le chemin) et protégés par
 JWT + rôle :
 
-- ``POST /api/v1/complications/predict``      : rôle ROLE_PREDICT (medecin)
-- ``GET  /api/v1/complications/models``       : rôle ROLE_MODELS_READ (medecin)
+- ``POST /api/v1/complications/predict``      : rôle ROLE_PREDICT (MEDECIN ou CHERCHEUR)
+- ``GET  /api/v1/complications/models``       : rôle ROLE_MODELS_READ (MEDECIN ou CHERCHEUR)
 - ``POST /api/v1/complications/models/train`` : rôle ROLE_MODELS_TRAIN (SUPER_ADMIN)
 
 ``/health``, ``/ready`` et ``/info`` restent publics (healthcheck Docker +

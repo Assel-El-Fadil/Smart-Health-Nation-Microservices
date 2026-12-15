@@ -55,6 +55,16 @@ spring:
 facturation:
   kafka:
     enabled: ${FACTURATION_KAFKA_ENABLED:false}
+    dispensation:
+      enabled: ${FACTURATION_DISPENSATION_ENABLED:false}
+      topics: ${FACTURATION_DISPENSATION_TOPICS:g2.dispensation.private.completed,g4.dispensation.public.completed}
+      group-id: ${FACTURATION_DISPENSATION_GROUP_ID:ms-facturation-amo-dispensation}
+      offset-reset: ${FACTURATION_DISPENSATION_OFFSET_RESET:latest}
+      dlt: ${FACTURATION_DISPENSATION_DLT:g1.dispensation.rejetee}
+      token-url: ${FACTURATION_DISPENSATION_TOKEN_URL:}
+      client-id: ${FACTURATION_DISPENSATION_CLIENT_ID:}
+      client-secret: ${FACTURATION_DISPENSATION_CLIENT_SECRET:}
+      dpi-url: ${FACTURATION_DISPENSATION_DPI_URL:}
     topics:
       fse-validee: ${KAFKA_TOPIC_FSE_VALIDEE:fse.validee}
       paiement-ordonne: ${KAFKA_TOPIC_PAIEMENT_ORDONNE:paiement.ordonne}

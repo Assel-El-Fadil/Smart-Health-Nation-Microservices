@@ -125,6 +125,12 @@ def test_jeton_expire_retourne_401():
 # --- 403 : jeton valide mais rôle insuffisant ------------------------------
 
 
+@pytest.mark.parametrize("methode,chemin", ROUTES_PROTEGEES)
+def test_comite_seul_ne_peut_pas_utiliser_le_modele(methode, chemin):
+    headers = {"Authorization": f"Bearer {_jeton(['COMITE_RECHERCHE'])}"}
+    assert client.request(methode, chemin, headers=headers).status_code == 403
+
+
 def test_mauvais_role_retourne_403():
     reponse = client.post(
         f"{ROUTE_PREFIX}/predict",
@@ -140,10 +146,11 @@ def test_aucun_role_retourne_403():
     assert reponse.status_code == 403
 
 
-def test_train_refuse_medecin_mais_accepte_super_admin():
-    medecin = {"Authorization": f"Bearer {_jeton(['MEDECIN'])}"}
+@pytest.mark.parametrize("role", ["MEDECIN", "CHERCHEUR"])
+def test_train_refuse_utilisateur_mais_accepte_super_admin(role):
+    utilisateur = {"Authorization": f"Bearer {_jeton([role])}"}
     super_admin = {"Authorization": f"Bearer {_jeton(['SUPER_ADMIN'])}"}
-    assert client.post(f"{ROUTE_PREFIX}/models/train", headers=medecin).status_code == 403
+    assert client.post(f"{ROUTE_PREFIX}/models/train", headers=utilisateur).status_code == 403
     # Bon rôle : la requête franchit la sécurité (422 faute de corps, mais ni 401 ni 403).
     assert client.post(f"{ROUTE_PREFIX}/models/train", headers=super_admin).status_code not in (401, 403)
 
@@ -151,19 +158,20 @@ def test_train_refuse_medecin_mais_accepte_super_admin():
 # --- 200 : jeton valide et bon rôle ----------------------------------------
 
 
-def test_bon_role_retourne_200():
+@pytest.mark.parametrize("role", ["medecin", "CHERCHEUR"])
+def test_bon_role_retourne_200(role):
     reponse = client.get(
-        f"{ROUTE_PREFIX}/models", headers={"Authorization": f"Bearer {_jeton(['medecin'])}"}
+        f"{ROUTE_PREFIX}/models", headers={"Authorization": f"Bearer {_jeton([role])}"}
     )
     assert reponse.status_code == 200
     assert "modeles" in reponse.json()
 
 
-def test_predict_bon_role_retourne_200():
-    # Rôle medecin + variables cliniques valides : la prédiction s'exécute (200).
+@pytest.mark.parametrize("role", ["medecin", "CHERCHEUR"])
+def test_predict_bon_role_retourne_200(role):
     reponse = client.post(
         f"{ROUTE_PREFIX}/predict",
-        headers={"Authorization": f"Bearer {_jeton(['medecin'])}"},
+        headers={"Authorization": f"Bearer {_jeton([role])}"},
         json={"patient_id": "PAT-TEST", "features": FEATURES_VALIDES},
     )
     assert reponse.status_code == 200

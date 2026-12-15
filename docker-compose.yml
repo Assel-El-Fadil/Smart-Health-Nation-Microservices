@@ -618,8 +618,8 @@ services:
       IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
       ROLES_CLAIM: ${ROLES_CLAIM:-roles}
-      ROLE_PREDICT: ${ROLE_PREDICT:-medecin}
-      ROLE_MODELS_READ: ${ROLE_MODELS_READ:-medecin}
+      ROLE_PREDICT: ${ROLE_PREDICT:-MEDECIN,CHERCHEUR}
+      ROLE_MODELS_READ: ${ROLE_MODELS_READ:-MEDECIN,CHERCHEUR}
       ROLE_MODELS_TRAIN: ${ROLE_MODELS_TRAIN:-SUPER_ADMIN}
       EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
       EUREKA_URL: ${EUREKA_URL:-http://service-registry:8761/eureka/}
