@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Orchestrates POST /api/v1/fse/pharmacy. All external calls happen outside JDBC transactions;
@@ -94,6 +95,20 @@ public class PostFsePharmacyService {
     }
 
     public PharmacyFseResponse submit(PharmacyDispensationRequest request, String idempotencyKey) {
+        return submit(request, idempotencyKey, null);
+    }
+
+    public record DispensationVerification(InsEligibility eligibility, PrescriptionVerification prescription) {
+    }
+
+    public PharmacyFseResponse submitFromKafka(PharmacyDispensationRequest request,
+                                               Supplier<DispensationVerification> verification) {
+        // Une seule transaction : en cas d’échec, le rejeu Kafka peut reprendre sans retrouver une FSE partielle.
+        return transactionTemplate.execute(tx -> submit(request, request.dispensationId(), verification));
+    }
+
+    private PharmacyFseResponse submit(PharmacyDispensationRequest request, String idempotencyKey,
+                                       Supplier<DispensationVerification> kafkaVerification) {
         String ins = normalizeIns(request);
         String key = idempotencyKey != null && !idempotencyKey.isBlank()
                 ? idempotencyKey
@@ -104,7 +119,7 @@ public class PostFsePharmacyService {
         if (existing.isPresent()) {
             return replay(existing.get(), payloadHash);
         }
-        if (prescriptionVerificationPort == null) {
+        if (kafkaVerification == null && prescriptionVerificationPort == null) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PHARMACIE_INDISPONIBLE",
                     "La vérification de l’ordonnance est indisponible.");
         }
@@ -118,9 +133,10 @@ public class PostFsePharmacyService {
         }
 
         Long id = stored.getId();
+        var fromKafka = kafkaVerification == null ? null : kafkaVerification.get();
         InsEligibility eligibility;
         try {
-            eligibility = identityInsClient.verify(ins);
+            eligibility = fromKafka == null ? identityInsClient.verify(ins) : fromKafka.eligibility();
         } catch (ApiException e) {
             store.reject(id, e.getCode());
             throw e;
@@ -131,7 +147,8 @@ public class PostFsePharmacyService {
             throw unprocessable(ExceptionCodes.DROITS_FERMES, "Droits AMO fermés.");
         }
 
-        PrescriptionVerification prescription = prescriptionVerificationPort.verify(request.prescriptionReference());
+        PrescriptionVerification prescription = fromKafka == null
+                ? prescriptionVerificationPort.verify(request.prescriptionReference()) : fromKafka.prescription();
         if (prescription == null || !prescription.valid()) {
             store.reject(id, ExceptionCodes.PRESCRIPTION_INVALIDE);
             throw unprocessable(ExceptionCodes.PRESCRIPTION_INVALIDE, "Prescription invalide.");

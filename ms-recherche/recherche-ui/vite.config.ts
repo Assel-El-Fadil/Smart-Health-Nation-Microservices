@@ -11,6 +11,10 @@ export default defineConfig({
     port: 5177,
     strictPort: true,
     proxy: {
+      "/api/v1/complications": {
+        target: process.env.VITE_COMPLICATIONS_URL || "http://localhost:8008",
+        changeOrigin: true,
+      },
       "/api/v1/recherche": { target: rechercheTarget, changeOrigin: true },
     },
   },
